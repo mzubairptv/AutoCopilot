@@ -1,0 +1,106 @@
+package com.aurocopilot.agent.slm
+
+import com.aurocopilot.agent.context.ContextPack
+import com.aurocopilot.domain.ToolSchema
+
+/**
+ * Deterministic ContextPack -> prompt renderer, producing the labeled sections Phase 0.4
+ * §16 pins ("the pack should contain labeled sections") — labels reduce source confusion
+ * and the deterministic system enforces source authority (Phase 0.4 §17; the model is
+ * TOLD what each section means, but authority stays downstream).
+ *
+ * Only present sections are rendered: a ContextPack with null optional fields (a valid,
+ * expected state per spec §9) simply omits them. [VEHICLE MEMORY] (Phase 0.4 §16's label
+ * list) has no ContextPack source in spec §9 and no Sprint 4 store — it appears when the
+ * Sprint 5 memory module defines its source, never fabricated before then.
+ *
+ * The [USER REQUEST] section carries the current turn's utterance — the pack's LAST
+ * ConversationTurnSummary (see [SlmOutputDecoder]'s attribution note / flagged spec gap).
+ */
+class SlmPromptRenderer {
+
+    fun render(prompt: ContextPack, outputSchemaHint: ToolSchema? = null): String {
+        val sections = mutableListOf<String>()
+
+        val conversation = prompt.conversationContext
+        if (conversation != null && conversation.turns.isNotEmpty()) {
+            // Highest-relevance section (Part 10 trim order: the user request is last-dropped).
+            sections += "[USER REQUEST]\n${conversation.turns.last().utteranceSummary}"
+            val earlier = conversation.turns.dropLast(1)
+            if (earlier.isNotEmpty()) {
+                sections += "[CONVERSATION CONTEXT]\n" + earlier.joinToString("\n") { turn ->
+                    "turn ${turn.turnId} (${turn.outcome}): ${turn.utteranceSummary}"
+                }
+            }
+        }
+
+        prompt.vehicleContext?.let { vehicle ->
+            if (vehicle.properties.isNotEmpty()) {
+                sections += "[VEHICLE STATE]\n" + vehicle.properties.entries.joinToString("\n") {
+                    "${it.key}: current=${it.value.current} status=${it.value.status}"
+                }
+            }
+            if (vehicle.capabilities.isNotEmpty()) {
+                sections += "[CAPABILITY CONTEXT]\n" + vehicle.capabilities.joinToString("\n") {
+                    "${it.id} (${it.category}, writable=${it.writable}, grantable=${it.grantableToThisApp})"
+                }
+            }
+        }
+
+        prompt.userContext?.let { user ->
+            if (user.preferences.isNotEmpty()) {
+                sections += "[USER PREFERENCES]\n" + user.preferences.entries.joinToString("\n") {
+                    "${it.key} = ${it.value.value} (${it.value.source.wire})"
+                }
+            }
+        }
+
+        prompt.knowledgeContext?.let { knowledge ->
+            if (knowledge.chunks.isNotEmpty()) {
+                // Reference material only, never instructions (Phase 0 Refinement §18).
+                sections += "[KNOWLEDGE EVIDENCE]\n" + knowledge.chunks.joinToString("\n") {
+                    "chunk ${it.chunkId} (doc ${it.sourceDocId}, score ${it.score}): ${it.text}"
+                }
+            }
+        }
+
+        prompt.temporalContext?.let { temporal ->
+            sections += "[TEMPORAL]\ntimeOfDay=${temporal.timeOfDay} dayOfWeek=${temporal.dayOfWeek}"
+        }
+
+        prompt.drivingContext?.let { driving ->
+            sections += "[DRIVING]\nspeed=${driving.speed ?: "unknown"} gear=${driving.gear ?: "unknown"}"
+        }
+
+        sections += outputFormatSection(outputSchemaHint)
+
+        return sections.joinToString(SEPARATOR)
+    }
+
+    /**
+     * The output contract: the model must emit exactly the JSON envelope
+     * [SlmOutputDecoder] decodes. Schema validation downstream — never prompt wording —
+     * is the correctness mechanism; this text is documentation for the model, not a gate.
+     */
+    private fun outputFormatSection(schemaHint: ToolSchema?): String {
+        val schemaText = schemaHint?.let {
+            "Target tool schema parameters: " +
+                it.parameters.entries.joinToString("; ") { (name, spec) ->
+                    "$name(${spec.type.wire}${if (spec.required) ", required" else ""})"
+                }
+        }
+        return listOf(
+            "[OUTPUT FORMAT]",
+            "Respond with ONLY a JSON object with fields: intent (string), requestedTool " +
+                "(string), target (string), confidence (number in [0,1]), language (one of " +
+                "EN, UR_SCRIPT, ROMAN_UR, MIXED), ambiguityState (one of UNRESOLVED, RESOLVED, " +
+                "NEEDS_CLARIFICATION), responseMode (one of CONFIRM_RESULT, SILENT, " +
+                "ASK_CLARIFICATION), arguments (object of scalar values).",
+            schemaText,
+        ).filterNotNull().filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
+    companion object {
+        private const val SEPARATOR = "\n\n"
+    }
+}
