@@ -34,6 +34,7 @@ Phase 0.7's fourteen").
 | [ADR-015](ADR-015-schema-versioning.md) | Every cross-boundary object carries `schemaVersion` | this directory |
 | [ADR-016](ADR-016-map-string-value-arguments.md) | `Map<String, Value>` argument shapes | this directory |
 | [ADR-017](ADR-017-close-match-state.md) | `CLOSE_MATCH` verification state | this directory |
+| [ADR-018](ADR-018-sprint-2-contract-clarifications.md) | Sprint 2 contract clarifications (VehicleZone set; §13.1 DENIED attachment + VERIFYING→EXECUTION_FAILED; VerificationRecord observation seam; :tooling test-only edge; IntentState graph; verify:NONE toleranceClass) | this directory |
 
 ## Adding a new ADR / ACR
 

@@ -88,6 +88,12 @@ Value       = String | Number | Boolean | null              // post-coercion, re
 not be handed to L5 Tool/Action. `REJECTED` and `INVALID` terminate the turn via the Response
 Generator, never via a silent drop (Part 21's no-silent-failure invariant).
 
+**IntentState transition graph (ADR-018 D6):** forward-only through the pinned order —
+`UNPARSED → PARSED`, `PARSED → { AMBIGUOUS | RESOLVED | VALID | INVALID | REJECTED }`,
+`AMBIGUOUS → RESOLVED`, `RESOLVED → { VALID | INVALID | REJECTED }`; `VALID`, `INVALID`, and
+`REJECTED` are terminal. Any transition outside this graph is rejected, never coerced (§0
+discipline applied to the lifecycle).
+
 ---
 
 ## 2. ToolCall Schema
@@ -179,6 +185,14 @@ bounds for schema validation to have *something* to check against pre-benchmark.
 Phase 0.3 §15.3 physical tolerance values (those stay `OPEN — EXPERIMENT REQUIRED`, unchanged by
 this document) — they are argument-range sanity bounds, a Part-8 concern, not a Part-15 concern.
 Treat them as adjustable constants, not frozen physics.
+
+`VehicleZone` is pinned as the closed set `{ DRIVER, FRONT_PASSENGER, ALL }` (ADR-018 D1). Unknown
+zone values are rejected at parse time, never coerced (§0). Extending the set (e.g. rear rows) is a
+spec revision requiring a new ACR, never a silent enum extension.
+
+Catalog convention (ADR-018 D7): a tool whose `verify` strategy is `NONE` still carries a
+`toleranceClass` (`EXACT_MATCH`) so the pinned shape stays total; the field is semantically inert
+when no verification runs.
 
 No entry exists for lighting (`get_lighting_state`/`set_interior_light`) — per §8.1, that stays
 outside the smallest MVP and must not be added to the live catalog without an explicit scope
@@ -370,6 +384,11 @@ is `PENDING`, `OBSERVING`, `TIMEOUT`, `STALE`, or `UNKNOWN`. Only `MATCHED` and 
 license a success statement, and `CLOSE_MATCH` must be worded as a caveat per §15.5's worked
 example, not as unqualified success.
 
+**Observation seam (ADR-018 D4):** an observation is attached to a `VerificationRecord` and the
+record driven to a terminal state only through the dedicated guarded operation
+(`withObservation`-style); resolving a record via bare structural copy is not sanctioned — it
+bypasses the transition guard and can produce a terminal record with no observed value.
+
 ---
 
 ## 9. Context Schema
@@ -509,15 +528,25 @@ executor without touching this interface.
 
 ## 13. State Machines
 
-### 13.1 Command lifecycle (Phase 0.3 §14, as states)
+### 13.1 Command lifecycle (Phase 0.3 §14, as states; amended by ADR-018 D2/D3)
 
 ```text
 CREATED → VALIDATED → POLICY_CHECKED → AUTHORIZED → EXECUTING → REPORTED → VERIFYING → VERIFIED
-                    ↘ DENIED (terminal)              ↘ EXECUTION_FAILED (terminal)
+            ↘ DENIED (terminal)              ↘ EXECUTION_FAILED (terminal)
+                                    VERIFYING ↘ EXECUTION_FAILED (terminal, failed
+                                                   VerificationRecord attached)
 ```
 
 Any transition not shown is illegal. A command may not move from `CREATED` directly to
 `EXECUTING` under any circumstance — this is the structural form of Part 9's "no shortcut" rule.
+
+`DENIED` is legal only from `VALIDATED`, `POLICY_CHECKED`, and `AUTHORIZED` (ADR-018 D2): a
+fail-closed denial can originate at any pre-execution gate, but never from `CREATED` (expiry
+denial of a still-`CREATED` command goes through the dedicated `denyForExpiry` operation, which
+attaches the expiry reason, not a graph edge) and never post-execution — those are
+`EXECUTION_FAILED`. A verification failure (`MISMATCH`, `TIMEOUT`, or `STALE`) escapes `VERIFYING`
+into `EXECUTION_FAILED` with the failed `VerificationRecord` attached (ADR-018 D3); `VERIFIED`
+is the only success terminal.
 
 ### 13.2 Confirmation correlation (Phase 0.5 §7)
 
@@ -586,6 +615,14 @@ this only pins the record's own shape.
   Response Generator has a state that maps to Phase 0.3 §15.5's "on, but couldn't confirm the exact
   value" phrasing, rather than forcing that nuance to live only in prose logic downstream of a
   binary matched/mismatched signal.
+- **ADR-018** — Sprint 2 contract clarifications, introduced and accepted via ACR
+  (`docs/adr/ADR-018-sprint-2-contract-clarifications.md`, not extracted from this document):
+  `VehicleZone` pinned as the closed set `{ DRIVER, FRONT_PASSENGER, ALL }`; §13.1 `DENIED`
+  attachment pinned to the three pre-execution gates; §13.1 gains a `VERIFYING → EXECUTION_FAILED`
+  escape for verification failures; the `VerificationRecord` observation seam is a guarded
+  operation, not bare structural copy; `:tooling` may hold a test-classpath-only edge to
+  `:vehicle-integration`; the `IntentState` graph is forward-only through the pinned order;
+  `verify: NONE` tools carry an inert `toleranceClass`.
 
 ---
 
