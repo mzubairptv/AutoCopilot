@@ -1,0 +1,201 @@
+package com.aurocopilot.tooling
+
+import com.aurocopilot.domain.CommandLifecycleState
+import com.aurocopilot.domain.VehicleCommand
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * Illegal lifecycle movement. Carries the offending ids so the structured-logging seam can
+ * record the refusal without leaking user-facing text (Part 21).
+ */
+open class CommandLifecycleException(message: String) : IllegalStateException(message)
+
+/**
+ * Replay of an already-known [VehicleCommand.commandId] (Phase 0.5 invariant: "Replay
+ * detected -> DENY"). Callers translate this into a denial for the duplicate submission.
+ */
+class CommandReplayException(val commandId: UUID, message: String) : CommandLifecycleException(message)
+
+/**
+ * A transition was attempted on an expired command (Phase 0.5 invariant: "Expired command
+ * -> DENY"). Callers translate this into [CommandLifecycleTracker.denyForExpiry].
+ */
+class CommandExpiredException(val commandId: UUID, message: String) : CommandLifecycleException(message)
+
+/**
+ * Command lifecycle, contract spec §13.1 (Phase 0.3 §14, as states) — the pinned state
+ * machine every [VehicleCommand] moves through:
+ *
+ * ```
+ * CREATED -> VALIDATED -> POLICY_CHECKED -> AUTHORIZED -> EXECUTING -> REPORTED -> VERIFYING -> VERIFIED
+ *             \                                                        \
+ *              -> DENIED (terminal)                                     -> EXECUTION_FAILED (terminal)
+ * ```
+ *
+ * Any transition not drawn there is illegal and is REJECTED, never coerced. A command may
+ * never move from CREATED directly to EXECUTING — the structural form of Part 9's
+ * "no shortcut" rule.
+ *
+ * Pinned transition graph (exactly as drawn, per contract spec §13.1 amended by
+ * ADR-018 D2/D3; the escapes are DENIED and EXECUTION_FAILED):
+ *
+ * ```
+ * CREATED      -> { VALIDATED }
+ * VALIDATED    -> { POLICY_CHECKED, DENIED }
+ * POLICY_CHECKED -> { AUTHORIZED, DENIED }
+ * AUTHORIZED   -> { EXECUTING, DENIED }
+ * EXECUTING    -> { REPORTED, EXECUTION_FAILED }
+ * REPORTED     -> { VERIFYING }
+ * VERIFYING    -> { VERIFIED, EXECUTION_FAILED }  // verification failure escape: ADR-018 D3
+ * VERIFIED / DENIED / EXECUTION_FAILED -> terminal
+ * ```
+ *
+ * INTERPRETATION FLAG (Sprint 2, flagged in the sprint report; RESOLVED by ADR-018 D2):
+ * the spec's ASCII diagram draws a single `↘ DENIED` whose attachment point is ambiguous
+ * (it sits under the VALIDATED..AUTHORIZED chain). ADR-018 D2 pins the fail-closed denial
+ * escape from exactly the three pre-execution gates (VALIDATED, POLICY_CHECKED, AUTHORIZED
+ * — a denial can be produced by validation, policy, or authorization); CREATED -> DENIED
+ * stays illegal (expiry denial of a still-CREATED command goes through the dedicated
+ * denyForExpiry operation, not a graph edge), and post-execution failures are
+ * EXECUTION_FAILED, never DENIED. Relaxing nothing else: every stage transition must still
+ * occur in the pinned order, and CREATED can never skip to EXECUTING.
+ *
+ * Phase 0.5 invariants enforced mechanically:
+ *  - **Replay detected -> DENY**: registering a [VehicleCommand.commandId] that is already
+ *    tracked throws [CommandReplayException].
+ *  - **Expired command -> DENY**: any forward transition on a command whose
+ *    `timestamp + timeout` has passed throws [CommandExpiredException]; the explicit
+ *    [denyForExpiry] moves an expired pre-execution command to the terminal DENIED state.
+ */
+class CommandLifecycleTracker(
+    private val clock: () -> Instant = { Instant.now() },
+) {
+
+    private val states = LinkedHashMap<UUID, CommandLifecycleState>()
+    private val commands = LinkedHashMap<UUID, VehicleCommand>()
+
+    /**
+     * Registers [command] in the initial CREATED state. A commandId that is already tracked
+     * is a replay (Phase 0.5) and is refused with [CommandReplayException].
+     */
+    fun register(command: VehicleCommand): CommandLifecycleState {
+        if (command.commandId in commands) {
+            throw CommandReplayException(
+                command.commandId,
+                "CommandLifecycle: commandId ${command.commandId} already registered — " +
+                    "replay detected (Phase 0.5 invariant), refusing re-registration",
+            )
+        }
+        commands[command.commandId] = command
+        states[command.commandId] = CommandLifecycleState.CREATED
+        return CommandLifecycleState.CREATED
+    }
+
+    /** Unknown id -> `null` (fail-closed; callers must not act on untracked commands). */
+    fun state(commandId: UUID): CommandLifecycleState? = states[commandId]
+
+    /** The registered command record for [commandId], or `null` if untracked. */
+    fun command(commandId: UUID): VehicleCommand? = commands[commandId]
+
+    fun isTerminal(commandId: UUID): Boolean = states[commandId]?.isTerminal ?: false
+
+    /**
+     * Moves the tracked command to [target], enforcing the pinned §13.1 graph and the
+     * expiry invariant. Returns the new state.
+     *
+     * @throws CommandExpiredException if the command's deadline has passed and [target] is
+     *   a forward (progress) transition
+     * @throws CommandLifecycleException for untracked commands and illegal transitions
+     */
+    fun transition(commandId: UUID, target: CommandLifecycleState): CommandLifecycleState {
+        val current = states[commandId]
+            ?: throw CommandLifecycleException(
+                "CommandLifecycle: unknown commandId $commandId — refusing to transition an " +
+                    "untracked command"
+            )
+        val legalTargets = CommandLifecycleState.LEGAL_TRANSITIONS[current]
+            ?: throw CommandLifecycleException(
+                "CommandLifecycle: no outgoing transitions from terminal state $current " +
+                    "(spec §13.1)"
+            )
+        if (target !in legalTargets) {
+            throw CommandLifecycleException(
+                "CommandLifecycle: illegal transition $current -> $target (spec §13.1); " +
+                    "legal targets: $legalTargets"
+            )
+        }
+        if (target != CommandLifecycleState.DENIED) {
+            // DENIED is the expiry/denial escape, not progress — everything else requires
+            // a live deadline (Phase 0.5: expired command -> DENY).
+            ensureNotExpired(commandId)
+        }
+        states[commandId] = target
+        return target
+    }
+
+    /**
+     * Drives a command one deterministic step forward along the happy path — the pinned
+     * successor of its current state (CREATED -> VALIDATED -> POLICY_CHECKED -> AUTHORIZED
+     * -> EXECUTING -> REPORTED -> VERIFYING -> VERIFIED). Terminal and DENIED states have
+     * no successor. Returns the new state.
+     */
+    fun advance(commandId: UUID): CommandLifecycleState {
+        val current = states[commandId]
+            ?: throw CommandLifecycleException(
+                "CommandLifecycle: unknown commandId $commandId"
+            )
+        val successor = current.successor
+            ?: throw CommandLifecycleException(
+                "CommandLifecycle: $current has no happy-path successor (spec §13.1)"
+            )
+        return transition(commandId, successor)
+    }
+
+    /**
+     * Fail-closed denial escape for an expired command (Phase 0.5: "Expired command ->
+     * DENY"). Legal only while the command is pre-execution (CREATED..AUTHORIZED): once
+     * execution has begun, a deadline overrun surfaces through the adapter result /
+     * verification states, not as a lifecycle denial.
+     */
+    fun denyForExpiry(commandId: UUID): CommandLifecycleState {
+        val current = states[commandId]
+            ?: throw CommandLifecycleException(
+                "CommandLifecycle: unknown commandId $commandId"
+            )
+        check(current in EXPIRY_DENYABLE_STATES) {
+            "CommandLifecycle: expiry denial not applicable from $current — execution-stage " +
+                "timeouts surface via the adapter result / verification states (spec §13.1)"
+        }
+        val command = commands.getValue(commandId)
+        val deadline = command.timestamp.plusMillis(command.timeout.toLong())
+        check(clock().isAfter(deadline)) {
+            "CommandLifecycle: command $commandId has not expired (deadline $deadline) — " +
+                "denyForExpiry is only for the Phase 0.5 expired-command denial path"
+        }
+        states[commandId] = CommandLifecycleState.DENIED
+        return CommandLifecycleState.DENIED
+    }
+
+    private fun ensureNotExpired(commandId: UUID) {
+        val command = commands.getValue(commandId)
+        val deadline = command.timestamp.plusMillis(command.timeout.toLong())
+        if (clock().isAfter(deadline)) {
+            throw CommandExpiredException(
+                commandId,
+                "CommandLifecycle: command $commandId expired at $deadline (timestamp " +
+                    "${command.timestamp} + timeout ${command.timeout}ms) — expired command " +
+                    "-> DENY (Phase 0.5 invariant)",
+            )
+        }
+    }
+
+    private companion object {
+        val EXPIRY_DENYABLE_STATES: Set<CommandLifecycleState> = setOf(
+            CommandLifecycleState.CREATED,
+            CommandLifecycleState.VALIDATED,
+            CommandLifecycleState.POLICY_CHECKED,
+            CommandLifecycleState.AUTHORIZED,
+        )
+    }
+}

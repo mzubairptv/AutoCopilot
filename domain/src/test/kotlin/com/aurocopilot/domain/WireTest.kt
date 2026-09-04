@@ -33,7 +33,15 @@ class WireTest {
     fun schemaVersionOneIsAccepted() {
         // Must not throw for the current schema version.
         requireSchemaVersion(CURRENT_SCHEMA_VERSION)
-        requireSchemaVersion(Int.MAX_VALUE) // any value >= 1 is structurally legal
+    }
+
+    @Test
+    fun unknownFutureSchemaVersionIsRejected() {
+        // A value from a future schema version (e.g. 2 after a breaking bump) describes a
+        // shape this receiver cannot interpret — reject at parse time (ADR-015, spec §0).
+        assertFailsWith<IllegalArgumentException> { requireSchemaVersion(2) }
+        assertFailsWith<IllegalArgumentException> { requireSchemaVersion(CURRENT_SCHEMA_VERSION + 1) }
+        assertFailsWith<IllegalArgumentException> { requireSchemaVersion(Int.MAX_VALUE) }
     }
 
     @Test

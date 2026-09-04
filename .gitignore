@@ -47,7 +47,3 @@ Thumbs.db
 *.temp
 .cache/
 
-# Sensitive files (auto-detected)
-build
-build.gradle.kts
-

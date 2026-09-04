@@ -15,10 +15,17 @@ const val SCHEMA_VERSION_FIELD: String = "schemaVersion"
 /** Current wire-contract schema version (ADR-015). Bump on any breaking field change. */
 const val CURRENT_SCHEMA_VERSION: Int = 1
 
-/** Fail-closed guard used in the `init` block of every wire-boundary data class. */
+/**
+ * Fail-closed guard used in the `init` block of every wire-boundary data class (ADR-015):
+ * only the pinned [CURRENT_SCHEMA_VERSION] is accepted. A value from a FUTURE schema version
+ * (e.g. `2` after a breaking bump) describes a shape this receiver cannot interpret, so it is
+ * REJECTED at parse/construction time — never silently accepted and left to fail deep in a
+ * pipeline (spec §0 fail-closed discipline).
+ */
 fun requireSchemaVersion(schemaVersion: Int) {
-    require(schemaVersion >= 1) {
-        "schemaVersion must be >= 1 (ADR-015), was: $schemaVersion"
+    require(schemaVersion == CURRENT_SCHEMA_VERSION) {
+        "schemaVersion must be the pinned CURRENT_SCHEMA_VERSION ($CURRENT_SCHEMA_VERSION) " +
+            "(ADR-015 fail-closed), was: $schemaVersion"
     }
 }
 

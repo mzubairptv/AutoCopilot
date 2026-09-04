@@ -193,4 +193,111 @@ class VerificationRecordTest {
         assertEquals(t2, resolved.resolvedAt)
         assertEquals(t0, resolved.startedAt)
     }
+
+    // ---- sanctioned observation seam (ADR-018 D4) ----
+
+    @Test
+    fun withObservationResolvesAnObservingRecordAndAttachesTheValue() {
+        val observing = pendingRecord().transitionTo(VerificationState.OBSERVING, t1)
+        val resolved = observing.withObservation(Value.NumberValue(22.5), VerificationState.MATCHED, t2)
+        assertEquals(VerificationState.MATCHED, resolved.state)
+        assertEquals(Value.NumberValue(22.5), resolved.observedValue)
+        assertEquals(t2, resolved.resolvedAt)
+    }
+
+    @Test
+    fun withObservationCoversEveryObservationDeterminedOutcome() {
+        for (outcome in setOf(
+            VerificationState.MATCHED,
+            VerificationState.CLOSE_MATCH,
+            VerificationState.MISMATCH,
+        )) {
+            val observing = pendingRecord().transitionTo(VerificationState.OBSERVING, t1)
+            val resolved = observing.withObservation(Value.NumberValue(22.0), outcome, t2)
+            assertEquals(outcome, resolved.state)
+            assertEquals(Value.NumberValue(22.0), resolved.observedValue)
+            assertEquals(t2, resolved.resolvedAt)
+        }
+    }
+
+    @Test
+    fun withObservationSupportsTheNoObservationTerminals() {
+        // STALE from PENDING (stale before observation) and TIMEOUT from OBSERVING carry no
+        // observed value by definition — the seam accepts them with observedValue = null.
+        val stale = pendingRecord().withObservation(null, VerificationState.STALE, t1)
+        assertEquals(VerificationState.STALE, stale.state)
+        assertNull(stale.observedValue)
+        assertEquals(t1, stale.resolvedAt)
+
+        val timeout = pendingRecord()
+            .transitionTo(VerificationState.OBSERVING, t1)
+            .withObservation(null, VerificationState.TIMEOUT, t2)
+        assertEquals(VerificationState.TIMEOUT, timeout.state)
+        assertNull(timeout.observedValue)
+        assertEquals(t2, timeout.resolvedAt)
+    }
+
+    @Test
+    fun withObservationCannotBeUsedToSkipStates() {
+        // PENDING -> MATCHED skips OBSERVING: rejected by the §13.3 graph even via the seam.
+        assertFailsWith<IllegalStateException> {
+            pendingRecord().withObservation(Value.NumberValue(22.0), VerificationState.MATCHED, t1)
+        }
+        // OBSERVING -> STALE is not drawn in §13.3 (STALE only from PENDING).
+        val observing = pendingRecord().transitionTo(VerificationState.OBSERVING, t1)
+        assertFailsWith<IllegalStateException> {
+            observing.withObservation(null, VerificationState.STALE, t2)
+        }
+        // The seam only RESOLVES: it cannot be used as a fancy walk to a non-terminal state.
+        assertFailsWith<IllegalStateException> {
+            pendingRecord().withObservation(null, VerificationState.OBSERVING, t1)
+        }
+    }
+
+    @Test
+    fun withObservationRequiresAnObservedValueExactlyWhereTheStateRequiresOne() {
+        val observing = pendingRecord().transitionTo(VerificationState.OBSERVING, t1)
+        assertFailsWith<IllegalStateException> {
+            observing.withObservation(null, VerificationState.MATCHED, t2)
+        }
+        assertFailsWith<IllegalStateException> {
+            observing.withObservation(null, VerificationState.CLOSE_MATCH, t2)
+        }
+        assertFailsWith<IllegalStateException> {
+            observing.withObservation(null, VerificationState.MISMATCH, t2)
+        }
+        // ...and the inverse: no fabricating an observation for no-observation outcomes.
+        assertFailsWith<IllegalStateException> {
+            observing.withObservation(Value.NumberValue(22.0), VerificationState.TIMEOUT, t2)
+        }
+        assertFailsWith<IllegalStateException> {
+            pendingRecord().withObservation(Value.NumberValue(22.0), VerificationState.UNKNOWN, t1)
+        }
+    }
+
+    @Test
+    fun aTerminalRecordCannotBeReObserved() {
+        for (terminal in VerificationRecord.TERMINAL_STATES) {
+            val resolved = recordIn(terminal)
+            assertFailsWith<IllegalStateException>("terminal $terminal must reject re-observation") {
+                resolved.withObservation(Value.NumberValue(22.0), VerificationState.MATCHED, t1)
+            }
+        }
+    }
+
+    @Test
+    fun aTerminalObservationDeterminedRecordAlwaysCarriesItsObservedValue() {
+        val observed = Value.NumberValue(22.5)
+        for (outcome in setOf(
+            VerificationState.MATCHED,
+            VerificationState.CLOSE_MATCH,
+            VerificationState.MISMATCH,
+        )) {
+            val resolved = pendingRecord()
+                .transitionTo(VerificationState.OBSERVING, t1)
+                .withObservation(observed, outcome, t2)
+            assertEquals(observed, resolved.observedValue)
+            assertNotNull(resolved.resolvedAt)
+        }
+    }
 }

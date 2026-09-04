@@ -111,6 +111,49 @@ data class VerificationRecord(
         return copy(state = newState, resolvedAt = if (newState in TERMINAL_STATES) now else null)
     }
 
+    /**
+     * Sanctioned observation-attachment operation (ADR-018 D4): attaches [observedValue] and
+     * resolves the record to the terminal [outcome] in one guarded step, setting `resolvedAt`.
+     *
+     * Fail-closed by construction:
+     * - a record already in a terminal state CANNOT be re-observed (rejected, even the
+     *   graph-legal `terminal -> UNKNOWN` walk — re-observation of a resolved record is
+     *   never sanctioned);
+     * - [outcome] must be a terminal state (this operation resolves; use [transitionTo] for
+     *   the non-terminal `PENDING -> OBSERVING` walk);
+     * - the underlying §13.3 transition guard still applies unchanged, so states cannot be
+     *   skipped (e.g. `PENDING -> MATCHED` or `OBSERVING -> STALE` are rejected);
+     * - an observed value is attached exactly where the state requires one: the
+     *   observation-determined outcomes MATCHED / CLOSE_MATCH / MISMATCH require a non-null
+     *   [observedValue], while TIMEOUT / STALE / UNKNOWN by definition have no observation —
+     *   attaching one to them is rejected (no fabricated observations).
+     *
+     * Resolving a record through bare `copy()` is NOT sanctioned code (ADR-018 D4); this
+     * operation is the only sanctioned attachment path. Additive — the wire shape (spec §8)
+     * is unchanged.
+     */
+    fun withObservation(observedValue: Value?, outcome: VerificationState, now: Instant): VerificationRecord {
+        check(state !in TERMINAL_STATES) {
+            "Terminal verification record (state=$state, resolvedAt=$resolvedAt) cannot be " +
+                "re-observed (ADR-018 D4)"
+        }
+        check(outcome in TERMINAL_STATES) {
+            "withObservation resolves to a terminal state; $outcome is not terminal — " +
+                "use transitionTo for the non-terminal walk (ADR-018 D4)"
+        }
+        if (outcome in OBSERVATION_RESOLVED_STATES) {
+            check(observedValue != null) {
+                "Resolving to $outcome requires an observed value (ADR-018 D4, spec §8)"
+            }
+        } else {
+            check(observedValue == null) {
+                "$outcome means no usable observation occurred; attaching observedValue " +
+                    "$observedValue would fabricate an observation (ADR-018 D4)"
+            }
+        }
+        return transitionTo(outcome, now).copy(observedValue = observedValue)
+    }
+
     companion object {
         /** States that end the verification lifecycle (resolvedAt must be set). */
         val TERMINAL_STATES: Set<VerificationState> = setOf(
@@ -120,6 +163,18 @@ data class VerificationRecord(
             VerificationState.TIMEOUT,
             VerificationState.STALE,
             VerificationState.UNKNOWN,
+        )
+
+        /**
+         * Terminal states whose value is DETERMINED BY the observation and which therefore
+         * must carry an [VerificationRecord.observedValue] (ADR-018 D4, spec §8). The
+         * remaining terminal states (TIMEOUT / STALE / UNKNOWN) record the absence of a
+         * usable observation and must carry none.
+         */
+        private val OBSERVATION_RESOLVED_STATES: Set<VerificationState> = setOf(
+            VerificationState.MATCHED,
+            VerificationState.CLOSE_MATCH,
+            VerificationState.MISMATCH,
         )
 
         /** spec §13.3 transition graph, exactly as pinned. */
