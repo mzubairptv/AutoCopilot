@@ -1,0 +1,42 @@
+# ADR Index
+
+Accepted architecture decisions for the AAOS AI platform. Numbering follows the
+Interface/Schema/Contract Specification §15 ("numbering continues from Phase 0.2's eleven /
+Phase 0.7's fourteen").
+
+- **ADR-001 – ADR-011** were introduced in Phase 0.2; their full substance is embedded in
+  `docs/architecture/PHASE_0_2_SYSTEM_ARCHITECTURE.md`.
+- **ADR-012 – ADR-014** were introduced by the Phase 0.7 audit; see
+  `docs/architecture/PHASE_0.7_FINAL_CROSS_PHASE_ARCHITECTURE_AUDIT.md` (§20 Cross-Phase
+  Decision Ledger for the registry, plus the referenced sections).
+- **ADR-015 – ADR-017** were introduced post-freeze by the contract specification and are kept
+  as standalone files in this directory (extracted verbatim from
+  `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` §15).
+
+## Registry
+
+| ID | Title (as registered) | Substance |
+|---|---|---|
+| ADR-001 | AAOS target | `PHASE_0_2_SYSTEM_ARCHITECTURE.md` |
+| ADR-002 | Vehicle abstraction | `PHASE_0_2_SYSTEM_ARCHITECTURE.md` |
+| ADR-003 | SLM/deterministic boundary | `PHASE_0_2_SYSTEM_ARCHITECTURE.md` |
+| ADR-004 | State/RAG/memory separation | `PHASE_0_2_SYSTEM_ARCHITECTURE.md` |
+| ADR-005 | Fully local runtime | `PHASE_0_2_SYSTEM_ARCHITECTURE.md` |
+| ADR-006 | Provider abstraction | `PHASE_0_2_SYSTEM_ARCHITECTURE.md`, `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` §12 |
+| ADR-007 | OEM adapter strategy | `PHASE_0_2_SYSTEM_ARCHITECTURE.md` |
+| ADR-008 | Safety-critical exclusion | `PHASE_0_2_SYSTEM_ARCHITECTURE.md`, `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` §3 |
+| ADR-009 | Roman Urdu normalization | `PHASE_0_2_SYSTEM_ARCHITECTURE.md` |
+| ADR-010 | Android-free domain | `PHASE_0_2_SYSTEM_ARCHITECTURE.md` |
+| ADR-011 | Desired/current/reported/verified state | `PHASE_0_2_SYSTEM_ARCHITECTURE.md` |
+| ADR-012 | LangGraph orchestration boundary | `PHASE_0.7_...AUDIT.md`, `PHASE_0.8_ARCHITECTURE_FREEZE.md` §4 |
+| ADR-013 | Agentic loop limits | `PHASE_0.7_...AUDIT.md` |
+| ADR-014 | Structured memory separation | `PHASE_0.7_...AUDIT.md`, `PHASE_0.4_RAG_KNOWLEDGE_MEMORY_DATA.md` |
+| [ADR-015](ADR-015-schema-versioning.md) | Every cross-boundary object carries `schemaVersion` | this directory |
+| [ADR-016](ADR-016-map-string-value-arguments.md) | `Map<String, Value>` argument shapes | this directory |
+| [ADR-017](ADR-017-close-match-state.md) | `CLOSE_MATCH` verification state | this directory |
+
+## Adding a new ADR / ACR
+
+Post-freeze boundary changes require an Architecture Change Record (freeze doc §15) with:
+change / reason / problem / impact / migration / risk / validation. Once accepted by a human,
+file it here as the next number and update this index.

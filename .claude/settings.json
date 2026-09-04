@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "ask": [
+      "Edit(docs/architecture/**)",
+      "Write(docs/architecture/**)"
+    ],
+    "deny": [
+      "Edit(../../system_design_phases/**)",
+      "Write(../../system_design_phases/**)"
+    ]
+  }
+}

@@ -1,0 +1,225 @@
+# Getting started — building the AAOS AI Platform with GLM 5.3 Flash
+
+This is the human onboarding guide: how to go from *frozen design docs* (what's in this repo today)
+to *running Kotlin*, using **GLM 5.3 Flash inside ZCode** as your coding agent. It assumes you are
+new to Android and Kotlin. The design docs are the binding source of truth; this file just tells you
+how to drive.
+
+If you read nothing else, read **§0 Three things to get straight** — they prevent the most likely
+early mistakes.
+
+---
+
+## 0. Three things to get straight
+
+**1. GLM 5.3 Flash is your *coding assistant*, not the in-car model.**
+There are two different "AI models" in this project and it's easy to conflate them:
+
+| | What it is | When it's chosen |
+|---|---|---|
+| **GLM 5.3 Flash** (in ZCode) | The assistant that *writes the Kotlin* for you | Now — it's your dev tool |
+| **The in-car SLM** | The small language model that runs *inside the car* for language understanding | Sprint 4, after benchmarking (feasibility report §9: llama.cpp / LiteRT-LM, small multilingual base like Qwen2.5/3) |
+
+Don't try to pick the in-car model now. That's a later, measured decision.
+
+**2. "Phase" and "Sprint" are two different numbering schemes.**
+`IMPLEMENTATION_ROADMAP.md` has a coarse narrative "Phase 1–10" *and* nine concrete
+"Implementation Sprints" (§19–§27). **You execute sprints.** The rule is **Sprint N = roadmap
+§(18 + N)** — so Sprint 1 is §19, Sprint 2 is §20, and so on. When in doubt, work the sprint list.
+
+**3. The architecture is frozen; your job is orchestration, not coding.**
+You don't need to write Kotlin — GLM does. Your real job is: set up the tools, prompt GLM one
+sprint at a time, **read the guardian's audit verdict**, run the emulator when a sprint needs it,
+and *escalate anything that would change a frozen boundary to yourself* instead of letting GLM
+decide it. The freeze rules live in `AGENTS.md` and the phase docs; GLM reads them every run.
+
+---
+
+## 1. How to proceed, phase by phase (the sprint ladder)
+
+Work **one sprint at a time**, in order. In ZCode you kick each one off with `/sprint N`, which runs
+the built-in loop:
+
+```
+implementer  →  tester  →  guardian  →  CLEAR TO PROCEED
+(writes Kotlin) (writes/runs tests) (read-only audit)   (you review, then next sprint)
+```
+
+You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from the guardian.
+
+| Sprint | Roadmap § | What GLM builds | Emulator? | In-car SLM? | How it's verified |
+|---|---|---|---|---|---|
+| **0 — bootstrap** | §15–16 | Gradle (Kotlin DSL) skeleton: `:domain` (pure Kotlin) + `:testing`, wrapper, version catalog | no | no | `./gradlew build` compiles |
+| **1** | §19 | Domain models, `VehicleAdapter`, `MockVehicleAdapter`, capability registry, verification + policy engines, unit tests | **no** | no | `./gradlew test` (pure JVM) |
+| **2** | §20 | Tool schemas + registry, intent validator, mock SLM-output fixture, command lifecycle, integration tests | no | no (fixture) | `./gradlew test` |
+| **3** | §21 | `AAOSVehicleAdapter`, `android.car`, Fake VHAL, `CarPropertyManager` | **yes — AVD** | no | emulator + Vhal panel |
+| **4** | §22 | Local SLM provider, structured generation, context assembly, conversation manager | yes | **yes — first real model** | benchmark *before* optimizing |
+| **5** | §23 | RAG, structured memory, LangGraph orchestration (each independently testable) | yes | yes | offline RAG + memory tests |
+| **6** | §24 | ASR, TTS, VAD, push-to-talk, then language handling | yes | yes | voice → ASR → agent → TTS |
+| **7** | §25 | Barge-in, wake word, advanced audio focus | yes | yes | stable voice loop |
+| **8** | §26 | Security/privacy hardening, offline audit, perf profiling, **failure injection** | yes | yes | adversarial tests |
+| **9** | §27 | Full evaluation: benchmark reports, research tables, latency charts, failure analysis, model scorecard | yes | yes | reproducible metrics |
+
+**Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
+build and self-verify with `./gradlew test` and never touch the emulator. You get a working,
+tested, deterministic core before you ever have to think about AAOS internals. The emulator only
+enters at Sprint 3; the first real in-car model only at Sprint 4.
+
+**Model tip:** GLM 5.3 **Flash** is fast and cheap — great for the *implementer's* throughput. The
+*guardian* is an audit role that benefits from more reasoning, so if you can, run the guardian turn
+in a higher-reasoning session (GLM-5.3 non-Flash, or a higher thinking level). The ZCode guardian
+inherits your session model on purpose, so you just switch models for that turn.
+
+---
+
+## 2. Designing the UI (with an AI mockup generator)
+
+**When to do this:** UI is deliberately *not* an early sprint — the roadmap (§18) says never lead
+with UI. You can *design mockups* anytime (it's cheap and doesn't touch the deterministic core), but
+don't *build* the Compose UI until roughly **Sprint 4**, when there's an actual agent to show, and
+polish it at integration. So: sketch freely now, build later.
+
+**Tools (AI mockup generators):**
+
+| Tool | Notes |
+|---|---|
+| **Google Stitch** — `stitch.withgoogle.com` | *Primary pick.* Google-made, text/image → UI, exports to Figma; the most Android-aware of the generators. |
+| **Uizard** — `uizard.io` | Text/screenshot → editable mockups. |
+| **Galileo AI** | Text → UI, good for quick ideation. |
+| **v0** — `v0.app` | Excellent quality, but outputs React/Tailwind (web). Use it for *layout ideation only* — not as code you can import. |
+
+**How a mockup becomes Compose:** none of these output Jetpack Compose. Treat a mockup as a
+*visual spec*. Take the screenshot + a short written description, hand it to GLM in ZCode, and ask:
+*"Implement this screen in Jetpack Compose for Android Automotive, following Car UI guidelines."*
+GLM writes the Compose. Nothing is auto-imported.
+
+**AAOS constraints to state in every UI prompt** (to the generator *and* to GLM):
+
+- **Glanceable** — a driver looks for a fraction of a second, not to read.
+- **Large touch targets** — aim ~**76 dp** (much bigger than the 48 dp phone minimum).
+- **High contrast, minimal text**, no long scrolling lists while moving (respect
+  `CarUxRestrictions`, which AAOS enforces when the car is in motion).
+- Remember this is a **voice-first agent**, not a chatbot — the UI is a *thin surface*: current
+  conversation state, current vehicle state, and the verification result of the last command. Keep
+  it small on purpose.
+
+---
+
+## 3. Setting up Android Studio (step by step)
+
+You do this part yourself once. GLM can't install software or click through the emulator wizard.
+
+1. **Install Android Studio** (latest stable) with default options. It bundles its own JDK (JBR) and
+   the SDK command-line tools — you do **not** need a separate Java install.
+2. **Install the SDK pieces.** On the welcome screen: **More Actions → SDK Manager**.
+   - **SDK Platforms** tab → tick a recent API (e.g. **Android 14 / API 34**). Then tick **Show
+     Package Details** and, under that API, install an **Automotive** system image — **x86_64**
+     (you're on Windows), e.g. *Automotive with Google Play* or *AOSP Automotive*.
+   - **SDK Tools** tab → make sure **Android SDK Build-Tools**, **Android SDK Platform-Tools**, and
+     **Android Emulator** are installed.
+3. **Create the emulator (AVD).** **Device Manager → Add a virtual device → Automotive** category →
+   pick the Automotive image you installed → Finish. **Boot it once** to confirm the AAOS launcher
+   appears. Open **Extended controls (the `⋯` button) → Car data / Vhal properties** — that panel is
+   how you'll set HVAC temperature, speed, gear, etc. from **Sprint 3 onward**. (Install it now;
+   you won't actually use it until Sprint 3.)
+4. **Point ZCode at this repo.** Open the `aaos_claude_code_setup/` folder (the one with `docs/`,
+   `.zcode/`, and `AGENTS.md`) in ZCode. Confirm `/sprint` appears in the `/` menu and the three
+   agents / three skills show up in ZCode's settings. *This folder is the project root* — all agent
+   and skill paths are relative to it, so the Kotlin code must live here too (see next step).
+5. **Let GLM scaffold the Gradle project here** (Prompt A in §4) — don't use Android Studio's "New
+   Project" wizard for the real project. The wizard insists on making its *own* new folder, and the
+   multi-module layout is exactly the architecture-specific part GLM should own. (Optional: run the
+   wizard once into a throwaway folder just to *see* a known-good Automotive `AndroidManifest.xml`
+   and `build.gradle.kts` for reference.)
+6. **Open the same folder in Android Studio → Sync Gradle** once GLM has scaffolded it. Now you have
+   the full IDE, can run tests, and (from Sprint 3) launch the app on the AVD. Android Studio and
+   ZCode point at the *same folder* the whole way through — edit with GLM in ZCode, run/debug in
+   Android Studio.
+
+> One Sprint-3 detail to expect: to use the car APIs, GLM will add `useLibrary("android.car")` to
+> the app module's `build.gradle.kts` and the automotive feature/permission entries to the manifest.
+> You don't need to do this by hand — just recognize it when it appears in the diff.
+
+---
+
+## 4. Your first prompt to GLM 5.3 Flash
+
+There are two opening moves: bootstrap the build once, then run Sprint 1.
+
+### Prompt A — bootstrap the build (paste once)
+
+> Read `AGENTS.md` and `docs/architecture/IMPLEMENTATION_ROADMAP.md` §15–§16. Scaffold a Gradle
+> (Kotlin DSL) multi-module project at the repo root: a pure-Kotlin `:domain` module and a
+> `:testing` module, with dependency direction per §16 — `:domain` has zero Android, LangGraph, SLM,
+> or RAG dependencies. Add the Gradle wrapper and a `libs.versions.toml` version catalog. Do **not**
+> implement any domain types yet — just a buildable, empty skeleton. Run `./gradlew build` to prove
+> it compiles, then stop and report exactly what you created.
+
+Check GLM's report: a `settings.gradle.kts`, a `:domain` and `:testing` module, a Gradle wrapper,
+and a green `./gradlew build`. Then open the folder in Android Studio and let it sync.
+
+### Prompt B — Sprint 1 (the real first coding step)
+
+Simplest: just type
+
+```text
+/sprint 1
+```
+
+That triggers the `aaos-sprint` loop (implementer → tester → guardian). If you'd rather be explicit,
+paste this instead:
+
+> Implement the First Implementation Sprint (roadmap §19), all in `:domain`, pure Kotlin. Build the
+> domain models (`Vehicle`, `VehicleCapability`, `VehicleProperty`, `VehicleState`, `VehicleZone`,
+> `VehicleCommand`, `VehicleCommandResult`, `VehicleEvent`, `VehicleError`, `VehiclePermission`,
+> `SafetyClassification`), the `VehicleAdapter` interface, `MockVehicleAdapter`, the capability
+> registry, the verification engine, and the policy engine — matching
+> `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` field-for-field (`schemaVersion: Int` on every wire
+> type, `UUID` ids, `Instant` timestamps, closed enums that reject unknown values). Write one unit
+> test per fail-closed invariant. No LLM, no Android, no RAG, no LangGraph. Run the tests, then hand
+> off to the tester and guardian.
+
+### After GLM reports
+
+- Read the **guardian's verdict**.
+  - `CLEAR TO PROCEED` → review the code (see §5), then `/sprint 2`.
+  - `ARCHITECTURE BLOCKER(S) FOUND` → let the loop route the fixes back to the implementer in a
+    *separate* turn, then re-audit. Don't let fixes land in the same turn that produced them.
+- If GLM ever asks to change a frozen boundary (a new `android.car` import outside
+  `:vehicle-integration`, a dependency in `:domain`, a safety-critical tool, a change to a wire
+  type), **stop and decide it yourself** — that's an Architecture Change Record, not a coding call.
+
+---
+
+## 5. Your reviewer checklist (after each sprint)
+
+You don't have to read every line of Kotlin, but check these — they're the things the freeze cares
+about most, and they're quick:
+
+- **Tests are green.** `./gradlew test` passes. If GLM says tests pass, glance at the run output.
+- **`:domain` stays pure.** No `import android.` anywhere in `:domain` (that only belongs in
+  `:vehicle-integration`, and not until Sprint 3).
+- **Wire types match the spec.** Every wire-boundary object has `schemaVersion: Int`; enums reject
+  unknown values instead of defaulting; the field names match
+  `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md`.
+- **No success wording without verification.** A command that wasn't verified isn't reported as
+  success; `CLOSE_MATCH` is a caveat, not success.
+- **The guardian actually ran** and you read its verdict — it's read-only, so it can't have quietly
+  fixed anything.
+
+---
+
+## Quick reference
+
+```text
+/sprint            # infer the current sprint and run implement → test → audit
+/sprint 1          # run a specific sprint
+./gradlew build    # does it compile? (Sprint 0)
+./gradlew test     # do the tests pass? (Sprints 1–2 need nothing more)
+```
+
+Key docs (all under `docs/architecture/`): `IMPLEMENTATION_ROADMAP.md` (sprint scopes, §15 module
+layout, §16 dependency direction, §18 build-order rules), `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md`
+(exact wire types/fields), `AAOS_AI_PLATFORM_FEASIBILITY_REPORT.md` (§9 in-car SLM candidates,
+§13–§14 hardware-free dev + emulator). Host/agent details are in `AGENTS.md` and
+`docs/AGENT_SETUP_PARITY.md`.

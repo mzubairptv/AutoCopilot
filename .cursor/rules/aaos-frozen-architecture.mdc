@@ -1,0 +1,174 @@
+---
+description: AAOS AI platform - frozen architecture, module dependency rules, the 10 Implementation Rules, fail-closed invariants, and the doc map. Always applies.
+globs:
+alwaysApply: true
+---
+
+# AAOS AI Platform — frozen architecture
+
+A generic, AI-first, fully local Android Automotive (AAOS) platform: an agent (not a chatbot)
+that controls vehicle functions through a deterministic, verified, fail-closed core, with an SLM
+for language understanding only. Urdu / Roman-Urdu / code-switch first-class. The architecture
+went through Phase 0 → 0.8 (Architecture Freeze) plus a post-freeze Interface/Schema/Contract
+Specification. **This repo currently contains the design docs and the agent setup — the Kotlin
+implementation starts at Sprint 1 of the roadmap.**
+
+The architecture is FROZEN. You implement inside boundaries that were already decided; you do not
+redesign them. `docs/architecture/` is the binding text — when this rule and a doc disagree, the
+doc wins.
+
+## Which doc answers which question
+
+All under `docs/architecture/` unless noted. All 11 files appear here; if a topic isn't in this
+table, it isn't in the docs.
+
+| Topic | Doc |
+|---|---|
+| What is frozen; the 10 Final Frozen Principles (§17); post-freeze change process (ACR, §15); deliverable list (§16) | `PHASE_0.8_ARCHITECTURE_FREEZE.md` |
+| Exact wire types, field names, state machines, MVP tool catalog (§3.1), EvalRecord | `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` |
+| Build order, sprints 1-9 (§19-§27, Sprint N = §(18+N)), milestones (§17), module layout (§15), dependency direction (§16), 10 rules (§30) | `IMPLEMENTATION_ROADMAP.md` |
+| Full system design; test architecture (Part 26); module decoupling (Part 27) | `PHASE_0_2_SYSTEM_ARCHITECTURE.md` |
+| Agent-not-chatbot (§2), split domain model (§6), vehicle context engine (§7), mandatory verification (§9), error model (§10), memory ≠ RAG (§17), offline guarantee (§20) | `PHASE_0_REFINEMENT.md` |
+| Voice/AI intelligence, Urdu dataset strategy, tolerance experiments (§15.3), partial-success wording (§15.5) | `PHASE_0.3_AI_AUTOMOTIVE_INTEGRATION_VOICE_INTELLIGENCE_ARCHITECTURE.md` |
+| RAG, 4 memory stores, context assembly | `PHASE_0.4_RAG_KNOWLEDGE_MEMORY_DATA.md` |
+| Safety / security / privacy defenses | `PHASE_0.5_SAFETY_SECURITY_PRIVACY.md` |
+| Benchmarks, latency budgets, eval methodology | `PHASE_0.6_EVALUATION_BENCHMARKING_RESEARCH.md` |
+| Audit, freeze-blocker smells (§19), finding vocabulary (§21), decision ledger (§20) | `PHASE_0.7_FINAL_CROSS_PHASE_ARCHITECTURE_AUDIT.md` |
+| Phase 0 grounding — feasibility answers (§3), AAOS/VHAL architecture (§4-§5), generic vehicle abstraction layer (§6), SLM candidates to benchmark (§9), Urdu strategy (§10), hardware-free dev + emulator (§13-§14), repos to study (§16), licensing (§17) | `AAOS_AI_PLATFORM_FEASIBILITY_REPORT.md` |
+| Accepted ADRs | `docs/adr/ADR_INDEX.md` |
+
+Freeze §16 names 12 consolidated deliverable files (`DOMAIN_MODEL.md`, `TOOL_PROTOCOL.md`, …) —
+their content is intentionally **not** duplicated as separate files; the table above maps each
+topic to the doc that already contains it.
+
+The copy of the phase docs under `../../system_design_phases/` is a **stale, incomplete archive**:
+no `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md`, and a differently-named Phase 0.3 file. Do not
+read it as a substitute for `docs/architecture/` and do not edit it.
+
+## The frozen layer spine (freeze §3)
+
+```text
+L1 Presentation
+L2 Interaction
+L3 Agent / Conversation      (LocalModelProvider, Context Assembler, LangGraph Orchestrator)
+L4 Knowledge & Memory        (RAG, Conversation/Preference/Vehicle Memory)
+L5 Tool / Action
+L6 Policy & Safety
+L7 Vehicle Domain
+L8 Vehicle Integration
+L9 AAOS / VHAL / OEM
+```
+
+Verification results flow back up into the agent response path (observe → verify → respond).
+
+## Module dependency direction (Phase 0.2 Part 27 — canonical)
+
+```text
+:app                 thin entry point, DI wiring, nothing else
+:ui                  L1 → :agent (read-only surfaces); NEVER :vehicle-integration
+:voice               L2 → :agent's turn API only
+:agent               L3 → :tooling, :memory, :rag; NEVER :vehicle-integration
+:rag                 L4 knowledge half → :domain only
+:memory              L4 memory half → :domain only
+:tooling             L5 → :domain only
+:safety              L6 → :domain only; nothing depends on :safety except :tooling/:domain callers
+                      and the vehicle-domain command-creation path
+:domain              L7 canonical domain model. Pure Kotlin, ZERO dependencies - no Android, no
+                      LangGraph, no SLM, no RAG framework, nothing from any layer above it
+:vehicle-integration L8 - the ONLY module allowed to import android.car; implements VehicleAdapter
+:testing             shared fixtures/utilities → :domain, nothing else production-facing
+```
+
+Every arrow points toward `:domain`, never away from it. This is a build-graph violation, not a
+style nit. `kotlinx.*` (coroutines, serialization) is pure Kotlin and allowed in `:domain`.
+
+Roadmap §15's `core/`-nested folder sketch is a non-binding implementation decision; Part 27's
+dependency rules are what bind.
+
+## The 10 Final Frozen Principles (freeze §17)
+
+```text
+1.  The SLM is not the authority.
+2.  Vehicle capability is determined by deterministic discovery.
+3.  RAG cannot override current vehicle capability/state.
+4.  Memory cannot override current vehicle truth.
+5.  LangGraph orchestrates; it does not authorize.
+6.  No safety-critical tools exist.
+7.  No vehicle success claim without verification.
+8.  AAOS details stay below the adapter boundary.
+9.  Core runtime remains local.
+10. Every major provider remains replaceable.
+```
+
+## The 10 Implementation Rules (roadmap §30)
+
+```text
+1.  Never bypass the architecture to make a demo work.
+2.  Never add an Android dependency to the domain module.
+3.  Never allow the SLM to directly execute tools.
+4.  Never let LangGraph bypass deterministic policy.
+5.  Never use RAG as a source of current vehicle truth.
+6.  Never claim vehicle success without verification.
+7.  Never select a production model without benchmarking.
+8.  Never add a cloud dependency to the core runtime.
+9.  Never expand MVP vehicle control into safety-critical domains.
+10. Record architectural changes through ADR/ACR rather than silently changing the design.
+```
+
+## The 10 freeze-blocker smells (Phase 0.7 §19 — any one stops a merge)
+
+```text
+LLM directly calling a vehicle API
+RAG used as live-state source
+vector memory used for fixed-schema preferences without justification
+LangGraph inside :domain
+AAOS imports inside :domain
+permission logic inside the SLM
+success response before verification
+unbounded agent loops
+network-required core runtime
+one generic error for every failure
+```
+
+## Fail-closed safety invariants (literal requirements, not aspirations)
+
+```text
+Unknown capability          -> DENY
+Unknown permission          -> DENY
+Invalid argument            -> DENY
+Stale required state        -> REFRESH / DENY
+Missing authorization       -> DENY
+Missing verification        -> NO SUCCESS CLAIM
+Safety-critical operation   -> NO TOOL (no catalog entry may ever exist for one - ADR-008)
+Expired command             -> DENY
+Replay detected             -> DENY
+```
+
+## Agent pipeline
+
+Implementation work flows through three subagents (the `aaos-sprint` skill orchestrates all three;
+the `sprint` skill kicks the loop off):
+
+1. **aaos-implementer** — writes Kotlin inside the frozen boundaries, one sprint at a time,
+   against the contract spec. Escalates rather than improvises past a boundary.
+2. **aaos-tester** — fills the frozen test architecture; deterministic-correctness tests and
+   SLM-quality evaluation are strictly separate tracks.
+3. **aaos-architecture-guardian** — read-only audit of the diff against the freeze doc, contract
+   spec, smell list, and ADRs; ends with `CLEAR TO PROCEED` or `ARCHITECTURE BLOCKER(S) FOUND`.
+
+Use the guardian proactively: after any sprint's implementation, before considering work done, and
+whenever a new module, dependency, or `android.car` import appears. Fixes for blockers go through
+the implementer in a separate turn — never patched in the same turn that produced them.
+
+## Hard rules (the short version — the docs are the binding text)
+
+- The architecture is frozen. Changes to any frozen boundary require an Architecture Change
+  Record (freeze §15) accepted by a human; items marked `DECIDED` are not relitigated.
+- Never implement sprints out of order or parallelize UI/SLM/RAG/voice/AAOS/LangGraph/memory
+  before the deterministic core is proven (roadmap §18). Sprint N is at roadmap §(18 + N); a
+  roadmap "Phase" (§3–§14) is a different, coarser numbering — not a sprint.
+- `:domain` stays dependency-free; `:vehicle-integration` is the only `android.car` importer.
+- No tool catalog entry may ever exist for a safety-critical operation (ADR-008).
+- Every wire-boundary object carries `schemaVersion: Int` and matches the contract spec exactly.
+- Closed enums reject unknown values; they never coerce them to a default (spec §0).
+- Code without verification has no success wording; `CLOSE_MATCH` is a caveat, not success.

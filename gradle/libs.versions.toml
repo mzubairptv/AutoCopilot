@@ -1,0 +1,13 @@
+[versions]
+kotlin = "2.4.10"
+kotlinxCoroutines = "1.10.2"
+
+[libraries]
+kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
+# kotlinx-coroutines is pure Kotlin and is therefore allowed inside :domain (Phase 0.2 Part 27).
+# It is needed there because contract spec §0 pins Flow<T> as the stream model, and the
+# VehicleAdapter interface (spec §12) exposes Flow<Value> from :domain.
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
