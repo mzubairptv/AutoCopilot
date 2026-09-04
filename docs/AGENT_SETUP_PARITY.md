@@ -21,7 +21,7 @@ sh tools/verify-setup.sh
 | `aaos-architecture` skill | `.claude/skills/aaos-architecture/SKILL.md` | `.cursor/skills/aaos-architecture/SKILL.md` | `.zcode/skills/aaos-architecture/SKILL.md` | `.verdent/skills/aaos-architecture/SKILL.md` |
 | `aaos-contract-spec` skill | `.claude/skills/aaos-contract-spec/SKILL.md` | `.cursor/skills/aaos-contract-spec/SKILL.md` | `.zcode/skills/aaos-contract-spec/SKILL.md` | `.verdent/skills/aaos-contract-spec/SKILL.md` |
 | `aaos-sprint` skill | `.claude/skills/aaos-sprint/SKILL.md` | `.cursor/skills/aaos-sprint/SKILL.md` | `.zcode/skills/aaos-sprint/SKILL.md` | `.verdent/skills/aaos-sprint/SKILL.md` |
-| `/sprint [N]` | `.claude/commands/sprint.md` | `.cursor/skills/sprint/SKILL.md` | `.zcode/commands/sprint.md` | `.verdent/skills/sprint/SKILL.md` (+ `commands/sprint.md` parity artifact) |
+| `/sprint [N]` | `.claude/commands/sprint.md` | `.cursor/skills/sprint/SKILL.md` | `.zcode/commands/sprint.md` | `.verdent/commands/sprint.md` (installed to `~/.verdent/commands/`) + `skills/sprint/SKILL.md` |
 | Permission guardrail | `.claude/settings.json` | *(none — see below)* | *(none — see below)* | *(none — see below)* |
 
 The three `SKILL.md` knowledge files are **byte-identical** across hosts: all four hosts use the
@@ -67,6 +67,15 @@ hot-reloaded; also manageable via Settings → Subagents), not from the project.
 are the repo's source of truth and must be copied there to take effect; `.verdent/skills/` is the
 project-level path Verdent scans for skills (the product spelling — a `.verdant/` directory would
 not be discovered).
+
+**Slash commands.** Verdent resolves a `/command` typed in the input box from its **command catalog**:
+built-ins (`init`, `compact`) + user commands from `~/.verdent/commands/*.md` + project commands
+from `<project>/.verdent/commands/*.md`. This is separate from the skills folder — a skill alone
+does not make `/sprint` work in the palette, and the command Map is snapshot at session start, so a
+newly added command file requires a session reload. The runnable entry is `.verdent/commands/sprint.md`
+and it is also installed to `~/.verdent/commands/sprint.md` (same pattern as subagents) so the
+command resolves in every session; `skills/sprint/SKILL.md` is the model-invocable wrapper for the
+same workflow.
 
 **Extra ZCode frontmatter.** `.zcode/agents/*.md` add `skills: [aaos-architecture,
 aaos-contract-spec]` (ZCode can pre-attach skills to a subagent) and `injectAgentsMd: true` so the

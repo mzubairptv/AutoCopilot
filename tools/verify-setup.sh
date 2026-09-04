@@ -206,12 +206,25 @@ done
 [ -f .claude/commands/sprint.md ]   || bad 'missing .claude/commands/sprint.md'
 [ -f .cursor/skills/sprint/SKILL.md ] || bad 'missing .cursor/skills/sprint/SKILL.md'
 [ -f .zcode/commands/sprint.md ]    || bad 'missing .zcode/commands/sprint.md'
+[ -f .verdent/commands/sprint.md ]  || bad 'missing .verdent/commands/sprint.md'
 [ -f .verdent/skills/sprint/SKILL.md ] || bad 'missing .verdent/skills/sprint/SKILL.md'
 grep -q '^disable-model-invocation:[ ]*true' .cursor/skills/sprint/SKILL.md ||
 	bad '.cursor/skills/sprint needs disable-model-invocation: true to act as a slash command'
 grep -q '^disable-model-invocation:[ ]*true' .verdent/skills/sprint/SKILL.md ||
 	bad '.verdent/skills/sprint needs disable-model-invocation: true to act as a slash command'
 ok '/sprint entry point present in all four hosts'
+
+# Verdent resolves /sprint from the user-level command catalog (~/.verdent/commands/) -
+# the repo copy is the source of truth, the installed copy must match it
+if [ -d "$HOME/.verdent" ]; then
+	[ -f "$HOME/.verdent/commands/sprint.md" ] ||
+		bad "missing $HOME/.verdent/commands/sprint.md (Verdent command catalog install)"
+	if diff -q .verdent/commands/sprint.md "$HOME/.verdent/commands/sprint.md" >/dev/null 2>&1; then
+		ok 'user-level /sprint command matches the repo copy'
+	else
+		bad "$HOME/.verdent/commands/sprint.md does not match .verdent/commands/sprint.md"
+	fi
+fi
 
 # each host needs an always-loaded entry point
 [ -f CLAUDE.md ] || bad 'missing CLAUDE.md (Claude Code entry point)'
