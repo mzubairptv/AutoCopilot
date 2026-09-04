@@ -502,13 +502,14 @@ interface EmbeddingProvider {
   embed(text: String) : List<Float>
 }
 
-interface VehicleAdapter {                              // pinned verbatim from Phase 0 §6 — no changes
+interface VehicleAdapter {                              // pinned verbatim from Phase 0 §6, plus ADR-019 D1's additive member
   getCapabilities() : List<VehicleCapability>
   getProperty(id: String) : Value
   setProperty(id: String, value: Value) : VehicleCommandResult
   subscribeToProperty(id: String) : Flow<Value>
+  subscriptionErrors : SharedFlow<VehicleError>        // ADR-019 D1: subscription-lifecycle and delivery errors ride a dedicated error stream; an error NEVER fabricates a Value (last-known-good retained)
   executeCommand(cmd: VehicleCommand) : VehicleCommandResult
-  getVehicleState() : VehicleStateSnapshot
+  getVehicleState() : VehicleStateSnapshot             // ADR-019 D2: whole-snapshot fail-closed — any per-property read failure fails the entire call, never a partial snapshot
 }
 
 interface AgentGraphPort {                               // Phase 0.8 §4–5's frozen LangGraph boundary
@@ -623,6 +624,13 @@ this only pins the record's own shape.
   operation, not bare structural copy; `:tooling` may hold a test-classpath-only edge to
   `:vehicle-integration`; the `IntentState` graph is forward-only through the pinned order;
   `verify: NONE` tools carry an inert `toleranceClass`.
+- **ADR-019** — Sprint 3 surfaced gaps, introduced and accepted via ACR
+  (`docs/adr/ADR-019-sprint-3-surfaced-gaps.md`): the `VehicleAdapter` port gains an additive
+  `subscriptionErrors: SharedFlow<VehicleError>` member — subscription errors ride a dedicated
+  stream and never fabricate a `Value` (last-known-good retained); `getVehicleState()` is pinned
+  whole-snapshot fail-closed (any per-property read failure fails the entire call, never a partial
+  snapshot); test-classpath-only edges between `:tooling` and `:vehicle-integration` are legal in
+  both directions (production arrows unchanged).
 
 ---
 

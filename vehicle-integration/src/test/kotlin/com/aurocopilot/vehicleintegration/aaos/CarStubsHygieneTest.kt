@@ -1,0 +1,87 @@
+package com.aurocopilot.vehicleintegration.aaos
+
+import android.car.Car
+import android.car.hardware.property.CarPropertyManager
+import android.content.Context
+import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
+import com.aurocopilot.domain.ErrorLayer
+import com.aurocopilot.domain.ErrorType
+import com.aurocopilot.domain.VehicleAdapterException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+
+/**
+ * carStubs hygiene (Sprint 3; feasibility §13-14; Phase 0.2 Part 26).
+ *
+ * The `carStubs` source set is BUILD-TIME-ONLY: package-faithful android.car stubs whose
+ * bodies ALWAYS THROW. These tests pin the two properties that make that design safe:
+ *
+ *  1. Nothing can fake a connection: every stub body throws, so any code path that reaches
+ *     a stub without an AAOS image fails loudly (never a silent fake success).
+ *  2. The stub exception hierarchy is AOSP-faithful — covered in [AaosExceptionMappingTest]
+ *     (the hierarchy is load-bearing for the adapter's typed catch arms).
+ *
+ * Visibility of the stubs is enforced STRUCTURALLY by Gradle (the source set exists only in
+ * the :vehicle-integration project, so no other module can even compile against it), by
+ * ModuleBoundaryTest's source-tree containment check in :testing, and by the jar-packaging
+ * check (the carStubs output is on compileClasspath only, never packaged into the module
+ * jar). See those layers for the compile-level story; this file pins the runtime
+ * fail-closed behaviour itself.
+ */
+class CarStubsHygieneTest {
+
+    @Test
+    fun `every stub CarPropertyManager method throws - nothing can fake a connection by accident`() {
+        val stub = CarPropertyManager()
+
+        assertFailsWith<UnsupportedOperationException> { stub.getPropertyList() }
+        assertFailsWith<UnsupportedOperationException> { stub.isPropertyAvailable(0, 0) }
+        assertFailsWith<UnsupportedOperationException> { stub.getProperty(Float::class.java, 0, 0) }
+        assertFailsWith<UnsupportedOperationException> { stub.setProperty(Float::class.java, 0, 0, 1.0f) }
+        assertFailsWith<UnsupportedOperationException> {
+            stub.registerCallback(
+                object : android.car.hardware.property.CarPropertyEventCallback {
+                    override fun onChangeEvent(value: android.car.hardware.CarPropertyValue<*>) = Unit
+                    override fun onErrorEvent(propertyId: Int, areaId: Int) = Unit
+                },
+                0,
+                1.0f,
+            )
+        }
+        assertFailsWith<UnsupportedOperationException> {
+            stub.unregisterCallback(
+                object : android.car.hardware.property.CarPropertyEventCallback {
+                    override fun onChangeEvent(value: android.car.hardware.CarPropertyValue<*>) = Unit
+                    override fun onErrorEvent(propertyId: Int, areaId: Int) = Unit
+                },
+            )
+        }
+    }
+
+    @Test
+    fun `Car_createCar can never succeed off an AAOS image (JVM or non-automotive)`() {
+        val error = assertFailsWith<UnsupportedOperationException> { Car.createCar(Context()) }
+        // The message points at the real fix: an AAOS image, not a workaround.
+        kotlin.test.assertTrue(error.message!!.contains("AAOS image"))
+    }
+
+    @Test
+    fun `AaosCarConnection fails closed on the JVM with a structured L8 VEHICLE_ERROR - never a manager, never null`() {
+        val error = assertFailsWith<VehicleAdapterException> {
+            AaosCarConnection(Context()).open()
+        }
+        assertIs<com.aurocopilot.domain.VehicleError>(error.error)
+        assertNull(error.error.correlationId)
+        // The connection error is a wire-boundary object: schemaVersion + layer pinned (spec §0/§6).
+        assertEquals(CURRENT_SCHEMA_VERSION, error.error.schemaVersion)
+        assertEquals(ErrorLayer.L8, error.error.layer)
+        assertEquals(ErrorType.VEHICLE_ERROR, error.error.type)
+        kotlin.test.assertTrue(
+            error.error.internalDetail.contains("Car.createCar"),
+            "internalDetail names the failing handshake step",
+        )
+    }
+}

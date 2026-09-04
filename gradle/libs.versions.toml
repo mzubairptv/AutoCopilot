@@ -8,6 +8,11 @@ kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotl
 # It is needed there because contract spec §0 pins Flow<T> as the stream model, and the
 # VehicleAdapter interface (spec §12) exposes Flow<Value> from :domain.
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
+# kotlinx-serialization (pure Kotlin) decodes the SLM's structured-output JSON envelope in
+# :agent's structured-generation path (Sprint 4). Kept OUT of :domain — :domain has no need
+# for a JSON runtime (its wire shapes are Kotlin classes by design, ADR-016).
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version = "1.7.3" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

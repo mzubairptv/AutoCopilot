@@ -1,6 +1,7 @@
 package com.aurocopilot.domain
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
 
 /**
  * The single point of contact with a vehicle backend (mock / AAOS / OEM) — contract spec §12,
@@ -32,6 +33,25 @@ interface VehicleAdapter {
 
     /** Reactive stream of values for property [id] (spec §0 pins Flow<T> as the stream model). */
     fun subscribeToProperty(id: String): Flow<Value>
+
+    /**
+     * Dedicated error stream for subscription lifecycle and delivery failures (ADR-019 D1,
+     * additive `:domain` port change authorized by that record; accepted 2026-09-04).
+     *
+     * Contract (ADR-019 D1):
+     *  - every adapter implementation — [com.aurocopilot.domain.VehicleAdapter]
+     *    implementations such as the mock, the AAOS adapter, and any future adapter — must
+     *    surface subscription-lifecycle and delivery errors (e.g. onErrorEvent, a
+     *    non-AVAILABLE CarPropertyValue status on a change callback, a malformed callback
+     *    payload) on THIS stream;
+     *  - a subscription error NEVER fabricates or emits a [Value]: the last-known-good value
+     *    is retained and remains queryable via [getProperty];
+     *  - consumers that care about truth must subscribe to BOTH streams — the value stream
+     *    alone is not a truthfulness guarantee;
+     *  - no multi-consumer replay guarantee beyond SharedFlow defaults (no buffer/replay
+     *    pinning — that is a runtime concern, not a contract).
+     */
+    val subscriptionErrors: SharedFlow<VehicleError>
 
     /** ACK/NACK-level execution of a fully-formed [VehicleCommand] (authorizationRef required upstream). */
     fun executeCommand(cmd: VehicleCommand): VehicleCommandResult

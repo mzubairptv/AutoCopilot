@@ -6,12 +6,46 @@ plugins {
 
 // Phase 0.2 Part 27: :vehicle-integration (L8) is the module that holds VehicleAdapter
 // implementations (Mock/AAOS/OEM) and is the ONLY module that may ever import android.car.
-// In Sprint 1 it contains only the pure-Kotlin MockVehicleAdapter; the android.car-dependent
-// AAOSVehicleAdapter arrives in Sprint 3 (roadmap §21). `api` so that consumers of the mock
-// see the :domain types used in its signatures.
+// In Sprint 1 it contained only the pure-Kotlin MockVehicleAdapter; Sprint 3 (roadmap §21)
+// adds the android.car-dependent AAOSVehicleAdapter, the Fake VHAL (FakeVehicleHardware,
+// feasibility §5), and the CarPropertyManager integration path.
+//
+// android.car is NOT in the public SDK (feasibility §13-14). For local Gradle builds the
+// module compiles against a BUILD-TIME-ONLY stub source set (`carStubs`, see below) that we
+// own; the stub classes are never packaged into the module jar, and on an AAOS emulator
+// image the real android.car classes (provided by the system image) satisfy the same
+// symbols at runtime. The stub source set must never leak into any other module.
+//
+// `api` for :domain so that consumers of the mock/AAOS adapters see the :domain types used
+// in their signatures.
+val carStubs = sourceSets.create("carStubs") {
+    // Sources live in src/carStubs/kotlin (package android.car.* / android.content.*).
+    // BUILD-TIME-ONLY: compileOnly for main, test-classpath-only for tests.
+}
+
+sourceSets {
+    named("main") {
+        // Resolve the android.car imports at compile time WITHOUT packaging the stubs:
+        // compileClasspath only — the jar task packages main's output, which excludes
+        // carStubs entirely.
+        compileClasspath += carStubs.output
+    }
+}
+
 dependencies {
     api(project(":domain"))
+    // Test-only: Sprint 3's JVM tests drive the CarPropertyManager path through a test
+    // double that SUBCLASSES the stub CarPropertyManager, so the stub classes must be on
+    // the test compile AND runtime classpath. Still build-time-only — nothing outside
+    // :vehicle-integration sees them.
+    testImplementation(carStubs.output)
     testImplementation(libs.kotlin.test)
+    // TEST-ONLY (mirrors :tooling's own testImplementation(project(":vehicle-integration"))):
+    // the roadmap §21 architectural proof must run the SAME deterministic L5 pipeline as
+    // Sprint 2 (ToolRegistry / IntentValidator / mock SLM / CommandLifecycleTracker) against
+    // the AAOS adapter. :tooling stays OUT of the production classpath of this module —
+    // the Part 27 dependency direction is untouched.
+    testImplementation(project(":tooling"))
 }
 
 // Keep the Java compile tasks aligned with the Kotlin jvmTarget (17); see :domain note.

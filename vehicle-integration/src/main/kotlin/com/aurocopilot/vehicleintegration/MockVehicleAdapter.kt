@@ -28,6 +28,7 @@ import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -49,8 +50,9 @@ import kotlinx.coroutines.flow.StateFlow
  *    command lifecycle (roadmap §20, Sprint 2), not by this mock.
  *
  * Mock-only harness surface (not part of the pinned VehicleAdapter contract, spec §12):
- * [events] and [recentErrorsSnapshot] exist so fixtures can observe emitted events and the
- * structured errors behind `errorRef` values.
+ * [events], [recentErrorsSnapshot], and [injectSubscriptionError] (ADR-019 D1 scripting)
+ * exist so fixtures can observe emitted events, the structured errors behind `errorRef`
+ * values, and subscription-error scenarios.
  *
  * @param clock injectable time source for deterministic tests
  * @param idGenerator injectable UUID source for deterministic tests
@@ -94,6 +96,15 @@ class MockVehicleAdapter(
     private val _events =
         MutableSharedFlow<VehicleEvent>(replay = 0, extraBufferCapacity = EVENT_BUFFER_CAPACITY)
 
+    /**
+     * ADR-019 D1: subscription-lifecycle and delivery errors ride this dedicated stream.
+     * Scripted via [injectSubscriptionError]; an emission here NEVER touches the value
+     * flows or [currentValues] — the last-known-good value is retained and stays readable
+     * via [getProperty].
+     */
+    private val _subscriptionErrors =
+        MutableSharedFlow<VehicleError>(replay = 0, extraBufferCapacity = EVENT_BUFFER_CAPACITY)
+
     private val recentErrors: MutableList<VehicleError> = mutableListOf()
 
     /** Mock-only: successful property changes emitted as [VehicleEvent]s (correlationId null: unsolicited). */
@@ -116,6 +127,45 @@ class MockVehicleAdapter(
         synchronized(lock) {
             requireTracked(id, context = "subscribeToProperty")
             return propertyFlows.getValue(id)
+        }
+    }
+
+    override val subscriptionErrors: SharedFlow<VehicleError>
+        get() = _subscriptionErrors
+
+    /**
+     * Mock-only harness surface (ADR-019 D1 test scripting): emits a subscription error for
+     * the already-tracked property [propertyId] onto [subscriptionErrors]. Fail-closed:
+     *
+     *  - an unknown property id throws [VehicleAdapterException] (the mock never invents a
+     *    property that was not subscribed/discovered);
+     *  - the value flow and stored value are deliberately untouched — a subscription error
+     *    NEVER fabricates a Value (last-known-good retained);
+     *  - a failed emission (error-stream buffer exhausted) throws rather than silently
+     *    dropping the error (Part 21 no-silent-failure invariant).
+     *
+     * @param type the canonical error type — defaults to [ErrorType.VEHICLE_ERROR]
+     */
+    fun injectSubscriptionError(
+        propertyId: String,
+        detail: String,
+        type: ErrorType = ErrorType.VEHICLE_ERROR,
+        correlationId: UUID? = null,
+    ) {
+        val error: VehicleError
+        synchronized(lock) {
+            requireTracked(propertyId, context = "injectSubscriptionError")
+            error = newError(
+                type = type,
+                detail = "injectSubscriptionError(${propertyId}): $detail",
+                correlationId = correlationId,
+            )
+        }
+        if (!_subscriptionErrors.tryEmit(error)) {
+            throw IllegalStateException(
+                "MockVehicleAdapter: subscription-error emission for '$propertyId' was " +
+                    "dropped (error-stream buffer exhausted) — refusing to fail silently"
+            )
         }
     }
 

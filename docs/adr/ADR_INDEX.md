@@ -35,6 +35,7 @@ Phase 0.7's fourteen").
 | [ADR-016](ADR-016-map-string-value-arguments.md) | `Map<String, Value>` argument shapes | this directory |
 | [ADR-017](ADR-017-close-match-state.md) | `CLOSE_MATCH` verification state | this directory |
 | [ADR-018](ADR-018-sprint-2-contract-clarifications.md) | Sprint 2 contract clarifications (VehicleZone set; §13.1 DENIED attachment + VERIFYING→EXECUTION_FAILED; VerificationRecord observation seam; :tooling test-only edge; IntentState graph; verify:NONE toleranceClass) | this directory |
+| [ADR-019](ADR-019-sprint-3-surfaced-gaps.md) | Sprint 3 surfaced gaps (subscription error stream on the adapter port; whole-snapshot fail-closed getVehicleState; test-classpath edges legal both directions :tooling ↔ :vehicle-integration) | this directory |
 
 ## Adding a new ADR / ACR
 
