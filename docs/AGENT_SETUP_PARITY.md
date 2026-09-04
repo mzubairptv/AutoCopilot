@@ -1,8 +1,8 @@
-# Agent setup parity across the three hosts
+# Agent setup parity across the four hosts
 
-The same three subagents and three knowledge skills are installed for Claude Code, Cursor, and
-ZCode. None of the three can read another's configuration in full, so each host gets a complete
-standalone copy rather than a pointer.
+The same three subagents and three knowledge skills are installed for Claude Code, Cursor, ZCode,
+and Verdent. None of the hosts can read another's configuration in full, so each host gets a
+complete standalone copy rather than a pointer.
 
 **`.claude/` is canonical.** Edit it first, mirror second, then run:
 
@@ -12,19 +12,19 @@ sh tools/verify-setup.sh
 
 ## File mapping
 
-| Concept | Claude Code | Cursor | ZCode |
-|---|---|---|---|
-| Always-loaded project instructions | `CLAUDE.md` | `.cursor/rules/aaos-frozen-architecture.mdc` (`alwaysApply: true`) + `AGENTS.md` | `AGENTS.md` |
-| `aaos-implementer` | `.claude/agents/aaos-implementer.md` | `.cursor/agents/aaos-implementer.md` | `.zcode/agents/aaos-implementer.md` |
-| `aaos-tester` | `.claude/agents/aaos-tester.md` | `.cursor/agents/aaos-tester.md` | `.zcode/agents/aaos-tester.md` |
-| `aaos-architecture-guardian` | `.claude/agents/aaos-architecture-guardian.md` | `.cursor/agents/aaos-architecture-guardian.md` | `.zcode/agents/aaos-architecture-guardian.md` |
-| `aaos-architecture` skill | `.claude/skills/aaos-architecture/SKILL.md` | `.cursor/skills/aaos-architecture/SKILL.md` | `.zcode/skills/aaos-architecture/SKILL.md` |
-| `aaos-contract-spec` skill | `.claude/skills/aaos-contract-spec/SKILL.md` | `.cursor/skills/aaos-contract-spec/SKILL.md` | `.zcode/skills/aaos-contract-spec/SKILL.md` |
-| `aaos-sprint` skill | `.claude/skills/aaos-sprint/SKILL.md` | `.cursor/skills/aaos-sprint/SKILL.md` | `.zcode/skills/aaos-sprint/SKILL.md` |
-| `/sprint [N]` | `.claude/commands/sprint.md` | `.cursor/skills/sprint/SKILL.md` | `.zcode/commands/sprint.md` |
-| Permission guardrail | `.claude/settings.json` | *(none — see below)* | *(none — see below)* |
+| Concept | Claude Code | Cursor | ZCode | Verdent |
+|---|---|---|---|---|
+| Always-loaded project instructions | `CLAUDE.md` | `.cursor/rules/aaos-frozen-architecture.mdc` (`alwaysApply: true`) + `AGENTS.md` | `AGENTS.md` | `AGENTS.md` |
+| `aaos-implementer` | `.claude/agents/aaos-implementer.md` | `.cursor/agents/aaos-implementer.md` | `.zcode/agents/aaos-implementer.md` | `.verdent/agents/aaos-implementer.md` (installed to `~/.verdent/subagents/`) |
+| `aaos-tester` | `.claude/agents/aaos-tester.md` | `.cursor/agents/aaos-tester.md` | `.zcode/agents/aaos-tester.md` | `.verdent/agents/aaos-tester.md` (installed to `~/.verdent/subagents/`) |
+| `aaos-architecture-guardian` | `.claude/agents/aaos-architecture-guardian.md` | `.cursor/agents/aaos-architecture-guardian.md` | `.zcode/agents/aaos-architecture-guardian.md` | `.verdent/agents/aaos-architecture-guardian.md` (installed to `~/.verdent/subagents/`) |
+| `aaos-architecture` skill | `.claude/skills/aaos-architecture/SKILL.md` | `.cursor/skills/aaos-architecture/SKILL.md` | `.zcode/skills/aaos-architecture/SKILL.md` | `.verdent/skills/aaos-architecture/SKILL.md` |
+| `aaos-contract-spec` skill | `.claude/skills/aaos-contract-spec/SKILL.md` | `.cursor/skills/aaos-contract-spec/SKILL.md` | `.zcode/skills/aaos-contract-spec/SKILL.md` | `.verdent/skills/aaos-contract-spec/SKILL.md` |
+| `aaos-sprint` skill | `.claude/skills/aaos-sprint/SKILL.md` | `.cursor/skills/aaos-sprint/SKILL.md` | `.zcode/skills/aaos-sprint/SKILL.md` | `.verdent/skills/aaos-sprint/SKILL.md` |
+| `/sprint [N]` | `.claude/commands/sprint.md` | `.cursor/skills/sprint/SKILL.md` | `.zcode/commands/sprint.md` | `.verdent/skills/sprint/SKILL.md` (+ `commands/sprint.md` parity artifact) |
+| Permission guardrail | `.claude/settings.json` | *(none — see below)* | *(none — see below)* | *(none — see below)* |
 
-The three `SKILL.md` knowledge files are **byte-identical** across hosts: all three hosts use the
+The three `SKILL.md` knowledge files are **byte-identical** across hosts: all four hosts use the
 same `name` + `description` frontmatter for skills, so there is nothing to translate. Diff them; if
 they differ, something drifted.
 
@@ -42,10 +42,12 @@ equivalent, since Cursor treats `AGENTS.md` as one input among several rather th
 | Claude Code | `tools:` omits `Write` and `Edit` |
 | Cursor | `readonly: true` — Cursor's agent frontmatter has no `tools` field at all |
 | ZCode | `tools:` omits `Write`/`Edit`, plus an explicit `disallowedTools: [Write, Edit]` |
+| Verdent | role prose only — Verdent's subagent schema has no `tools` field, so the guardian's body says "You are a read-only auditor by role" instead |
 
 Because Cursor has no `tools` field, the guardian's body says "You run `readonly` for a reason"
-there and "You have no `Edit`/`Write` tool for a reason" in the other two. That sentence is the
-only intentional prose difference between the three copies of that agent.
+there and "You have no `Edit`/`Write` tool for a reason" in the other two; Verdent's copy says
+"You are a read-only auditor by role" instead. That sentence is the only intentional prose
+difference between the copies of that agent.
 
 **Model selection.**
 
@@ -54,21 +56,29 @@ only intentional prose difference between the three copies of that agent.
 | Claude Code | `model: sonnet` (implementer, tester), `model: opus` (guardian) | The audit role benefits from the stronger model; implementation is throughput work. |
 | Cursor | `model: inherit` | Cursor's default; the user's session model choice wins. |
 | ZCode | *omitted entirely* | This install's provider family is GLM-5.3 / GLM-5.3-Flash / GLM-5-Turbo with model-dependent reasoning variants. A hardcoded `sonnet`/`opus` would be meaningless, and a wrong `thoughtLevel` value is worse than none — so both `model` and `thoughtLevel` are left unset to inherit the session model. |
+| Verdent | *omitted entirely* | Same reasoning as ZCode — leaving `model` unset inherits the session model instead of pinning a provider-specific one. |
 
 **To-do tooling.** Claude Code and ZCode both have a `TodoWrite` tool and the agent bodies name it.
-Cursor's copies say "your to-do list" instead.
+Cursor's copies say "your to-do list" instead. Verdent's copies also say "your to-do list" —
+tool-agnostic, since the to-do mechanism is session-internal.
+
+**Subagent location.** Verdent loads custom subagents from the **user level** (`~/.verdent/subagents/`,
+hot-reloaded; also manageable via Settings → Subagents), not from the project. `.verdent/agents/*.md`
+are the repo's source of truth and must be copied there to take effect; `.verdent/skills/` is the
+project-level path Verdent scans for skills (the product spelling — a `.verdant/` directory would
+not be discovered).
 
 **Extra ZCode frontmatter.** `.zcode/agents/*.md` add `skills: [aaos-architecture,
 aaos-contract-spec]` (ZCode can pre-attach skills to a subagent) and `injectAgentsMd: true` so the
-subagent inherits `AGENTS.md`. Claude Code and Cursor load skills by description-matching instead,
-so there is no equivalent field to mirror.
+subagent inherits `AGENTS.md`. Claude Code, Cursor, and Verdent load skills by
+description-matching instead, so there is no equivalent field to mirror.
 
 **Permission guardrail.** `.claude/settings.json` puts `docs/architecture/**` writes behind an
 `ask` prompt and denies the `../../system_design_phases/` archive outright. That is the ACR
-requirement (freeze §15) expressed as a permission rule. Cursor and ZCode have their own
+requirement (freeze §15) expressed as a permission rule. Cursor, ZCode, and Verdent have their own
 permission systems with different schemas; rather than guess at them, `AGENTS.md` states the rule
-in prose and both hosts' agents are told to ask before editing a frozen doc. **If you work in
-Cursor or ZCode, that gate is advisory, not enforced.**
+in prose and all hosts' agents are told to ask before editing a frozen doc. **If you work in
+Cursor, ZCode, or Verdent, that gate is advisory, not enforced.**
 
 ## Drift control
 
@@ -77,8 +87,8 @@ This repo is not under version control, so nothing catches a half-finished mirro
 
 1. every `*.md` doc path referenced anywhere in the setup resolves on disk;
 2. every agent/skill/command/rule file has parseable frontmatter with the keys its host requires;
-3. all three hosts expose the same 3 agents and 3 skills, by name;
+3. all four hosts expose the same 3 agents and 3 skills, by name;
 4. every file in `docs/architecture/` appears in at least one doc-map table.
 
-It does not check prose equality — the differences above are legitimate. If you add a fourth agent
-or a fourth skill, add it to all three hosts in the same sitting; the script will fail until you do.
+It does not check prose equality — the differences above are legitimate. If you add a fifth agent
+or a fourth skill, add it to all four hosts in the same sitting; the script will fail until you do.

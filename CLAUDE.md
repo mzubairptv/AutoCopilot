@@ -17,19 +17,21 @@ Kotlin implementation starts at Sprint 1 of the roadmap.**
   settings.json           writes to docs/architecture/** prompt; the archive is denied
 .cursor/      the same 3 agents + 3 skills in Cursor-native form, plus an always-apply rule
 .zcode/       the same 3 agents + 3 skills + /sprint in ZCode-native form
-AGENTS.md     host-neutral entry point (ZCode, Cursor, Codex) — parity with this file
+.verdent/     the same 3 agents + 3 skills + /sprint in Verdent-native form (subagents also
+              installed to ~/.verdent/subagents/)
+AGENTS.md     host-neutral entry point (ZCode, Cursor, Codex, Verdent) — parity with this file
 docs/
   architecture/   the frozen phase docs (canonical source of truth - see map below)
   adr/            ADR_INDEX.md + post-freeze ADRs 015-017
-  AGENT_SETUP_PARITY.md   what maps to what across the three hosts, and what differs
+  AGENT_SETUP_PARITY.md   what maps to what across the four hosts, and what differs
 tools/
   verify-setup.sh         checks doc paths, frontmatter, and cross-host parity
 ```
 
 All paths in agent prompts and skills are relative to this folder (the project root).
 
-`.claude/` is **canonical**: edit it first, then mirror into `.cursor/` and `.zcode/`, then run
-`sh tools/verify-setup.sh`. See `docs/AGENT_SETUP_PARITY.md`.
+`.claude/` is **canonical**: edit it first, then mirror into `.cursor/`, `.zcode/`, and `.verdent/`,
+then run `sh tools/verify-setup.sh`. See `docs/AGENT_SETUP_PARITY.md`.
 
 The copy of the phase docs under `..\..\system_design_phases\` is a **stale, incomplete archive**,
 not just a read-only one: it has no `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` at all, and its

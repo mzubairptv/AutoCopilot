@@ -2,7 +2,8 @@
 
 A complete agent setup for the AAOS AI platform: three specialized subagents, three knowledge
 skills, a `/sprint` command, and the frozen architecture docs they all work from. Installed for
-**three hosts** — Claude Code (`.claude/`), Cursor (`.cursor/`), and ZCode (`.zcode/`).
+**four hosts** — Claude Code (`.claude/`), Cursor (`.cursor/`), ZCode (`.zcode/`), and Verdent
+(`.verdent/`).
 
 ## What's installed
 
@@ -17,11 +18,11 @@ skills, a `/sprint` command, and the frozen architecture docs they all work from
 | `/sprint [N]` | `.claude/commands/` | Kicks off the sprint loop; with no argument it infers the current sprint from roadmap + codebase state. |
 | `settings.json` | `.claude/` | Writes to `docs/architecture/**` prompt for approval (that's the ACR requirement in permission form); the stale archive is denied outright. |
 | `CLAUDE.md` | repo root | Loaded every session by Claude Code: doc map, agent pipeline, hard rules. |
-| `AGENTS.md` | repo root | The same, host-neutral — read by ZCode, Cursor, and Codex, none of which read `CLAUDE.md`. |
+| `AGENTS.md` | repo root | The same, host-neutral — read by ZCode, Cursor, Codex, and Verdent, none of which read `CLAUDE.md`. |
 | `GETTING_STARTED.md` | repo root | Human onboarding playbook: the sprint ladder, UI tools, step-by-step Android Studio setup, and the first prompts to GLM. |
 | `docs/architecture/` | `docs/` | The 11 frozen phase docs — the single source of truth. |
 | `docs/adr/` | `docs/` | `ADR_INDEX.md` plus post-freeze ADR-015/016/017. |
-| `docs/AGENT_SETUP_PARITY.md` | `docs/` | What maps to what across the three hosts, what differs, and why. |
+| `docs/AGENT_SETUP_PARITY.md` | `docs/` | What maps to what across the four hosts, what differs, and why. |
 | `tools/verify-setup.sh` | `tools/` | Checks that doc paths resolve, frontmatter parses, and the hosts stay in parity. |
 
 ## Usage
@@ -44,18 +45,18 @@ Typical loop for a sprint: `aaos-implementer` writes the code → `aaos-tester` 
 tests → `aaos-architecture-guardian` audits the diff → blockers route back to the implementer in
 a separate turn. Nothing is "finished" without a `CLEAR TO PROCEED`.
 
-## Three hosts
+## Four hosts
 
-The same 3 agents and 3 skills exist in all three hosts, in each host's native format, because
+The same 3 agents and 3 skills exist in all four hosts, in each host's native format, because
 none of them can read another's config:
 
-| | Claude Code | Cursor | ZCode |
-|---|---|---|---|
-| Entry point | `CLAUDE.md` | `.cursor/rules/aaos-frozen-architecture.mdc` (always-apply) + `AGENTS.md` | `AGENTS.md` |
-| Agents | `.claude/agents/*.md` | `.cursor/agents/*.md` | `.zcode/agents/*.md` |
-| Skills | `.claude/skills/<n>/SKILL.md` | `.cursor/skills/<n>/SKILL.md` | `.zcode/skills/<n>/SKILL.md` |
-| `/sprint` | `.claude/commands/sprint.md` | `.cursor/skills/sprint/` (`disable-model-invocation: true`) | `.zcode/commands/sprint.md` |
-| Read-only guardian | tool list omits `Write`/`Edit` | `readonly: true` (Cursor has no `tools` field) | `tools` list omits `Write`/`Edit` |
+| | Claude Code | Cursor | ZCode | Verdent |
+|---|---|---|---|---|
+| Entry point | `CLAUDE.md` | `.cursor/rules/aaos-frozen-architecture.mdc` (always-apply) + `AGENTS.md` | `AGENTS.md` | `AGENTS.md` |
+| Agents | `.claude/agents/*.md` | `.cursor/agents/*.md` | `.zcode/agents/*.md` | `.verdent/agents/*.md` (installed to `~/.verdent/subagents/`) |
+| Skills | `.claude/skills/<n>/SKILL.md` | `.cursor/skills/<n>/SKILL.md` | `.zcode/skills/<n>/SKILL.md` | `.verdent/skills/<n>/SKILL.md` |
+| `/sprint` | `.claude/commands/sprint.md` | `.cursor/skills/sprint/` (`disable-model-invocation: true`) | `.zcode/commands/sprint.md` | `.verdent/skills/sprint/` (`disable-model-invocation: true`) |
+| Read-only guardian | tool list omits `Write`/`Edit` | `readonly: true` (Cursor has no `tools` field) | `tools` list omits `Write`/`Edit` | role prose (no `tools` field) |
 
 `.claude/` is canonical. Edit it first, mirror second, then run:
 

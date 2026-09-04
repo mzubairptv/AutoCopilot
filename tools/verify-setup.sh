@@ -4,7 +4,7 @@
 # Four check groups:
 #   1. every *.md path referenced by the setup resolves on disk
 #   2. every agent/skill/command/rule file has parseable frontmatter with its host's required keys
-#   3. all three hosts expose the same 3 agents and 3 skills, by name
+#   3. all four hosts expose the same 3 agents and 3 skills, by name
 #   4. every file in docs/architecture/ appears in at least one doc-map table
 #
 # It deliberately does NOT compare prose across hosts — see docs/AGENT_SETUP_PARITY.md for the
@@ -43,7 +43,7 @@ LANGGRAPH_ORCHESTRATION.md
 ARCHITECTURE.md
 '
 
-SCAN='.claude .cursor .zcode CLAUDE.md AGENTS.md README.md GETTING_STARTED.md docs/AGENT_SETUP_PARITY.md'
+SCAN='.claude .cursor .zcode .verdent CLAUDE.md AGENTS.md README.md GETTING_STARTED.md docs/AGENT_SETUP_PARITY.md'
 
 # ---------------------------------------------------------------- 1. doc paths resolve
 head_ '1. referenced *.md paths resolve'
@@ -129,15 +129,25 @@ for c in .zcode/commands/*.md; do
 	check_fm "$c" description
 done
 
+for a in .verdent/agents/*.md; do
+	check_fm "$a" name description
+done
+for s in .verdent/skills/*/SKILL.md; do
+	check_fm "$s" name description
+done
+for c in .verdent/commands/*.md; do
+	check_fm "$c" description
+done
+
 # frontmatter name: must equal the filename, or the host resolves the wrong agent
-for a in .claude/agents/*.md .cursor/agents/*.md .zcode/agents/*.md; do
+for a in .claude/agents/*.md .cursor/agents/*.md .zcode/agents/*.md .verdent/agents/*.md; do
 	want=$(basename "$a" .md)
 	got=$(sed -n 's/^name:[ ]*//p' "$a" | head -n 1 | tr -d '"'"'"' \r')
 	if [ "$want" != "$got" ]; then
 		bad "$a: frontmatter name '$got' != filename '$want'"
 	fi
 done
-for s in .claude/skills/*/SKILL.md .cursor/skills/*/SKILL.md .zcode/skills/*/SKILL.md; do
+for s in .claude/skills/*/SKILL.md .cursor/skills/*/SKILL.md .zcode/skills/*/SKILL.md .verdent/skills/*/SKILL.md; do
 	want=$(basename "$(dirname "$s")")
 	got=$(sed -n 's/^name:[ ]*//p' "$s" | head -n 1 | tr -d '"'"'"' \r')
 	if [ "$want" != "$got" ]; then
@@ -153,10 +163,14 @@ grep -q '^readonly:[ ]*true' .cursor/agents/aaos-architecture-guardian.md ||
 	bad '.cursor guardian is missing readonly: true'
 grep -q '^tools:.*Write' .zcode/agents/aaos-architecture-guardian.md &&
 	bad '.zcode guardian has Write in tools'
-ok 'guardian is read-only in all three hosts'
+grep -q '^tools:.*Write' .verdent/agents/aaos-architecture-guardian.md &&
+	bad '.verdent guardian has Write in tools'
+grep -qi 'read.only' .verdent/agents/aaos-architecture-guardian.md ||
+	bad '.verdent guardian is missing a read-only declaration'
+ok 'guardian is read-only in all four hosts'
 
 # ---------------------------------------------------------------- 3. cross-host parity
-head_ '3. all three hosts expose the same agents and skills'
+head_ '3. all four hosts expose the same agents and skills'
 
 agents_of() { find "$1/agents" -maxdepth 1 -name '*.md' 2>/dev/null | sed 's|.*/||; s|\.md$||' | sort; }
 skills_of() { find "$1/skills" -maxdepth 2 -name 'SKILL.md' 2>/dev/null | sed 's|.*/\([^/]*\)/SKILL.md$|\1|' | sort; }
@@ -164,16 +178,20 @@ skills_of() { find "$1/skills" -maxdepth 2 -name 'SKILL.md' 2>/dev/null | sed 's
 agents_of .claude > "$TMP/a-claude"
 agents_of .cursor > "$TMP/a-cursor"
 agents_of .zcode  > "$TMP/a-zcode"
+agents_of .verdent > "$TMP/a-verdent"
 
 # 'sprint' in .cursor/skills is Cursor's slash-command equivalent, not a knowledge skill
 skills_of .claude                       > "$TMP/s-claude"
 skills_of .cursor | grep -vx 'sprint'   > "$TMP/s-cursor"
 skills_of .zcode                        > "$TMP/s-zcode"
+skills_of .verdent | grep -vx 'sprint'  > "$TMP/s-verdent"
 
 for pair in 'a-claude a-cursor agents:claude-vs-cursor' \
             'a-claude a-zcode  agents:claude-vs-zcode' \
+            'a-claude a-verdent agents:claude-vs-verdent' \
             's-claude s-cursor skills:claude-vs-cursor' \
-            's-claude s-zcode  skills:claude-vs-zcode'; do
+            's-claude s-zcode  skills:claude-vs-zcode' \
+            's-claude s-verdent skills:claude-vs-verdent'; do
 	# shellcheck disable=SC2086
 	set -- $pair
 	if diff -u "$TMP/$1" "$TMP/$2" > "$TMP/d" 2>&1; then
@@ -188,16 +206,19 @@ done
 [ -f .claude/commands/sprint.md ]   || bad 'missing .claude/commands/sprint.md'
 [ -f .cursor/skills/sprint/SKILL.md ] || bad 'missing .cursor/skills/sprint/SKILL.md'
 [ -f .zcode/commands/sprint.md ]    || bad 'missing .zcode/commands/sprint.md'
+[ -f .verdent/skills/sprint/SKILL.md ] || bad 'missing .verdent/skills/sprint/SKILL.md'
 grep -q '^disable-model-invocation:[ ]*true' .cursor/skills/sprint/SKILL.md ||
 	bad '.cursor/skills/sprint needs disable-model-invocation: true to act as a slash command'
-ok '/sprint entry point present in all three hosts'
+grep -q '^disable-model-invocation:[ ]*true' .verdent/skills/sprint/SKILL.md ||
+	bad '.verdent/skills/sprint needs disable-model-invocation: true to act as a slash command'
+ok '/sprint entry point present in all four hosts'
 
 # each host needs an always-loaded entry point
 [ -f CLAUDE.md ] || bad 'missing CLAUDE.md (Claude Code entry point)'
-[ -f AGENTS.md ] || bad 'missing AGENTS.md (ZCode/Cursor/Codex entry point)'
+[ -f AGENTS.md ] || bad 'missing AGENTS.md (ZCode/Cursor/Codex/Verdent entry point)'
 [ -f .cursor/rules/aaos-frozen-architecture.mdc ] ||
 	bad 'missing .cursor/rules/aaos-frozen-architecture.mdc (a .md there would be ignored)'
-ok 'entry point present for all three hosts'
+ok 'entry point present for all four hosts'
 
 # ---------------------------------------------------------------- 4. doc-map coverage
 head_ '4. every architecture doc is reachable from a doc map'

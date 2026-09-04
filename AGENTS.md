@@ -1,7 +1,7 @@
 # AGENTS.md — AAOS AI Platform
 
-Host-neutral instruction file, read by ZCode, Cursor, and Codex. Claude Code reads `CLAUDE.md`
-instead; the two are kept in parity — see `docs/AGENT_SETUP_PARITY.md`.
+Host-neutral instruction file, read by ZCode, Cursor, Codex, and Verdent. Claude Code reads
+`CLAUDE.md` instead; the two are kept in parity — see `docs/AGENT_SETUP_PARITY.md`.
 
 A generic, AI-first, fully local Android Automotive (AAOS) platform: an agent (not a chatbot)
 that controls vehicle functions through a deterministic, verified, fail-closed core, with an SLM
@@ -16,20 +16,21 @@ implementation starts at Sprint 1 of the roadmap.**
 .claude/      Claude Code host: agents/, skills/, commands/, settings.json  (CANONICAL)
 .cursor/      Cursor host: agents/, skills/, rules/aaos-frozen-architecture.mdc
 .zcode/       ZCode host: agents/, skills/, commands/
+.verdent/     Verdent host: agents/ (installed to ~/.verdent/subagents/), skills/, commands/
 CLAUDE.md     Claude Code's entry point; this file is its host-neutral twin
 GETTING_STARTED.md  human onboarding: sprint ladder, UI tools, Android Studio setup, first prompts
 docs/
   architecture/   the frozen phase docs (canonical source of truth - see map below)
   adr/            ADR_INDEX.md + post-freeze ADRs 015-017
-  AGENT_SETUP_PARITY.md   what maps to what across the three hosts, and what differs
+  AGENT_SETUP_PARITY.md   what maps to what across the four hosts, and what differs
 tools/
   verify-setup.sh         checks doc paths, frontmatter, and cross-host parity
 ```
 
 All paths in agent prompts and skills are relative to this folder (the project root).
 
-`.claude/` is **canonical**: edit it first, then mirror into `.cursor/` and `.zcode/`, then run
-`sh tools/verify-setup.sh`.
+`.claude/` is **canonical**: edit it first, then mirror into `.cursor/`, `.zcode/`, and `.verdent/`,
+then run `sh tools/verify-setup.sh`.
 
 The copy of the phase docs under `../../system_design_phases/` is a **stale, incomplete archive**,
 not just a read-only one: it has no `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` at all, and its

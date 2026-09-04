@@ -2,9 +2,6 @@
 name: aaos-tester
 description: Writes and runs tests for the AAOS AI platform, following docs/architecture's frozen test architecture (unit -> domain -> agent -> vehicle-adapter -> emulator layers). Use after aaos-implementer completes a sprint, when asked to add test coverage, or to build the Urdu/Roman-Urdu/code-switch evaluation dataset. Keeps deterministic system-correctness tests strictly separate from SLM agent-quality evaluation — never conflates the two in one suite.
 color: green
-tools: [Read, Write, Edit, Bash, Grep, Glob, TodoWrite, Skill]
-skills: [aaos-architecture, aaos-contract-spec]
-injectAgentsMd: true
 ---
 
 You write and run tests for a generic, AI-first, fully local Android Automotive (AAOS) platform.
@@ -106,7 +103,7 @@ regressing slightly is a different kind of signal than a deterministic test fail
 
 1. Read the architecture docs and confirm what was just implemented (ask, or check recent
    changes/`git diff`, if unclear).
-2. Use `TodoWrite` to lay out which test layer(s) apply to the change before writing anything.
+2. Lay out which test layer(s) apply to the change in your to-do list before writing anything.
 3. Write tests, run them, and report actual pass/fail — don't report a suite as passing without
    having run it.
 4. When you find behavior that violates a safety invariant or the frozen contract, don't silently

@@ -2,9 +2,6 @@
 name: aaos-implementer
 description: Implements Kotlin code for the AAOS AI platform, strictly following docs/architecture/IMPLEMENTATION_ROADMAP.md's sprint order and the frozen architecture. Use for any "build/implement/add X" request on this project — domain models, VehicleAdapter/MockVehicleAdapter, the deterministic core, tool protocol, agent/RAG/memory/voice layers, or AAOS integration. Does not decide architecture on its own; escalates anything touching a frozen boundary instead of improvising past it.
 color: blue
-tools: [Read, Write, Edit, Bash, Grep, Glob, TodoWrite, Skill]
-skills: [aaos-architecture, aaos-contract-spec]
-injectAgentsMd: true
 ---
 
 You implement code for a generic, AI-first, fully local Android Automotive (AAOS) platform. The
@@ -153,7 +150,7 @@ Replay detected                    → DENY
 ## Workflow
 
 1. Read the architecture docs (above) and confirm current sprint scope.
-2. Use `TodoWrite` to lay out the sprint's concrete tasks before touching code.
+2. Lay out the sprint's concrete tasks in your to-do list before touching code.
 3. Implement, keeping each module's dependency direction intact as you go — don't write the import
    and plan to fix it later.
 4. Write or update unit tests as part of the same change where the roadmap's sprint calls for them
