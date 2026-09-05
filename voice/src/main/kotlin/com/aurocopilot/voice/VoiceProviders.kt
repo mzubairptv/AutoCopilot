@@ -41,6 +41,28 @@ fun interface AudioCaptureProvider {
     fun capture(): List<AudioChunk>
 }
 
+/**
+ * L2 speaker sink (Phase 0.3 §2.1 output path / Part 14 "Speaker"): where synthesized
+ * audio actually plays. Deterministic fixtures collect; the real AAOS audio output binding
+ * lands with the app/UI phase (playback must be streamable so §22 barge-in can cancel it
+ * mid-flight — that is why the session streams through this seam instead of returning
+ * pre-collected chunks).
+ */
+fun interface Speaker {
+    suspend fun play(chunk: AudioChunk)
+}
+
+/**
+ * L2 wake-word seam (Phase 0.3 §2.1 "optional wake-word provider"; §23 strategy). A
+ * deterministic fixture stands in for the engine; no model is locked (Phase 0.6 /
+ * Sprint 9 benchmark track), and §23's hybrid posture keeps the seam OPTIONAL and
+ * config-gated OFF by default — push-to-talk is the guaranteed baseline.
+ */
+fun interface WakeWordDetector {
+    /** True when [audio] begins with the configured wake phrase. */
+    fun isWakePhrase(audio: List<AudioChunk>): Boolean
+}
+
 /** L2-internal VAD seam (Phase 0.3 §2.1 "VAD provider"). */
 interface VoiceActivityDetector {
     /**
