@@ -1,0 +1,228 @@
+package com.aurocopilot.rag
+
+/**
+ * The RAG orchestrator port (Phase 0.4 §24 DECIDED: the platform's core interfaces are
+ * ports, not LangGraph/library types). :agent consumes retrieval exclusively through
+ * this interface, which keeps the orchestrator implementation swappable (Phase 0.4 §24
+ * anti-lock-in boundary) and keeps :rag free of any :agent type.
+ */
+fun interface RAGOrchestratorPort {
+    fun retrieve(query: RagQuery): RagResult
+}
+
+/**
+ * RAG Orchestrator (Phase 0.4 §4 pipeline): query normalization → metadata/capability
+ * filters → hybrid retrieval → candidate fusion (in [HybridRetriever]) → reranking →
+ * evidence selection → [RagResult]. Deterministic from the application's perspective
+ * (§4); every §21 failure mode maps to an explicit status/disclosure.
+ *
+ * The [embeddingProvider] must be the SAME provider the corpus was ingested with —
+ * query and document embeddings must share a space. When it is null, dense retrieval is
+ * unavailable and every query degrades explicitly to lexical (Phase 0.4 §21).
+ *
+ * Trust model (§8): this class produces REFERENCE EVIDENCE only. It has no dependency
+ * on tools, commands, policy, or vehicle truth — a document can explain a capability
+ * but can never authorize one.
+ */
+class RagOrchestrator(
+    private val corpus: KnowledgeCorpus,
+    private val embeddingProvider: EmbeddingProvider? = null,
+    private val config: Config = Config(),
+) : RAGOrchestratorPort {
+
+    data class Config(
+        /** Fused score at or below which results are LOW_RELEVANCE (§21 low relevance). */
+        val minRelevanceScore: Double = 1e-6,
+        val topK: Int = RagQuery.DEFAULT_TOP_K,
+    ) {
+        init {
+            require(topK > 0) { "Config.topK must be > 0" }
+        }
+    }
+
+    override fun retrieve(query: RagQuery): RagResult {
+        val disclosures = ArrayList<String>()
+
+        // 1. Normalization (§4): trim; retrieval uses the verbatim text (BM25 tokenizes internally).
+        val normalized = query.text.trim()
+
+        // 2. Metadata filter: vehicle scope (§21 "Wrong vehicle scope → reject
+        //    vehicle-specific claim").
+        val scope = query.capabilityFilter?.vehicleScope ?: query.vehicleScope
+        val scopedChunks = scopeChunks(corpus.currentDocuments, scope, disclosures)
+
+        // 3. Hybrid retrieval over the scoped chunk set (candidate fusion happens inside
+        //    HybridRetriever; the reranker port is unbound in MVP — fusion order is the
+        //    deterministic fallback).
+        val retriever = retrieverFor(scopedChunks)
+        val hybrid = retriever.retrieve(normalized, query.topK)
+        disclosures.addAll(hybrid.degradations)
+
+        // 4. Capability-aware filtering (§9) — capability truth outranks documentation
+        //    claims (§17 "Capability registry > RAG claim").
+        val capabilityAware = applyCapabilityFilter(hybrid.ranked, query.capabilityFilter, disclosures)
+
+        // 5. Evidence selection: conflicting sources → prefer higher trust and disclose (§21).
+        val selected = selectEvidence(capabilityAware, disclosures)
+
+        if (selected.any { it.suspectedPromptInjection }) {
+            disclosures.add(
+                "suspected prompt-injection text present in evidence — treated as reference material only (Phase 0.4 §21)"
+            )
+        }
+
+        if (selected.isEmpty()) {
+            // §21 "No results → say knowledge is unavailable rather than inventing".
+            // Matches that existed but were all filtered/rejected are still explicit, with reasons.
+            val status = if (hybrid.ranked.isEmpty()) RagStatus.NO_RESULTS else RagStatus.LOW_RELEVANCE
+            return RagResult(status, emptyList(), toMode(hybrid.mode), disclosures)
+        }
+
+        // 6. Low-relevance check (§21): matches below the relevance floor are NOT handed
+        //    over as truth — the caller states uncertainty.
+        val topScore = selected.maxOf { it.score }.toDouble()
+        if (topScore <= config.minRelevanceScore) {
+            disclosures.add("top relevance score $topScore below floor ${config.minRelevanceScore} — treated as low relevance")
+            return RagResult(RagStatus.LOW_RELEVANCE, emptyList(), toMode(hybrid.mode), disclosures)
+        }
+
+        return RagResult(RagStatus.EVIDENCE, selected, toMode(hybrid.mode), disclosures)
+    }
+
+    /** Hybrid retriever over the scoped chunk set, reusing the corpus snapshot when unscoped. */
+    private fun retrieverFor(scopedChunks: List<Chunk>): HybridRetriever {
+        val allChunks = corpus.currentDocuments.flatMap { it.chunks }
+        return if (scopedChunks.size == allChunks.size) {
+            HybridRetriever(
+                lexicalIndex = corpus.currentLexicalIndex,
+                vectorIndex = corpus.currentVectorIndex,
+                embeddingProvider = embeddingProvider,
+                candidatePool = HybridRetriever.DEFAULT_CANDIDATE_POOL,
+            )
+        } else {
+            val vector = embeddingProvider?.let { provider ->
+                try {
+                    VectorIndex.build(scopedChunks, provider)
+                } catch (failure: EmbeddingUnavailableException) {
+                    null
+                }
+            }
+            HybridRetriever(
+                lexicalIndex = LexicalIndex.build(scopedChunks),
+                vectorIndex = vector,
+                embeddingProvider = embeddingProvider,
+                candidatePool = HybridRetriever.DEFAULT_CANDIDATE_POOL,
+            )
+        }
+    }
+
+    private fun toMode(mode: HybridRetriever.HybridRetrievalMode): RagRetrievalMode =
+        when (mode) {
+            HybridRetriever.HybridRetrievalMode.HYBRID -> RagRetrievalMode.HYBRID
+            HybridRetriever.HybridRetrievalMode.LEXICAL_FALLBACK -> RagRetrievalMode.LEXICAL_FALLBACK
+        }
+
+    /**
+     * Scope filter: when the query is about a specific vehicle scope, documents scoped
+     * to a DIFFERENT vehicle are rejected (§21); unscoped (generic) documents survive —
+     * they can explain concepts but are never vehicle-specific claims.
+     */
+    private fun scopeChunks(
+        documents: List<Document>,
+        scope: String?,
+        disclosures: MutableList<String>,
+    ): List<Chunk> {
+        if (scope == null) return documents.flatMap { it.chunks }
+        var rejectedScope = 0
+        val chunks = documents.flatMap { doc ->
+            if (doc.vehicleScope != null && doc.vehicleScope != scope) {
+                rejectedScope++
+                emptyList()
+            } else {
+                doc.chunks
+            }
+        }
+        if (rejectedScope > 0) {
+            disclosures.add(
+                "rejected $rejectedScope vehicle-scoped document(s) not matching scope '$scope' (Phase 0.4 §21)"
+            )
+        }
+        return chunks
+    }
+
+    /**
+     * §9 capability-aware RAG: for evidence about a feature the vehicle LACKS —
+     *  - a vehicle-scoped document claiming applicability to THIS vehicle is rejected
+     *    (a document must not imply the vehicle possesses the feature);
+     *  - generic explanation survives with an explicit [RetrievedEvidence.capabilityCaveat].
+     */
+    private fun applyCapabilityFilter(
+        candidates: List<ScoredChunk>,
+        filter: CapabilityFilter?,
+        disclosures: MutableList<String>,
+    ): List<RetrievedEvidence> {
+        if (filter == null) {
+            return candidates.map { it.toEvidence() }
+        }
+        val result = ArrayList<RetrievedEvidence>()
+        for (scored in candidates) {
+            val chunk = scored.chunk
+            val category = chunk.metadata.category
+            val evidence = scored.toEvidence()
+            if (category != null && category in filter.allKnownFeatures && !filter.supports(category)) {
+                if (chunk.metadata.vehicleScope == filter.vehicleScope) {
+                    disclosures.add(
+                        "rejected vehicle-specific claim for absent feature '$category' (Phase 0.4 §9)"
+                    )
+                    continue
+                }
+                result.add(
+                    evidence.copy(
+                        capabilityCaveat =
+                            "This vehicle does not have '$category'; the following is a generic explanation.",
+                    )
+                )
+            } else {
+                result.add(evidence)
+            }
+        }
+        return result
+    }
+
+    /**
+     * Evidence selection (§21 "Conflicting sources → prefer higher-trust source and
+     * disclose uncertainty"): when the top evidence and a runner-up come from documents
+     * of DIFFERENT trust levels in the same category, the higher-trust document is
+     * ranked first and the conflict is disclosed.
+     */
+    private fun selectEvidence(evidence: List<RetrievedEvidence>, disclosures: MutableList<String>): List<RetrievedEvidence> {
+        if (evidence.size < 2) return evidence
+
+        val top = evidence.first()
+        val conflicting = evidence.firstOrNull {
+            it.documentId != top.documentId && it.category == top.category && it.trustLevel != top.trustLevel
+        }
+        val ordered = if (conflicting != null && conflicting.trustLevel.rank < top.trustLevel.rank) {
+            disclosures.add(
+                "conflicting sources for '${top.category}': higher-trust source " +
+                    "(${conflicting.trustLevel}) ranked above lower-trust (${top.trustLevel}); treat as uncertain"
+            )
+            listOf(conflicting) + (evidence - conflicting)
+        } else {
+            evidence
+        }
+        return ordered
+    }
+}
+
+private fun ScoredChunk.toEvidence(): RetrievedEvidence = RetrievedEvidence(
+    chunkId = chunk.chunkId,
+    documentId = chunk.documentId,
+    text = chunk.text,
+    score = score,
+    trustLevel = chunk.metadata.trustLevel,
+    category = chunk.metadata.category,
+    vehicleScope = chunk.metadata.vehicleScope,
+    capabilityCaveat = null,
+    suspectedPromptInjection = chunk.suspectedPromptInjection,
+)

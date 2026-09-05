@@ -17,6 +17,10 @@ import kotlin.test.fail
  *     the pure-Kotlin bottom of the dependency graph.
  *  2. `android.car` may only ever be imported inside `:vehicle-integration` — the sole
  *     AAOS-dependent module (ADR-010).
+ *  3. The L4 halves (`:memory`, `:rag`) depend on `:domain` only and are Android/AI-framework
+ *     free, and `:agent`'s project dependency set is exactly { :domain, :tooling, :memory,
+ *     :rag } (Part 27 — `:agent` is the only module allowed to depend on BOTH L4 halves,
+ *     and never on `:vehicle-integration`).
  *
  * This is the Part 26 "build-time check" in test form: it walks the production source trees
  * on every `gradlew test` run and fails with the offending file/import list if a boundary
@@ -70,7 +74,7 @@ class ModuleBoundaryTest {
 
     @Test
     fun `nothing outside vehicle-integration imports android-car (ADR-010)`() {
-        val modules = listOf("domain", "tooling", "testing", "agent")
+        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag")
         val offenses = modules.flatMap { module ->
             offending(mainSources(module), Regex("""^\s*import\s+android\.car"""))
                 .map { "$module: $it" }
@@ -96,7 +100,7 @@ class ModuleBoundaryTest {
     @Test
     fun `carStubs exist only in vehicle-integration and are wired by no other module (ADR-010, Sprint 3)`() {
         // 1. No module build script other than :vehicle-integration's may reference carStubs.
-        val modules = listOf("domain", "tooling", "testing", "agent", "vehicle-integration")
+        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "vehicle-integration")
         val buildScriptOffenses = modules.filter { it != "vehicle-integration" }
             .map { repoRoot.resolve(it).resolve("build.gradle.kts") }
             .filter { Files.exists(it) }
@@ -158,29 +162,79 @@ class ModuleBoundaryTest {
     }
 
     /**
-     * Sprint 4 (roadmap §22): :agent's PROJECT dependency set is exactly { :domain, :tooling }
-     * (Part 27 draws :agent → :tooling/:memory/:rag; :memory and :rag arrive in Sprint 5 and
-     * are not dependencies yet). The import scan above catches source-level drift; this test
-     * catches the build-script edge itself — e.g. an added `implementation(project(":vehicle-integration"))`
-     * — which would otherwise only surface at review.
+     * Sprint 5 (roadmap §23): :agent's PROJECT dependency set is { :domain, :tooling, :memory,
+     * :rag } — Part 27 draws :agent → :tooling/:memory/:rag, and :memory/:rag joined the
+     * classpath in Sprint 5 (:agent is the only module allowed to depend on BOTH L4 halves).
+     * The import scan above catches source-level drift; this test catches the build-script edge
+     * itself — e.g. an added `implementation(project(":vehicle-integration"))` — which would
+     * otherwise only surface at review.
      */
     @Test
-    fun `agent build script depends only on domain and tooling (Part 27, Sprint 4)`() {
+    fun `agent build script depends only on domain tooling memory and rag (Part 27, Sprint 5)`() {
         val script = repoRoot.resolve("agent").resolve("build.gradle.kts")
         if (!Files.exists(script)) fail("agent/build.gradle.kts is missing — the :agent module must exist")
         val declaredModuleDeps = Files.readAllLines(script).mapNotNull { line ->
             Regex("""project\("(:[\w-]+)"\)""").find(line)?.groupValues?.get(1)
         }.distinct()
-        val allowed = setOf(":domain", ":tooling")
+        val allowed = setOf(":domain", ":tooling", ":memory", ":rag")
         val forbidden = declaredModuleDeps.filterNot { it in allowed }
         if (forbidden.isNotEmpty()) fail(
             ":agent's Gradle dependency set is pinned to $allowed (Phase 0.2 Part 27: L3 " +
-                "reaches the vehicle only through :domain ports; :memory/:rag land in Sprint 5). " +
-                "Forbidden declared project dependencies: $forbidden",
+                "reaches the vehicle only through :domain ports; the two L4 halves arrived in " +
+                "Sprint 5; :vehicle-integration is never allowed). Forbidden declared project " +
+                "dependencies: $forbidden",
         )
         if (declaredModuleDeps.isEmpty()) fail(
             "agent/build.gradle.kts declares no project dependencies — :agent must depend " +
-                "on :domain and :tooling (Part 27).",
+                "on :domain, :tooling, :memory, and :rag (Part 27).",
+        )
+    }
+
+    /**
+     * Sprint 5 (roadmap §23): the L4 halves each declare :domain as their ONLY project
+     * dependency (Phase 0.2 Part 27: ":rag / :memory — L4 → :domain only"). Catches a
+     * sideways edge (e.g. :rag depending on :memory, or either reaching into :tooling)
+     * that would let the L4 knowledge/memory split collapse into one undifferentiated store.
+     */
+    @Test
+    fun `memory and rag build scripts depend only on domain (Part 27, Sprint 5)`() {
+        for (module in listOf("memory", "rag")) {
+            val script = repoRoot.resolve(module).resolve("build.gradle.kts")
+            if (!Files.exists(script)) fail("$module/build.gradle.kts is missing — the :$module module must exist")
+            val declaredModuleDeps = Files.readAllLines(script).mapNotNull { line ->
+                Regex("""project\("(:[\w-]+)"\)""").find(line)?.groupValues?.get(1)
+            }.distinct()
+            val forbidden = declaredModuleDeps.filterNot { it == ":domain" }
+            if (forbidden.isNotEmpty()) fail(
+                ":$module's Gradle dependency set is pinned to { :domain } (Phase 0.2 Part 27: " +
+                    "L4 depends on :domain only — memory is NOT RAG and the two halves stay " +
+                    "separate; both are wired together only in :agent). Forbidden declared " +
+                    "project dependencies: $forbidden",
+            )
+        }
+    }
+
+    /**
+     * Sprint 5 (roadmap §23): :memory and :rag production sources are pure Kotlin — no
+     * Android and no AI-framework (LangGraph) imports, mirroring the :domain guard. L4's
+     * local stores/indices are their own code (Phase 0.4 §17/§27); a vector or graph
+     * framework sneaking in here would be a silent dependency-direction erosion.
+     */
+    @Test
+    fun `memory and rag are pure Kotlin with no AI-framework imports (Part 27, Sprint 5)`() {
+        val offenses = listOf("memory", "rag").flatMap { module ->
+            offending(
+                mainSources(module),
+                Regex("""^\s*import\s+(android\.|androidx\.|com\.google\.android\.)"""),
+            ) + offending(
+                mainSources(module),
+                Regex("""(?i)^\s*import\s+.*\b(langgraph|langchain)\b"""),
+            )
+        }
+        if (offenses.isNotEmpty()) fail(
+            ":memory and :rag must stay pure Kotlin (no Android, no LangGraph/LangChain imports) " +
+                "— the dependency direction is frozen (Phase 0.2 Part 27, Sprint 5). Offenses:\n" +
+                offenses.joinToString("\n"),
         )
     }
 

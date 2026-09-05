@@ -9,17 +9,20 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * Named-but-empty source seams (Sprint 4): the RAG, preference, and driving-context
- * stores are Sprint 5 scope (roadmap §23), so the assembler consults them through these
- * seams and leaves the corresponding ContextPack fields null when absent — named but
- * empty, fail-closed if consulted (a source returning null means "no data", never a
- * fabricated placeholder; spec §9: null optional fields are a valid, expected state).
+ * Named source seams (Sprint 4; FILLED in Sprint 5, roadmap §23): the RAG, preference,
+ * and driving-context stores are consulted through these seams and the corresponding
+ * ContextPack fields stay null when a source returns null — fail-closed "no data", never
+ * a fabricated placeholder (a source returning null means "no data"; spec §9: null
+ * optional fields are a valid, expected state).
  *
- * Sprint 5's :rag / :memory modules implement these — the assembler code does not change.
+ * Sprint 5 change: [KnowledgeSource.retrieve] now carries the utterance. The Sprint 4
+ * signature took only the coarse domains, which is insufficient for knowledge retrieval
+ * — a RAG query IS the user's question text. The seam stays in :agent; :rag/:memory
+ * never see this interface (:agent's adapters translate).
  */
 fun interface KnowledgeSource {
-    /** Returns [KnowledgeContext] or null ("no retrieval this turn"). */
-    fun retrieve(coarseDomains: List<String>): KnowledgeContext?
+    /** Returns [KnowledgeContext] or null ("no retrieval this turn / knowledge unavailable"). */
+    fun retrieve(utterance: String, coarseDomains: List<String>): KnowledgeContext?
 }
 
 fun interface UserPreferenceSource {
@@ -56,8 +59,9 @@ fun interface DrivingContextSource {
  *    failing read PROPAGATES — the assembly fails rather than producing a pack that
  *    silently omits live vehicle truth (a model asked to command HVAC without HVAC state
  *    would answer from memory, which the architecture forbids);
- *  - NO RAG: knowledgeContext stays null this sprint (the [KnowledgeSource] seam is
- *    named-but-empty; Part 12's router arrives in Sprint 5).
+ *  - NO FABRICATED CONTEXT: an absent source leaves its ContextPack field null (the
+ *    [KnowledgeSource] seam is filled in Sprint 5 by :agent's RAG adapter; Part 12's
+ *    router decides per turn whether knowledge is even consulted).
  *
  * @param adapter the vehicle port (state snapshot source — never :vehicle-integration
  *   directly, Part 27)
@@ -65,8 +69,8 @@ fun interface DrivingContextSource {
  * @param conversationManager owner of the session/turn lifecycle
  * @param tokenBudget the pack's token budget (Part 10 Budget Trim); MVP constant pending
  *   the model-selection benchmark
- * @param knowledgeSource RAG seam — null in Sprint 4 (Sprint 5)
- * @param preferenceSource user-preference seam — null in Sprint 4 (Sprint 5 memory)
+ * @param knowledgeSource RAG seam (Sprint 5: [com.aurocopilot.agent.graph.RagKnowledgeSourceAdapter]; null = no knowledge retrieval)
+ * @param preferenceSource user-preference seam (Sprint 5: [com.aurocopilot.agent.graph.PreferenceUserSourceAdapter]; null = no preferences)
  * @param drivingContextSource driving-context seam — null in Sprint 4
  * @param sketch the coarse intent sketch (swappable per Part 10's benchmark note)
  * @param clock injectable time source (deterministic tests)
@@ -107,7 +111,7 @@ class ContextAssembler(
         )
 
         val userContext = preferenceSource?.preferences()
-        val knowledgeContext = knowledgeSource?.retrieve(coarseDomains)
+        val knowledgeContext = knowledgeSource?.retrieve(utterance, coarseDomains)
         val drivingContext = drivingContextSource?.drivingContext()
         val temporalContext = temporalContext(clock())
 

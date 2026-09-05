@@ -23,9 +23,16 @@ plugins {
 // the structured-generation results, the turn API) exposes types from both modules, so
 // downstream consumers (:ui/:voice per Part 27, later sprints) need them on their
 // compile classpath.
+//
+// Sprint 5 (roadmap §23): :memory and :rag join per Part 27's dependency map (:agent is
+// the only module allowed to depend on BOTH halves of L4). The ContextAssembler's
+// named seams are filled through adapter classes defined in :agent, so :memory/:rag
+// never need to know :agent exists (all three stay independently constructible).
 dependencies {
     api(project(":domain"))
     api(project(":tooling"))
+    api(project(":memory"))
+    api(project(":rag"))
     // Flow<PartialToken> is part of the pinned LocalModelProvider port (spec §12); the
     // coroutines type must be visible to consumers of the port.
     api(libs.kotlinx.coroutines.core)

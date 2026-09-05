@@ -141,7 +141,7 @@ class ContextAssemblerTest {
 
     @Test
     fun `a consulted knowledge source returning null stays null - never a placeholder`() {
-        val (assembler, manager) = assembler(knowledgeSource = KnowledgeSource { null })
+        val (assembler, manager) = assembler(knowledgeSource = KnowledgeSource { _, _ -> null })
         val session = manager.createSession()
         val turn = manager.startTurn(session.sessionId, "what is the hvac state")
         val pack = assembler.assemble(session.sessionId, turn.turnId, "what is the hvac state")
@@ -157,7 +157,7 @@ class ContextAssemblerTest {
             score = 0.87f,
         )
         val (assembler, manager) = assembler(
-            knowledgeSource = KnowledgeSource { domains ->
+            knowledgeSource = KnowledgeSource { utterance, domains ->
                 if ("HVAC" in domains) KnowledgeContext(chunks = listOf(chunk)) else null
             },
             preferenceSource = UserPreferenceSource {
