@@ -4,7 +4,8 @@
 # Four check groups:
 #   1. every *.md path referenced by the setup resolves on disk
 #   2. every agent/skill/command/rule file has parseable frontmatter with its host's required keys
-#   3. all four hosts expose the same 3 agents and 3 skills, by name
+#   3. all four hosts expose the same 3 agents and 3 skills, by name, and the Freebuff host's
+#      .agents/skills stays byte-identical to the canonical .claude/skills
 #   4. every file in docs/architecture/ appears in at least one doc-map table
 #
 # It deliberately does NOT compare prose across hosts — see docs/AGENT_SETUP_PARITY.md for the
@@ -28,6 +29,9 @@ head_() { printf '\n== %s\n' "$1"; }
 #   - the 12 freeze-§16 consolidated deliverables are mapped, not authored (see CLAUDE.md)
 #   - ARCHITECTURE.md is a fragment of the stale archive's space-separated Phase 0.3 filename,
 #     quoted in the docs to warn against it
+#   - knowledge.md: Codebuff/Freebuff reads one project file per directory (its preferred name
+#     first, then AGENTS.md); creating one here would shadow AGENTS.md, so it is deliberately
+#     absent and AGENTS.md stays the single instruction file (docs/FREEBUFF_SETUP.md)
 KNOWN_ABSENT='
 ARCHITECTURE_BASELINE.md
 DOMAIN_MODEL.md
@@ -41,9 +45,10 @@ SAFETY_SECURITY_PRIVACY.md
 EVALUATION_PLAN.md
 LANGGRAPH_ORCHESTRATION.md
 ARCHITECTURE.md
+knowledge.md
 '
 
-SCAN='.claude .cursor .zcode .verdent CLAUDE.md AGENTS.md README.md GETTING_STARTED.md docs/AGENT_SETUP_PARITY.md'
+SCAN='.claude .cursor .zcode .verdent .agents CLAUDE.md AGENTS.md README.md GETTING_STARTED.md docs/AGENT_SETUP_PARITY.md docs/FREEBUFF_SETUP.md'
 
 # ---------------------------------------------------------------- 1. doc paths resolve
 head_ '1. referenced *.md paths resolve'
@@ -138,6 +143,9 @@ done
 for c in .verdent/commands/*.md; do
 	check_fm "$c" description
 done
+for s in .agents/skills/*/SKILL.md; do
+	check_fm "$s" name description
+done
 
 # frontmatter name: must equal the filename, or the host resolves the wrong agent
 for a in .claude/agents/*.md .cursor/agents/*.md .zcode/agents/*.md .verdent/agents/*.md; do
@@ -147,7 +155,7 @@ for a in .claude/agents/*.md .cursor/agents/*.md .zcode/agents/*.md .verdent/age
 		bad "$a: frontmatter name '$got' != filename '$want'"
 	fi
 done
-for s in .claude/skills/*/SKILL.md .cursor/skills/*/SKILL.md .zcode/skills/*/SKILL.md .verdent/skills/*/SKILL.md; do
+for s in .claude/skills/*/SKILL.md .cursor/skills/*/SKILL.md .zcode/skills/*/SKILL.md .verdent/skills/*/SKILL.md .agents/skills/*/SKILL.md; do
 	want=$(basename "$(dirname "$s")")
 	got=$(sed -n 's/^name:[ ]*//p' "$s" | head -n 1 | tr -d '"'"'"' \r')
 	if [ "$want" != "$got" ]; then
@@ -232,6 +240,17 @@ fi
 [ -f .cursor/rules/aaos-frozen-architecture.mdc ] ||
 	bad 'missing .cursor/rules/aaos-frozen-architecture.mdc (a .md there would be ignored)'
 ok 'entry point present for all four hosts'
+
+# Freebuff host (docs/FREEBUFF_SETUP.md): the runtime loads skills from .agents/skills but has
+# no agent/command schema, so .agents holds skills only and must mirror the canonical
+# .claude/skills byte-for-byte. The three roles come from AGENTS.md's three-pass workflow, not
+# from .agents/agent definitions.
+if [ -d .agents/skills ] && diff -r -q .claude/skills .agents/skills >/dev/null 2>&1; then
+	ok '.agents/skills byte-identical to .claude/skills (Freebuff host)'
+else
+	bad '.agents/skills drifted from .claude/skills (re-run: cp -r .claude/skills/* .agents/skills/)'
+fi
+[ -d .agents/agents ] && bad '.agents/agents present — Freebuff roles are intentionally not ported'
 
 # ---------------------------------------------------------------- 4. doc-map coverage
 head_ '4. every architecture doc is reachable from a doc map'

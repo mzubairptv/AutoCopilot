@@ -1,7 +1,9 @@
 # AGENTS.md — AAOS AI Platform
 
-Host-neutral instruction file, read by ZCode, Cursor, Codex, and Verdent. Claude Code reads
-`CLAUDE.md` instead; the two are kept in parity — see `docs/AGENT_SETUP_PARITY.md`.
+Host-neutral instruction file, read by ZCode, Cursor, Codex, Verdent, and Codebuff/Freebuff
+(Codebuff/Freebuff reads this file as its project entry point; see `docs/FREEBUFF_SETUP.md`).
+Claude Code reads `CLAUDE.md` instead; the two are kept in parity — see
+`docs/AGENT_SETUP_PARITY.md`.
 
 A generic, AI-first, fully local Android Automotive (AAOS) platform: an agent (not a chatbot)
 that controls vehicle functions through a deterministic, verified, fail-closed core, with an SLM
@@ -17,12 +19,16 @@ implementation starts at Sprint 1 of the roadmap.**
 .cursor/      Cursor host: agents/, skills/, rules/aaos-frozen-architecture.mdc
 .zcode/       ZCode host: agents/, skills/, commands/
 .verdent/     Verdent host: agents/ (installed to ~/.verdent/subagents/), skills/, commands/
+.agents/      Codebuff/Freebuff host: the same 3 knowledge skills under .agents/skills/
+              (byte-identical SKILL.md files); no agent/command definitions — the three-role
+              workflow below and the aaos-* skills cover that host (docs/FREEBUFF_SETUP.md)
 CLAUDE.md     Claude Code's entry point; this file is its host-neutral twin
 GETTING_STARTED.md  human onboarding: sprint ladder, UI tools, Android Studio setup, first prompts
 docs/
   architecture/   the frozen phase docs (canonical source of truth - see map below)
   adr/            ADR_INDEX.md + post-freeze ADRs 015-017
   AGENT_SETUP_PARITY.md   what maps to what across the four hosts, and what differs
+  FREEBUFF_SETUP.md       Codebuff/Freebuff's mapping into this repo (entry point, skills, run)
 tools/
   verify-setup.sh         checks doc paths, frontmatter, and cross-host parity
 ```
@@ -80,7 +86,10 @@ and whenever a new module, dependency, or `android.car` import appears. Fixes fo
 through the implementer in a separate turn — never patched in the same turn that produced them.
 
 If this host has no subagent mechanism, run the three roles yourself in three separate,
-clearly-labelled passes. The separation is the point, not the tooling.
+clearly-labelled passes. The separation is the point, not the tooling. Codebuff/Freebuff is
+such a host: load the `aaos-sprint` skill (`.agents/skills/`) to run the implement → test →
+audit loop yourself, and the `aaos-architecture` / `aaos-contract-spec` skills for the map
+and contract knowledge behind each pass.
 
 ## Hard rules (the short version — the docs are the binding text)
 

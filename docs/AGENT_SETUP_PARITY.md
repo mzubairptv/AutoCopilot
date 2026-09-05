@@ -4,6 +4,10 @@ The same three subagents and three knowledge skills are installed for Claude Cod
 and Verdent. None of the hosts can read another's configuration in full, so each host gets a
 complete standalone copy rather than a pointer.
 
+Freebuff (a fifth consumer, documented in its own section below) is not part of the four-host
+tables: it reads `AGENTS.md` directly and mirrors only the skills into `.agents/skills/`, because
+it has no agent-definition, slash-command, or permission schema to fill.
+
 **`.claude/` is canonical.** Edit it first, mirror second, then run:
 
 ```bash
@@ -89,6 +93,31 @@ permission systems with different schemas; rather than guess at them, `AGENTS.md
 in prose and all hosts' agents are told to ask before editing a frozen doc. **If you work in
 Cursor, ZCode, or Verdent, that gate is advisory, not enforced.**
 
+## Freebuff — a fifth consumer, deliberately outside the four-host tables
+
+Freebuff is the free tier of the Codebuff CLI family and shares its knowledge-file mechanism:
+per directory it reads one project instruction file — `knowledge.md` first, then `AGENTS.md`, then
+`CLAUDE.md` (see `docs/FREEBUFF_SETUP.md`). This repo has **no `knowledge.md` on purpose**:
+creating one would shadow `AGENTS.md` for that host and fork the single source of truth, so
+`tools/verify-setup.sh` treats its absence as intentional.
+
+Freebuff has no agent-definition, slash-command, or permission schema, so the four-host mapping
+tables above do not apply to it. What it gets instead:
+
+| Concept | Freebuff |
+|---|---|
+| Entry point | `AGENTS.md` — host-neutral, read every session; the repo deliberately keeps no `knowledge.md` override |
+| Skills | `.agents/skills/*/SKILL.md` — byte-identical mirrors of the 3 canonical knowledge skills, kept in parity by `tools/verify-setup.sh` |
+| `aaos-implementer` / `aaos-tester` / `aaos-architecture-guardian` | not ported as files — Freebuff runs the three roles itself as three separate, clearly-labelled passes (`AGENTS.md`); `.agents/agents` must stay absent |
+| `/sprint [N]` | no slash-command catalog — phrase the request in prose; the `aaos-sprint` skill (`.agents/skills/`) carries the loop |
+| Model | unset — the session model applies (currently DeepSeek-V4-Flash through Freebuff) |
+| Read-only guardian | self-imposed role discipline, closest in spirit to Verdent's prose-only expression |
+| Permission guardrail | none — writes to `docs/architecture/**` are advisory (ask first / draft the ACR), same posture as ZCode and Verdent |
+
+Drift control for Freebuff is part of `tools/verify-setup.sh`: `.agents/skills/*/SKILL.md` gets
+frontmatter-checked, `.agents/skills` must stay byte-identical to `.claude/skills`, and
+`knowledge.md` is checked as known-absent. `docs/FREEBUFF_SETUP.md` holds the run commands.
+
 ## Drift control
 
 This repo is not under version control, so nothing catches a half-finished mirror for you.
@@ -96,8 +125,10 @@ This repo is not under version control, so nothing catches a half-finished mirro
 
 1. every `*.md` doc path referenced anywhere in the setup resolves on disk;
 2. every agent/skill/command/rule file has parseable frontmatter with the keys its host requires;
-3. all four hosts expose the same 3 agents and 3 skills, by name;
+3. all four hosts expose the same 3 agents and 3 skills, by name, and the Freebuff host's
+   `.agents/skills` stays byte-identical to `.claude/skills`;
 4. every file in `docs/architecture/` appears in at least one doc-map table.
 
 It does not check prose equality — the differences above are legitimate. If you add a fifth agent
-or a fourth skill, add it to all four hosts in the same sitting; the script will fail until you do.
+or a fourth skill, add it to all four host directories in the same sitting (and mirror any
+knowledge skill to `.agents/skills/` as well); the script will fail until you do.
