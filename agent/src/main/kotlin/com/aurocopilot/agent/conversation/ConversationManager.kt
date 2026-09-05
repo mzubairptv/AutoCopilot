@@ -1,6 +1,7 @@
 package com.aurocopilot.agent.conversation
 
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
+import com.aurocopilot.domain.Language
 import java.time.Instant
 import java.util.UUID
 
@@ -30,7 +31,11 @@ class ConversationManager(
     private val clock: () -> Instant = { Instant.now() },
 ) {
 
-    private data class TurnRecord(val turn: ConversationTurn, val utterance: String)
+    private data class TurnRecord(
+        val turn: ConversationTurn,
+        val utterance: String,
+        val detectedLanguage: Language?,
+    )
 
     private val lock = Any()
     private val sessionsById = LinkedHashMap<UUID, ConversationSession>()
@@ -57,8 +62,13 @@ class ConversationManager(
     /**
      * Opens a new turn on [sessionId]. Appends the turn to the session's turnIds and
      * refreshes lastActivityAt. Fail-closed: unknown session or blank utterance throws.
+     *
+     * @param language ADR-020 D1 additive channel: the register carried from the input
+     *   channel (L2 voice LangID). null = no voice metadata (text input); it is NEVER
+     *   coerced to EN — downstream consumers treat null as "unknown" and resolve via the
+     *   §29 response-language priority chain.
      */
-    fun startTurn(sessionId: UUID, utterance: String): ConversationTurn {
+    fun startTurn(sessionId: UUID, utterance: String, language: Language? = null): ConversationTurn {
         require(utterance.isNotBlank()) { "startTurn: utterance must not be blank" }
         val now = clock()
         val turn: ConversationTurn
@@ -75,8 +85,9 @@ class ConversationManager(
                 aiResponseId = null,
                 startedAt = now,
                 completedAt = null,
+                detectedLanguage = language,
             )
-            turnsById[turn.turnId] = TurnRecord(turn, utterance.trim())
+            turnsById[turn.turnId] = TurnRecord(turn, utterance.trim(), language)
             sessionsById[sessionId] = session.copy(
                 lastActivityAt = now,
                 turnIds = session.turnIds + turn.turnId,
@@ -137,6 +148,7 @@ class ConversationManager(
                         turnId = record.turn.turnId,
                         utteranceSummary = record.utterance,
                         outcome = if (record.turn.isCompleted) OUTCOME_COMPLETED else OUTCOME_OPEN,
+                        utteranceLanguage = record.detectedLanguage,
                     )
                 }
         }
@@ -149,6 +161,7 @@ class ConversationManager(
                 turnId = record.turn.turnId,
                 utteranceSummary = record.utterance,
                 outcome = if (record.turn.isCompleted) OUTCOME_COMPLETED else OUTCOME_OPEN,
+                utteranceLanguage = record.detectedLanguage,
             )
         }
     }

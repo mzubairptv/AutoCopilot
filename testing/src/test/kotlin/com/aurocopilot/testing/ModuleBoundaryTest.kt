@@ -74,7 +74,7 @@ class ModuleBoundaryTest {
 
     @Test
     fun `nothing outside vehicle-integration imports android-car (ADR-010)`() {
-        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag")
+        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "voice")
         val offenses = modules.flatMap { module ->
             offending(mainSources(module), Regex("""^\s*import\s+android\.car"""))
                 .map { "$module: $it" }
@@ -100,7 +100,7 @@ class ModuleBoundaryTest {
     @Test
     fun `carStubs exist only in vehicle-integration and are wired by no other module (ADR-010, Sprint 3)`() {
         // 1. No module build script other than :vehicle-integration's may reference carStubs.
-        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "vehicle-integration")
+        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "voice", "vehicle-integration")
         val buildScriptOffenses = modules.filter { it != "vehicle-integration" }
             .map { repoRoot.resolve(it).resolve("build.gradle.kts") }
             .filter { Files.exists(it) }
@@ -235,6 +235,63 @@ class ModuleBoundaryTest {
             ":memory and :rag must stay pure Kotlin (no Android, no LangGraph/LangChain imports) " +
                 "— the dependency direction is frozen (Phase 0.2 Part 27, Sprint 5). Offenses:\n" +
                 offenses.joinToString("\n"),
+        )
+    }
+
+    /**
+     * Sprint 6 (roadmap §24, ADR-020): :voice (L2) declares :agent as its ONLY project
+     * dependency (Phase 0.2 Part 27: ":voice — L2, depends on :agent's turn API only").
+     * `:agent` api-exposes :domain/:tooling/:memory/:rag, so the compile classpath reaches
+     * :domain's Language enum and spec §12's Flow type without any direct edge. Catches a
+     * sideways edge (e.g. :voice reaching for :rag, :tooling, or :memory directly) or — far
+     * worse — :voice touching :vehicle-integration, which would give the Voice layer a path
+     * to vehicle execution that Phase 0.3 §2.1 explicitly forbids ("The Voice layer never
+     * directly invokes vehicle tools").
+     */
+    @Test
+    fun `voice build script depends only on agent (Part 27, Sprint 6)`() {
+        val script = repoRoot.resolve("voice").resolve("build.gradle.kts")
+        if (!Files.exists(script)) fail("voice/build.gradle.kts is missing — the :voice module must exist")
+        val declaredModuleDeps = Files.readAllLines(script).mapNotNull { line ->
+            Regex("""project\("(:[\w-]+)"\)""").find(line)?.groupValues?.get(1)
+        }.distinct()
+        val allowed = setOf(":agent")
+        val forbidden = declaredModuleDeps.filterNot { it in allowed }
+        if (forbidden.isNotEmpty()) fail(
+            ":voice's Gradle dependency set is pinned to $allowed (Phase 0.2 Part 27: L2 " +
+                "depends on :agent's turn API only — ADR-020 D1/D2; the Voice layer never " +
+                "touches vehicle execution). Forbidden declared project dependencies: $forbidden",
+        )
+        if (declaredModuleDeps.isEmpty()) fail(
+            "voice/build.gradle.kts declares no project dependencies — :voice must depend " +
+                "on :agent's turn API (Part 27, ADR-020).",
+        )
+    }
+
+    /**
+     * Sprint 6 (roadmap §24): :voice production sources are pure Kotlin — no Android, no
+     * AI-framework (LangGraph) imports, and no :vehicle-integration import (mirroring the
+     * :agent guard; ADR-020). Engine bindings (sherpa-onnx-class ASR/TTS/VAD) sit behind the
+     * provider ports and are chosen by benchmark later — they must never land here as a
+     * hardcoded dependency or an android.media import ahead of the app/UI phase.
+     */
+    @Test
+    fun `voice is pure Kotlin and never imports vehicle-integration (Part 27, Sprint 6)`() {
+        val voiceSources = mainSources("voice")
+        val offenses = offending(
+            voiceSources,
+            Regex("""^\s*import\s+(android\.|androidx\.|com\.google\.android\.)"""),
+        ) + offending(
+            voiceSources,
+            Regex("""(?i)^\s*import\s+.*\b(langgraph|langchain)\b"""),
+        ) + offending(
+            voiceSources,
+            Regex("""^\s*import\s+com\.aurocopilot\.vehicleintegration"""),
+        )
+        if (offenses.isNotEmpty()) fail(
+            ":voice must stay pure Kotlin, Android-free, and must never import " +
+                ":vehicle-integration (Phase 0.2 Part 27 / Phase 0.3 §2.1: the Voice layer " +
+                "never invokes vehicle tools). Offenses:\n" + offenses.joinToString("\n"),
         )
     }
 

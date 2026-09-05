@@ -1,0 +1,89 @@
+package com.aurocopilot.voice
+
+import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
+import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.parseClosedEnum
+import com.aurocopilot.domain.requireSchemaVersion
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * Voice Event Contract, contract spec §11 (pins Phase 0.2 Part 3 "Voice domain" + Phase 0.3
+ * §22 barge-in model) — transcribed field-for-field and realized in `:voice` per ADR-020 D3:
+ * the shapes live in the only module that produces/consumes them in Sprint 6 (`:ui`/`:app`
+ * do not exist yet). If a second module ever needs them, promotion to `:domain` is an
+ * ACR-gated move — mirroring the `ConversationWire` placement precedent.
+ *
+ * `Language` itself lives in `:domain` (spec §1) and is reused here; the closed enum is
+ * `EN | UR_SCRIPT | ROMAN_UR | MIXED`.
+ */
+data class VoiceInput(
+    val schemaVersion: Int,
+    val segmentId: UUID,
+    val audioRef: String,
+    val capturedAt: Instant,
+) {
+    init {
+        requireSchemaVersion(schemaVersion)
+        require(audioRef.isNotBlank()) { "VoiceInput.audioRef must not be blank" }
+    }
+}
+
+/** spec §11: ASR output — interpretation of audio, never factual truth (Phase 0.3 §2.1 Trust). */
+data class Transcription(
+    val schemaVersion: Int,
+    val segmentId: UUID,
+    val text: String,
+    val confidence: Float,
+    val language: Language,
+) {
+    init {
+        requireSchemaVersion(schemaVersion)
+        require(confidence in 0.0f..1.0f) {
+            "Transcription.confidence must be in [0.0, 1.0], was: $confidence"
+        }
+        require(text.isNotBlank()) { "Transcription.text must not be blank" }
+    }
+}
+
+/** spec §11: TTS-ready text + the register it should be spoken in. */
+data class SpeechOutput(
+    val schemaVersion: Int,
+    val turnId: UUID,
+    val text: String,
+    val targetLanguage: Language,
+) {
+    init {
+        requireSchemaVersion(schemaVersion)
+        require(text.isNotBlank()) { "SpeechOutput.text must not be blank" }
+    }
+}
+
+/**
+ * spec §11: barge-in event, closed three-value `type`. Realized but UN-DRIVEN in Sprint 6:
+ * the orchestration that emits it (VAD-during-speech → cancel TTS → new ASR session) is
+ * roadmap §25 (Sprint 7). The shape exists now because the spec pins it and the L2 event
+ * vocabulary should not appear piecemeal.
+ */
+data class BargeInEvent(
+    val schemaVersion: Int,
+    val turnId: UUID,
+    val type: BargeInType,
+    val timestamp: Instant,
+) {
+    init {
+        requireSchemaVersion(schemaVersion)
+    }
+}
+
+/** spec §11: `type: "USER_INTERRUPT" | "TTS_CANCELLED" | "TTS_RESUMED"` — closed set. */
+enum class BargeInType(val wire: String) {
+    USER_INTERRUPT("USER_INTERRUPT"),
+    TTS_CANCELLED("TTS_CANCELLED"),
+    TTS_RESUMED("TTS_RESUMED");
+
+    companion object {
+        /** Closed-enum parse per spec §0: unknown values are rejected, never coerced. */
+        fun fromWire(raw: String): BargeInType = parseClosedEnum(raw, "BargeInType")
+    }
+}

@@ -43,3 +43,8 @@ include(":memory")
 // (Phase 0.4 §3–§10: document store, chunker, lexical+vector hybrid retrieval, reranker,
 // RAG orchestrator). Sprint 5 scope (roadmap §23). Depends on :domain only.
 include(":rag")
+// Phase 0.2 Part 27: :voice (L2 — Interaction/Voice) holds the voice subsystem (Phase 0.3
+// §2.1): audio capture, VAD, push-to-talk, streaming ASR, language ID, TTS, and the L2
+// voice-session lifecycle. Sprint 6 scope (roadmap §24; ADR-020). Depends on :agent's turn
+// API only (the VoiceTurnProcessor seam); realizes spec §11 voice shapes in-module.
+include(":voice")

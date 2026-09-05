@@ -437,6 +437,7 @@ ConversationTurn {
   intentId        : UUID?
   toolCallId      : UUID?
   aiResponseId    : UUID?
+  detectedLanguage: Language?          // ADDITIVE (ADR-020 D1): register carried from the input channel (voice LangID); null = no voice metadata (text input) — never coerced to EN
   startedAt       : Instant
   completedAt     : Instant?
 }
@@ -449,7 +450,7 @@ ConversationSession {
   turnIds         : List<UUID>
 }
 
-ConversationTurnSummary { turnId: UUID, utteranceSummary: String, outcome: String }   // the trimmed form that actually enters ContextPack.conversationContext
+ConversationTurnSummary { turnId: UUID, utteranceSummary: String, outcome: String, utteranceLanguage: Language? }   // the trimmed form that actually enters ContextPack.conversationContext; utteranceLanguage is ADDITIVE (ADR-020 D1) — register carried from the input channel so normalization/intent-language can default from it
 ```
 
 ---
@@ -631,6 +632,14 @@ this only pins the record's own shape.
   whole-snapshot fail-closed (any per-property read failure fails the entire call, never a partial
   snapshot); test-classpath-only edges between `:tooling` and `:vehicle-integration` are legal in
   both directions (production arrows unchanged).
+- **ADR-020** — Sprint 6 voice-loop clarifications, introduced and accepted via ACR
+  (`docs/adr/ADR-020-sprint-6-voice-loop-clarifications.md`): the L3 turn API is Sprint 6's
+  L2→L3 boundary and gains an additive optional language channel (`startTurn(…, language)`,
+  `ConversationTurn.detectedLanguage`, `ConversationTurnSummary.utteranceLanguage` — null never
+  coerced to EN); Sprint 6's reply leg is a deterministic register-adaptive L3 responder
+  (Option A) that verbalizes only verified-safe outcomes and never command success without
+  verification; spec §11 voice shapes are realized in `:voice` (not `:domain`) until a second
+  consumer exists.
 
 ---
 
