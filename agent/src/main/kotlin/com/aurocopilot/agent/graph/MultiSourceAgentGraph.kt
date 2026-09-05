@@ -5,12 +5,17 @@ import com.aurocopilot.agent.context.KnowledgeContext
 import com.aurocopilot.agent.context.UserContext
 import com.aurocopilot.agent.context.VehicleContext
 import com.aurocopilot.domain.CapabilityRegistry
+import com.aurocopilot.domain.ErrorType
 import com.aurocopilot.domain.VehicleAdapter
 import com.aurocopilot.memory.ConversationMemoryStore
 import com.aurocopilot.memory.PreferenceMemoryStore
 import com.aurocopilot.memory.VehicleMemoryStore
 import com.aurocopilot.rag.RAGOrchestratorPort
 import com.aurocopilot.rag.RagQuery
+import com.aurocopilot.safety.SecurityAuditLog
+import com.aurocopilot.safety.SecurityEvent
+import com.aurocopilot.safety.SecurityEventType
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -55,6 +60,7 @@ class MultiSourceAgentGraph(
     private val sketch: CoarseIntentSketch = CoarseIntentSketch(),
     private val recentTurnLimit: Int = 4,
     bounds: GraphBounds = GraphBounds(),
+    private val audit: SecurityAuditLog? = null,
 ) : AgentGraphPort {
 
     private val runner = DeterministicGraphRunner(bounds)
@@ -73,6 +79,21 @@ class MultiSourceAgentGraph(
 
     override fun execute(request: AgentGraphRequest): AgentGraphResult {
         val run = runner.run(graph, GraphState(utterance = request.utterance))
+        // §23 UNEXPECTED_GRAPH_TERMINATION (ADR-021 D2): the runner returns managed
+        // terminals; FAILED and TIMEOUT are the fail-closed ends that must be auditable.
+        // CLARIFICATION / DENIED / UNSUPPORTED are EXPECTED outcomes, not audit events.
+        // The emitter is this layer — it holds request.turnId, which the bare runner does
+        // not (and GraphState.utterance is user text, never a correlation for the §22 log).
+        if (run.terminal == GraphTerminal.FAILED || run.terminal == GraphTerminal.TIMEOUT) {
+            audit?.record(
+                SecurityEvent.of(
+                    type = SecurityEventType.UNEXPECTED_GRAPH_TERMINATION,
+                    occurredAt = Instant.now(),
+                    correlationId = request.turnId,
+                    errorType = if (run.terminal == GraphTerminal.TIMEOUT) ErrorType.TIMEOUT else null,
+                )
+            )
+        }
         return AgentGraphResult(run.terminal, run.finalState, run.stepsTaken)
     }
 

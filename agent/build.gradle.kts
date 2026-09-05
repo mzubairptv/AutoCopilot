@@ -28,9 +28,15 @@ plugins {
 // the only module allowed to depend on BOTH halves of L4). The ContextAssembler's
 // named seams are filled through adapter classes defined in :agent, so :memory/:rag
 // never need to know :agent exists (all three stay independently constructible).
+//
+// Sprint 8 (roadmap §26, ADR-021 D2): :safety joins. The L3 decode/model/graph
+// boundaries (SlmOutputDecoder decode rejection, VoiceTurnProcessor model failure,
+// MultiSourceAgentGraph fail-closed terminals) are §23 emitters into :safety's audit
+// port. :safety depends on :domain only; :agent still never depends on :vehicle-integration.
 dependencies {
     api(project(":domain"))
     api(project(":tooling"))
+    api(project(":safety"))
     api(project(":memory"))
     api(project(":rag"))
     // Flow<PartialToken> is part of the pinned LocalModelProvider port (spec §12); the

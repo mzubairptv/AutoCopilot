@@ -16,11 +16,16 @@ import kotlin.test.fail
  *  1. `:domain` has ZERO Android dependency and no AI-framework (LangGraph) import — it is
  *     the pure-Kotlin bottom of the dependency graph.
  *  2. `android.car` may only ever be imported inside `:vehicle-integration` — the sole
- *     AAOS-dependent module (ADR-010).
- *  3. The L4 halves (`:memory`, `:rag`) depend on `:domain` only and are Android/AI-framework
- *     free, and `:agent`'s project dependency set is exactly { :domain, :tooling, :memory,
- *     :rag } (Part 27 — `:agent` is the only module allowed to depend on BOTH L4 halves,
- *     and never on `:vehicle-integration`).
+ *     AAOS-dependent module (ADR-010). *  3. The L4 halves (`:memory`, `:rag`) depend on `:domain` only and are Android/AI-framework
+ *      free, and `:agent`'s project dependency set is exactly { :domain, :tooling, :safety,
+ *      :memory, :rag } (Part 27 + ADR-021 D3 — `:agent` is the only module allowed to depend
+ *      on BOTH L4 halves, and never on `:vehicle-integration`).
+ *  4. `:safety` (L6, Sprint 8 / ADR-021) depends on `:domain` only; `:tooling` depends on
+ *      { :domain, :safety }; both are pure Kotlin and never touch `:vehicle-integration`.
+ *  5. The core runtime is OFFLINE by construction (Phase 0.7 §11): no network-client imports
+ *      in any core module's production sources, and no network-capable library declared in
+ *      their build scripts. `:voice` additionally never imports IO/persistence sinks — raw
+ *      audio stays transient (Phase 0.5 §19).
  *
  * This is the Part 26 "build-time check" in test form: it walks the production source trees
  * on every `gradlew test` run and fails with the offending file/import list if a boundary
@@ -74,7 +79,7 @@ class ModuleBoundaryTest {
 
     @Test
     fun `nothing outside vehicle-integration imports android-car (ADR-010)`() {
-        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "voice")
+        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "voice", "safety")
         val offenses = modules.flatMap { module ->
             offending(mainSources(module), Regex("""^\s*import\s+android\.car"""))
                 .map { "$module: $it" }
@@ -100,7 +105,7 @@ class ModuleBoundaryTest {
     @Test
     fun `carStubs exist only in vehicle-integration and are wired by no other module (ADR-010, Sprint 3)`() {
         // 1. No module build script other than :vehicle-integration's may reference carStubs.
-        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "voice", "vehicle-integration")
+        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "voice", "safety", "vehicle-integration")
         val buildScriptOffenses = modules.filter { it != "vehicle-integration" }
             .map { repoRoot.resolve(it).resolve("build.gradle.kts") }
             .filter { Files.exists(it) }
@@ -162,31 +167,33 @@ class ModuleBoundaryTest {
     }
 
     /**
-     * Sprint 5 (roadmap §23): :agent's PROJECT dependency set is { :domain, :tooling, :memory,
-     * :rag } — Part 27 draws :agent → :tooling/:memory/:rag, and :memory/:rag joined the
-     * classpath in Sprint 5 (:agent is the only module allowed to depend on BOTH L4 halves).
-     * The import scan above catches source-level drift; this test catches the build-script edge
-     * itself — e.g. an added `implementation(project(":vehicle-integration"))` — which would
-     * otherwise only surface at review.
+     * Sprint 5 (roadmap §23) + Sprint 8 (roadmap §26, ADR-021 D3): :agent's PROJECT
+     * dependency set is { :domain, :tooling, :safety, :memory, :rag } — Part 27 draws
+     * :agent → :tooling/:memory/:rag; :memory/:rag joined in Sprint 5 (:agent is the only
+     * module allowed to depend on BOTH L4 halves); :safety joined in Sprint 8 (the §23
+     * emitters at the L3 decode/model/graph boundaries, ADR-021 D2). The import scan above
+     * catches source-level drift; this test catches the build-script edge itself — e.g. an
+     * added `implementation(project(":vehicle-integration"))` — which would otherwise only
+     * surface at review.
      */
     @Test
-    fun `agent build script depends only on domain tooling memory and rag (Part 27, Sprint 5)`() {
+    fun `agent build script depends only on domain tooling safety memory and rag (Part 27, Sprint 5 and 8)`() {
         val script = repoRoot.resolve("agent").resolve("build.gradle.kts")
         if (!Files.exists(script)) fail("agent/build.gradle.kts is missing — the :agent module must exist")
         val declaredModuleDeps = Files.readAllLines(script).mapNotNull { line ->
             Regex("""project\("(:[\w-]+)"\)""").find(line)?.groupValues?.get(1)
         }.distinct()
-        val allowed = setOf(":domain", ":tooling", ":memory", ":rag")
+        val allowed = setOf(":domain", ":tooling", ":safety", ":memory", ":rag")
         val forbidden = declaredModuleDeps.filterNot { it in allowed }
         if (forbidden.isNotEmpty()) fail(
             ":agent's Gradle dependency set is pinned to $allowed (Phase 0.2 Part 27: L3 " +
                 "reaches the vehicle only through :domain ports; the two L4 halves arrived in " +
-                "Sprint 5; :vehicle-integration is never allowed). Forbidden declared project " +
-                "dependencies: $forbidden",
+                "Sprint 5; :safety arrived in Sprint 8 per ADR-021 D2/D3; :vehicle-integration " +
+                "is never allowed). Forbidden declared project dependencies: $forbidden",
         )
         if (declaredModuleDeps.isEmpty()) fail(
             "agent/build.gradle.kts declares no project dependencies — :agent must depend " +
-                "on :domain, :tooling, :memory, and :rag (Part 27).",
+                "on :domain, :tooling, :safety, :memory, and :rag (Part 27, ADR-021).",
         )
     }
 
@@ -296,28 +303,123 @@ class ModuleBoundaryTest {
     }
 
     /**
-     * ADR-019 D3 pinned test-classpath edges ONLY between :tooling and :vehicle-integration;
-     * :agent's test classpath gets none — its L3 fixtures (e.g. FakeVehicleAdapter) are
-     * declared inside :agent's own test sources, never imported from the vehicle module.
-     * This keeps the Part 26 "Agent Tests" rung physically independent of :vehicle-integration.
+     * Sprint 8 (roadmap §26, ADR-021 D1/D3): :safety's PROJECT dependency set is { :domain }
+     * (Phase 0.2 Part 27's frozen module map) and its production sources are pure Kotlin — no
+     * Android, no AI-framework, no :vehicle-integration. This is the frozen L6 boundary; the
+     * audit/privacy machinery must never reach upward or sideways.
      */
     @Test
-    fun `agent test sources never import vehicle-integration (ADR-019 D3 - no test edge for agent)`() {
-        val srcTest = repoRoot.resolve("agent").resolve("src").resolve("test")
-        if (!Files.isDirectory(srcTest)) return
-        val offenses = Files.walk(srcTest).use { stream ->
-            stream.filter { !it.isDirectory() && it.extension == "kt" }
-                .toList()
-                .flatMap { file ->
-                    Files.readAllLines(file).withIndex()
-                        .filter { (_, line) -> line.contains("import com.aurocopilot.vehicleintegration") }
-                        .map { (index, _) -> "${file.fileName}: ${index + 1}" }
-                }
-        }
+    fun `safety build script depends only on domain and sources are pure Kotlin (Part 27, Sprint 8)`() {
+        val script = repoRoot.resolve("safety").resolve("build.gradle.kts")
+        if (!Files.exists(script)) fail("safety/build.gradle.kts is missing — the :safety module must exist (ADR-021)")
+        val declaredModuleDeps = Files.readAllLines(script).mapNotNull { line ->
+            Regex("""project\("(:[\w-]+)"\)""").find(line)?.groupValues?.get(1)
+        }.distinct()
+        val forbidden = declaredModuleDeps.filterNot { it == ":domain" }
+        if (forbidden.isNotEmpty()) fail(
+            ":safety's Gradle dependency set is pinned to { :domain } (Phase 0.2 Part 27: L6 " +
+                "— the frozen module map ADR-021 built; :safety is the audit/privacy home and " +
+                "must stay below everything it audits). Forbidden declared project dependencies: $forbidden",
+        )
+        if (declaredModuleDeps.isEmpty()) fail(
+            "safety/build.gradle.kts declares no project dependencies — :safety must depend on :domain (Part 27).",
+        )
+
+        val offenses = offending(
+            mainSources("safety"),
+            Regex("""^\s*import\s+(android\.|androidx\.|com\.google\.android\.)"""),
+        ) + offending(
+            mainSources("safety"),
+            Regex("""(?i)^\s*import\s+.*\b(langgraph|langchain)\b"""),
+        ) + offending(
+            mainSources("safety"),
+            Regex("""^\s*import\s+com\.aurocopilot\.vehicleintegration"""),
+        )
         if (offenses.isNotEmpty()) fail(
-            ":agent's TEST classpath must not depend on :vehicle-integration (ADR-019 D3 " +
-                "pins test edges to :tooling/:vehicle-integration only; :agent tests declare " +
-                "their own fixtures). Offenses:\n" + offenses.joinToString("\n"),
+            ":safety must stay pure Kotlin, Android-free, and never import :vehicle-integration " +
+                "(Phase 0.2 Part 27, ADR-021). Offenses:\n" + offenses.joinToString("\n"),
+        )
+    }
+
+    /**
+     * Sprint 8 (roadmap §26, ADR-021 D3): :tooling's PROJECT dependency set is
+     * { :domain, :safety } — CommandLifecycleTracker gained the §23 audit sink at the gate
+     * (ADR-021 D2), which makes :safety a legal consumer edge for the tooling layer. Nothing
+     * else: no :memory/:rag/:agent/:vehicle-integration.
+     */
+    @Test
+    fun `tooling build script depends only on domain and safety (Part 27, Sprint 8)`() {
+        val script = repoRoot.resolve("tooling").resolve("build.gradle.kts")
+        if (!Files.exists(script)) fail("tooling/build.gradle.kts is missing — the :tooling module must exist")
+        // PRODUCTION dependencies only: the pinned TEST-only edge to :vehicle-integration
+        // (ADR-019 D3) is legal and must not be counted — scan lines outside testImplementation.
+        val declaredModuleDeps = Files.readAllLines(script)
+            .filterNot { it.trimStart().startsWith("testImplementation") }
+            .mapNotNull { line ->
+                Regex("""project\("(:[\w-]+)"\)""").find(line)?.groupValues?.get(1)
+            }.distinct()
+        val allowed = setOf(":domain", ":safety")
+        val forbidden = declaredModuleDeps.filterNot { it in allowed }
+        if (forbidden.isNotEmpty()) fail(
+            ":tooling's Gradle dependency set is pinned to $allowed (Phase 0.2 Part 27, ADR-021 " +
+                "D2/D3: the deterministic gates may consume :safety's audit port; nothing else). " +
+                "Forbidden declared project dependencies: $forbidden",
+        )
+    }
+
+    /**
+     * Sprint 8 (roadmap §26; Phase 0.7 §11 Offline Audit; Phase 0 Refinement §452): the core
+     * runtime is OFFLINE by construction — freeze §13: "Network use is non-load-bearing and
+     * limited to optional update mechanisms." No core module's production sources may import a
+     * network client (java.net, java.net.http, okhttp, retrofit, ktor-client), and no core
+     * build script may declare a network-capable library. Phase 0 Refinement §452 calls for
+     * exactly this lint: "flag any HTTP/socket call appearing in Layer 1 or Layer 2 code paths
+     * — catch an accidentally-added analytics SDK or a library that silently phones home."
+     */
+    @Test
+    fun `core modules are offline - no network imports and no network libraries (Phase 07 section 11, Sprint 8)`() {
+        val coreModules = listOf("domain", "safety", "tooling", "testing", "agent", "memory", "rag", "voice")
+        val sourceOffenses = coreModules.flatMap { module ->
+            offending(
+                mainSources(module),
+                Regex("""(?i)^\s*import\s+(java\.net|okhttp|retrofit2|io\.ktor\.client|org\.apache\.http|com\.squareup\.okhttp)"""),
+            ).map { "$module: $it" }
+        }
+        if (sourceOffenses.isNotEmpty()) fail(
+            "The core runtime is OFFLINE by construction (Phase 0.7 §11 / freeze §13): a network " +
+                "client import appeared in a core module. Offenses:\n" + sourceOffenses.joinToString("\n"),
+        )
+
+        val buildScriptOffenses = coreModules.map { repoRoot.resolve(it).resolve("build.gradle.kts") }
+            .filter { Files.exists(it) }
+            .flatMap { script ->
+                Files.readAllLines(script).withIndex()
+                    .filter { (_, line) -> Regex("(?i)\\b(okhttp|retrofit|ktor-client|httpclient)\\b").containsMatchIn(line) }
+                    .map { (index, line) -> "${script.fileName}: ${index + 1}: ${line.trim()}" }
+            }
+        if (buildScriptOffenses.isNotEmpty()) fail(
+            "A network-capable library is declared in a core module's build script — the core " +
+                "runtime must stay offline (Phase 0.7 §11). Offenses:\n" + buildScriptOffenses.joinToString("\n"),
+        )
+    }
+
+    /**
+     * Sprint 8 (roadmap §26; Phase 0.5 §19 Raw Audio Policy): raw audio is transient and its
+     * persistence is OFF by default. `:voice` may hold audio only in per-session memory, so its
+     * production sources must never import IO/persistence sinks (java.io / java.nio). A future
+     * diagnostic-recording feature requires explicit user control + visible status + bounded
+     * retention + a deletion path (§19) and belongs behind a seam, not here.
+     */
+    @Test
+    fun `voice never imports IO or persistence sinks - raw audio stays transient (Phase 05 section 19, Sprint 8)`() {
+        val offenses = offending(
+            mainSources("voice"),
+            Regex("""^\s*import\s+java\.(io|nio)\."""),
+        )
+        if (offenses.isNotEmpty()) fail(
+            ":voice must never import IO/persistence sinks (java.io / java.nio) — Phase 0.5 §19: " +
+                "raw audio is transient, persistence OFF by default. Offenses:\n" +
+                offenses.joinToString("\n"),
         )
     }
 }

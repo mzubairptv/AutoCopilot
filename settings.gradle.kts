@@ -48,3 +48,10 @@ include(":rag")
 // voice-session lifecycle. Sprint 6 scope (roadmap §24; ADR-020). Depends on :agent's turn
 // API only (the VoiceTurnProcessor seam); realizes spec §11 voice shapes in-module.
 include(":voice")
+// Phase 0.2 Part 27: :safety (L6 — Safety/Security) is the frozen-but-unbuilt home of the
+// deterministic security/privacy machinery that owns no module today (Phase 0.5 §22/§23
+// security-event audit + content policy, §20 Diagnostics control scope, §21 at-rest seam).
+// Sprint 8 scope (roadmap §26; ADR-021 D1). Depends on :domain only (Part 27); pure JVM;
+// never depends on :vehicle-integration. Consumers per ADR-021 D2: the deterministic gates
+// in :tooling (CommandLifecycleTracker) and :agent (decode/model/graph boundaries).
+include(":safety")

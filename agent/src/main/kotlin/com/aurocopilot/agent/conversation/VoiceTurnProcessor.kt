@@ -7,6 +7,9 @@ import com.aurocopilot.agent.respond.TurnResponse
 import com.aurocopilot.agent.slm.LocalModelProvider
 import com.aurocopilot.agent.slm.SlmProviderException
 import com.aurocopilot.domain.Language
+import com.aurocopilot.safety.SecurityAuditLog
+import com.aurocopilot.safety.SecurityEvent
+import com.aurocopilot.safety.SecurityEventType
 import java.util.UUID
 
 /**
@@ -42,6 +45,11 @@ import java.util.UUID
  * registry via [ContextAssembler], a [LocalModelProvider]) — Sprint 6 has no composition root
  * yet (:app), so the concrete adapter comes from the caller, exactly as Sprint 4/5 components
  * are constructed with test fakes until the app wiring exists.
+ *
+ * Sprint 8 (roadmap §26, ADR-021 D2): a provider-level failure (the §30 "SLM failure" row,
+ * surfaced here as [SlmProviderException]) is audited as §23 MODEL_FAILURE with the turnId as
+ * correlationId and the provider's own closed error type. The audit parameter is OPTIONAL
+ * (null = no-op); behavior is unchanged.
  */
 class VoiceTurnProcessor(
     private val conversationManager: ConversationManager,
@@ -50,6 +58,7 @@ class VoiceTurnProcessor(
     private val responder: TurnResponder,
     private val normalizer: TextNormalizer = TextNormalizer(),
     private val minAsrConfidence: Float = DEFAULT_MIN_ASR_CONFIDENCE,
+    private val audit: SecurityAuditLog? = null,
 ) {
 
     /** Opens a fresh conversation session for a voice interaction. */
@@ -90,6 +99,16 @@ class VoiceTurnProcessor(
             // so the lifecycle never leaks an open turn, and the user gets the deterministic
             // not-understood reply (an engine failure is not an audio-capture problem — the
             // repeat-request family belongs to low ASR confidence, not to model failure).
+            // §23 MODEL_FAILURE audit (ADR-021 D2): the provider's closed error type is the
+            // event's errorType; the free-text internalDetail stays on the exception.
+            audit?.record(
+                SecurityEvent.of(
+                    type = SecurityEventType.MODEL_FAILURE,
+                    occurredAt = java.time.Instant.now(),
+                    correlationId = turn.turnId,
+                    errorType = e.error.type,
+                )
+            )
             conversationManager.completeTurn(turn.turnId)
             VoiceTurnOutcome(turnId = turn.turnId, response = responder.notUnderstood(language))
         }

@@ -2,6 +2,10 @@ package com.aurocopilot.tooling
 
 import com.aurocopilot.domain.CommandLifecycleState
 import com.aurocopilot.domain.VehicleCommand
+import com.aurocopilot.safety.SecurityAuditLog
+import com.aurocopilot.safety.SecurityEvent
+import com.aurocopilot.safety.SecurityEventType
+import com.aurocopilot.safety.SecurityInvariant
 import java.time.Instant
 import java.util.UUID
 
@@ -67,9 +71,16 @@ class CommandExpiredException(val commandId: UUID, message: String) : CommandLif
  *  - **Expired command -> DENY**: any forward transition on a command whose
  *    `timestamp + timeout` has passed throws [CommandExpiredException]; the explicit
  *    [denyForExpiry] moves an expired pre-execution command to the terminal DENIED state.
+ *
+ * Sprint 8 (roadmap §26, ADR-021 D2): the refusal paths this tracker OWNS are audited into
+ * the §23 security log — register-collision emits REPLAY_REJECTED; [denyForExpiry] emits
+ * POLICY_DENIAL with the §4 EXPIRED_COMMAND invariant. Both events carry the commandId as
+ * correlationId. The audit sink is OPTIONAL (null = no-op): existing callers are
+ * unaffected; the tracker behaves identically when no log is wired.
  */
 class CommandLifecycleTracker(
     private val clock: () -> Instant = { Instant.now() },
+    private val audit: SecurityAuditLog? = null,
 ) {
 
     private val states = LinkedHashMap<UUID, CommandLifecycleState>()
@@ -81,6 +92,16 @@ class CommandLifecycleTracker(
      */
     fun register(command: VehicleCommand): CommandLifecycleState {
         if (command.commandId in commands) {
+            // §23 REPLAY_REJECTED: the refusal is audited here because this tracker is the
+            // gate that DETECTED the replay (ADR-021 D2 — emitters are the gates that own
+            // the refusal, not their future callers).
+            audit?.record(
+                SecurityEvent.of(
+                    type = SecurityEventType.REPLAY_REJECTED,
+                    occurredAt = clock(),
+                    correlationId = command.commandId,
+                )
+            )
             throw CommandReplayException(
                 command.commandId,
                 "CommandLifecycle: commandId ${command.commandId} already registered — " +
@@ -174,6 +195,17 @@ class CommandLifecycleTracker(
                 "denyForExpiry is only for the Phase 0.5 expired-command denial path"
         }
         states[commandId] = CommandLifecycleState.DENIED
+        // §23 POLICY_DENIAL with the §4 EXPIRED_COMMAND invariant: the lifecycle's own
+        // fail-closed expiry denial (ADR-021 D4 — the §4 row has no domain ErrorType and
+        // audits under the denial family).
+        audit?.record(
+            SecurityEvent.of(
+                type = SecurityEventType.POLICY_DENIAL,
+                occurredAt = clock(),
+                correlationId = commandId,
+                invariant = SecurityInvariant.EXPIRED_COMMAND,
+            )
+        )
         return CommandLifecycleState.DENIED
     }
 

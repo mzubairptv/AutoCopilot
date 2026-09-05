@@ -37,6 +37,7 @@ Phase 0.7's fourteen").
 | [ADR-018](ADR-018-sprint-2-contract-clarifications.md) | Sprint 2 contract clarifications (VehicleZone set; §13.1 DENIED attachment + VERIFYING→EXECUTION_FAILED; VerificationRecord observation seam; :tooling test-only edge; IntentState graph; verify:NONE toleranceClass) | this directory |
 | [ADR-019](ADR-019-sprint-3-surfaced-gaps.md) | Sprint 3 surfaced gaps (subscription error stream on the adapter port; whole-snapshot fail-closed getVehicleState; test-classpath edges legal both directions :tooling ↔ :vehicle-integration) | this directory |
 | [ADR-020](ADR-020-sprint-6-voice-loop-clarifications.md) | Sprint 6 voice-loop clarifications (L2→L3 turn API gains an additive language channel; deterministic register-adaptive reply leg, Option A; §11 voice shapes realized in :voice until a second consumer) | this directory |
+| [ADR-021](ADR-021-sprint-8-safety-module-audit-privacy.md) | Sprint 8 hardening (`:safety` L6 module: §23 security-event audit + §22 content policy, §20 Diagnostics control scope, §21 at-rest seam; emitter interpretation — tooling/agent gates consume `:safety`, domain stays pure; prove-and-seam scope, no relocation) | this directory |
 
 ## Adding a new ADR / ACR
 

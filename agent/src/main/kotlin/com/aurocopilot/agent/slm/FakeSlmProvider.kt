@@ -3,6 +3,7 @@ package com.aurocopilot.agent.slm
 import com.aurocopilot.agent.context.ContextPack
 import com.aurocopilot.domain.Intent
 import com.aurocopilot.domain.ToolSchema
+import com.aurocopilot.safety.SecurityAuditLog
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -37,14 +38,20 @@ import kotlinx.coroutines.flow.flow
  *   Refinement §11-§12 register plan (the seam never assumes English-only).
  * @param idGenerator injectable UUID source (deterministic tests)
  * @param clock injectable time source (deterministic tests)
+ * @param audit Sprint 8 (roadmap §26, ADR-021 D2): forwarded to the [SlmOutputDecoder]
+ *   this provider constructs, so a scripted MALFORMED output exercises the SAME
+ *   decode-rejection audit path a real model's malformed output would — the fixture never
+ *   bypasses the audit seam (mirrors the Sprint 4 rule: fixtures exercise the real decode
+ *   path).
  */
 class FakeSlmProvider(
     private val script: Map<String, String> = emptyMap(),
     private val idGenerator: () -> UUID = { UUID.randomUUID() },
     private val clock: () -> Instant = { Instant.now() },
+    private val audit: SecurityAuditLog? = null,
 ) : LocalModelProvider {
 
-    private val decoder = SlmOutputDecoder(idGenerator, clock)
+    private val decoder = SlmOutputDecoder(idGenerator, clock, audit)
 
     override fun generate(prompt: ContextPack): Intent = scriptedDecode(prompt) { text, pack ->
         decoder.decode(text, pack).intent

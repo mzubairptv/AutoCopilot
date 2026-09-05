@@ -4,11 +4,15 @@ import com.aurocopilot.agent.context.ContextPack
 import com.aurocopilot.domain.AmbiguityState
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
 import com.aurocopilot.domain.EntityValue
+import com.aurocopilot.domain.ErrorType
 import com.aurocopilot.domain.Intent
 import com.aurocopilot.domain.IntentState
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.ResponseMode
 import com.aurocopilot.domain.Value
+import com.aurocopilot.safety.SecurityAuditLog
+import com.aurocopilot.safety.SecurityEvent
+import com.aurocopilot.safety.SecurityEventType
 import java.time.Instant
 import java.util.UUID
 import kotlinx.serialization.Serializable
@@ -50,10 +54,17 @@ import kotlinx.serialization.json.doubleOrNull
  * not a registered tool name), confidence 0.0 ("no confidence claimed"), Language.EN when
  * the output's own language field was the malformed part (same spirit as ADR-018 D7's
  * inert toleranceClass filler).
+ *
+ * Sprint 8 (roadmap §26, ADR-021 D2): every decode REJECTION (the §26 "model output
+ * malformed -> reject" row) is audited as §23 MALFORMED_TOOL_OUTPUT with the turnId as
+ * correlationId — the decode-failure detail this class already routed "for the
+ * deterministic layer's audit" finally has its sink. The audit parameter is OPTIONAL
+ * (null = no-op); decoding behavior is unchanged.
  */
 class SlmOutputDecoder(
     private val idGenerator: () -> UUID = { UUID.randomUUID() },
     private val clock: () -> Instant = { Instant.now() },
+    private val audit: SecurityAuditLog? = null,
 ) {
 
     /** The decode outcome: a PARSED proposal, a REJECTED intent, and the failure detail. */
@@ -87,7 +98,19 @@ class SlmOutputDecoder(
             DecodedOutput(parsedIntent(envelope, rawUtterance, prompt), decodeFailureDetail = null)
         } catch (failure: Exception) {
             // Fail-closed: any decode refusal produces the REJECTED intent — never a
-            // repaired or guessed proposal (Part 17 / spec §1).
+            // repaired or guessed proposal (Part 17 / spec §1). The refusal is audited as
+            // §23 MALFORMED_TOOL_OUTPUT (ADR-021 D2); the free-text failure detail stays
+            // on DecodedOutput for the deterministic layer and never enters the audit log
+            // (Phase 0.5 §22 — the log carries no free-text carrier).
+            audit?.record(
+                SecurityEvent.of(
+                    type = SecurityEventType.MALFORMED_TOOL_OUTPUT,
+                    occurredAt = clock(),
+                    eventId = idGenerator(),
+                    correlationId = prompt.turnId,
+                    errorType = ErrorType.VALIDATION_ERROR,
+                )
+            )
             DecodedOutput(
                 rejectedIntent(rawUtterance, prompt),
                 decodeFailureDetail =
