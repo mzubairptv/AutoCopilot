@@ -60,6 +60,7 @@ class PolicyEngine(
         arguments: Map<String, Value>,
         safetyClassification: SafetyClassification,
         permissionState: PermissionState,
+        confirmationSatisfied: Boolean = false,
     ): PolicyDecision {
         // 1. SAFETY_CRITICAL anywhere at runtime is itself a defect (spec §7 / ADR-008).
         if (safetyClassification == SafetyClassification.SAFETY_CRITICAL) {
@@ -119,9 +120,17 @@ class PolicyEngine(
 
         // 6. Confirmation policy (spec §7 / Phase 0.5 §6): deterministic, tied to the exact
         //    pending request via a fresh correlation id that must never be reused.
+        //
+        //    confirmationSatisfied (Sprint 11, ADR-023 D2) closes the §13.2 pairing: after
+        //    USER_CONFIRMS(correlationId) matches the pending entry, the re-driven
+        //    evaluation must not ask again (the spec machine says EXECUTE(A), not
+        //    re-confirm forever). The flag represents exactly that consumed confirmation —
+        //    nothing else. It defaults to false and is set in production ONLY by the
+        //    :tooling path that first consumed a matching pending entry, so the gate can
+        //    never be skipped without a real §13.2 match.
         val needsConfirmation = confirmationRequired(safetyClassification) ||
             safetyClassification in configuration.confirmationRequiredOverrides
-        if (needsConfirmation) {
+        if (needsConfirmation && !confirmationSatisfied) {
             return PolicyDecision(
                 schemaVersion = CURRENT_SCHEMA_VERSION,
                 decisionId = idGenerator(),

@@ -80,14 +80,65 @@ class CommandExecutor(
      * write/action (SET/EXECUTE), [targetValue] is the value the command must be verified
      * against. Read requests (GET) return the observed value without execution.
      */
-    fun execute(toolCall: ToolCall, action: CommandAction, targetValue: Value?): CommandResult {
+    fun execute(toolCall: ToolCall, action: CommandAction, targetValue: Value?): CommandResult =
+        // Single-flight (Sprint 11, ADR-023 D3; closes ADR-022's concurrency risk note):
+        // one command's lifecycle transitions must never interleave with another's. The
+        // MVP posture is one-voice-at-a-time (roadmap §29); the monitor serializes the
+        // whole chain — including the adapter call — so two concurrent callers can never
+        // race between register/advance and the terminal transition. Reentrant for the
+        // same thread (§13.2's confirm path re-enters through executeConfirmed).
+        synchronized(executionLock) {
+            executeLocked(toolCall, action, targetValue)
+        }
+
+    /**
+     * The §13.2 confirm arm's executor entry (Sprint 11, ADR-023 D2). NOT public API —
+     * `internal` to `:tooling`, and reachable only with a [consumed] pending-confirmation
+     * result, which can only be produced by [ConfirmationCorrelationRegistry.consume] —
+     * the single-use, discard-on-mismatch §13.2 match. That consumed object IS the proof
+     * the user confirmed THIS call; there is no other way in.
+     *
+     * The re-driven evaluation passes `confirmationSatisfied = true` — satisfying exactly
+     * that one policy gate (the confirmation must not ask again; spec §13.2 says
+     * EXECUTE(A), not re-confirm forever). EVERY other gate re-runs in full: capability,
+     * permission, argument validation, the command lifecycle, and verification — the
+     * user's "yes" never caches an ALLOW, and the success claim is still verification-gated.
+     */
+    internal fun executeAfterConfirmation(
+        consumed: ConfirmationCorrelationRegistry.PendingConfirmationResult,
+        action: CommandAction,
+        targetValue: Value?,
+    ): CommandResult {
+        if (action == CommandAction.GET) {
+            require(targetValue == null) { "GET requests carry no verification target" }
+        } else {
+            require(targetValue != null) {
+                "SET/EXECUTE requests require a targetValue to verify against (Phase 0.5 §4)"
+            }
+        }
+        return synchronized(executionLock) {
+            executeLocked(
+                toolCall = consumed.toolCall,
+                action = action,
+                targetValue = targetValue,
+                confirmationSatisfied = true,
+            )
+        }
+    }
+
+    private fun executeLocked(
+        toolCall: ToolCall,
+        action: CommandAction,
+        targetValue: Value?,
+        confirmationSatisfied: Boolean = false,
+    ): CommandResult {
         require(action != CommandAction.GET || targetValue == null) { "GET requests carry no verification target" }
         if (action == CommandAction.GET) {
             return read(toolCall)
         }
         require(targetValue != null) { "SET/EXECUTE requests require a targetValue to verify against (Phase 0.5 §4)" }
 
-        val decision = policyDecision(toolCall, action)
+        val decision = policyDecision(toolCall, action, confirmationSatisfied)
         return when (decision.outcome) {
             PolicyOutcome.DENY -> {
                 auditDenial(decision, toolCall)
@@ -261,7 +312,11 @@ class CommandExecutor(
         }
     }
 
-    private fun policyDecision(toolCall: ToolCall, action: CommandAction): PolicyDecision =
+    private fun policyDecision(
+        toolCall: ToolCall,
+        action: CommandAction,
+        confirmationSatisfied: Boolean = false,
+    ): PolicyDecision =
         policy.evaluate(
             toolCallId = toolCall.toolCallId,
             capabilityId = toolCall.requiredCapability,
@@ -269,6 +324,7 @@ class CommandExecutor(
             arguments = toolCall.boundArguments,
             safetyClassification = toolCall.safetyClassification,
             permissionState = permissionState,
+            confirmationSatisfied = confirmationSatisfied,
         )
 
     private fun auditDenial(decision: PolicyDecision, toolCall: ToolCall) {
@@ -304,6 +360,9 @@ class CommandExecutor(
             // escape on the post-execution path must never turn a verdict into an exception.
         }
     }
+
+    /** Single-flight monitor for [execute] (Sprint 11, ADR-023 D3). */
+    private val executionLock = Any()
 
     private val policy: PolicyEngine by lazy {
         PolicyEngine(capabilityRegistry, idGenerator = idGenerator, clock = clock)
@@ -347,4 +406,7 @@ enum class RefusalReason {
     INVALID_LIFECYCLE,
     EXECUTION_FAILED,
     OBSERVATION_FAILED,
+
+    /** Sprint 11 (ADR-023 D2, spec §13.2): no pending confirmation matched the correlation id — DISCARD, nothing executed. */
+    CONFIRMATION_NOT_PENDING,
 }

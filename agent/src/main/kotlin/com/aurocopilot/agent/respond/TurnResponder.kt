@@ -1,9 +1,11 @@
 package com.aurocopilot.agent.respond
 
 import com.aurocopilot.domain.AmbiguityState
+import com.aurocopilot.domain.ErrorType
 import com.aurocopilot.domain.Intent
 import com.aurocopilot.domain.IntentState
 import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.PolicyDecision
 import com.aurocopilot.domain.ResponseMode
 import com.aurocopilot.domain.Value
 import com.aurocopilot.domain.VerificationState
@@ -36,6 +38,10 @@ data class TurnResponse(
  *  - not-understood (REJECTED / INVALID / UNPARSED model output), fail-closed
  *  - unsupported framing (nothing in the frozen catalog matches — §8.1)
  *  - request restatement ("understood: …") — bare understanding, never an outcome claim
+ *  - executor-outcome routing ([respondToCommand], Sprint 11 / ADR-023 D4): every
+ *    [CommandResult] maps onto a closed family — success ONLY via the licensed verified
+ *    path, unverified / denied / confirmation-pending / refused / read-out families
+ *    otherwise — so no executor outcome can invent success wording
  *  - command-outcome success — ONLY from a [CommandResult.Verified] whose verification
  *    record licenses the claim (Phase 0.5 §14 / ADR-022 D3; closes ADR-020 D2's OPEN note:
  *    the L5→L7 execution + verification path now exists as the `:tooling` CommandExecutor).
@@ -97,6 +103,69 @@ class TurnResponder(
                 reply(register, { it.clarification }, ResponseMode.ASK_CLARIFICATION)
         }
     }
+
+    /**
+     * Executor-outcome routing (Sprint 11, ADR-023 D4): the PRODUCTION mapping from a
+     * [CommandResult] onto the closed reply families, so ADR-022 D3's "no invented success"
+     * holds for EVERY executor outcome in production code — not only for the verified path.
+     *
+     * Mapping (deterministic, fail-closed):
+     *  - [CommandResult.Verified]        -> success wording IFF the record licenses it
+     *    (delegates to [commandVerified]; a non-licensing Verified is a structural defect
+     *    and is answered by the unverified family, never by success — defense-in-depth)
+     *  - [CommandResult.ExecutedUnverified] -> unverified family: executed, NOT confirmed,
+     *    no success claim (Phase 0.5 §4/§14; §15.5 partial-success discipline)
+     *  - [CommandResult.Denied]          -> by denyReason: VALIDATION_ERROR -> clarification;
+     *    PERMISSION/CAPABILITY_ERROR -> unsupported; anything else -> not-understood
+     *  - [CommandResult.ConfirmationRequired] -> confirmation-pending family (spec §13.2)
+     *  - [CommandResult.Refused]         -> execution-refused family (honest "couldn't
+     *    complete", no success claim — Phase 0.5 §26 rows)
+     *  - [CommandResult.ReadResult]      -> per-register read-out of the observed value
+     *    (a read reports what IS; it never claims an outcome)
+     */
+    fun respondToCommand(result: CommandResult, requestLanguage: Language? = null): TurnResponse {
+        val register = registerOf(requestLanguage)
+        return when (result) {
+            is CommandResult.Verified ->
+                if (licensesSuccessClaim(result.record)) {
+                    commandVerified(result, requestLanguage)
+                } else {
+                    reply(register, { it.unverifiedOutcome }, ResponseMode.CONFIRM_RESULT)
+                }
+
+            is CommandResult.ExecutedUnverified ->
+                reply(register, { it.unverifiedOutcome }, ResponseMode.CONFIRM_RESULT)
+
+            is CommandResult.Denied -> denialReply(result.decision, register)
+
+            is CommandResult.ConfirmationRequired ->
+                reply(register, { it.confirmationPending }, ResponseMode.ASK_CLARIFICATION)
+
+            is CommandResult.Refused ->
+                reply(register, { it.executionRefused }, ResponseMode.CONFIRM_RESULT)
+
+            is CommandResult.ReadResult ->
+                TurnResponse(
+                    text = READ_PREFIXES.getValue(register) + display(result.observed),
+                    language = register,
+                    mode = ResponseMode.CONFIRM_RESULT,
+                )
+        }
+    }
+
+    /** Denial routing by the decision's denyReason (see [respondToCommand]). */
+    private fun denialReply(decision: PolicyDecision, register: Language): TurnResponse =
+        when (decision.denyReason) {
+            ErrorType.VALIDATION_ERROR ->
+                reply(register, { it.clarification }, ResponseMode.ASK_CLARIFICATION)
+
+            ErrorType.PERMISSION_ERROR,
+            ErrorType.CAPABILITY_ERROR,
+            ->
+                reply(register, { it.unsupported }, ResponseMode.ASK_CLARIFICATION)
+
+            else -> reply(register, { it.notUnderstood }, ResponseMode.ASK_CLARIFICATION)
+        }
 
     /**
      * Command-outcome success wording (ADR-022 D3 / Phase 0.5 §14): the FIRST success
@@ -185,6 +254,16 @@ class TurnResponder(
         )
 
         /**
+         * Read-out prefix register content for the Sprint 11 read family (ADR-023 D4) —
+         * reports the observed value; never an outcome claim. Fixture-grade.
+         */
+        private val READ_PREFIXES: Map<Language, String> = mapOf(
+            Language.EN to "Currently — ",
+            Language.ROMAN_UR to "Abhi — ",
+            Language.UR_SCRIPT to "ابھی — ",
+        )
+
+        /**
          * Fixture-grade register content (ADR-020 D2): three registers ship deterministically
          * (EN / ROMAN_UR / UR_SCRIPT); MIXED resolves to ROMAN_UR via [requestedRegister].
          * Full translation quality is an evaluation-track concern (Phase 0.6), not a claim here.
@@ -196,6 +275,9 @@ class TurnResponder(
                 notUnderstood = "Sorry, I didn't understand that. Could you rephrase it?",
                 unsupported = "That isn't something I can do yet.",
                 requestReceived = "Understood: ",
+                confirmationPending = "Please confirm — say yes to proceed.",
+                unverifiedOutcome = "I couldn't confirm that took effect — please double-check the setting.",
+                executionRefused = "I couldn't complete that request.",
             ),
             Language.ROMAN_UR to RegisterTexts(
                 repeatRequest = "Maaf kijiye, dobara kahiye?",
@@ -203,6 +285,9 @@ class TurnResponder(
                 notUnderstood = "Maaf kijiye, samajh nahi aaya. Dobara kuch aur andaz mein kahiye?",
                 unsupported = "Ye kaam abhi main nahi kar sakta.",
                 requestReceived = "Samajh gaya: ",
+                confirmationPending = "Tasdeeq kijiye — aage barhne ke liye haan kahiye.",
+                unverifiedOutcome = "Main tasdeeq nahi kar saka — meharbani kar ke check kar lein.",
+                executionRefused = "Ye request poora nahi ho saka.",
             ),
             Language.UR_SCRIPT to RegisterTexts(
                 repeatRequest = "معاف کیجیے، دوبارہ کہیے؟",
@@ -210,16 +295,27 @@ class TurnResponder(
                 notUnderstood = "معاف کیجیے، مجھے سمجھ نہیں آیا۔ براہ کرم دوبارہ کہیے۔",
                 unsupported = "یہ کام ابھی میرے لیے ممکن نہیں۔",
                 requestReceived = "سمجھ گیا: ",
+                confirmationPending = "تصدیق کیجیے — آگے بڑھنے کے لیے ہاں کہیے۔",
+                unverifiedOutcome = "میں تصدیق نہیں کر سکا — براہ کرم چیک کر لیں۔",
+                executionRefused = "یہ درخواست مکمل نہیں ہو سکی۔",
             ),
         )
     }
 }
 
-/** One register's five reply templates (see [TurnResponder] KDoc for the closed family set). */
+/**
+ * One register's reply templates. The first five are the ADR-020 D2 closed family set;
+ * the last three are the Sprint 11 executor-outcome families (ADR-023 D4) — defaulted so
+ * earlier construction sites keep compiling, with per-register fixture content supplied in
+ * [TurnResponder.DEFAULT_REGISTER_TEXTS].
+ */
 data class RegisterTexts(
     val repeatRequest: String,
     val clarification: String,
     val notUnderstood: String,
     val unsupported: String,
     val requestReceived: String,
+    val confirmationPending: String = "Please confirm — say yes to proceed.",
+    val unverifiedOutcome: String = "I couldn't confirm that took effect — please double-check the setting.",
+    val executionRefused: String = "I couldn't complete that request.",
 )
