@@ -1,0 +1,350 @@
+package com.aurocopilot.tooling
+
+import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
+import com.aurocopilot.domain.CapabilityDataType
+import com.aurocopilot.domain.CapabilityRegistry
+import com.aurocopilot.domain.CommandAction
+import com.aurocopilot.domain.CommandLifecycleState
+import com.aurocopilot.domain.CommandOutcome
+import com.aurocopilot.domain.ErrorType
+import com.aurocopilot.domain.PermissionState
+import com.aurocopilot.domain.PolicyDecision
+import com.aurocopilot.domain.PolicyEngine
+import com.aurocopilot.domain.PolicyOutcome
+import com.aurocopilot.domain.ToleranceClass
+import com.aurocopilot.domain.ToleranceConfiguration
+import com.aurocopilot.domain.ToolCall
+import com.aurocopilot.domain.Value
+import com.aurocopilot.domain.VehicleAdapter
+import com.aurocopilot.domain.VehicleCommand
+import com.aurocopilot.domain.VerificationEngine
+import com.aurocopilot.domain.VerificationRecord
+import com.aurocopilot.domain.VerificationState
+import com.aurocopilot.domain.VerificationStrategy
+import com.aurocopilot.safety.SecurityAuditLog
+import com.aurocopilot.safety.SecurityEvent
+import com.aurocopilot.safety.SecurityEventType
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * The deterministic command executor (Sprint 10, roadmap §14 Phase 10 "System Integration";
+ * ADR-022 D1): the PRODUCTION caller that drives the freeze-§8 chain end to end —
+ *
+ * ```text
+ * validated ToolCall
+ *   -> Policy (capability / permission / authorization, Phase 0.5 §5)
+ *   -> VehicleCommand (authorizationRef FK, timestamp, timeout)
+ *   -> CommandLifecycleTracker register/advance (replay + expiry refused, §4)
+ *   -> adapter.executeCommand
+ *   -> fresh observe
+ *   -> VerificationEngine against the requested target
+ *   -> VerificationRecord  ->  CommandResult
+ * ```
+ *
+ * "No shortcut may be introduced during implementation" (freeze §8): there is no path from a
+ * ToolCall to an execution claim that bypasses policy, lifecycle, or verification — the
+ * methods below are the only way out, and every way out is a typed [CommandResult]. Read-only
+ * (GET) requests take the read branch (no execution, no write lifecycle).
+ *
+ * The concrete [VehicleAdapter] and [PermissionState] are CALLER-BOUND ports (mock in tests;
+ * the future `:app` binds AAOS/OEM) — this module never gains a `:vehicle-integration`
+ * dependency (Part 27, ADR-022 D1).
+ *
+ * Audit (ADR-022 D2): policy DENY -> §23 PERMISSION_DENIAL (PERMISSION_ERROR reason) or
+ * POLICY_DENIAL; a post-execution verification outcome other than MATCHED/CLOSE_MATCH ->
+ * VERIFICATION_MISMATCH. Replay/expiry refusals are audited by [CommandLifecycleTracker]
+ * itself (Sprint 8) — never double-emitted here. This closes ADR-021 D2's DESIGNED rows.
+ *
+ * Success wording (ADR-022 D3): only [CommandResult.Verified] carries a record that
+ * [com.aurocopilot.domain.licensesSuccessClaim] accepts — downstream responders may speak
+ * command-*outcome* success ONLY from that result; every other outcome is a fallback/denial.
+ *
+ * @param timeoutMillis default command deadline (ms) — Phase 0.2 Part 3/21: a command must
+ *   carry a deadline; the value is an MVP constant seam, tuned in the app/AAOS phase.
+ */
+class CommandExecutor(
+    private val adapter: VehicleAdapter,
+    private val capabilityRegistry: CapabilityRegistry,
+    private val permissionState: PermissionState,
+    private val verification: VerificationEngine = VerificationEngine(ToleranceConfiguration.PROVISIONAL),
+    private val lifecycle: CommandLifecycleTracker = CommandLifecycleTracker(),
+    private val timeoutMillis: Int = DEFAULT_TIMEOUT_MILLIS,
+    private val idGenerator: () -> UUID = { UUID.randomUUID() },
+    private val clock: () -> Instant = { Instant.now() },
+    private val audit: SecurityAuditLog? = null,
+) {
+
+    /**
+     * Executes one validated [ToolCall] as [action] against its required capability. For a
+     * write/action (SET/EXECUTE), [targetValue] is the value the command must be verified
+     * against. Read requests (GET) return the observed value without execution.
+     */
+    fun execute(toolCall: ToolCall, action: CommandAction, targetValue: Value?): CommandResult {
+        require(action != CommandAction.GET || targetValue == null) { "GET requests carry no verification target" }
+        if (action == CommandAction.GET) {
+            return read(toolCall)
+        }
+        require(targetValue != null) { "SET/EXECUTE requests require a targetValue to verify against (Phase 0.5 §4)" }
+
+        val decision = policyDecision(toolCall, action)
+        return when (decision.outcome) {
+            PolicyOutcome.DENY -> {
+                auditDenial(decision, toolCall)
+                CommandResult.Denied(decision)
+            }
+            PolicyOutcome.NEEDS_CONFIRMATION -> CommandResult.ConfirmationRequired(decision)
+            PolicyOutcome.ALLOW -> write(toolCall, action, decision, targetValue)
+        }
+    }
+
+    /** Read branch: policy-gated GET, no execution, no write lifecycle (Part 3 read path). */
+    private fun read(toolCall: ToolCall): CommandResult {
+        val decision = policyDecision(toolCall, CommandAction.GET)
+        if (decision.outcome == PolicyOutcome.DENY) {
+            auditDenial(decision, toolCall)
+            return CommandResult.Denied(decision)
+        }
+        return try {
+            CommandResult.ReadResult(
+                toolCallId = toolCall.toolCallId,
+                observed = adapter.getProperty(toolCall.requiredCapability),
+            )
+        } catch (failure: Exception) {
+            CommandResult.Refused(RefusalReason.OBSERVATION_FAILED, commandId = null)
+        }
+    }
+
+    private fun write(
+        toolCall: ToolCall,
+        action: CommandAction,
+        decision: PolicyDecision,
+        targetValue: Value,
+    ): CommandResult {
+        val command = VehicleCommand(
+            schemaVersion = CURRENT_SCHEMA_VERSION,
+            commandId = idGenerator(),
+            correlationId = idGenerator(),
+            capability = toolCall.requiredCapability,
+            action = action,
+            arguments = toolCall.boundArguments,
+            safetyClassification = toolCall.safetyClassification,
+            authorizationRef = requireNotNull(decision.authorizationRef) {
+                "CommandExecutor: ALLOW without authorizationRef is structurally impossible (Phase 0.5 §5)"
+            },
+            timestamp = clock(),
+            timeout = timeoutMillis,
+        )
+
+        // Lifecycle pre-execution gates (freeze §8 — no shortcut): CREATED -> VALIDATED ->
+        // POLICY_CHECKED -> AUTHORIZED -> EXECUTING. Replay/expiry refusals surface as the
+        // tracker's typed exceptions — replay is audited there (Sprint 8); an expired
+        // command is moved to the terminal DENIED via denyForExpiry (which audits the §4
+        // EXPIRED_COMMAND row) before refusing.
+        try {
+            lifecycle.register(command)
+            lifecycle.transition(command.commandId, CommandLifecycleState.VALIDATED)
+            lifecycle.transition(command.commandId, CommandLifecycleState.POLICY_CHECKED)
+            lifecycle.transition(command.commandId, CommandLifecycleState.AUTHORIZED)
+            lifecycle.transition(command.commandId, CommandLifecycleState.EXECUTING)
+        } catch (e: CommandReplayException) {
+            return CommandResult.Refused(RefusalReason.REPLAYED, command.commandId)
+        } catch (e: CommandExpiredException) {
+            lifecycle.denyForExpiry(command.commandId) // audited: POLICY_DENIAL EXPIRED_COMMAND
+            return CommandResult.Refused(RefusalReason.EXPIRED, command.commandId)
+        } catch (e: CommandLifecycleException) {
+            return CommandResult.Refused(RefusalReason.INVALID_LIFECYCLE, command.commandId)
+        }
+
+        val execution = try {
+            adapter.executeCommand(command)
+        } catch (failure: Exception) {
+            lifecycle.transitionOrEscape(command.commandId, CommandLifecycleState.EXECUTION_FAILED)
+            return CommandResult.Refused(RefusalReason.EXECUTION_FAILED, command.commandId)
+        }
+        if (execution.outcome != CommandOutcome.REPORTED_SUCCESS) {
+            lifecycle.transitionOrEscape(command.commandId, CommandLifecycleState.EXECUTION_FAILED)
+            return CommandResult.Refused(RefusalReason.EXECUTION_FAILED, command.commandId)
+        }
+        lifecycle.transitionOrEscape(command.commandId, CommandLifecycleState.REPORTED)
+        lifecycle.transitionOrEscape(command.commandId, CommandLifecycleState.VERIFYING)
+
+        // Observe + verify (§8: verification — not the ACK — licenses success).
+        val observed = try {
+            adapter.getProperty(toolCall.requiredCapability)
+        } catch (failure: Exception) {
+            // §26 "execution ACK but no verification -> no success claim": observation
+            // unavailable lands in UNKNOWN — never a success.
+            return finishUnverified(command, targetValue, VerificationState.UNKNOWN, observed = null)
+        }
+        val toleranceClass = toleranceClassFor(toolCall.requiredCapability)
+        val state = verification.verify(targetValue, observed, toleranceClass)
+        return when (state) {
+            VerificationState.MATCHED, VerificationState.CLOSE_MATCH ->
+                finishVerified(command, targetValue, state, toleranceClass, observed)
+
+            else -> {
+                // §23 VERIFICATION_MISMATCH: a real observation resolved to MISMATCH (the
+                // only other verify() outcome) — audited by the executor, the caller that
+                // OWNS the outcome (ADR-021 D2 / ADR-022 D2).
+                audit?.record(
+                    SecurityEvent.of(
+                        type = SecurityEventType.VERIFICATION_MISMATCH,
+                        occurredAt = clock(),
+                        correlationId = command.commandId,
+                        errorType = ErrorType.STATE_VERIFICATION_ERROR,
+                    )
+                )
+                finishUnverified(command, targetValue, state, observed)
+            }
+        }
+    }
+
+    private fun finishVerified(
+        command: VehicleCommand,
+        target: Value,
+        state: VerificationState,
+        toleranceClass: ToleranceClass,
+        observed: Value,
+    ): CommandResult {
+        lifecycle.transitionOrEscape(command.commandId, CommandLifecycleState.VERIFIED)
+        val record = recordOf(command, target, state, toleranceClass, observed)
+        return CommandResult.Verified(command = command, record = record)
+    }
+
+    private fun finishUnverified(
+        command: VehicleCommand,
+        target: Value,
+        state: VerificationState,
+        observed: Value?,
+    ): CommandResult {
+        lifecycle.transitionOrEscape(command.commandId, CommandLifecycleState.EXECUTION_FAILED)
+        val record = recordOf(command, target, state, toleranceClassFor(command.capability), observed)
+        return CommandResult.ExecutedUnverified(command = command, record = record)
+    }
+
+    /**
+     * Builds the terminal [VerificationRecord] strictly through the sanctioned paths
+     * (ADR-018 D4): a real observation resolves via [VerificationRecord.withObservation]
+     * (MATCHED / CLOSE_MATCH / MISMATCH must carry the observed value); the
+     * observation-less UNKNOWN terminal walks PENDING -> UNKNOWN directly. Bare `copy()`
+     * resolution is never used.
+     */
+    private fun recordOf(
+        command: VehicleCommand,
+        target: Value,
+        state: VerificationState,
+        toleranceClass: ToleranceClass,
+        observed: Value?,
+    ): VerificationRecord {
+        val now = clock()
+        val pending = VerificationRecord.pending(
+            commandId = command.commandId,
+            propertyId = command.capability,
+            strategy = VerificationStrategy.BOUNDED_POLLING,
+            targetValue = target,
+            toleranceClass = toleranceClass,
+            startedAt = command.timestamp,
+        )
+        return when (state) {
+            VerificationState.MATCHED, VerificationState.CLOSE_MATCH, VerificationState.MISMATCH ->
+                pending.transitionTo(VerificationState.OBSERVING, now)
+                    .withObservation(observed, state, now)
+
+            VerificationState.UNKNOWN, VerificationState.STALE ->
+                pending.transitionTo(state, now)
+
+            else ->
+                throw IllegalStateException(
+                    "CommandExecutor: verification record cannot resolve to non-terminal $state"
+                )
+        }
+    }
+
+    private fun policyDecision(toolCall: ToolCall, action: CommandAction): PolicyDecision =
+        policy.evaluate(
+            toolCallId = toolCall.toolCallId,
+            capabilityId = toolCall.requiredCapability,
+            action = action,
+            arguments = toolCall.boundArguments,
+            safetyClassification = toolCall.safetyClassification,
+            permissionState = permissionState,
+        )
+
+    private fun auditDenial(decision: PolicyDecision, toolCall: ToolCall) {
+        val type = if (decision.denyReason == ErrorType.PERMISSION_ERROR) {
+            SecurityEventType.PERMISSION_DENIAL
+        } else {
+            SecurityEventType.POLICY_DENIAL
+        }
+        audit?.record(
+            SecurityEvent.of(
+                type = type,
+                occurredAt = clock(),
+                correlationId = toolCall.toolCallId,
+                errorType = decision.denyReason,
+            )
+        )
+    }
+
+    private fun toleranceClassFor(capabilityId: String): ToleranceClass {
+        val dataType = capabilityRegistry.all.firstOrNull { it.id == capabilityId }?.dataType
+        return if (dataType == CapabilityDataType.FLOAT || dataType == CapabilityDataType.INT) {
+            ToleranceClass.NUMERIC_TOLERANCE
+        } else {
+            ToleranceClass.EXACT_MATCH
+        }
+    }
+
+    private fun CommandLifecycleTracker.transitionOrEscape(commandId: UUID, target: CommandLifecycleState) {
+        try {
+            transition(commandId, target)
+        } catch (ignored: CommandLifecycleException) {
+            // The record's terminal state is authoritative for the result; a lifecycle
+            // escape on the post-execution path must never turn a verdict into an exception.
+        }
+    }
+
+    private val policy: PolicyEngine by lazy {
+        PolicyEngine(capabilityRegistry, idGenerator = idGenerator, clock = clock)
+    }
+
+    companion object {
+        /** MVP command deadline (ms); a constant seam, tuned in the app/AAOS phase. */
+        const val DEFAULT_TIMEOUT_MILLIS: Int = 10_000
+    }
+}
+
+/**
+ * Why a command ended the way it did (ADR-022). Only [CommandResult.Verified] licenses
+ * success wording — see [com.aurocopilot.domain.licensesSuccessClaim] on its record
+ * (Phase 0.5 §14).
+ */
+sealed interface CommandResult {
+    /** Executed and the fresh observation MATCHED/CLOSE_MATCH the target — the ONLY success-claimable result. */
+    data class Verified(val command: VehicleCommand, val record: VerificationRecord) : CommandResult
+
+    /** Executed (ACK received) but verification is not MATCHED/CLOSE_MATCH — NO success claim (Phase 0.5 §4). */
+    data class ExecutedUnverified(val command: VehicleCommand, val record: VerificationRecord) : CommandResult
+
+    /** Read-only request resolved to the current value; nothing was executed. */
+    data class ReadResult(val toolCallId: UUID, val observed: Value) : CommandResult
+
+    /** Policy refused the call (capability/permission/validation — see the decision's denyReason). */
+    data class Denied(val decision: PolicyDecision) : CommandResult
+
+    /** Policy requires user confirmation (Phase 0.5 §7); the UI confirms via the decision's correlation id. */
+    data class ConfirmationRequired(val decision: PolicyDecision) : CommandResult
+
+    /** The chain refused before or during execution (replay/expiry/execution/observation failure). */
+    data class Refused(val reason: RefusalReason, val commandId: UUID?) : CommandResult
+}
+
+/** Closed refusal taxonomy for [CommandResult.Refused] (ADR-022; Phase 0.5 §4/§26 rows). */
+enum class RefusalReason {
+    REPLAYED,
+    EXPIRED,
+    INVALID_LIFECYCLE,
+    EXECUTION_FAILED,
+    OBSERVATION_FAILED,
+}

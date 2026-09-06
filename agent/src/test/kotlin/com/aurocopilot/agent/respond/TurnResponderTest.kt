@@ -2,17 +2,26 @@ package com.aurocopilot.agent.respond
 
 import com.aurocopilot.domain.AmbiguityState
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
+import com.aurocopilot.domain.CommandAction
 import com.aurocopilot.domain.EntityValue
 import com.aurocopilot.domain.Intent
 import com.aurocopilot.domain.IntentState
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.ResponseMode
+import com.aurocopilot.domain.SafetyClassification
+import com.aurocopilot.domain.ToleranceClass
 import com.aurocopilot.domain.Value
+import com.aurocopilot.domain.VerificationRecord
+import com.aurocopilot.domain.VerificationState
+import com.aurocopilot.domain.VerificationStrategy
+import com.aurocopilot.domain.VehicleCommand
+import com.aurocopilot.tooling.CommandResult
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -120,10 +129,75 @@ class TurnResponderTest {
         val response = responder.respondTo(intent(), Language.EN)
 
         assertTrue(response.text.startsWith("Understood: set_hvac_temperature (temperature=22.0)"))
-        // §30.6: no success wording is possible from this responder at all.
+        // §30.6: restatement wording never claims an outcome — success language exists in
+        // this responder ONLY behind the ADR-022 D3 licensing gate ([commandVerified]).
         assertFalse(
             listOf("done", "set to 22", "completed", "success").any { response.text.contains(it, ignoreCase = true) },
             "restatement must not drift into success language: ${response.text}",
         )
+    }
+
+    // --------------------------- ADR-022 D3 verified-outcome family
+
+    private fun verifiedResult(state: VerificationState): CommandResult.Verified {
+        val command = VehicleCommand(
+            schemaVersion = CURRENT_SCHEMA_VERSION,
+            commandId = UUID.randomUUID(),
+            correlationId = UUID.randomUUID(),
+            capability = "HVAC_TEMPERATURE_CONTROL",
+            action = CommandAction.SET,
+            arguments = mapOf("temperature" to Value.NumberValue(24.0)),
+            safetyClassification = SafetyClassification.COMFORT,
+            authorizationRef = UUID.randomUUID(),
+            timestamp = Instant.now(),
+            timeout = 10_000,
+        )
+        val record = VerificationRecord.pending(
+            commandId = command.commandId,
+            propertyId = command.capability,
+            strategy = VerificationStrategy.BOUNDED_POLLING,
+            targetValue = Value.NumberValue(24.0),
+            toleranceClass = ToleranceClass.NUMERIC_TOLERANCE,
+            startedAt = command.timestamp,
+        ).transitionTo(VerificationState.OBSERVING, command.timestamp)
+            .withObservation(Value.NumberValue(24.0), state, command.timestamp)
+        return CommandResult.Verified(command = command, record = record)
+    }
+
+    @Test
+    fun `command outcome success is spoken only from a verified result`() {
+        val response = responder.commandVerified(verifiedResult(VerificationState.MATCHED), Language.EN)
+
+        assertEquals(ResponseMode.CONFIRM_RESULT, response.mode)
+        assertEquals("Done — hvac temperature control set to 24.0", response.text)
+    }
+
+    @Test
+    fun `verified outcome is register aware`() {
+        val roman = responder.commandVerified(verifiedResult(VerificationState.MATCHED), Language.ROMAN_UR)
+        val script = responder.commandVerified(verifiedResult(VerificationState.MATCHED), Language.UR_SCRIPT)
+
+        assertTrue(roman.text.startsWith("Ho gaya — "))
+        assertEquals(Language.ROMAN_UR, roman.language)
+        assertTrue(script.text.isNotBlank())
+        assertEquals(Language.UR_SCRIPT, script.language)
+    }
+
+    @Test
+    fun `close match is worded as a caveat never as unqualified success`() {
+        val response = responder.commandVerified(verifiedResult(VerificationState.CLOSE_MATCH), Language.EN)
+
+        assertTrue(response.text.contains("close to your requested 24.0"))
+        // §15.5: the caveat is present even though the record licenses the claim.
+        assertTrue(response.text.startsWith("Done — "))
+    }
+
+    @Test
+    fun `a non licensing record cannot reach the success family`() {
+        // Defense in depth: even a typed Verified result whose record does NOT license the
+        // claim (e.g. MISMATCH) is refused — success wording never rides an unlicensed state.
+        assertFailsWith<IllegalArgumentException> {
+            responder.commandVerified(verifiedResult(VerificationState.MISMATCH), Language.EN)
+        }
     }
 }

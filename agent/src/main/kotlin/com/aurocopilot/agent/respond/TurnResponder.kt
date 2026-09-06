@@ -6,6 +6,9 @@ import com.aurocopilot.domain.IntentState
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.ResponseMode
 import com.aurocopilot.domain.Value
+import com.aurocopilot.domain.VerificationState
+import com.aurocopilot.domain.licensesSuccessClaim
+import com.aurocopilot.tooling.CommandResult
 
 /**
  * One reply produced by the L3 responder, before it becomes a §11 `SpeechOutput` at the L2
@@ -32,9 +35,17 @@ data class TurnResponse(
  *  - clarification (ambiguous / needs-clarification intents), §30 + spec §1
  *  - not-understood (REJECTED / INVALID / UNPARSED model output), fail-closed
  *  - unsupported framing (nothing in the frozen catalog matches — §8.1)
- *  - request restatement ONLY ("understood: …") — it NEVER claims vehicle success
- *    (roadmap §30.6 / no-success-claim rule): command-outcome wording is structurally
- *    impossible until the L5→L7 execution + verification path exists.
+ *  - request restatement ("understood: …") — bare understanding, never an outcome claim
+ *  - command-outcome success — ONLY from a [CommandResult.Verified] whose verification
+ *    record licenses the claim (Phase 0.5 §14 / ADR-022 D3; closes ADR-020 D2's OPEN note:
+ *    the L5→L7 execution + verification path now exists as the `:tooling` CommandExecutor).
+ *    No other result shape — not the ACK, not an intent state — can reach this family:
+ *    [commandVerified] refuses any record that does not license the claim, and the typed
+ *    [CommandResult] input makes the other outcomes structurally unmappable here.
+ *
+ * Roadmap §30.6 / the no-success-claim rule still holds for EVERYTHING else: denial,
+ * confirmation-required, refusal, and unverified-outcome results map to the fallback
+ * families above, never to invented success.
  *
  * Template content below is fixture-grade register content (English / Roman Urdu / Urdu
  * script) pending the Phase 0.6 evaluation track and human l10n review — it is deterministic
@@ -87,6 +98,37 @@ class TurnResponder(
         }
     }
 
+    /**
+     * Command-outcome success wording (ADR-022 D3 / Phase 0.5 §14): the FIRST success
+     * wording possible in the system, structurally gated behind a verification record that
+     * licenses the claim — never behind the execution ACK.
+     *
+     * [result] is typed [CommandResult.Verified] (the only executor result that carries a
+     * licensing-capable record), and this method REFUSES to speak even then if the record's
+     * state is not licensing (a defense-in-depth guard, since [CommandResult.Verified] is a
+     * data class whose record state is not constrained by its type). CLOSE_MATCH is worded
+     * as a caveat, never as unqualified success (Phase 0.3 §15.5's worked example).
+     */
+    fun commandVerified(result: CommandResult.Verified, requestLanguage: Language? = null): TurnResponse {
+        val record = result.record
+        require(licensesSuccessClaim(record)) {
+            "TurnResponder.commandVerified requires a licensing verification record " +
+                "(Phase 0.5 §14); state was ${record.state}"
+        }
+        val register = registerOf(requestLanguage)
+        val prefix = VERIFIED_PREFIXES.getValue(register)
+        val property = result.command.capability.lowercase().replace('_', ' ')
+        val observed = record.observedValue ?: record.targetValue
+        val base = "$prefix$property set to ${display(observed)}"
+        val text = if (record.state == VerificationState.CLOSE_MATCH) {
+            // §15.5: on but not exactly — the caveat is part of the wording, not an afterthought.
+            "$base — close to your requested ${display(record.targetValue)}"
+        } else {
+            base
+        }
+        return TurnResponse(text = text, language = register, mode = ResponseMode.CONFIRM_RESULT)
+    }
+
     /** Bare understanding-restatement of the request — wording never claims execution/result. */
     private fun restate(intent: Intent, register: Language): TurnResponse {
         val summary = describeArguments(intent)
@@ -131,6 +173,17 @@ class TurnResponder(
         if (requestLanguage == Language.MIXED) Language.ROMAN_UR else requestLanguage
 
     companion object {
+        /**
+         * Success-prefix register content for the ADR-022 D3 command-outcome family — kept
+         * separate from [RegisterTexts] so the five fallback templates stay untouched.
+         * Fixture-grade (same disclaimer as [DEFAULT_REGISTER_TEXTS]).
+         */
+        private val VERIFIED_PREFIXES: Map<Language, String> = mapOf(
+            Language.EN to "Done — ",
+            Language.ROMAN_UR to "Ho gaya — ",
+            Language.UR_SCRIPT to "ہو گیا — ",
+        )
+
         /**
          * Fixture-grade register content (ADR-020 D2): three registers ship deterministically
          * (EN / ROMAN_UR / UR_SCRIPT); MIXED resolves to ROMAN_UR via [requestedRegister].
