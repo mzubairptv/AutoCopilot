@@ -1226,12 +1226,19 @@ def assign_splits(corpus: Corpus, rng: random.Random):
         key_speakers[fkey] = speakers
         for s in speakers:
             speaker_keys.setdefault(s, set()).add(fkey)
+    # Per-register fill state so each register balances its OWN split quotas. A single
+    # global fill lets big style families (which dominate row counts per register)
+    # drain TRAIN before small semantic families are placed, pushing whole families
+    # into VAL/TEST — observed at corpus scale (train had zero contextual/multiturn/
+    # unsupported/rag_injection rows while test was stuffed with them).
+    counts = {reg: {"TRAIN": 0, "VAL": 0, "TEST": 0} for reg in groups}
     for register, speaker_groups in groups.items():
+        reg_counts = counts[register]
+        reg_quota = quota
         order = sorted(speaker_groups.values(), key=len, reverse=True)
-        counts = {"TRAIN": 0, "VAL": 0, "TEST": 0}
         for g in order:
             speaker = g[0]["speaker"]
-            target_name = min(quota, key=lambda s: counts[s] / quota[s])
+            target_name = min(reg_quota, key=lambda s: reg_counts[s] / reg_quota[s])
             # Leakage guard: if a near-duplicate cluster of this speaker's texts has
             # already been assigned elsewhere, follow it (whole clusters stay on one
             # side — a fuzzy twin of a test row can never sit in train).
@@ -1244,13 +1251,13 @@ def assign_splits(corpus: Corpus, rng: random.Random):
                 target_name = next(iter(cluster_splits))
             elif len(cluster_splits) > 1:
                 # should be impossible by construction; take the majority for safety
-                target_name = max(cluster_splits, key=lambda s: counts[s])
+                target_name = max(cluster_splits, key=lambda s: reg_counts[s])
             if target_name == "TEST" and rng.random() < 0.25:
-                target_name = min(("TRAIN", "VAL"), key=lambda s: counts[s] / quota[s])
+                target_name = min(("TRAIN", "VAL"), key=lambda s: reg_counts[s] / reg_quota[s])
             for row in g:
                 split_of[id(row)] = target_name
             speaker_split[speaker] = target_name
-            counts[target_name] += len(g)
+            reg_counts[target_name] += len(g)
     return split_of
 
 
@@ -1342,6 +1349,104 @@ def verify_test(out_dir: Path) -> bool:
     return ok
 
 
+def resplit(out_dir: Path, seed: int):
+    """Re-split an already-generated corpus in place (no regeneration).
+
+    Rebuilds Corpus from train/val/test.jsonl and re-runs assign_splits with the
+    per-register quota fill — fixes the family-skew split at corpus scale without
+    re-generating 40 minutes of rows. Eval files carry every original field; the
+    sft files carry prompt/completion keyed by the same id. Re-freeze afterwards:
+    a resplit changes the test set, so the old manifest is void by definition.
+    """
+    rows_by_id: dict[str, dict] = {}
+    for name in ("TRAIN", "VAL", "TEST"):
+        path = out_dir / f"{name.lower()}.jsonl"
+        if not path.exists():
+            print(f"missing {path} — nothing to resplit", file=sys.stderr)
+            return False
+        for line in path.open(encoding="utf-8"):
+            rec = json.loads(line)
+            rows_by_id[rec["evalId"]] = rec
+    if not rows_by_id:
+        print("no records found", file=sys.stderr)
+        return False
+
+    class _Corpus:
+        pass
+
+    corpus = _Corpus()
+    corpus.rows = []
+    for rec in rows_by_id.values():
+        corpus.rows.append({
+            "id": rec["evalId"],
+            "text_raw": rec["input"],
+            "register": rec["register"],
+            "intent": rec["expected"].get("intent", ""),
+            "difficulty": rec["difficulty"],
+            "source": rec["source"],
+            "speaker": rec["speaker"],
+            "prompt": None,   # restored below from the sft files by id
+            "completion": json.dumps(rec["expected"], ensure_ascii=False, sort_keys=True),
+        })
+    sft_by_id: dict[str, dict] = {}
+    for name in ("TRAIN", "VAL", "TEST"):
+        for line in (out_dir / f"{name.lower()}_sft.jsonl").open(encoding="utf-8"):
+            rec = json.loads(line)
+            sft_by_id[rec["id"]] = rec
+    missing = 0
+    for row in corpus.rows:
+        sft = sft_by_id.get(row["id"])
+        if sft is None:
+            missing += 1
+            continue
+        row["prompt"] = sft["prompt"]
+        row["completion"] = sft["completion"]
+    if missing:
+        print(f"WARNING: {missing} rows have no sft prompt — they are dropped", file=sys.stderr)
+    corpus.rows = [r for r in corpus.rows if r["prompt"] is not None]
+
+    rng = random.Random(seed ^ 0x5E57)   # distinct stream from generation
+    split_of = assign_splits(corpus, rng)
+    splits = {"TRAIN": [], "VAL": [], "TEST": []}
+    for row in corpus.rows:
+        splits[split_of[id(row)]].append(row)
+    counters = {}
+    for name in ("TRAIN", "VAL", "TEST"):
+        rows = splits[name]
+        rows.sort(key=lambda r: (r["register"], r["intent"], r["difficulty"], r["text_raw"]))
+        counters[name] = len(rows)
+    # ---- rewrite all six files + report (same emitters as write_dataset) -------------
+    for name in ("TRAIN", "VAL", "TEST"):
+        path = out_dir / f"{name.lower()}.jsonl"
+        with path.open("w", encoding="utf-8") as fh:
+            for i, row in enumerate(splits[name]):
+                rec = rows_by_id[row["id"]]
+                rec["evalId"] = f"utt_{name[:2].lower()}_{i:07d}"
+                fh.write(json.dumps(rec, ensure_ascii=False, sort_keys=False) + "\n")
+        path = out_dir / f"{name.lower()}_sft.jsonl"
+        with path.open("w", encoding="utf-8") as fh:
+            for i, row in enumerate(splits[name]):
+                fh.write(json.dumps({
+                    "id": f"utt_{name[:2].lower()}_{i:07d}", "prompt": row["prompt"],
+                    "completion": row["completion"], "register": row["register"],
+                    "difficulty": row["difficulty"],
+                }, ensure_ascii=False) + "\n")
+        print(f"  rewrote {name.lower()}  ({counters[name]:,} records)")
+    report = {"counts": counters, "total": sum(counters.values())}
+    for name in ("TRAIN", "VAL", "TEST"):
+        regs = {}
+        diffs = {}
+        for row in splits[name]:
+            regs[row["register"]] = regs.get(row["register"], 0) + 1
+            diffs[row["difficulty"]] = diffs.get(row["difficulty"], 0) + 1
+        report[name.lower()] = {"register": regs, "difficulty": diffs}
+    (out_dir / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print("\n=== resplit report ===")
+    print(json.dumps(report, indent=2))
+    print("\\nnext: re-run --freeze-test (the old manifest is void — the test set changed)")
+    return True
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--target-gb", type=float, default=1.0)
@@ -1351,9 +1456,13 @@ def main() -> int:
     ap.add_argument("--paraphrase-rate", type=float, default=0.45)
     ap.add_argument("--freeze-test", action="store_true")
     ap.add_argument("--verify-test", action="store_true")
+    ap.add_argument("--resplit", action="store_true",
+                    help="re-split an already-generated corpus in place (fixes family skew; re-freeze afterwards)")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
+    if args.resplit:
+        return 0 if resplit(args.out, args.seed) else 1
     if args.verify_test:
         return 0 if verify_test(args.out) else 1
     if args.freeze_test and not (args.out / "test.jsonl").exists():
