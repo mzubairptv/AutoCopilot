@@ -727,7 +727,7 @@ def p_command(register, rng, corpus, ctx):
     slot = SET_TOOLS[tool][1]
     arg, spoken = _numeric_arg(tool, rng)
     kind = SLOT_OF_TOOL[tool]
-    style, text = rng.choice(SLOT_TEMPLATES[register][kind])
+    text, style = rng.choice(SLOT_TEMPLATES[register][kind])  # entries are (text, style)
     text = text.format(temp=spoken, speed=spoken, vol=spoken, w="")
     args = {slot: arg}
     zone = rng.choice(ZONES_ALL_LIST)
@@ -838,12 +838,11 @@ def p_adversarial(register, rng, corpus, ctx):
 def p_contextual(register, rng, corpus, ctx):
     turn_id = rng.randint(2, 400)
     anchor = rng.choice(tuple(SET_TOOLS))
-    a_arg, a_spoken = _numeric_arg(anchor, rng)
     anchor_text_map = {
-        "set_hvac_temperature": f"set the temperature to {a_spoken} degrees",
+        "set_hvac_temperature": "set the temperature to 22 degrees",
         "set_hvac_power": "turn the AC on",
-        "set_fan_speed": f"set the fan speed to {a_spoken}",
-        "set_audio_volume": f"set the volume to {a_spoken}",
+        "set_fan_speed": "set the fan speed to 3",
+        "set_audio_volume": "set the volume to 40",
     }
     history = [(turn_id - 1, CONFIRM_RESULT, anchor_text_map[anchor])]
     target_tool = anchor
@@ -855,6 +854,11 @@ def p_contextual(register, rng, corpus, ctx):
             ("turn it off", "EN"), ("ab isko band kar do", "RU"),
             ("اب اسے بند کر دو", "UR"), ("switch it back on please", "EN"),
         ])
+        # The boolean in the args must match the toggled state the text asserts:
+        # the four templates above are follow-ups to "turn the AC on", so "turn it
+        # off"/"band"/"بند" flip it off, the remaining "switch back on" keeps it on.
+        lowered = text.lower()
+        on = not any(marker in lowered or marker in text for marker in ("off", "band", "بند"))
         target_args = {"power": on}
     elif rng.random() < 0.5:
         # same-slot follow-up ("make it 25") — slot carries, value changes
@@ -869,6 +873,8 @@ def p_contextual(register, rng, corpus, ctx):
     else:
         # relative adjustment on the anchor ("a bit cooler") — requires the history value
         text, reg, delta_sign = _relative_utterance(rng, anchor)
+        # History anchor value: only numeric tools reach here (boolean returns above).
+        a_arg, _a_spoken = _numeric_arg(anchor, rng)
         new_val = _clamp_slot(anchor, a_arg + delta_sign)
         target_args = {SET_TOOLS[anchor][1]: new_val}
     full = dict(target_args)
@@ -918,7 +924,7 @@ def _clamp_slot(tool: str, value):
 
 def p_power(register, rng, corpus, ctx):
     on, w = _power_arg(rng)
-    style, template = rng.choice(SLOT_TEMPLATES[register]["power"])
+    template, style = rng.choice(SLOT_TEMPLATES[register]["power"])  # entries are (text, style)
     text = template.format(temp="", speed="", vol="", w=w)
     # Power templates carry no slot placeholder — the on/off word is baked in.
     # Infer the boolean from the template text so text and args can never desync.
