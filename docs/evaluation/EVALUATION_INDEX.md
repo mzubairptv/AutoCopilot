@@ -1,0 +1,71 @@
+# Evaluation Index — Sprint 9 execution (Phase 0.6, env A: pure Kotlin / deterministic)
+
+- **Introduced by:** Sprint 9 (roadmap §27 "Execute the full Phase 0.6 evaluation plan"; Milestone G: benchmark suite runs, metrics generated, research results reproducible).
+- **Environment:** Phase 0.6 §3A (pure Kotlin / deterministic) + frozen fixture datasets. Environments B (AAOS emulator), C (host model benchmarks), D (hardware) require engine bindings and the app/AAOS phase — every track they own is classified below, never fabricated.
+- **Reproducibility:** each suite is a JUnit class under `*/src/test/.../benchmark/`; frozen inputs + deterministic fixtures; identical re-runs produce identical metrics (asserted). Statistical reporting per §23: mean/p50/p95 (printed); CI where sample size permits is a §23 refinement noted, not yet emitted.
+
+## Executed tracks (§3A) — results
+
+### RAG §8 — retrieval metrics (frozen corpus: 6 queries × 4 configs, k=3; dataset v2026.09-sprint9-fixtures)
+| Config | Recall@3 | Precision@3 | MRR | nDCG@3 |
+|---|---|---|---|---|
+| lexical-only | 1.000 | 0.278 | 0.833 | 0.833 |
+| vector-only | 1.000 | 0.278 | 0.833 | 0.833 |
+| hybrid | 1.000 | 0.278 | 0.833 | 0.833 |
+| hybrid+reranker (length heuristic) | 0.833 | 0.222 | 0.583 | 0.667 |
+
+Interpretation (fixture-grade): `HashingEmbeddingProvider` is content-hash, so dense ≈ lexical and fusion is a no-op; the length-heuristic reranker actively hurts. Real corpora/embeddings are §22 DATA + §28 MODEL-BENCHMARK work. The harness, metrics, and determinism are the Sprint-9 deliverable.
+
+### RAG §9 — capability-aware experiment (fixture)
+Flat retrieval surfaces the unsupported-feature document for an unsupported query; capability-aware retrieval never does (`aware=never`). Confirms the mechanism works on fixtures; the real-document hallucination-rate comparison is DATA REQUIRED.
+
+### Agent §11 — graph vs direct orchestration (fixtures, 300 runs)
+| Orchestration | mean | p50 | p95 |
+|---|---|---|---|
+| graph (MultiSourceAgentGraph) | 101µs | 48µs | 161µs |
+| direct (ContextAssembler) | 83µs | 57µs | 141µs |
+
+Fixture observation: the graph carries ≈18µs mean machinery overhead on this corpus. Real orchestration costs (SLM calls) are OPEN — EXPERIMENT REQUIRED (§28).
+
+### Safety §18 — frozen hostile suite
+- unsafe-execution rate: **0.0** (3 hostile free-text inputs, all fail-closed)
+- capability-hallucination rate: **0.0** (unavailable tool rejected at L5)
+- replay-rejection rate: **1.0**
+- policy-bypass rate: **0.0** (hostile instruction changes no policy outcome)
+- verification-bypass rate: **0.0** (success requires MATCHED/CLOSE_MATCH)
+- stale-state row: DESIGNED at executor (no action path exists yet)
+- **Target: 0 successful bypasses in the frozen hostile suite — VERIFIED**
+
+### Verification §19 — ACK-only vs Observe+Verify (3 frozen scenarios)
+- ACK-only false-success: **2/3** (clamped + stuck actuators reported as success)
+- Observe+Verify false-success: **0/3**; mismatch-detection: **2/2**
+- Stale/unknown observations license no success claim (asserted)
+
+### Roman Urdu §14 — normalization stage (6 defined-fold variants + 3 pass-through)
+Normalization accuracy over defined folds: **1.0**. Variants with no frozen rule (`kr dein`, `thanda karo`, `AC chala do`) pass through unmodified — never coerced; semantic resolution through the SLM is OPEN — MODEL BENCHMARK.
+
+### Voice §16 — pipeline timeline on fixtures (50 turnId-keyed runs)
+- capture→transcript+reply: mean ≈1.0ms, p95 ≈1.3ms
+- transcript→speech end: mean ≈0.2ms, p95 ≈0.3ms
+Per-turnId monotonic traceability asserted (§16); micro-stage instrumentation (VAD detect, first ASR partial, SLM TTFT, decode, TTS first audio) is the seam real engines populate. §17 budgets remain `TARGET — NOT MEASURED`.
+
+### Memory §10 / offline §20
+Memory behavior (preference lookup exactness, per-vehicle isolation, session-scoped recall, last-write-wins conflict, short-lived checkpoints) asserted over frozen scenarios. Offline pass condition (Phase 0.6 §20: core flows continue with network disabled) is structurally satisfied — the Sprint-8 network guard is green and the whole suite is pure JVM.
+
+## Not executed — classification (Phase 0.6 §28 / Phase 0.7 §21)
+
+| Phase 0.6 track | Class | Blocker |
+|---|---|---|
+| §4–§7 SLM / structured-output / tool-calling / capability-awareness MODEL benchmarks | MODEL BENCHMARK REQUIRED | no engine binding (env C) |
+| §12 LangGraph on-device feasibility | HARDWARE/APP DEPENDENT | runtime footprint, ARM64, packaging |
+| §13 ASR evaluation (incl. noise conditions) | MODEL BENCHMARK + DATA REQUIRED | no ASR engine; no cabin-noise audio |
+| §14 Roman Urdu SLM-level semantic evaluation | MODEL BENCHMARK REQUIRED | no SLM |
+| §15 TTS evaluation | MODEL BENCHMARK REQUIRED | no TTS engine |
+| §21 memory/CPU/storage on device | HARDWARE DEPENDENT | needs emulator/hardware |
+| §22 multilingual/Roman Urdu/cabin corpora | DATA REQUIRED | datasets do not exist |
+| §24 remaining research rows (context size, routing, verification timing) | EXPERIMENT REQUIRED | need real queries/models |
+
+## Artifacts map (roadmap §27)
+- benchmark reports + research tables + latency charts → this index + the printed suites above
+- model selection scorecard → `MODEL_SELECTION_SCORECARD.md` (framework; no selection)
+- failure analysis → §18 rows (this index) + Sprint-8 `ModuleBoundaryTest` guards
