@@ -40,6 +40,7 @@ Phase 0.7's fourteen").
 | [ADR-021](ADR-021-sprint-8-safety-module-audit-privacy.md) | Sprint 8 hardening (`:safety` L6 module: §23 security-event audit + §22 content policy, §20 Diagnostics control scope, §21 at-rest seam; emitter interpretation — tooling/agent gates consume `:safety`, domain stays pure; prove-and-seam scope, no relocation) | this directory |
 | [ADR-022](ADR-022-sprint-10-executor-system-integration.md) | Sprint 10 system integration (`:tooling` CommandExecutor closes the freeze-§8 chain: policy → authorize → execute → observe → verify; ADR-021 D2's DESIGNED audit rows attach at the executor; verification-gated success wording closes ADR-020 D2's OPEN note; §28 demo on the mock-VHAL rung) | this directory |
 | [ADR-023](ADR-023-sprint-11-seam-closing-hardening.md) | Sprint 11 seam-closing hardening (group-read L5 binding via `GroupReadExecutor`; §13.2 confirmation correlation in `:tooling` with the consumed-confirmation-only `confirmationSatisfied` re-drive; single-flight `CommandExecutor`; production executor-outcome→response routing in `TurnResponder.respondToCommand`) | this directory |
+| [ADR-024](ADR-024-sft-dataset-track-gemma3n.md) | SFT dataset track (≥1 GB all-register Gemma 3n E2B training corpus: `SlmPromptRenderer`/`SlmOutputDecoder` format pinning, expansion-not-duplication sizing, speaker-disjoint splits + frozen-test manifest, coverage matrix, Colab notebook train/eval track, experiment-not-selection posture) | this directory |
 
 ## Adding a new ADR / ACR
 
