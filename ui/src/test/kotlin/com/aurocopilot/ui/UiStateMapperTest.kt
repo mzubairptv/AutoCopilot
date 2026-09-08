@@ -1,0 +1,160 @@
+package com.aurocopilot.ui
+
+import com.aurocopilot.agent.respond.TurnResponse
+import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
+import com.aurocopilot.domain.CommandAction
+import com.aurocopilot.domain.ErrorType
+import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.PolicyDecision
+import com.aurocopilot.domain.PolicyOutcome
+import com.aurocopilot.domain.ResponseMode
+import com.aurocopilot.domain.SafetyClassification
+import com.aurocopilot.domain.ToleranceClass
+import com.aurocopilot.domain.Value
+import com.aurocopilot.domain.VehicleCommand
+import com.aurocopilot.domain.VerificationRecord
+import com.aurocopilot.domain.VerificationState
+import com.aurocopilot.domain.VerificationStrategy
+import com.aurocopilot.tooling.CommandResult
+import com.aurocopilot.tooling.RefusalReason
+import java.time.Instant
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * L1 presentation-layer tests (ADR-025 D1): the mapper derives screen state ONLY from the
+ * pinned shapes — success on the L1 surface exists only where the chain licensed it
+ * (Phase 0.5 §14), and every executor outcome maps to exactly one closed UI arm.
+ */
+class UiStateMapperTest {
+
+    private val mapper = UiStateMapper()
+
+    private val t0 = Instant.parse("2026-01-01T00:00:00Z")
+    private val command = VehicleCommand(
+        schemaVersion = CURRENT_SCHEMA_VERSION,
+        commandId = UUID.randomUUID(),
+        correlationId = UUID.randomUUID(),
+        capability = "hvac_temperature_control",
+        action = CommandAction.SET,
+        arguments = mapOf("temperature" to Value.NumberValue(24.0)),
+        safetyClassification = SafetyClassification.COMFORT,
+        authorizationRef = UUID.randomUUID(),
+        timestamp = t0,
+        timeout = 5000,
+    )
+
+    private fun record(state: VerificationState): VerificationRecord = VerificationRecord(
+        schemaVersion = CURRENT_SCHEMA_VERSION,
+        commandId = command.commandId,
+        propertyId = "hvac_temperature_control",
+        strategy = VerificationStrategy.EVENT_DRIVEN,
+        state = state,
+        targetValue = Value.NumberValue(24.0),
+        observedValue = if (state == VerificationState.MISMATCH) Value.NumberValue(27.0) else Value.NumberValue(24.0),
+        toleranceClass = ToleranceClass.NUMERIC_TOLERANCE,
+        startedAt = t0,
+        resolvedAt = t0,
+    )
+
+    private fun decision(outcome: PolicyOutcome, reason: ErrorType?): PolicyDecision = PolicyDecision(
+        schemaVersion = CURRENT_SCHEMA_VERSION,
+        decisionId = UUID.randomUUID(),
+        toolCallId = UUID.randomUUID(),
+        outcome = outcome,
+        denyReason = reason,
+        // Phase 0.5 §7: NEEDS_CONFIRMATION must carry its binding correlation id.
+        confirmationCorrelationId = if (outcome == PolicyOutcome.NEEDS_CONFIRMATION) UUID.randomUUID() else null,
+        authorizationRef = null,
+        timestamp = t0,
+    )
+
+    // --------------------------------------------------------------- conversation
+
+    @Test
+    fun `conversation maps utterances and replies in order`() {
+        val state = mapper.map(
+            turns = listOf(
+                "set the temperature to 22" to TurnResponse("Done — hvac temperature control set to 22.0", Language.EN, ResponseMode.CONFIRM_RESULT),
+                "what is the hvac state" to TurnResponse("Currently — 22.0", Language.EN, ResponseMode.CONFIRM_RESULT),
+            ),
+            lastResult = null,
+        )
+        assertEquals(2, state.conversation.size)
+        assertEquals("set the temperature to 22", state.conversation[0].utterance)
+        assertEquals("Done — hvac temperature control set to 22.0", state.conversation[0].reply.text)
+        assertEquals(Language.EN, state.conversation[1].reply.language)
+        assertNull(state.lastOutcome)
+    }
+
+    // ------------------------------------------------------------------ outcomes
+
+    @Test
+    fun `verified outcome carries the licensing claim and the observed value`() {
+        val result = CommandResult.Verified(command, record(VerificationState.MATCHED))
+        val state = mapper.map(emptyList(), result)
+
+        val outcome = assertIs<UiCommandOutcome.VerifiedOutcome>(state.lastOutcome)
+        assertTrue(outcome.claimed)
+        assertTrue(outcome.verified)
+        assertEquals(VerificationState.MATCHED, outcome.state)
+        assertEquals("24.0", outcome.target)
+        assertEquals("24.0", outcome.observed)
+    }
+
+    @Test
+    fun `close match is a caveat - claimed but never unqualified`() {
+        val result = CommandResult.Verified(command, record(VerificationState.CLOSE_MATCH))
+        val state = mapper.map(emptyList(), result)
+
+        val outcome = assertIs<UiCommandOutcome.VerifiedOutcome>(state.lastOutcome)
+        assertTrue(outcome.claimed, "CLOSE_MATCH licenses the caveated claim (ADR-017)")
+        assertEquals(VerificationState.CLOSE_MATCH, outcome.state)
+    }
+
+    @Test
+    fun `mismatch outcome can never claim success`() {
+        val result = CommandResult.ExecutedUnverified(command, record(VerificationState.MISMATCH))
+        val state = mapper.map(emptyList(), result)
+
+        val outcome = assertIs<UiCommandOutcome.UnverifiedOutcome>(state.lastOutcome)
+        assertFalse(outcome.verified)
+    }
+
+    @Test
+    fun `denied outcome maps to its own arm`() {
+        val result = CommandResult.Denied(decision(PolicyOutcome.DENY, ErrorType.PERMISSION_ERROR))
+        val state = mapper.map(emptyList(), result)
+
+        assertIs<UiCommandOutcome.DeniedOutcome>(state.lastOutcome)
+        assertFalse(state.lastOutcome!!.verified)
+    }
+
+    @Test
+    fun `confirmation and refusal map to their own arms`() {
+        val confirmation = mapper.map(
+            emptyList(),
+            CommandResult.ConfirmationRequired(decision(PolicyOutcome.NEEDS_CONFIRMATION, null)),
+        )
+        assertIs<UiCommandOutcome.ConfirmationOutcome>(confirmation.lastOutcome)
+        assertFalse(confirmation.lastOutcome!!.verified)
+
+        val refused = mapper.map(emptyList(), CommandResult.Refused(RefusalReason.EXECUTION_FAILED, null))
+        assertIs<UiCommandOutcome.RefusedOutcome>(refused.lastOutcome)
+        assertFalse(refused.lastOutcome!!.verified)
+    }
+
+    @Test
+    fun `read outcome reports the observed value and never an outcome claim`() {
+        val state = mapper.map(emptyList(), CommandResult.ReadResult(UUID.randomUUID(), Value.NumberValue(22.0)))
+
+        val outcome = assertIs<UiCommandOutcome.ReadOutcome>(state.lastOutcome)
+        assertEquals("22.0", outcome.observed)
+        assertFalse(outcome.verified)
+    }
+}

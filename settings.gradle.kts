@@ -55,3 +55,15 @@ include(":voice")
 // never depends on :vehicle-integration. Consumers per ADR-021 D2: the deterministic gates
 // in :tooling (CommandLifecycleTracker) and :agent (decode/model/graph boundaries).
 include(":safety")
+// Phase 0.2 Part 27: :ui (L1 — Presentation) is the thin presentation state/event layer
+// (ADR-025 D1): screen state mapped from the pinned §10 turn shapes + the AAOS shell port
+// (UiHost) the future Compose-for-Automotive module implements. Sprint 12 scope
+// (ADR-025). Depends on :agent ONLY (Part 27: read-only surfaces; never
+// :vehicle-integration directly). Pure JVM — no AGP until the shell rung.
+include(":ui")
+// Phase 0.2 Part 27: :app is the composition root — "thin entry point, DI wiring, nothing
+// else" (freeze §3 / Part 27). Sprint 12 scope (ADR-025): constructor-wires the entire
+// frozen graph with every model-backed port bound to its deterministic fake (D2), exposes
+// the wiring as a constructible graph factory, and carries the §28 16-scenario runnable
+// demo (D3). Pure JVM this sprint — no Android dependency, no AGP (D4).
+include(":app")

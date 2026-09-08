@@ -1,0 +1,340 @@
+package com.aurocopilot.agent.conversation
+
+import com.aurocopilot.agent.context.ContextAssembler
+import com.aurocopilot.agent.respond.TurnResponder
+import com.aurocopilot.agent.slm.FakeSlmProvider
+import com.aurocopilot.agent.slm.StructuredGenerationParser
+import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
+import com.aurocopilot.domain.CapabilityDataType
+import com.aurocopilot.domain.CapabilityRegistry
+import com.aurocopilot.domain.CapabilitySource
+import com.aurocopilot.domain.CommandOutcome
+import com.aurocopilot.domain.ErrorType
+import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.PermissionState
+import com.aurocopilot.domain.ProtectionLevel
+import com.aurocopilot.domain.SafetyLevel
+import com.aurocopilot.domain.StateStatus
+import com.aurocopilot.domain.Value
+import com.aurocopilot.domain.VehicleAdapter
+import com.aurocopilot.domain.VehicleCapability
+import com.aurocopilot.domain.VehicleCommand
+import com.aurocopilot.domain.VehicleCommandResult
+import com.aurocopilot.domain.VehicleError
+import com.aurocopilot.domain.VehicleState
+import com.aurocopilot.domain.VerificationState
+import com.aurocopilot.domain.licensesSuccessClaim
+import com.aurocopilot.safety.InMemoryBoundedAuditLog
+import com.aurocopilot.safety.SecurityEventType
+import com.aurocopilot.tooling.CommandExecutor
+import com.aurocopilot.tooling.CommandLifecycleTracker
+import com.aurocopilot.tooling.CommandResult
+import com.aurocopilot.tooling.GroupReadExecutor
+import com.aurocopilot.tooling.ToolRegistry
+import java.time.Instant
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flowOf
+
+/**
+ * Sprint 12 L3 text-turn pipeline tests (ADR-025 D1): the orchestrator closes the frozen
+ * chain (normalize → turn → assemble → model → validate → execute → verify → reply) with
+ * the same fail-closed discipline as the voice leg — success wording ONLY from a licensing
+ * record, terminal states mapped to the closed reply families, MODEL_FAILURE audited.
+ */
+class CommandTurnProcessorTest {
+
+    private val t0 = Instant.parse("2026-01-01T00:00:00Z")
+    private var now: Instant = t0
+    private val clock = { now }
+
+    private var idCounter = 0
+    private fun nextId(): UUID = UUID.nameUUIDFromBytes("processor-test-${idCounter++}".toByteArray())
+
+    private val hvacCapability = VehicleCapability(
+        schemaVersion = CURRENT_SCHEMA_VERSION,
+        id = "HVAC_TEMPERATURE_CONTROL",
+        category = "HVAC",
+        readable = true,
+        writable = true,
+        supported = true,
+        protectionLevel = ProtectionLevel.NORMAL,
+        safetyLevel = SafetyLevel.NON_CRITICAL,
+        grantableToThisApp = true,
+        dataType = CapabilityDataType.FLOAT,
+        unit = null,
+        source = CapabilitySource.SYSTEM,
+    )
+    private val audioCapability = hvacCapability.copy(
+        id = "AUDIO_VOLUME_CONTROL",
+        category = "AUDIO",
+        dataType = CapabilityDataType.INT,
+    )
+    private val capabilities = listOf(hvacCapability, audioCapability)
+
+    private val grantAll = object : PermissionState {
+        override fun granted(capabilityId: String): Boolean? = true
+        override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = true
+    }
+    private val denyAll = object : PermissionState {
+        override fun granted(capabilityId: String): Boolean? = false
+        override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = false
+    }
+
+    private fun harness(
+        script: Map<String, String>,
+        permissions: PermissionState = grantAll,
+        caps: List<VehicleCapability> = capabilities,
+    ): Harness {
+        val adapter = MapVehicleAdapter(caps, ids = ::nextId, clock = clock)
+        val audit = InMemoryBoundedAuditLog(capacity = 64)
+        val manager = ConversationManager(idGenerator = ::nextId, clock = clock)
+        val registry = CapabilityRegistry().apply { refresh(caps) }
+        val toolRegistry = ToolRegistry()
+        val parser = StructuredGenerationParser(toolRegistry, ::nextId, clock)
+        val executor = CommandExecutor(
+            adapter = adapter,
+            capabilityRegistry = registry,
+            permissionState = permissions,
+            lifecycle = CommandLifecycleTracker(clock = clock, audit = audit),
+            idGenerator = ::nextId,
+            clock = clock,
+            audit = audit,
+        )
+        val assembler = ContextAssembler(
+            adapter = adapter,
+            capabilityRegistry = registry,
+            conversationManager = manager,
+            clock = clock,
+        )
+        val groupRead = GroupReadExecutor(
+            commandExecutor = executor,
+            capabilityRegistry = registry,
+            idGenerator = ::nextId,
+            clock = clock,
+        )
+        val processor = CommandTurnProcessor(
+            conversationManager = manager,
+            assembler = assembler,
+            model = FakeSlmProvider(script = script, idGenerator = ::nextId, clock = clock, audit = audit),
+            parser = parser,
+            executor = executor,
+            responder = TurnResponder(),
+            toolRegistry = toolRegistry,
+            groupRead = groupRead,
+            audit = audit,
+        )
+        return Harness(adapter, manager, processor, audit)
+    }
+
+    private class Harness(
+        val adapter: MapVehicleAdapter,
+        val manager: ConversationManager,
+        val processor: CommandTurnProcessor,
+        val audit: InMemoryBoundedAuditLog,
+    )
+
+    private val script = mapOf(
+        // Each envelope is ONE raw string (no concatenation): a split literal is where a
+        // quote silently lands in the wrong fragment and the JSON turns malformed.
+        "set the temperature to 22" to
+            """{"intent":"set_hvac_temperature","requestedTool":"set_hvac_temperature","target":"HVAC","confidence":0.97,"language":"EN","arguments":{"temperature":22.0}}""",
+        "temperature 22 pe set kar do" to
+            """{"intent":"set_hvac_temperature","requestedTool":"set_hvac_temperature","target":"HVAC","confidence":0.93,"language":"ROMAN_UR","arguments":{"temperature":22.0}}""",
+        "what is the hvac state" to
+            """{"intent":"get_hvac_state","requestedTool":"get_hvac_state","target":"HVAC","confidence":0.98,"language":"EN","arguments":{}}""",
+        "turn on the interior lights" to FakeSlmProvider.UNKNOWN_TOOL_OUTPUT,
+        "set the temperature to 99" to FakeSlmProvider.OUT_OF_RANGE_OUTPUT,
+        "make it comfortable" to
+            """{"intent":"clarify","requestedTool":null,"target":"","confidence":0.6,"language":"EN","ambiguityState":"NEEDS_CLARIFICATION","arguments":{}}""",
+    )
+
+    // ------------------------------------------------------------- verified path
+
+    @Test
+    fun `verified command speaks success wording from the licensing record and completes the turn`() {
+        val h = harness(script)
+        val session = h.processor.openSession()
+        val outcome = h.processor.process(session, "set the temperature to 22", Language.EN)
+
+        val verified = assertIs<CommandResult.Verified>(outcome.result)
+        assertTrue(licensesSuccessClaim(verified.record), "success wording requires a licensing record")
+        assertEquals(VerificationState.MATCHED, verified.record.state)
+        assertTrue(outcome.response.text.startsWith("Done — "), "EN success prefix")
+        assertEquals(Language.EN, outcome.response.language)
+        assertEquals(Value.NumberValue(22.0), h.adapter.getProperty("HVAC_TEMPERATURE_CONTROL"))
+        assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted, "turn must complete")
+    }
+
+    @Test
+    fun `register channel flows through - roman urdu command is answered in roman urdu`() {
+        val h = harness(script)
+        val session = h.processor.openSession()
+        val outcome = h.processor.process(session, "temperature 22 pe set kar do", Language.ROMAN_UR)
+
+        assertIs<CommandResult.Verified>(outcome.result)
+        assertEquals(Language.ROMAN_UR, outcome.response.language)
+        assertTrue(outcome.response.text.startsWith("Ho gaya — "))
+    }
+
+    @Test
+    fun `read request binds through the group executor and never mints a command`() {
+        val h = harness(script)
+        val session = h.processor.openSession()
+        val outcome = h.processor.process(session, "what is the hvac state", Language.EN)
+
+        // Frozen catalog read tools carry GROUP capability specifiers (spec §3.1, Tool.kt),
+        // so the read expands through the ADR-023 D1 group binding — no single command/result.
+        assertNull(outcome.result, "a group read never produces a single-command result")
+        val group = assertNotNull(outcome.groupRead, "read tools resolve to the group outcome")
+        val temperature = group.firstOrNull { it.capabilityId == "HVAC_TEMPERATURE_CONTROL" }
+        assertEquals(22.0, assertIs<Value.NumberValue>(temperature?.observed).v)
+        assertTrue(outcome.response.text.startsWith("Currently — "), outcome.response.text)
+    }
+
+    // ------------------------------------------------------------- rejection families
+
+    @Test
+    fun `catalog miss is refused before L5 and answered with the unsupported family`() {
+        val h = harness(script)
+        val session = h.processor.openSession()
+        val outcome = h.processor.process(session, "turn on the interior lights", Language.EN)
+
+        assertNull(outcome.result, "a rejected intent never executes")
+        assertEquals("That isn't something I can do yet.", outcome.response.text)
+        assertEquals(Value.NumberValue(22.0), h.adapter.getProperty("HVAC_TEMPERATURE_CONTROL"), "vehicle untouched")
+        assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted)
+    }
+
+    @Test
+    fun `out of range arguments are refused with the not-understood family`() {
+        val h = harness(script)
+        val session = h.processor.openSession()
+        val outcome = h.processor.process(session, "set the temperature to 99", Language.EN)
+
+        assertNull(outcome.result)
+        assertEquals(
+            "Sorry, I didn't understand that. Could you rephrase it?",
+            outcome.response.text,
+        )
+    }
+
+    @Test
+    fun `needs-clarification never reaches L5 and is answered with the clarification family`() {
+        val h = harness(script)
+        val session = h.processor.openSession()
+        val outcome = h.processor.process(session, "make it comfortable", Language.EN)
+
+        assertNull(outcome.result)
+        assertEquals(
+            "Could you please tell me more clearly what you'd like me to do?",
+            outcome.response.text,
+        )
+    }
+
+    // ------------------------------------------------------------- denial / failure
+
+    @Test
+    fun `permission denial maps to the denial family and audits the event`() {
+        // NORMAL-protected capabilities are always grantable (Phase 0.5 §4) — the gate
+        // only bites a DANGEROUS capability, so promote it like the demo's scenario 8.
+        val dangerous = capabilities.map {
+            if (it.id == "HVAC_TEMPERATURE_CONTROL") {
+                it.copy(protectionLevel = ProtectionLevel.DANGEROUS)
+            } else {
+                it
+            }
+        }
+        val h = harness(script, permissions = denyAll, caps = dangerous)
+        val session = h.processor.openSession()
+        val outcome = h.processor.process(session, "set the temperature to 22", Language.EN)
+
+        val denied = assertIs<CommandResult.Denied>(outcome.result)
+        assertEquals(ErrorType.PERMISSION_ERROR, denied.decision.denyReason)
+        // PERMISSION_ERROR maps to the unsupported family (TurnResponder.denialReply).
+        assertEquals("That isn't something I can do yet.", outcome.response.text)
+        assertTrue(h.audit.events().any { it.type == SecurityEventType.PERMISSION_DENIAL })
+    }
+
+    @Test
+    fun `model failure falls back to not-understood and audits MODEL_FAILURE`() {
+        // Empty script: FakeSlmProvider raises (never guesses).
+        val h = harness(script = emptyMap())
+        val session = h.processor.openSession()
+        val outcome = h.processor.process(session, "set the temperature to 22", Language.EN)
+
+        assertNull(outcome.result)
+        assertEquals(
+            "Sorry, I didn't understand that. Could you rephrase it?",
+            outcome.response.text,
+        )
+        assertTrue(h.audit.events().any { it.type == SecurityEventType.MODEL_FAILURE })
+        assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted, "no leaked open turn")
+    }
+
+    @Test
+    fun `blank utterance is refused`() {
+        val h = harness(script)
+        val session = h.processor.openSession()
+        assertFailsWith<IllegalArgumentException> { h.processor.process(session, "   ") }
+    }
+}
+
+/** Minimal map-backed adapter for :agent tests (mirrors the mock's write/read contract). */
+private class MapVehicleAdapter(
+    private val capabilities: List<VehicleCapability>,
+    private val ids: () -> UUID,
+    private val clock: () -> Instant,
+) : VehicleAdapter {
+
+    private val values: MutableMap<String, Value> = LinkedHashMap(
+        mapOf("HVAC_TEMPERATURE_CONTROL" to Value.NumberValue(22.0), "AUDIO_VOLUME_CONTROL" to Value.NumberValue(20.0))
+    )
+
+    override fun getCapabilities(): List<VehicleCapability> = capabilities
+
+    override fun getProperty(id: String): Value =
+        values[id] ?: throw IllegalArgumentException("unknown property $id")
+
+    override fun setProperty(id: String, value: Value): VehicleCommandResult {
+        values[id] = value
+        return VehicleCommandResult(
+            schemaVersion = CURRENT_SCHEMA_VERSION,
+            commandId = ids(),
+            correlationId = ids(),
+            outcome = CommandOutcome.REPORTED_SUCCESS,
+            reportedValue = value,
+            errorRef = null,
+            timestamp = clock(),
+        )
+    }
+
+    override fun subscribeToProperty(id: String): Flow<Value> = flowOf()
+
+    override val subscriptionErrors: MutableSharedFlow<VehicleError> = MutableSharedFlow()
+
+    override fun executeCommand(cmd: VehicleCommand): VehicleCommandResult =
+        setProperty(cmd.capability, cmd.arguments.values.firstOrNull() ?: Value.NullValue)
+
+    override fun getVehicleState(): Map<String, VehicleState> = values.mapValues { (id, value) ->
+        VehicleState(
+            schemaVersion = CURRENT_SCHEMA_VERSION,
+            propertyId = id,
+            desired = null,
+            current = value,
+            reported = null,
+            verified = null,
+            consistent = true,
+            freshness = clock(),
+            status = StateStatus.FRESH,
+        )
+    }
+}

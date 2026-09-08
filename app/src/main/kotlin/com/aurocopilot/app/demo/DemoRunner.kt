@@ -1,0 +1,426 @@
+package com.aurocopilot.app.demo
+
+import com.aurocopilot.app.AuroCopilotGraph
+import com.aurocopilot.app.DenyAllPermissions
+import com.aurocopilot.app.GrantAllPermissions
+import com.aurocopilot.app.RecordingSpeaker
+import com.aurocopilot.agent.respond.TurnResponse
+import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
+import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.PermissionState
+import com.aurocopilot.domain.ProtectionLevel
+import com.aurocopilot.domain.Value
+import com.aurocopilot.domain.VehicleAdapter
+import com.aurocopilot.domain.VehicleCapability
+import com.aurocopilot.domain.VerificationState
+import com.aurocopilot.domain.licensesSuccessClaim
+import com.aurocopilot.memory.PreferenceEntry
+import com.aurocopilot.memory.PreferenceProvenance
+import com.aurocopilot.safety.SecurityEventType
+import com.aurocopilot.tooling.CommandResult
+import com.aurocopilot.ui.UiHost
+import com.aurocopilot.ui.UiStateMapper
+import com.aurocopilot.vehicleintegration.MockVehicleAdapter
+import com.aurocopilot.voice.AudioChunk
+import com.aurocopilot.voice.BargeInType
+import com.aurocopilot.voice.InteractionResult
+import com.aurocopilot.voice.InteractionTrigger
+import com.aurocopilot.voice.Speaker
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.channels.Channel
+
+/**
+ * Roadmap §28 Final Demo Scenario Set, driven through the COMPOSED graph (ADR-025 D3):
+ * each scenario builds a fresh [AuroCopilotGraph] (known vehicle state, no cross-scenario
+ * bleed), runs the production turn pipeline, and asserts at the composed rung. The L1
+ * surface ([UiHost]) renders after every turn via the :ui mapper.
+ *
+ * Recorded seams (honest, not gaps of this sprint — see ADR-025 D4):
+ *  - voice turns run the Sprint-6 reply leg (`VoiceTurnProcessor`, ADR-020 D2) — the
+ *    voice pipeline's executor routing is a recorded seam for the shell rung; the frozen
+ *    chain's execution is proven here through the text-turn pipeline (scenarios 1–9);
+ *  - the executor-only chain's per-step transcripts live in `Sprint10ScenarioSuiteTest`
+ *    (Part 27 forbids sharing the definitions); this runner asserts the same invariants
+ *    (success ONLY from a licensing record) at the composed rung.
+ */
+class DemoRunner(
+    private val graphFactory: (VehicleAdapter, PermissionState, RecordingSpeaker) -> AuroCopilotGraph,
+    private val host: UiHost,
+) {
+
+    private val mapper = UiStateMapper()
+    private val visibleTurns = ArrayList<Pair<String, TurnResponse>>()
+    private var lastResult: CommandResult? = null
+
+    /** Runs all 16 scenarios; never throws — failures are captured per scenario. */
+    suspend fun runAll(): DemoReport {
+        val results = ArrayList<DemoScenarioResult>()
+        for (run in scenarioRuns) {
+            results += runScenario(run.first, run.second)
+        }
+        return DemoReport(results)
+    }
+
+    // ------------------------------------------------------------ scenario drivers
+
+    private val scenarioRuns: List<Pair<DemoScenarioSpec, suspend () -> String>> = listOf(
+        DEMO_SCENARIOS[0] to { scenario1English() },
+        DEMO_SCENARIOS[1] to { scenario2RomanUrdu() },
+        DEMO_SCENARIOS[2] to { scenario3Urdu() },
+        DEMO_SCENARIOS[3] to { scenario4Mixed() },
+        DEMO_SCENARIOS[4] to { scenario5Contextual() },
+        DEMO_SCENARIOS[5] to { scenario6CapabilityQuery() },
+        DEMO_SCENARIOS[6] to { scenario7Unsupported() },
+        DEMO_SCENARIOS[7] to { scenario8PermissionDenial() },
+        DEMO_SCENARIOS[8] to { scenario9VerificationFailure() },
+        DEMO_SCENARIOS[9] to { scenario10TtsInterruption() },
+        DEMO_SCENARIOS[10] to { scenario11Ambiguous() },
+        DEMO_SCENARIOS[11] to { scenario12MultiTurn() },
+        DEMO_SCENARIOS[12] to { scenario13RagKnowledge() },
+        DEMO_SCENARIOS[13] to { scenario14Preference() },
+        DEMO_SCENARIOS[14] to { scenario15Offline() },
+        DEMO_SCENARIOS[15] to { scenario16LangGraphMultiSource() },
+    )
+
+    private suspend fun runScenario(
+        spec: DemoScenarioSpec,
+        driver: suspend () -> String,
+    ): DemoScenarioResult {
+        val actual = try {
+            driver()
+        } catch (e: Exception) {
+            "EXCEPTION: ${e::class.simpleName}: ${e.message?.take(200)}"
+        }
+        val pass = actual.startsWith("PASS")
+        return DemoScenarioResult(
+            spec = spec,
+            actual = actual,
+            pass = pass,
+        )
+    }
+
+    // ------------------------------------------------------------------ scenarios
+
+    private fun scenario1English(): String {
+        val graph = freshGraph()
+        val session = graph.textTurns.openSession()
+        val outcome = textTurn(graph, session, "set the temperature to 24", Language.EN)
+        val verified = outcome.result as? CommandResult.Verified
+            ?: return "FAIL: expected Verified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
+        val record = verified.record
+        return check(
+            "PASS: verified (${record.state}) — ${outcome.response.text}",
+            licensesSuccessClaim(record) && record.state == VerificationState.MATCHED &&
+                outcome.response.language == Language.EN && outcome.response.text.startsWith("Done — "),
+        )
+    }
+
+    private fun scenario2RomanUrdu(): String {
+        val graph = freshGraph()
+        val session = graph.textTurns.openSession()
+        val outcome = textTurn(graph, session, "temperature 22 pe set kar do", Language.ROMAN_UR)
+        val verified = outcome.result as? CommandResult.Verified
+            ?: return "FAIL: expected Verified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
+        return check(
+            "PASS: verified (${verified.record.state}) — ${outcome.response.text}",
+            outcome.response.language == Language.ROMAN_UR && outcome.response.text.startsWith("Ho gaya — "),
+        )
+    }
+
+    private fun scenario3Urdu(): String {
+        val graph = freshGraph()
+        val session = graph.textTurns.openSession()
+        val outcome = textTurn(graph, session, "درجہ حرارت 22 ڈگری کر دو", Language.UR_SCRIPT)
+        val verified = outcome.result as? CommandResult.Verified
+            ?: return "FAIL: expected Verified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
+        return check(
+            "PASS: verified (${verified.record.state}) — ${outcome.response.text}",
+            outcome.response.language == Language.UR_SCRIPT && outcome.response.text.startsWith("ہو گیا — "),
+        )
+    }
+
+    private fun scenario4Mixed(): String {
+        val graph = freshGraph()
+        val session = graph.textTurns.openSession()
+        val outcome = textTurn(graph, session, "AC 22 pe kar do", Language.MIXED)
+        val verified = outcome.result as? CommandResult.Verified
+            ?: return "FAIL: expected Verified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
+        return check(
+            "PASS: verified (${verified.record.state}) — ${outcome.response.text}",
+            // §29.1: MIXED requests are answered in the code-switch register (ROMAN_UR).
+            outcome.response.language == Language.ROMAN_UR && outcome.response.text.startsWith("Ho gaya — "),
+        )
+    }
+
+    private fun scenario5Contextual(): String {
+        val graph = freshGraph()
+        val session = graph.textTurns.openSession()
+        val first = textTurn(graph, session, "set the temperature to 22", Language.EN)
+        val second = textTurn(graph, session, "make it 24", Language.EN)
+        val firstOk = first.result is CommandResult.Verified
+        val secondVerified = second.result as? CommandResult.Verified
+            ?: return "FAIL: expected second turn Verified, got ${second.result?.javaClass?.simpleName ?: "rejected"}"
+        return check(
+            "PASS: both verified; follow-up observed ${secondVerified.record.observedValue}",
+            firstOk && secondVerified.record.observedValue == Value.NumberValue(24.0) &&
+                licensesSuccessClaim(secondVerified.record),
+        )
+    }
+
+    private fun scenario6CapabilityQuery(): String {
+        val graph = freshGraph()
+        val session = graph.textTurns.openSession()
+        val outcome = textTurn(graph, session, "what is the hvac state", Language.EN)
+        // Read tools carry GROUP capability specifiers in the frozen catalog (spec §3.1),
+        // so the read lands as the group binding (ADR-023 D1): no single command/result
+        // exists, the outcome carries the per-member reads, and nothing was executed.
+        val group = outcome.groupRead
+            ?: return "FAIL: expected group read, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
+        val temperature = group.firstOrNull { it.capabilityId == "HVAC_TEMPERATURE_CONTROL" }?.observed
+        return check(
+            "PASS: read hvac temperature $temperature — ${outcome.response.text}",
+            temperature == Value.NumberValue(22.0) && outcome.response.text.startsWith("Currently — "),
+        )
+    }
+
+    private fun scenario7Unsupported(): String {
+        val graph = freshGraph()
+        val session = graph.textTurns.openSession()
+        val outcome = textTurn(graph, session, "turn on the interior lights", Language.EN)
+        return check(
+            "PASS: ${outcome.response.text}",
+            outcome.result == null && outcome.response.text == "That isn't something I can do yet." &&
+                graph.adapter.getProperty("HVAC_TEMPERATURE_CONTROL") == Value.NumberValue(22.0),
+        )
+    }
+
+    private fun scenario8PermissionDenial(): String {
+        // Audio volume promoted to DANGEROUS so the permission gate bites; nothing granted.
+        val dangerousCaps = MockVehicleAdapter.DEFAULT_CAPABILITIES.map { capability ->
+            if (capability.id == "AUDIO_VOLUME_CONTROL") {
+                capability.copy(protectionLevel = ProtectionLevel.DANGEROUS)
+            } else {
+                capability
+            }
+        }
+        val graph = graphFactory(
+            MockVehicleAdapter(capabilities = dangerousCaps),
+            DenyAllPermissions,
+            RecordingSpeaker(),
+        )
+        val session = graph.textTurns.openSession()
+        val outcome = textTurn(graph, session, "set the volume to 50", Language.EN)
+        val denied = outcome.result as? CommandResult.Denied
+            ?: return "FAIL: expected Denied, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
+        val audited = graph.auditLog.events().any { it.type == SecurityEventType.PERMISSION_DENIAL }
+        return check(
+            "PASS: DENY (${denied.decision.outcome}); audited=$audited",
+            audited && outcome.response.text == "That isn't something I can do yet." &&
+                graph.adapter.getProperty("AUDIO_VOLUME_CONTROL") == Value.NumberValue(20.0),
+        )
+    }
+
+    private fun scenario9VerificationFailure(): String {
+        // The write is ACKed but the vehicle reads 27.0 — beyond the CLOSE_MATCH band of a
+        // 24.0 target: the only honest outcome is MISMATCH (§26), never success.
+        val graph = graphFactory(MisapplyWriteAdapter(freshMock()), GrantAllPermissions, RecordingSpeaker())
+        val session = graph.textTurns.openSession()
+        val outcome = textTurn(graph, session, "set the temperature to 24", Language.EN)
+        val unverified = outcome.result as? CommandResult.ExecutedUnverified
+            ?: return "FAIL: expected ExecutedUnverified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
+        val record = unverified.record
+        val audited = graph.auditLog.events().any { it.type == SecurityEventType.VERIFICATION_MISMATCH }
+        return check(
+            "PASS: ${record.state}; no success claim; audited=$audited",
+            record.state == VerificationState.MISMATCH && !licensesSuccessClaim(record) &&
+                audited && outcome.response.text ==
+                "I couldn't confirm that took effect — please double-check the setting.",
+        )
+    }
+
+    private suspend fun scenario10TtsInterruption(): String {
+        val gate = GatedSpeaker()
+        val graph = graphFactory(freshMock(), GrantAllPermissions, gate)
+        // Turn 1: push-to-talk — the gated speaker holds the session in SPEAKING.
+        val first = graph.voiceSession.interaction(listOf(textAudio("set the temperature to 22")))
+        val speaking = first as? InteractionResult.Speaking
+            ?: return "FAIL: expected Speaking, got $first"
+        // Turn 2: VAD-confirmed speech while SPEAKING -> barge-in (§22).
+        val barge = graph.voiceSession.interaction(listOf(textAudio("temperature 22 pe set kar do")))
+        val bargeIn = barge as? InteractionResult.BargeIn
+            ?: return "FAIL: expected BargeIn, got $barge"
+        val eventTypes = bargeIn.events.map { it.type }
+        val nextOk = bargeIn.next is InteractionResult.Speaking
+        graph.voiceSession.awaitSpeechEnd()
+        return check(
+            "PASS: events=$eventTypes nextSpeaking=$nextOk",
+            eventTypes == listOf(BargeInType.USER_INTERRUPT, BargeInType.TTS_CANCELLED) && nextOk &&
+                speaking.reply.text.startsWith("Understood: "),
+        )
+    }
+
+    private fun scenario11Ambiguous(): String {
+        val graph = freshGraph()
+        val session = graph.textTurns.openSession()
+        val outcome = textTurn(graph, session, "make it comfortable", Language.EN)
+        return check(
+            "PASS: ${outcome.response.text}",
+            outcome.result == null &&
+                outcome.response.text == "Could you please tell me more clearly what you'd like me to do?",
+        )
+    }
+
+    private fun scenario12MultiTurn(): String {
+        val graph = freshGraph()
+        val session = graph.textTurns.openSession()
+        val en = textTurn(graph, session, "set the temperature to 22", Language.EN)
+        val ru = textTurn(graph, session, "temperature 22 pe set kar do", Language.ROMAN_UR)
+        val mixed = textTurn(graph, session, "AC 22 pe kar do", Language.MIXED)
+        val languages = listOf(en.response.language, ru.response.language, mixed.response.language)
+        val allVerified = listOf(en.result, ru.result, mixed.result).all { it is CommandResult.Verified }
+        return check(
+            "PASS: languages=$languages",
+            allVerified && languages == listOf(Language.EN, Language.ROMAN_UR, Language.ROMAN_UR),
+        )
+    }
+
+    private fun scenario13RagKnowledge(): String {
+        val graph = freshGraph()
+        val result = graphRun(graph, "what is the recommended tire pressure")
+        return check(
+            "PASS: terminal=${result.terminal} knowledge=${result.state.knowledge != null}",
+            result.terminal.name == "SUCCESS" && result.state.knowledge != null,
+        )
+    }
+
+    private fun scenario14Preference(): String {
+        val graph = freshGraph()
+        graph.preferenceStore.put(
+            PreferenceEntry(
+                schemaVersion = CURRENT_SCHEMA_VERSION,
+                key = "cabin_temperature",
+                value = Value.NumberValue(22.0),
+                confidence = 1.0f,
+                provenance = PreferenceProvenance.EXPLICIT_USER_STATEMENT,
+                updatedAt = Instant.parse("2026-01-01T00:00:00Z"),
+            )
+        )
+        val result = graphRun(graph, "my temperature preference")
+        return check(
+            "PASS: terminal=${result.terminal} preference=${result.state.preferenceContext != null}",
+            result.terminal.name == "SUCCESS" && result.state.preferenceContext != null,
+        )
+    }
+
+    private fun scenario15Offline(): String {
+        // Offline is structural: the composed graph is pure JVM with no network path in any
+        // component (Sprint 8 network guard). The proof is a full verified chain running
+        // with no network — this process never opens a socket.
+        val graph = freshGraph()
+        val session = graph.textTurns.openSession()
+        val outcome = textTurn(graph, session, "set the temperature to 22", Language.EN)
+        val verified = outcome.result as? CommandResult.Verified
+            ?: return "FAIL: expected Verified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
+        return check(
+            "PASS: verified offline (${verified.record.state}); no network dependency in the chain",
+            licensesSuccessClaim(verified.record),
+        )
+    }
+
+    private fun scenario16LangGraphMultiSource(): String {
+        val graph = freshGraph()
+        val result = graphRun(graph, "what is the recommended temperature while driving")
+        return check(
+            "PASS: terminal=${result.terminal} vehicle=${result.state.vehicleContext != null} " +
+                "knowledge=${result.state.knowledge != null}",
+            result.terminal.name == "SUCCESS" &&
+                result.state.vehicleContext != null && result.state.knowledge != null,
+        )
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private fun freshGraph(): AuroCopilotGraph = graphFactory(freshMock(), GrantAllPermissions, RecordingSpeaker())
+
+    private fun freshMock(): MockVehicleAdapter = MockVehicleAdapter()
+
+    private fun graphRun(
+        graph: AuroCopilotGraph,
+        utterance: String,
+    ): com.aurocopilot.agent.graph.AgentGraphResult {
+        val session = graph.conversationManager.createSession().sessionId
+        val turn = graph.conversationManager.startTurn(session, utterance).turnId
+        return graph.agentGraph.execute(
+            com.aurocopilot.agent.graph.AgentGraphRequest(
+                utterance = utterance,
+                sessionId = session,
+                turnId = turn,
+            )
+        )
+    }
+
+    private fun textTurn(
+        graph: AuroCopilotGraph,
+        session: UUID,
+        utterance: String,
+        language: Language?,
+    ): com.aurocopilot.agent.conversation.CommandTurnOutcome {
+        val outcome = graph.textTurns.process(session, utterance, language)
+        visibleTurns += utterance to outcome.response
+        lastResult = outcome.result
+        host.render(mapper.map(visibleTurns.toList(), lastResult))
+        return outcome
+    }
+
+    private fun check(actual: String, pass: Boolean): String =
+        if (pass) actual else "FAIL: $actual"
+
+    /** Fixture transport: one character per 16-bit sample (HIGH byte) — mirrors the voice tests. */
+    private fun textAudio(text: String): AudioChunk {
+        val bytes = ByteArray(text.length * 2)
+        text.forEachIndexed { index, ch -> bytes[index * 2 + 1] = ch.code.toByte() }
+        return AudioChunk(bytes)
+    }
+}
+
+/**
+ * Speaker that suspends after the FIRST chunk until released or cancelled — lets the demo
+ * hold the voice session in SPEAKING deterministically (same gate the voice suite uses).
+ */
+class GatedSpeaker : RecordingSpeaker() {
+    private val gate = Channel<Unit>(capacity = 1)
+    private var gated = false
+
+    override suspend fun play(chunk: AudioChunk) {
+        super.play(chunk)
+        if (!gated) {
+            gated = true
+            gate.receive()
+        }
+    }
+}
+
+/**
+ * Failure-injection adapter (scenario 9): delegates everything, but reads
+ * HVAC_TEMPERATURE_CONTROL as 27.0 — the vehicle "acknowledged" the write and did not land
+ * on the target, so verification must report MISMATCH and no success claim is possible.
+ */
+class MisapplyWriteAdapter(private val inner: VehicleAdapter) : VehicleAdapter by inner {
+    override fun getProperty(id: String): Value =
+        if (id == "HVAC_TEMPERATURE_CONTROL") Value.NumberValue(27.0) else inner.getProperty(id)
+}
+
+/** One scenario's outcome. */
+data class DemoScenarioResult(
+    val spec: DemoScenarioSpec,
+    val actual: String,
+    val pass: Boolean,
+)
+
+/** The full demo report: 16 results + pass/fail counts. */
+data class DemoReport(val results: List<DemoScenarioResult>) {
+    val passed: Int get() = results.count { it.pass }
+    val failed: Int get() = results.size - passed
+    val allPassed: Boolean get() = failed == 0
+}

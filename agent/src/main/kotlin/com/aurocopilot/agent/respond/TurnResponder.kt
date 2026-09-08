@@ -153,6 +153,27 @@ class TurnResponder(
         }
     }
 
+    /**
+     * Group read-out family (Sprint 12, ADR-025 D1): renders the members of a
+     * group-label read (ADR-023 D1 binding) into the read register — reports what IS,
+     * never an outcome claim (same discipline as the [ReadResult] family). Only members
+     * that actually read are rendered; a denied/refused member is silently absent from
+     * the text (its honesty lives in the structured [GroupReadOutcome] the L1 surface
+     * maps), and an empty read list renders as the bare prefix — "no data", never a
+     * fabricated value.
+     */
+    fun groupReadOut(entries: List<Pair<String, Value>>, requestLanguage: Language? = null): TurnResponse {
+        val register = registerOf(requestLanguage)
+        val body = entries.joinToString(", ") { (id, value) ->
+            "${id.lowercase().replace('_', ' ')} ${display(value)}"
+        }
+        return TurnResponse(
+            text = READ_PREFIXES.getValue(register) + body,
+            language = register,
+            mode = ResponseMode.CONFIRM_RESULT,
+        )
+    }
+
     /** Denial routing by the decision's denyReason (see [respondToCommand]). */
     private fun denialReply(decision: PolicyDecision, register: Language): TurnResponse =
         when (decision.denyReason) {
