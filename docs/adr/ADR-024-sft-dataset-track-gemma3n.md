@@ -82,10 +82,14 @@ training environment (Drive) so the frozen-test contract has an independent copy
 
 ### D5 — Training and evaluation happen in a notebook track, strictly separate from deterministic CI
 
-`tools/notebooks/AAOS_SLM_gemma3n_E2B_sft.ipynb` (Colab, T4): smoke test (5k rows) → full
-generation → test freeze → QLoRA SFT (Unsloth, Gemma 3n E2B, 4-bit) → decoder-rule-strict
-evaluation ON THE FROZEN TEST SET ONLY (intent/slot/tool-selection accuracy, ambiguity
-detection, unsupported detection, adversarial rejection — §37) → merged fp16 + GGUF export.
+`tools/notebooks/AAOS_SLM_gemma3n_E2B_sft.ipynb` (Colab, T4) and its TPU sibling
+`tools/notebooks/AAOS_SLM_gemma3n_E2B_sft_tpu.ipynb` (Kaggle TPU v3-8, 8 cores,
+8-way data-parallel): smoke test (5k rows) → full generation → test freeze → SFT →
+decoder-rule-strict evaluation ON THE FROZEN TEST SET ONLY (intent/slot/tool-selection
+accuracy, ambiguity detection, unsupported detection, adversarial rejection — §37) →
+export. The T4 track trains Unsloth QLoRA (4-bit, fp16) and exports merged fp16 + GGUF;
+the TPU track trains bf16 + LoRA (TPUs have no bitsandbytes; GGUF conversion stays on the
+T4 track). Both call `--verify-test` against the frozen manifest before any eval.
 The eval re-implements `SlmOutputDecoder`'s acceptance rules; any deviation is a failure for
 that record (no partial credit, no repair). Results land in `MODEL_SELECTION_SCORECARD.md`
 (rule §30.7: never select a production model without benchmarking). Deterministic-correctness
@@ -106,9 +110,11 @@ candidate (Phi, Qwen, Llama-class) may be benchmarked on the same corpus and har
 ## Impact
 
 - New `data/language/generate_sft_dataset.py` (deterministic, seeded, CLI: generate /
-  freeze-test / verify-test) and `tools/notebooks/AAOS_SLM_gemma3n_E2B_sft.ipynb` (10 cells,
-  smoke-test-first). Generated corpora live OUTSIDE the repo (Colab local / Drive); the repo
-  carries the generator + manifest discipline, not the 1 GB blob.
+  freeze-test / verify-test) and the notebook track
+  `tools/notebooks/AAOS_SLM_gemma3n_E2B_sft.ipynb` (Colab T4) +
+  `tools/notebooks/AAOS_SLM_gemma3n_E2B_sft_tpu.ipynb` (Kaggle TPU v3-8; both
+  smoke-test-first). Generated corpora live OUTSIDE the repo (Colab local / Drive / Kaggle
+  working); the repo carries the generator + manifest discipline, not the 1 GB blob.
 - No production code, module boundary, wire shape, or contract-spec change. The SLM seat and
   its gates are exactly as ADR-021/022/023 left them.
 
