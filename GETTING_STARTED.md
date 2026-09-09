@@ -25,7 +25,8 @@ Don't try to pick the in-car model now. That's a later, measured decision.
 **2. "Phase" and "Sprint" are two different numbering schemes.**
 `IMPLEMENTATION_ROADMAP.md` has a coarse narrative "Phase 1–10" *and* nine concrete
 "Implementation Sprints" (§19–§27). **You execute sprints.** The rule is **Sprint N = roadmap
-§(18 + N)** — so Sprint 1 is §19, Sprint 2 is §20, and so on. When in doubt, work the sprint list.
+§(18 + N)** — so Sprint 1 is §19, Sprint 2 is §20, and so on (Sprints 1–9; an approved extension
+ladder continues past them — see the ladder table in §1). When in doubt, work the sprint list.
 
 **3. The architecture is frozen; your job is orchestration, not coding.**
 You don't need to write Kotlin — GLM does. Your real job is: set up the tools, prompt GLM one
@@ -59,11 +60,27 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **7** | §25 | Barge-in, wake word, advanced audio focus | yes | yes | stable voice loop |
 | **8** | §26 | Security/privacy hardening, offline audit, perf profiling, **failure injection** | yes | yes | adversarial tests |
 | **9** | §27 | Full evaluation: benchmark reports, research tables, latency charts, failure analysis, model scorecard | yes | yes | reproducible metrics |
+| **10** | — (extension, ADR-022) | `CommandExecutor` in `:tooling` closes the freeze-§8 chain (policy → authorize → execute → observe → verify); §28 demo suite on the mock-VHAL rung; verification-gated success wording | no | no | `./gradlew test` + demo transcript |
+| **11** | — (extension, ADR-023) | Seam-closing hardening: group-label reads bind through a `GroupReadExecutor`, §13.2 confirmation correlation, single-flight execution, production outcome→reply routing | no | no | `./gradlew test` |
+| **12** | — (extension, ADR-025) | Composition rung: `:app` composition root + `:ui` presentation layer; the §28 demo becomes a runnable `main()` (16 scenarios) with every model port on deterministic fakes | no | no (fakes) | `./gradlew test` + `:app:run` demo 16/16 |
+| **13** | — (extension, ADR-026) | Voice turns route through the executor chain: spoken commands run the full verified chain after the ASR-confidence gate; demo scenario 10 executes a verified SET | no | no (fakes) | `./gradlew test` + demo 16/16 |
 
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
 build and self-verify with `./gradlew test` and never touch the emulator. You get a working,
 tested, deterministic core before you ever have to think about AAOS internals. The emulator only
 enters at Sprint 3; the first real in-car model only at Sprint 4.
+
+**Sprints 10–13 are the approved post-roadmap extension ladder.** The roadmap's own sprint list
+ends at Sprint 9 (§19–§27); each extension sprint exists because it closed a seam the previous
+rung recorded, and each carries its own ADR under `docs/adr/` (ADR-022 … ADR-026) — read that
+ADR before kicking off the sprint. After Sprint 13 two gates are deliberately still closed, both
+human decisions rather than coding tasks: the **real in-car SLM** waits on the ADR-024 benchmark
+scorecard (the composed graph still binds deterministic fakes), and the **AAOS emulator/shell
+rung** waits on your Android Studio/AVD setup (§3) — until then everything stays pure-JVM on the
+mock-VHAL rung. One former architecture debt is already settled: the ADR-025 D5 ACR was accepted
+and the group-read L3 read-out shape (`GroupReadOutcome`) is pinned in
+`INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` §10, so there is no open ACR heading into the next
+sprint.
 
 **Model tip:** GLM 5.3 **Flash** is fast and cheap — great for the *implementer's* throughput. The
 *guardian* is an audit role that benefits from more reasoning, so if you can, run the guardian turn
@@ -78,6 +95,11 @@ inherits your session model on purpose, so you just switch models for that turn.
 with UI. You can *design mockups* anytime (it's cheap and doesn't touch the deterministic core), but
 don't *build* the Compose UI until roughly **Sprint 4**, when there's an actual agent to show, and
 polish it at integration. So: sketch freely now, build later.
+
+*Status after Sprints 12–13:* a thin `:ui` module already exists — the presentation state model
+(`UiState`/`UiStateMapper`) and the AAOS shell *port*, not Compose rendering. The real
+Compose-for-Automotive shell is its own later rung (ADR-025 D4), gated on the Android Studio/AVD
+setup in §3 — that's where this section's mockup workflow pays off.
 
 **Tools (AI mockup generators):**
 
