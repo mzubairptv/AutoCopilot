@@ -14,7 +14,9 @@ import com.aurocopilot.domain.CommandOutcome
 import com.aurocopilot.domain.ErrorType
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.PermissionState
+import com.aurocopilot.domain.PolicyConfiguration
 import com.aurocopilot.domain.ProtectionLevel
+import com.aurocopilot.domain.SafetyClassification
 import com.aurocopilot.domain.SafetyLevel
 import com.aurocopilot.domain.StateStatus
 import com.aurocopilot.domain.Value
@@ -31,6 +33,8 @@ import com.aurocopilot.safety.SecurityEventType
 import com.aurocopilot.tooling.CommandExecutor
 import com.aurocopilot.tooling.CommandLifecycleTracker
 import com.aurocopilot.tooling.CommandResult
+import com.aurocopilot.tooling.ConfirmationCorrelationRegistry
+import com.aurocopilot.tooling.ConfirmationExecutor
 import com.aurocopilot.tooling.GroupReadExecutor
 import com.aurocopilot.tooling.ToolRegistry
 import java.time.Instant
@@ -73,6 +77,7 @@ class VoiceTurnProcessorDelegationTest {
         val manager: ConversationManager,
         val voice: VoiceTurnProcessor,
         val audit: InMemoryBoundedAuditLog,
+        val registry: ConfirmationCorrelationRegistry,
     )
 
     private fun harness(
@@ -80,6 +85,7 @@ class VoiceTurnProcessorDelegationTest {
         permissions: PermissionState = grantAll,
         dangerousTemperature: Boolean = false,
         bindDelegate: Boolean = true,
+        confirmationRequired: Boolean = false,
     ): Harness {
         val caps = listOf(
             hvacCapability(dangerous = dangerousTemperature),
@@ -88,6 +94,7 @@ class VoiceTurnProcessorDelegationTest {
         val adapter = DelegationMapVehicleAdapter(caps, ids = { ids.next() }, clock = { clock.tick() })
         val audit = InMemoryBoundedAuditLog(capacity = 64)
         val manager = ConversationManager(idGenerator = { ids.next() }, clock = { clock.tick() })
+        val confirmationRegistry = ConfirmationCorrelationRegistry(clock = { clock.tick() })
         val registry = CapabilityRegistry().apply { refresh(caps) }
         val toolRegistry = ToolRegistry()
         val executor = CommandExecutor(
@@ -98,6 +105,16 @@ class VoiceTurnProcessorDelegationTest {
             idGenerator = { ids.next() },
             clock = { clock.tick() },
             audit = audit,
+            policyConfiguration = PolicyConfiguration(
+                confirmationRequiredOverrides =
+                    if (confirmationRequired) setOf(SafetyClassification.COMFORT) else emptySet(),
+            ),
+        )
+        val confirmationExecutor = ConfirmationExecutor(
+            commandExecutor = executor,
+            registry = confirmationRegistry,
+            audit = audit,
+            clock = { clock.tick() },
         )
         val assembler = ContextAssembler(
             adapter = adapter,
@@ -120,6 +137,7 @@ class VoiceTurnProcessorDelegationTest {
                 idGenerator = { ids.next() },
                 clock = { clock.tick() },
             ),
+            confirmations = confirmationExecutor,
             audit = audit,
         )
         val voice = VoiceTurnProcessor(
@@ -130,7 +148,7 @@ class VoiceTurnProcessorDelegationTest {
             audit = audit,
             delegate = if (bindDelegate) delegate else null,
         )
-        return Harness(adapter, manager, voice, audit)
+        return Harness(adapter, manager, voice, audit, confirmationRegistry)
     }
 
     private fun hvacCapability(
@@ -265,7 +283,32 @@ class VoiceTurnProcessorDelegationTest {
         assertTrue(h.audit.events().any { it.type == SecurityEventType.PERMISSION_DENIAL })
     }
 
-    // ----------------------------------------------------- legacy reply leg
+    // --------------------------------------------- voice confirmation (ADR-027)
+
+    @Test
+    fun `voice confirmation answer rides the same closed-set machine as text`() {
+        val h = harness(script, confirmationRequired = true)
+        val session = h.voice.newSession()
+
+        // A confirmable SET through voice ends pending (correlation carried on the outcome).
+        val asked = h.voice.process(session, "set the temperature to 22", 0.98f, Language.EN)
+        val pending = assertNotNull(asked.pendingConfirmation, "the pending form must reach the L2 surface")
+        assertEquals(1, h.registry.pendingCount())
+
+        // The spoken answer goes through the SAME ASR-confidence gate + closed-set classifier.
+        val confirmed = h.voice.processConfirmation(session, "yes", 0.95f, pending, Language.EN)
+        val verified = assertIs<CommandResult.Verified>(confirmed.result)
+        assertTrue(licensesSuccessClaim(verified.record))
+        assertEquals(Value.NumberValue(22.0), h.adapter.getProperty("HVAC_TEMPERATURE_CONTROL"))
+        assertEquals(0, h.registry.pendingCount(), "single-use consume")
+
+        // A mis-heard answer gates BEFORE the machine — nothing consumed, nothing executed.
+        val asked2 = h.voice.process(session, "set the temperature to 22", 0.98f, Language.EN)
+        val pending2 = assertNotNull(asked2.pendingConfirmation)
+        val misheard = h.voice.processConfirmation(session, "yes", 0.2f, pending2, Language.EN)
+        assertNull(misheard.turnId)
+        assertEquals(1, h.registry.pendingCount(), "low-confidence answer consumes nothing")
+    }
 
     @Test
     fun `null delegate keeps the Sprint-6 reply leg - no execution and legacy wording`() {

@@ -9,6 +9,7 @@ import com.aurocopilot.domain.CommandOutcome
 import com.aurocopilot.domain.ErrorType
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.PolicyDecision
+import com.aurocopilot.domain.PolicyConfiguration
 import com.aurocopilot.domain.PolicyEngine
 import com.aurocopilot.domain.PolicyOutcome
 import com.aurocopilot.domain.ToleranceClass
@@ -73,6 +74,15 @@ class CommandExecutor(
     private val idGenerator: () -> UUID = { UUID.randomUUID() },
     private val clock: () -> Instant = { Instant.now() },
     private val audit: SecurityAuditLog? = null,
+    /**
+     * Sprint 14 (ADR-027): the policy configuration seam, ADDITIVE with the spec-default
+     * value. The default keeps every existing behavior identical (no classification
+     * requires confirmation). Binding `confirmationRequiredOverrides` (e.g. COMFORT —
+     * "user-configurable to true", Phase 0.5 §6) is how a NEEDS_CONFIRMATION decision
+     * ever arises on the main path; previously the lazy engine used the bare default,
+     * so §13.2 could not trigger at the composed rung.
+     */
+    private val policyConfiguration: PolicyConfiguration = PolicyConfiguration(),
 ) {
 
     /**
@@ -365,7 +375,7 @@ class CommandExecutor(
     private val executionLock = Any()
 
     private val policy: PolicyEngine by lazy {
-        PolicyEngine(capabilityRegistry, idGenerator = idGenerator, clock = clock)
+        PolicyEngine(capabilityRegistry, policyConfiguration, idGenerator = idGenerator, clock = clock)
     }
 
     companion object {

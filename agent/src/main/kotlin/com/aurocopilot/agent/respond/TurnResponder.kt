@@ -154,6 +154,14 @@ class TurnResponder(
     }
 
     /**
+     * Sprint 14 (ADR-027): the §13.2 explicit-denial acknowledgment — the user said no to a
+     * pending confirmation; nothing executed and nothing will. No outcome claim: this is a
+     * closed deterministic family, not model output.
+     */
+    fun confirmationDenied(language: Language? = null): TurnResponse =
+        reply(registerOf(language), { it.confirmationDenied }, ResponseMode.ASK_CLARIFICATION)
+
+    /**
      * Group read-out family (Sprint 12, ADR-025 D1): renders the members of a
      * group-label read (ADR-023 D1 binding) into the read register — reports what IS,
      * never an outcome claim (same discipline as the [ReadResult] family). Only members
@@ -297,6 +305,7 @@ class TurnResponder(
                 unsupported = "That isn't something I can do yet.",
                 requestReceived = "Understood: ",
                 confirmationPending = "Please confirm — say yes to proceed.",
+                confirmationDenied = "Alright, I cancelled that — nothing was changed.",
                 unverifiedOutcome = "I couldn't confirm that took effect — please double-check the setting.",
                 executionRefused = "I couldn't complete that request.",
             ),
@@ -307,6 +316,7 @@ class TurnResponder(
                 unsupported = "Ye kaam abhi main nahi kar sakta.",
                 requestReceived = "Samajh gaya: ",
                 confirmationPending = "Tasdeeq kijiye — aage barhne ke liye haan kahiye.",
+                confirmationDenied = "Theek hai, mansookh kar diya — kuch nahi badla.",
                 unverifiedOutcome = "Main tasdeeq nahi kar saka — meharbani kar ke check kar lein.",
                 executionRefused = "Ye request poora nahi ho saka.",
             ),
@@ -317,6 +327,7 @@ class TurnResponder(
                 unsupported = "یہ کام ابھی میرے لیے ممکن نہیں۔",
                 requestReceived = "سمجھ گیا: ",
                 confirmationPending = "تصدیق کیجیے — آگے بڑھنے کے لیے ہاں کہیے۔",
+                confirmationDenied = "ٹھیک ہے، منسوخ کر دیا — کچھ نہیں بدلا۔",
                 unverifiedOutcome = "میں تصدیق نہیں کر سکا — براہ کرم چیک کر لیں۔",
                 executionRefused = "یہ درخواست مکمل نہیں ہو سکی۔",
             ),
@@ -337,6 +348,8 @@ data class RegisterTexts(
     val unsupported: String,
     val requestReceived: String,
     val confirmationPending: String = "Please confirm — say yes to proceed.",
+    /** Sprint 14 (ADR-027): §13.2 explicit-denial acknowledgment (defaulted — additive). */
+    val confirmationDenied: String = "Alright, I cancelled that — nothing was changed.",
     val unverifiedOutcome: String = "I couldn't confirm that took effect — please double-check the setting.",
     val executionRefused: String = "I couldn't complete that request.",
 )

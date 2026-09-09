@@ -138,6 +138,17 @@ class ConfirmationExecutor(
 ) {
 
     /**
+     * Sprint 14 (ADR-027 D1): the pending arm's registration entry. The turn pipeline
+     * records a NEEDS_CONFIRMATION decision (with its ToolCall) here the moment the
+     * executor returns pending, so a later confirmation turn can consume it through
+     * [executeConfirmed] / [denyConfirmed]. Delegates to the registry's fail-closed
+     * validation (only a NEEDS_CONFIRMATION decision with a correlation id registers).
+     */
+    fun registerPending(decision: PolicyDecision, toolCall: ToolCall) {
+        registry.registerPending(decision, toolCall)
+    }
+
+    /**
      * Consumes the pending confirmation for [correlationId] and, on a match, re-executes the
      * confirmed [ToolCall] from policy. Returns exactly what the underlying chain produced:
      * a licensing [CommandResult.Verified] on success; [CommandResult.Denied] if policy (re-)

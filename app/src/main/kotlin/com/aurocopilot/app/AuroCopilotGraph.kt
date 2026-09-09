@@ -28,6 +28,8 @@ import com.aurocopilot.rag.RawDocument
 import com.aurocopilot.safety.InMemoryBoundedAuditLog
 import com.aurocopilot.tooling.CommandExecutor
 import com.aurocopilot.tooling.CommandLifecycleTracker
+import com.aurocopilot.tooling.ConfirmationCorrelationRegistry
+import com.aurocopilot.tooling.ConfirmationExecutor
 import com.aurocopilot.tooling.GroupReadExecutor
 import com.aurocopilot.tooling.ToolRegistry
 import com.aurocopilot.vehicleintegration.MockVehicleAdapter
@@ -87,6 +89,8 @@ class AuroCopilotGraph(
     speaker: RecordingSpeaker = RecordingSpeaker(),
     private val clock: () -> Instant = { Instant.now() },
     private val ids: () -> UUID = { UUID.randomUUID() },
+    /** Sprint 14 (ADR-027): policy configuration seam (e.g. confirmation-required overrides). */
+    val policyConfiguration: com.aurocopilot.domain.PolicyConfiguration = com.aurocopilot.domain.PolicyConfiguration(),
 ) {
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
@@ -128,6 +132,7 @@ class AuroCopilotGraph(
         idGenerator = ids,
         clock = clock,
         audit = auditLog,
+        policyConfiguration = policyConfiguration,
     )
     val assembler = ContextAssembler(
         adapter = adapter,
@@ -135,6 +140,18 @@ class AuroCopilotGraph(
         conversationManager = conversationManager,
         knowledgeSource = RagKnowledgeSourceAdapter(ragOrchestrator),
         preferenceSource = PreferenceUserSourceAdapter(preferenceStore),
+        clock = clock,
+    )
+
+    /**
+     * Sprint 14 (ADR-027): the §13.2 confirmation closure — the single pending registry
+     * + re-drive/deny executor. One instance, shared by both channel processors.
+     */
+    val confirmationRegistry = ConfirmationCorrelationRegistry(clock = clock)
+    val confirmationExecutor = ConfirmationExecutor(
+        commandExecutor = executor,
+        registry = confirmationRegistry,
+        audit = auditLog,
         clock = clock,
     )
 
@@ -156,6 +173,7 @@ class AuroCopilotGraph(
         responder = responder,
         toolRegistry = toolRegistry,
         groupRead = groupRead,
+        confirmations = confirmationExecutor,
         audit = auditLog,
     )
 

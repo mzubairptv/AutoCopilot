@@ -16,6 +16,8 @@ import com.aurocopilot.safety.SecurityEvent
 import com.aurocopilot.safety.SecurityEventType
 import com.aurocopilot.tooling.CommandExecutor
 import com.aurocopilot.tooling.CommandResult
+import com.aurocopilot.tooling.ConfirmationCorrelationRegistry
+import com.aurocopilot.tooling.ConfirmationExecutor
 import com.aurocopilot.tooling.GroupEntry
 import com.aurocopilot.tooling.GroupReadExecutor
 import com.aurocopilot.tooling.GroupReadResult
@@ -99,6 +101,14 @@ class CommandTurnProcessor(
     private val responder: TurnResponder,
     private val toolRegistry: ToolRegistry,
     private val groupRead: GroupReadExecutor? = null,
+    /**
+     * Sprint 14 (ADR-027): the §13.2 confirmation closure — the pending arm registers with
+     * it (fail-closed: a confirmable outcome without this binding is a structural defect),
+     * a match consumes the pending entry and re-drives the FULL chain, and `denyConfirmed`
+     * consumes and audits POLICY_DENIAL. Null = no confirmation handling (see
+     * [processConfirmation]).
+     */
+    private val confirmations: ConfirmationExecutor? = null,
     private val normalizer: TextNormalizer = TextNormalizer(),
     private val audit: SecurityAuditLog? = null,
 ) {
@@ -120,6 +130,79 @@ class CommandTurnProcessor(
 
         val normalized = normalizer.normalize(utterance).text
         val turn = conversationManager.startTurn(sessionId, normalized, language)
+        return runTurn(sessionId, turn, normalized, language)
+    }
+
+    /**
+     * Sprint 14 (ADR-027): the §13.2 confirmation turn — the user's answer to a pending
+     * confirmation. The closed-set classification is deterministic (NEVER the SLM: §13.2
+     * correlation is a state machine, not an intent):
+     *
+     *  - affirmative  → the pending entry is CONSUMED and the confirmed request re-drives
+     *    the FULL frozen chain from policy (ADR-023 D2's [ConfirmationExecutor]): every
+     *    gate re-runs, the "yes" satisfies exactly the confirmation gate, and the reply
+     *    wording is whatever the re-driven outcome licenses — success only via a fresh
+     *    licensing verification record.
+     *  - negative     → the entry is consumed and the denial is acknowledged
+     *    ([TurnResponder.confirmationDenied]); nothing executes; POLICY_DENIAL is audited
+     *    by the executor's `denyConfirmed`.
+     *  - neither      → the utterance is an ORDINARY turn: it runs the full pipeline in
+     *    this turn slot ([runTurn]) and the pending entry stays pending in the registry
+     *    until consumed or expired on the injected clock (ADR-023 D2 — no "yes?" loop).
+     *
+     * Fail-closed: without a [ConfirmationExecutor] binding (confirmations = null) this
+     * entry throws — a pending correlation id can never be consumed through an unbound
+     * processor (the pending arm never mints a [PendingConfirmation] in that state).
+     *
+     * @param pending the pending confirmation as carried on the turn outcome that asked
+     */
+    fun processConfirmation(
+        sessionId: UUID,
+        utterance: String,
+        pending: PendingConfirmation,
+        language: Language? = null,
+    ): CommandTurnOutcome {
+        val confirmationExecutor = requireNotNull(confirmations) {
+            "CommandTurnProcessor: processConfirmation with no confirmation binding — a " +
+                "pending confirmation cannot be consumed (fail closed)"
+        }
+        require(utterance.isNotBlank()) { "processConfirmation: utterance must not be blank" }
+
+        val normalized = normalizer.normalize(utterance).text
+        val turn = conversationManager.startTurn(sessionId, normalized, language)
+        return when (classifyConfirmation(normalized)) {
+            ConfirmationVerdict.CONFIRM -> {
+                val reDriven = confirmationExecutor.executeConfirmed(
+                    correlationId = pending.correlationId,
+                    action = CommandAction.SET,
+                    targetValue = pending.targetValue,
+                )
+                val response = responder.respondToCommand(reDriven, language)
+                conversationManager.completeTurn(turn.turnId)
+                CommandTurnOutcome(turnId = turn.turnId, response = response, result = reDriven)
+            }
+
+            ConfirmationVerdict.DENY -> {
+                confirmationExecutor.denyConfirmed(pending.correlationId)
+                val response = responder.confirmationDenied(language)
+                conversationManager.completeTurn(turn.turnId)
+                CommandTurnOutcome(turnId = turn.turnId, response = response, result = null)
+            }
+
+            ConfirmationVerdict.NOT_A_CONFIRMATION ->
+                // An ordinary utterance while a confirmation happens to be pending: full
+                // pipeline treatment; the registry keeps the entry until consumed/expired.
+                runTurn(sessionId, turn, normalized, language)
+        }
+    }
+
+    /** The shared turn spine (assemble → model → decode/validate → route), try/caught. */
+    private fun runTurn(
+        sessionId: UUID,
+        turn: ConversationTurn,
+        normalized: String,
+        language: Language?,
+    ): CommandTurnOutcome {
         return try {
             val pack = assembler.assemble(sessionId, turn.turnId, normalized)
             val intent = model.generate(pack)
@@ -141,6 +224,29 @@ class CommandTurnProcessor(
             CommandTurnOutcome(turnId = turn.turnId, response = responder.notUnderstood(language), result = null)
         }
     }
+
+    /**
+     * Closed §13.2 answer classification (ADR-027): exact-match against a CLOSED set of
+     * affirmations and negations in the three registers (EN / Roman Urdu / Urdu script).
+     * Unknown text is NOT_A_CONFIRMATION — never coerced to an answer (spec §0: closed
+     * sets reject, never default). Extending the set is a code change, not model behavior.
+     */
+    private fun classifyConfirmation(text: String): ConfirmationVerdict =
+        when (text.trim().lowercase()) {
+            "yes", "yeah", "y", "confirm", "confirmed", "proceed", "do it",
+            "haan", "ha", "ji", "ji haan", "theek hai", "thik hai", "karo", "kar do",
+            "ہاں", "جی", "جی ہاں", "ٹھیک ہے", "کرو",
+            -> ConfirmationVerdict.CONFIRM
+
+            "no", "nope", "n", "cancel", "don't", "dont", "stop",
+            "nahi", "nahin", "nhi", "ji nahi", "nahi karo", "mat karo", "cancel kar do",
+            "نہیں", "جی نہیں", "مت کرو", "منسوخ",
+            -> ConfirmationVerdict.DENY
+
+            else -> ConfirmationVerdict.NOT_A_CONFIRMATION
+        }
+
+    private enum class ConfirmationVerdict { CONFIRM, DENY, NOT_A_CONFIRMATION }
 
     private fun route(intent: com.aurocopilot.domain.Intent, language: Language?, turnId: UUID): CommandTurnOutcome {
         val validation = parser.validate(intent)
@@ -173,8 +279,66 @@ class CommandTurnProcessor(
 
         val result = executor.execute(accepted.toolCall, action, targetValue)
         val response = responder.respondToCommand(result, language)
+        // Sprint 14 (ADR-027): a NEEDS_CONFIRMATION outcome is REGISTERED with the §13.2
+        // registry (fail-closed without a binding — never an untracked pending state) and
+        // its correlation rides the turn outcome so a later "yes"/"no" turn can re-drive
+        // or deny it through the machine.
+        val pending = (result as? CommandResult.ConfirmationRequired)?.let {
+            // Fail closed: a NEEDS_CONFIRMATION outcome with no §13.2 binding is a structural
+            // defect — the pending entry must ALWAYS be tracked, never silently untracked.
+            val confirmationExecutor = requireNotNull(confirmations) {
+                "CommandTurnProcessor: a confirmed-capable outcome with no confirmation " +
+                    "binding — the pending entry would be untracked (fail closed)"
+            }
+            confirmationExecutor.registerPending(it.decision, accepted.toolCall)
+            confirmationFor(accepted.toolCall, it, targetValue)
+        }
         conversationManager.completeTurn(turnId)
-        return CommandTurnOutcome(turnId = turnId, response = response, result = result)
+        return CommandTurnOutcome(
+            turnId = turnId,
+            response = response,
+            result = result,
+            pendingConfirmation = pending,
+        )
+    }
+
+    /**
+     * Sprint 14 (ADR-027): the turn-outcome form of a §13.2 pending confirmation, derived
+     * from the executor's NEEDS_CONFIRMATION decision. Fail-closed: the pending registry
+     * binding (and with it session scoping) is a constructor concern — [confirmations] is
+     * the single §13.2 authority; when it is not bound, NO pending form exists and the
+     * correlation id can never be consumed.
+     */
+    private fun confirmationFor(
+        toolCall: com.aurocopilot.domain.ToolCall,
+        required: CommandResult.ConfirmationRequired,
+        targetValue: Value?,
+    ): PendingConfirmation {
+        val decision = required.decision
+        return PendingConfirmation(
+            correlationId = requireNotNull(decision.confirmationCorrelationId) {
+                "CommandTurnProcessor: NEEDS_CONFIRMATION without a confirmationCorrelationId — " +
+                    "structurally impossible (spec §7)"
+            },
+            toolName = toolCall.toolName,
+            argumentsSummary = toolCall.boundArguments.entries.joinToString(", ") { (k, v) ->
+                "$k=${displayValue(v)}"
+            },
+            // The re-drive's verification target: exactly the value the original request
+            // carried (never a re-invented one). Not a cached ALLOW — policy re-derives.
+            targetValue = requireNotNull(targetValue) {
+                "CommandTurnProcessor: a pending confirmation without a verification target " +
+                    "— structurally impossible (SET requires one, Phase 0.5 §4)"
+            },
+        )
+    }
+
+    /** Readable one-line form of a bound argument (same discipline as the responder's display). */
+    private fun displayValue(value: Value): String = when (value) {
+        is Value.StringValue -> value.v
+        is Value.NumberValue -> value.v.toString()
+        is Value.BooleanValue -> value.v.toString()
+        is Value.NullValue -> "null"
     }
 
     /**
@@ -246,4 +410,22 @@ data class CommandTurnOutcome(
     val result: CommandResult?,
     /** Non-null when the turn ran a group-label read tool (ADR-023 D1 binding). */
     val groupRead: List<GroupReadOutcome>? = null,
+    /**
+     * Sprint 14 (ADR-027): non-null when the turn ended in the §13.2
+     * confirmation-pending state — the id a later "yes"/"no" turn must present, plus a
+     * deterministic summary of what awaits confirmation. Null on every other arm.
+     */
+    val pendingConfirmation: PendingConfirmation? = null,
+)
+
+/**
+ * Sprint 14 (ADR-027): the turn-outcome form of a §13.2 pending confirmation. All fields
+ * are in-process (no schemaVersion — same posture as [GroupReadOutcome]).
+ */
+data class PendingConfirmation(
+    val correlationId: UUID,
+    val toolName: String,
+    val argumentsSummary: String,
+    /** The verification target the re-drive replays (SET — Phase 0.5 §4). */
+    val targetValue: Value,
 )

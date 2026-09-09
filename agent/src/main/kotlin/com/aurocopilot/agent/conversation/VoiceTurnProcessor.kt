@@ -91,6 +91,37 @@ class VoiceTurnProcessor(
     fun newSession(): UUID = openSession()
 
     /**
+     * Sprint 14 (ADR-027 D3): the §13.2 confirmation answer, spoken. The SAME ASR-confidence
+     * gate applies first — a mis-heard answer must never confirm a vehicle command — then
+     * the delegate's deterministic confirmation entry (closed-set classification, registry
+     * consume, full-chain re-drive). No confirmation logic lives here; this is the passthrough
+     * that lets a voice L1 surface carry the pending form from a [VoiceTurnOutcome] back in.
+     */
+    fun processConfirmation(
+        sessionId: UUID,
+        text: String,
+        confidence: Float,
+        pending: com.aurocopilot.agent.conversation.PendingConfirmation,
+        language: Language? = null,
+    ): VoiceTurnOutcome {
+        require(confidence in 0.0f..1.0f) { "processConfirmation: confidence must be in [0.0, 1.0], was: $confidence" }
+        val productionDelegate = requireNotNull(delegate) {
+            "VoiceTurnProcessor: processConfirmation with no delegate — confirmations are a " +
+                "production-orchestrator capability (fail closed)"
+        }
+        if (confidence < minAsrConfidence) {
+            return VoiceTurnOutcome(turnId = null, response = responder.repeatRequest(language))
+        }
+        val outcome = productionDelegate.processConfirmation(sessionId, text, pending, language)
+        return VoiceTurnOutcome(
+            turnId = outcome.turnId,
+            response = outcome.response,
+            result = outcome.result,
+            pendingConfirmation = outcome.pendingConfirmation,
+        )
+    }
+
+    /**
      * Processes one captured utterance and returns the deterministic reply. [turnId] is null
      * only for the repeat-request path (no turn was opened because no request was captured).
      */
@@ -115,7 +146,12 @@ class VoiceTurnProcessor(
         val productionDelegate = delegate
         if (productionDelegate != null) {
             val outcome = productionDelegate.process(sessionId, text, language)
-            return VoiceTurnOutcome(turnId = outcome.turnId, response = outcome.response, result = outcome.result)
+            return VoiceTurnOutcome(
+                turnId = outcome.turnId,
+                response = outcome.response,
+                result = outcome.result,
+                pendingConfirmation = outcome.pendingConfirmation,
+            )
         }
 
         val normalized = normalizer.normalize(text).text
@@ -173,4 +209,6 @@ data class VoiceTurnOutcome(
     val turnId: UUID?,
     val response: TurnResponse,
     val result: CommandResult? = null,
+    /** Sprint 14 (ADR-027): non-null when the turn ended §13.2 confirmation-pending. */
+    val pendingConfirmation: com.aurocopilot.agent.conversation.PendingConfirmation? = null,
 )
