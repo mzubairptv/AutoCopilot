@@ -451,6 +451,8 @@ ConversationSession {
 }
 
 ConversationTurnSummary { turnId: UUID, utteranceSummary: String, outcome: String, utteranceLanguage: Language? }   // the trimmed form that actually enters ContextPack.conversationContext; utteranceLanguage is ADDITIVE (ADR-020 D1) — register carried from the input channel so normalization/intent-language can default from it
+
+GroupReadOutcome { capabilityId: String, observed: Value? }   // ADR-025 D5 (ACR accepted 2026-09-09): the PINNED L3 group read-out member. Carried as `groupRead: List<GroupReadOutcome>?` on the L3 turn outcome; null = the turn ran no group read. observed != null: the member was read through the executor's gated read branch (policy first; no write lifecycle). observed == null: the member was policy-denied or refused — carried honestly, NEVER a synthesized value (ADR-023 D1 posture). A group specifier that is unknown or resolves to zero members is denied fail-closed (CAPABILITY_ERROR) and surfaces as the unsupported reply family with groupRead = null — no member list is fabricated for a group that never resolved. This is an in-process L2→L3 turn-outcome channel, NOT a §15 wire boundary (no schemaVersion per ADR-015's scope); if it ever leaves the process it gains schemaVersion: Int at that point. Consumers outside :tooling receive THIS shape, never the :tooling-internal GroupReadResult/GroupEntry vocabulary — this supersedes that clause of ADR-023 D1. Member-level deny/refuse reasons (GroupEntry arms) stay :tooling-internal execution detail; adding them to this shape later is additive (no schemaVersion bump).
 ```
 
 ---
@@ -640,6 +642,19 @@ this only pins the record's own shape.
   (Option A) that verbalizes only verified-safe outcomes and never command success without
   verification; spec §11 voice shapes are realized in `:voice` (not `:domain`) until a second
   consumer exists.
+- **ADR-025 D5** — Group-label reads bind at the L3 seam: Sprint 12's composed rung required
+  `CommandTurnProcessor`'s read branch to consume the Sprint 11 `GroupReadExecutor`, crossing
+  the clause of ADR-023 D1 that pinned the group-read vocabulary internal to `:tooling`.
+  Introduced and accepted via ACR (ADR-025 D5, human decision recorded 2026-09-09, "accept the
+  crossing as scoped"): the L3 turn outcome carries the pinned read-out shape
+  `GroupReadOutcome { capabilityId: String, observed: Value? }` (§10 above) with fail-closed
+  semantics — a denied/refused member reports `observed = null` (never synthesized); an unknown
+  or zero-member group denies into the unsupported reply family with no member list. The
+  `:tooling` `GroupReadResult`/`GroupEntry` vocabulary stays internal to `:tooling`; consumers
+  outside `:tooling` receive only the §10 shape. `:domain` gains no type and no wire boundary
+  changes — the channel is the in-process L2→L3 turn outcome (ADR-020 §11 posture: pinned here,
+  realized outside `:domain`); it gains `schemaVersion` only if it ever leaves the process
+  (ADR-015).
 
 ---
 

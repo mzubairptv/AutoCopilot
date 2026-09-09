@@ -82,9 +82,11 @@ import java.util.UUID
  *   through [GroupReadExecutor] against the registry — never a single-capability GET
  *   (policy would DENY a category label, and no read tool names a concrete id).
  *   Null is a structural-defect marker: a validated read tool without this binding
- *   fails closed rather than minting a wrong read. NOTE: ADR-023 D1 pins the
+ *   fails closed rather than minting a wrong read. NOTE: ADR-023 D1 pinned the
  *   GroupReadResult vocabulary internal to `:tooling`; this processor consumes it at
- *   the L3 seam — the recorded crossing is escalated in ADR-025 for the human ACR.
+ *   the L3 seam — the crossing was accepted by the human ACR (ADR-025 D5, 2026-09-09)
+ *   and the L3 read-out shape is pinned in the contract spec §10 as `GroupReadOutcome`;
+ *   consumers outside `:tooling` receive only that shape, never the `:tooling` vocabulary.
  * @param normalizer L3 normalization stage (ADR-009)
  * @param audit optional §23 security audit (null = no-op)
  */

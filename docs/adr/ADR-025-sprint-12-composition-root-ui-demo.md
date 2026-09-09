@@ -88,7 +88,7 @@ JSON-lines transcript (scenario id, intent, expected outcome, actual outcome, PA
 success without verification FAILS the run. The transcript header prints that all model seams
 are mocked (honesty rule — mirrors ADR-024 D2's `source: synthetic` discipline).
 
-### D5 — Group-label reads bind at the L3 seam through the Sprint 11 `GroupReadExecutor` (ADR-023 D1 exercised — spec addition ACR REQUIRED from the human)
+### D5 — Group-label reads bind at the L3 seam through the Sprint 11 `GroupReadExecutor` (ADR-023 D1 exercised — spec addition ACR accepted 2026-09-09, filed in the contract spec §10/§15)
 
 The frozen catalog's READ_ONLY tools all carry GROUP capability specifiers (`"HVAC"` /
 `"AUDIO"` / `"*"` — spec §3.1, Tool.kt keeps the spec's own wording); concrete property ids
@@ -119,6 +119,15 @@ sprint's honest output.
 > INTERFACE_SCHEMA_CONTRACT_SPECIFICATION addition (pinning the L3 read-out shape) remains
 > open documentation debt and should be filed before the Sprint 13 composition rung extends
 > the group-read path further.
+>
+> **DEBT CLOSED (2026-09-09):** the required spec addition is filed —
+> `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION` §10 now pins
+> `GroupReadOutcome { capabilityId: String, observed: Value? }` (the L3 group read-out
+> member, fail-closed semantics) and §15 records the ACR bullet. The `:tooling`
+> `GroupReadResult`/`GroupEntry` vocabulary stays internal to `:tooling`; consumers outside
+> `:tooling` receive the §10 shape only. (Sprint 13 did not extend the group-read path —
+> its voice delegation rides the same `readRoute` unchanged — so this filing precedes any
+> such extension, as the decision required.)
 
 ### D4 — The AAOS shell (first AGP module) is OUT of Sprint 12; `:ui` defines its port now
 
