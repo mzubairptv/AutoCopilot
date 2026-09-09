@@ -159,13 +159,20 @@ class AuroCopilotGraph(
         audit = auditLog,
     )
 
-    /** The L2→L3 voice turn API (ADR-020 D1/D2) — same model seam, same executor. */
+    /**
+     * The L2→L3 voice turn API (ADR-020 D1/D2). Sprint 13 (ADR-026): voice turns DELEGATE
+     * to the production text-turn orchestrator after the ASR-confidence gate, so spoken
+     * commands run the SAME freeze-§8 chain (policy → authorize → execute → observe →
+     * verify) with verification-gated wording — one execution chain for both channels,
+     * no duplicated pipeline, no new module edge (both processors live in `:agent`).
+     */
     val voiceTurns = VoiceTurnProcessor(
         conversationManager = conversationManager,
         assembler = assembler,
         model = model,
         responder = responder,
         audit = auditLog,
+        delegate = textTurns,
     )
 
     /** L2 speaker sink — kept as a field so the demo/tests can inspect played audio. */

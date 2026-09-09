@@ -39,7 +39,7 @@ val DEMO_SCENARIOS: List<DemoScenarioSpec> = listOf(
     DemoScenarioSpec(9, "Verification failure", "set the temperature to 24 (vehicle misapplies)",
         "ExecutedUnverified / MISMATCH; NO success claim possible"),
     DemoScenarioSpec(10, "TTS interruption", "voice: set the temperature to 22 → temperature 22 pe set kar do",
-        "Speaking → USER_INTERRUPT → TTS_CANCELLED → new Speaking (barge-in, §22)"),
+        "Voice turn executes a VERIFIED SET (ADR-026 delegation); Speaking → USER_INTERRUPT → TTS_CANCELLED → new Speaking (barge-in, §22)"),
     DemoScenarioSpec(11, "Ambiguous request", "make it comfortable",
         "NEEDS_CLARIFICATION loops back; clarification family; never reaches L5"),
     DemoScenarioSpec(12, "Multi-turn interaction", "EN → ROMAN_UR → MIXED in one session",

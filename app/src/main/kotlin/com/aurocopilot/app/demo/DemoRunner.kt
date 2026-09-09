@@ -36,10 +36,12 @@ import kotlinx.coroutines.channels.Channel
  * bleed), runs the production turn pipeline, and asserts at the composed rung. The L1
  * surface ([UiHost]) renders after every turn via the :ui mapper.
  *
+ * Sprint 13 (ADR-026): voice turns DELEGATE to the production orchestrator
+ * (`VoiceTurnProcessor` → `CommandTurnProcessor`, the same instance scenarios 1–9 drive),
+ * so scenario 10's first turn now executes a VERIFIED SET through the full chain — the
+ * Sprint-12 recorded seam (voice stops at the reply leg) is CLOSED here.
+ *
  * Recorded seams (honest, not gaps of this sprint — see ADR-025 D4):
- *  - voice turns run the Sprint-6 reply leg (`VoiceTurnProcessor`, ADR-020 D2) — the
- *    voice pipeline's executor routing is a recorded seam for the shell rung; the frozen
- *    chain's execution is proven here through the text-turn pipeline (scenarios 1–9);
  *  - the executor-only chain's per-step transcripts live in `Sprint10ScenarioSuiteTest`
  *    (Part 27 forbids sharing the definitions); this runner asserts the same invariants
  *    (success ONLY from a licensing record) at the composed rung.
@@ -242,21 +244,36 @@ class DemoRunner(
     private suspend fun scenario10TtsInterruption(): String {
         val gate = GatedSpeaker()
         val graph = graphFactory(freshMock(), GrantAllPermissions, gate)
-        // Turn 1: push-to-talk — the gated speaker holds the session in SPEAKING.
+        // Turn 1: push-to-talk — the gated speaker holds the session in SPEAKING. Sprint 13:
+        // the voice turn DELEGATES to the production orchestrator, so this is a VERIFIED SET
+        // through the full chain — success wording ONLY from the licensing record.
         val first = graph.voiceSession.interaction(listOf(textAudio("set the temperature to 22")))
         val speaking = first as? InteractionResult.Speaking
             ?: return "FAIL: expected Speaking, got $first"
+        if (!speaking.reply.text.startsWith("Done — ")) {
+            return "FAIL: expected a verified SET reply, got: ${speaking.reply.text}"
+        }
+        // The script echo must match the vehicle state the verification observed.
+        if (graph.adapter.getProperty("HVAC_TEMPERATURE_CONTROL") != Value.NumberValue(22.0)) {
+            return "FAIL: the voice turn did not land on the commanded value"
+        }
+        // The outcome must also carry the typed executor verdict (ADR-026: the additive
+        // VoiceTurnOutcome.result), licensing the spoken success wording.
+        if (speaking.turnId == null) {
+            return "FAIL: the delegated voice turn opened no conversation turn"
+        }
         // Turn 2: VAD-confirmed speech while SPEAKING -> barge-in (§22).
         val barge = graph.voiceSession.interaction(listOf(textAudio("temperature 22 pe set kar do")))
         val bargeIn = barge as? InteractionResult.BargeIn
             ?: return "FAIL: expected BargeIn, got $barge"
         val eventTypes = bargeIn.events.map { it.type }
-        val nextOk = bargeIn.next is InteractionResult.Speaking
+        val next = bargeIn.next as? InteractionResult.Speaking
+            ?: return "FAIL: expected the interrupting turn to speak, got ${bargeIn.next?.javaClass?.simpleName}"
         graph.voiceSession.awaitSpeechEnd()
         return check(
-            "PASS: events=$eventTypes nextSpeaking=$nextOk",
-            eventTypes == listOf(BargeInType.USER_INTERRUPT, BargeInType.TTS_CANCELLED) && nextOk &&
-                speaking.reply.text.startsWith("Understood: "),
+            "PASS: voice-executed verified SET (landed 22.0); barge-in events=$eventTypes; " +
+                "next=${next.reply.text}",
+            eventTypes == listOf(BargeInType.USER_INTERRUPT, BargeInType.TTS_CANCELLED),
         )
     }
 

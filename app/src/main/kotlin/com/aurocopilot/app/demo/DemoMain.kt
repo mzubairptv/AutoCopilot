@@ -14,7 +14,7 @@ import kotlin.system.exitProcess
 import kotlinx.coroutines.runBlocking
 
 /**
- * Sprint 12 demo entry point (ADR-025 D3): runs the §28 16-scenario Final Demo Scenario
+ * Sprint 13 demo entry point (ADR-025 D3 / ADR-026): runs the §28 16-scenario Final Demo Scenario
  * Set through the composed graph (mock-VHAL rung, all model seams mocked — ADR-025 D2),
  * prints the L1 screen state per turn, writes a JSON-lines transcript, and exits non-zero
  * if any scenario fails.
@@ -47,7 +47,7 @@ fun main(args: Array<String>) {
     writeTranscript(transcriptPath, report)
 
     println()
-    println("=== Sprint 12 demo (ADR-025): ${report.passed}/${report.results.size} scenarios passed ===")
+    println("=== Sprint 13 demo (ADR-025/ADR-026): ${report.passed}/${report.results.size} scenarios passed ===")
     if (!report.allPassed) {
         println("FAILED scenarios:")
         report.results.filter { !it.pass }.forEach { println("  ${it.spec.id}. ${it.spec.title}: ${it.actual}") }
@@ -75,7 +75,7 @@ class TranscriptUiHost : UiHost {
 private fun writeTranscript(path: Path, report: DemoReport) {
     val header = mapOf(
         "run" to mapOf(
-            "sprint" to "Sprint 12 (ADR-025)",
+            "sprint" to "Sprint 13 (ADR-025/ADR-026)",
             "rung" to "mock-VHAL (MockVehicleAdapter), pure JVM",
             "modelSeams" to "MOCKED — FakeSlmProvider / FakeStreamingAsrProvider / FakeTtsProvider / HashingEmbeddingProvider",
             "honesty" to "This demo proves wiring, lifecycle, state flow, audit and offline posture; NOT model quality (ADR-025 D2).",

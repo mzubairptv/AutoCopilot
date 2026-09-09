@@ -10,6 +10,7 @@ import com.aurocopilot.domain.Language
 import com.aurocopilot.safety.SecurityAuditLog
 import com.aurocopilot.safety.SecurityEvent
 import com.aurocopilot.safety.SecurityEventType
+import com.aurocopilot.tooling.CommandResult
 import java.util.UUID
 
 /**
@@ -26,13 +27,18 @@ import java.util.UUID
  * process(session, text, confidence, language)
  *   ├─ confidence < [minAsrConfidence]      → repeatRequest  (§30) — NO turn is opened (no
  *   │                                          user request was actually captured)
- *   ├─ TextNormalizer.normalize(text)       → canonical utterance (ADR-009 / §24–§27)
- *   ├─ ConversationManager.startTurn(+language) (ADR-020 D1 additive channel)
- *   ├─ ContextAssembler.assemble(session, turn, normalized)  (spec §9 pack; vehicle read is
- *   │                                          whole-snapshot fail-closed per ADR-019 D2)
- *   ├─ LocalModelProvider.generate(pack)    → Intent (untrusted model output)
- *   ├─ ConversationManager.attachIntent / completeTurn
- *   └─ TurnResponder.respondTo(intent, language)  → TurnResponse (deterministic, §30 families)
+ *   ├─ delegate != null (Sprint 13, ADR-026 — the PRODUCTION path):
+ *   │    [CommandTurnProcessor].process(session, text, language)
+ *   │    (normalize → startTurn → assemble → model → decode+validate →
+ *   │     policy → authorize → execute → observe → verify → deterministic reply)
+ *   └─ delegate == null (Sprint-6 reply leg, kept for reply-only test rungs):
+ *      ├─ TextNormalizer.normalize(text)       → canonical utterance (ADR-009 / §24–§27)
+ *      ├─ ConversationManager.startTurn(+language) (ADR-020 D1 additive channel)
+ *      ├─ ContextAssembler.assemble(session, turn, normalized)  (spec §9 pack; vehicle read is
+ *      │                                          whole-snapshot fail-closed per ADR-019 D2)
+ *      ├─ LocalModelProvider.generate(pack)    → Intent (untrusted model output)
+ *      ├─ ConversationManager.attachIntent / completeTurn
+ *      └─ TurnResponder.respondTo(intent, language)  → TurnResponse (deterministic, §30 families)
  *
  * Fail-closed notes:
  *  - a provider-level failure (engine/script absent) falls back to the §30 deterministic
@@ -50,6 +56,16 @@ import java.util.UUID
  * surfaced here as [SlmProviderException]) is audited as §23 MODEL_FAILURE with the turnId as
  * correlationId and the provider's own closed error type. The audit parameter is OPTIONAL
  * (null = no-op); behavior is unchanged.
+ *
+ * Sprint 13 (ADR-026): with a [delegate] bound, a voice turn is DELEGATED to the production
+ * orchestrator ([CommandTurnProcessor]) — the same composed instance the text channel uses —
+ * so spoken commands get the full freeze-§8 chain and verification-gated wording, exactly
+ * like text turns. Delegation happens AFTER the ASR-confidence gate: the voice-specific L2
+ * concern (was anything actually captured?) stays here and opens no turn; everything past
+ * the gate is channel-agnostic L3. The delegate re-normalizes the raw transcript
+ * ([TextNormalizer] rules are idempotent), so there is exactly ONE turn, ONE normalization
+ * pipeline, and ONE execution chain. No new module edge (both processors live in `:agent`);
+ * `:voice`'s dependency surface and this class's public API are unchanged (ADR-020 D2 holds).
  */
 class VoiceTurnProcessor(
     private val conversationManager: ConversationManager,
@@ -59,6 +75,13 @@ class VoiceTurnProcessor(
     private val normalizer: TextNormalizer = TextNormalizer(),
     private val minAsrConfidence: Float = DEFAULT_MIN_ASR_CONFIDENCE,
     private val audit: SecurityAuditLog? = null,
+    /**
+     * Sprint 13 (ADR-026): the production executor-chain orchestrator to delegate voice
+     * turns to. Null keeps the Sprint-6 reply leg (normalize → … → respond, NO execution) —
+     * which reply-only test rungs construct without the executor; the composed graph binds
+     * the same [CommandTurnProcessor] instance the text channel uses.
+     */
+    private val delegate: CommandTurnProcessor? = null,
 ) {
 
     /** Opens a fresh conversation session for a voice interaction. */
@@ -83,6 +106,16 @@ class VoiceTurnProcessor(
             // §30 "low ASR confidence → request repetition"; Part 14: thresholds tuned
             // conservatively (favor asking over guessing). No turn — nothing was understood.
             return VoiceTurnOutcome(turnId = null, response = responder.repeatRequest(language))
+        }
+
+        // Sprint 13 (ADR-026): past the voice-specific gate, the turn is channel-agnostic —
+        // hand it to the production orchestrator (full freeze-§8 chain, verification-gated
+        // wording, §23 audits). The ASR transcript enters as the raw utterance; the delegate
+        // owns normalization (idempotent), the turn lifecycle, and the outcome.
+        val productionDelegate = delegate
+        if (productionDelegate != null) {
+            val outcome = productionDelegate.process(sessionId, text, language)
+            return VoiceTurnOutcome(turnId = outcome.turnId, response = outcome.response, result = outcome.result)
         }
 
         val normalized = normalizer.normalize(text).text
@@ -128,8 +161,16 @@ class VoiceTurnProcessor(
  * Result of one voice turn through [VoiceTurnProcessor]. [turnId] is null on the
  * repeat-request path (no turn was opened). The response is register-adaptive reply text
  * (ADR-020 D1/D2); `:voice` maps it onto the spec §11 `SpeechOutput` at the L2 boundary.
+ *
+ * Sprint 13 (ADR-026): [result] carries the delegate's typed [CommandResult] when the turn
+ * ran through the executor chain (null on the legacy reply leg and on the repeat-request
+ * path). [CommandResult.Verified] is the only outcome whose record licenses success wording
+ * (ADR-022 D4) — an L1 surface may use it exactly like the text channel's outcome field.
+ * The field is ADDITIVE with a default, so `:voice` and existing constructions are
+ * source-compatible.
  */
 data class VoiceTurnOutcome(
     val turnId: UUID?,
     val response: TurnResponse,
+    val result: CommandResult? = null,
 )
