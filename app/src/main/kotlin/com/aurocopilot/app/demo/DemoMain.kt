@@ -3,6 +3,8 @@ package com.aurocopilot.app.demo
 import com.aurocopilot.app.AuroCopilotGraph
 import com.aurocopilot.app.GrantAllPermissions
 import com.aurocopilot.app.RecordingSpeaker
+import com.aurocopilot.app.engine.LlamaServerInference
+import com.aurocopilot.agent.slm.OnDeviceLlmInference
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.VehicleAdapter
 import com.aurocopilot.ui.UiHost
@@ -22,13 +24,31 @@ import kotlinx.coroutines.runBlocking
  * Transcript location: `build/demo/transcript.json` (override with
  * `-Daaos.demo.transcript=<path>`).
  *
- * The transcript HEADER records the honesty disclaimer: every model-backed port is bound to
- * its deterministic fake — this demo proves the wiring, lifecycle, state flow, audit, and
- * offline posture, NOT a real model's quality (the scorecard gate of ADR-024/rule §30.7
- * still decides the engine sprint).
+ * Sprint 15 (ADR-028 D5): the demo's SLM seam stays bound to [DemoSlmScripts]'s fake by
+ * default — the demo remains a model-independent wiring proof. The REAL model rung is
+ * opt-in: start llama-server locally and run with
+ * `-Daaos.demo.slm=llama-server [-Daaos.demo.slm.baseUrl=http://127.0.0.1:8080]` —
+ * the transcript header then records the live-model rung honestly.
+ *
+ * The transcript HEADER records the honesty disclaimer: with the default binding every
+ * model-backed port is bound to its deterministic fake — this demo proves the wiring,
+ * lifecycle, state flow, audit, and offline posture, NOT a real model's quality (the
+ * live-model quality measurement is the ADR-028 D4 eval harness, a separate track).
  */
 fun main(args: Array<String>) {
     val transcriptPath = Paths.get(System.getProperty("aaos.demo.transcript") ?: "build/demo/transcript.json")
+
+    // Sprint 15 (ADR-028 D5): explicit opt-in to the real SLM rung (llama-server).
+    val slmRung = System.getProperty("aaos.demo.slm")
+    require(slmRung == null || slmRung == "llama-server") {
+        "aaos.demo.slm must be unset or 'llama-server', got: $slmRung"
+    }
+    val slmOverride: OnDeviceLlmInference? = slmRung?.let {
+        LlamaServerInference(
+            baseUrl = System.getProperty("aaos.demo.slm.baseUrl")
+                ?: LlamaServerInference.DEFAULT_BASE_URL,
+        )
+    }
 
     val factory: (VehicleAdapter, PermissionState, RecordingSpeaker) -> AuroCopilotGraph =
         { adapter, permissions, speaker ->
@@ -37,6 +57,7 @@ fun main(args: Array<String>) {
                 permissions = permissions,
                 modelScript = DemoSlmScripts.standard(),
                 speaker = speaker,
+                slmOverride = slmOverride,
             )
         }
 
@@ -44,10 +65,10 @@ fun main(args: Array<String>) {
         DemoRunner(graphFactory = factory, host = TranscriptUiHost()).runAll()
     }
 
-    writeTranscript(transcriptPath, report)
+    writeTranscript(transcriptPath, report, slmRung)
 
     println()
-    println("=== Sprint 14 demo (ADR-025/026/027): ${report.passed}/${report.results.size} scenarios passed ===")
+    println("=== Sprint 15 demo (ADR-028): ${report.passed}/${report.results.size} scenarios passed (SLM rung: ${slmRung ?: "fake (default)"}) ===")
     if (!report.allPassed) {
         println("FAILED scenarios:")
         report.results.filter { !it.pass }.forEach { println("  ${it.spec.id}. ${it.spec.title}: ${it.actual}") }
@@ -72,13 +93,19 @@ class TranscriptUiHost : UiHost {
     }
 }
 
-private fun writeTranscript(path: Path, report: DemoReport) {
+private fun writeTranscript(path: Path, report: DemoReport, slmRung: String?) {
     val header = mapOf(
         "run" to mapOf(
-            "sprint" to "Sprint 14 (ADR-025/026/027)",
+            "sprint" to "Sprint 15 (ADR-028): 16-scenario demo on the opt-in SLM rung '" + (slmRung ?: "fake (default)") + "'",
             "rung" to "mock-VHAL (MockVehicleAdapter), pure JVM",
-            "modelSeams" to "MOCKED — FakeSlmProvider / FakeStreamingAsrProvider / FakeTtsProvider / HashingEmbeddingProvider",
-            "honesty" to "This demo proves wiring, lifecycle, state flow, audit and offline posture; NOT model quality (ADR-025 D2).",
+            "modelSeams" to if (slmRung == null)
+                "MOCKED — FakeSlmProvider / FakeStreamingAsrProvider / FakeTtsProvider / HashingEmbeddingProvider"
+            else
+                "SLM LIVE (llama-server, base gemma-3n-E2B-it) — ASR/TTS/embeddings remain fixture providers (ADR-028 D5)",
+            "honesty" to if (slmRung == null)
+                "This demo proves wiring, lifecycle, state flow, audit and offline posture; NOT model quality (ADR-025 D2)."
+            else
+                "SLM leg is a REAL base model; quality is measured by the ADR-028 D4 eval harness, not this demo.",
             "passed" to report.passed,
             "failed" to report.failed,
         )

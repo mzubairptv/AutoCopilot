@@ -4,6 +4,55 @@ Training/evaluation track for the L3 structured-generation seat (ADR-024 D5). No
 here runs in CI — it is a GPU notebook track, deliberately separate from the
 deterministic Gradle suites.
 
+> **Status (Sprint 15, ADR-028): the SFT track is PAUSED, not deleted.** The user
+> decision: bind the BASE `gemma-3n-E2B-it` directly at the `LocalModelProvider` port and
+> measure it; fine-tuning becomes an accuracy-upgrade option informed by those numbers,
+> not an integration prerequisite. The notebooks below stay as the training track for
+> that later decision. The real-SLM binding + live eval harness live in `:app`
+> (`com.aurocopilot.app.engine.LlamaServerInference`, `com.aurocopilot.app.eval.RealSlmEvalMain`).
+
+## Running the base model (Sprint 15 binding — no notebook needed)
+
+1. **Download the model** (GGUF for llama.cpp — the notebooks' `unsloth/...-bnb-4bit`
+   artifact is a transformers 4-bit format and is NOT usable with llama.cpp):
+
+   ```bash
+   # Q4_K_M ≈ 3 GB, recommended balance for the envelope task
+   huggingface-cli download bartowski/google_gemma-3n-E2B-it-GGUF \
+     google_gemma-3n-E2B-it-Q4_K_M.gguf --local-dir ./models
+   ```
+
+   (Equivalent mirrors: `lmstudio-community/gemma-3n-E2B-it-text-GGUF`,
+   `second-state/gemma-3n-E2B-it-GGUF`. Gemma is license-gated — accept it on the HF
+   account you download with.)
+
+2. **Start llama-server** (any recent llama.cpp build — CPU or CUDA both work; the
+   adapter is build-agnostic):
+
+   ```bash
+   llama-server -m ./models/google_gemma-3n-E2B-it-Q4_K_M.gguf --port 8080
+   ```
+
+3. **Drive the platform on the real model** — the §28 demo with the SLM seam live
+   (ASR / TTS / embeddings stay deterministic fakes):
+
+   ```bash
+   ./gradlew :app:run -Daaos.demo.slm=llama-server
+   ```
+
+   ...or run the scored eval harness and feed the JSON to
+   `docs/evaluation/MODEL_SELECTION_SCORECARD.md`:
+
+   ```bash
+   ./gradlew :app:installDist
+   java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.RealSlmEvalMainKt \
+     --base-url=http://127.0.0.1:8080 --reports-dir=build/eval
+   ```
+
+Everything is localhost-only (ADR-005): llama-server is a local process, the adapter has
+no native dependency, and there is no remote fallback anywhere — an unreachable engine
+fails CLOSED with a structured AI_ERROR.
+
 ## What to open
 
 | File | Role |

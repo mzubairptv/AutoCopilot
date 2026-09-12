@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Sprint 15 (ADR-028 D4) eval-model fetch: 16 parallel ranged curl downloads
+# of the base gemma-3n-E2B-it Q4_K_M GGUF, assembled, sha256-verified against
+# the HF LFS oid. Run from anywhere:  bash tools/eval/fetch_eval_model.sh
+set -u
+
+DEST="${DEST:-$HOME/aaos-eval}"
+REPO="lmstudio-community/gemma-3n-E2B-it-text-GGUF"
+FILENAME="gemma-3n-E2B-it-Q4_K_M.gguf"
+URL="https://huggingface.co/${REPO}/resolve/main/${FILENAME}"
+TOTAL=2787805568
+WANT_SHA="4eff1cf815bdcb15c63575d266064ad609563c835a39b324531ad9266f2dd862"
+PARTS=16
+
+mkdir -p "$DEST"
+cd "$DEST" || exit 1
+
+FINAL="$DEST/$FILENAME"
+if [ -f "$FINAL" ]; then
+  SIZE=$(stat -c%s "$FINAL" 2>/dev/null || wc -c < "$FINAL")
+  if [ "$SIZE" = "$TOTAL" ]; then
+    echo "file already present and complete; verifying sha256..."
+    GOT=$(sha256sum "$FINAL" | cut -d' ' -f1)
+    if [ "$GOT" = "$WANT_SHA" ]; then
+      echo "VERIFIED (cached): $FINAL"
+      exit 0
+    fi
+    echo "sha256 mismatch on cached file — re-downloading"
+    rm -f "$FINAL"
+  fi
+fi
+
+STEP=$((TOTAL / PARTS))
+PIDS=""
+for i in $(seq 0 $((PARTS - 1))); do
+  START=$((i * STEP))
+  if [ "$i" -eq $((PARTS - 1)) ]; then END=$((TOTAL - 1)); else END=$(((i + 1) * STEP - 1)); fi
+  PART="$DEST/$FILENAME.part$i"
+  # resume: skip completed parts, truncate-continue partial ones
+  if [ -f "$PART" ]; then
+    PSIZE=$(stat -c%s "$PART" 2>/dev/null || wc -c < "$PART")
+    EXPECT=$((END - START + 1))
+    if [ "$PSIZE" -eq "$EXPECT" ]; then
+      echo "part$i already complete"
+      continue
+    fi
+  fi
+  curl -sL --retry 5 --retry-all-errors --speed-time 40 --speed-limit 10000 \
+    -r "$START-$END" -o "$PART" "$URL" &
+  PIDS="$PIDS $!"
+done
+
+FAIL=0
+for pid in $PIDS; do
+  wait "$pid" || FAIL=1
+done
+if [ "$FAIL" -ne 0 ]; then
+  echo "one or more parts failed — re-run to resume"
+  exit 1
+fi
+
+# assemble
+cat $(for i in $(seq 0 $((PARTS - 1))); do echo "$DEST/$FILENAME.part$i"; done) > "$FINAL"
+
+GOT=$(sha256sum "$FINAL" | cut -d' ' -f1)
+SIZE=$(stat -c%s "$FINAL" 2>/dev/null || wc -c < "$FINAL")
+echo "assembled: $SIZE bytes (expected $TOTAL)"
+if [ "$GOT" != "$WANT_SHA" ]; then
+  echo "SHA256 MISMATCH: $GOT — do not use"
+  exit 1
+fi
+rm -f "$DEST/$FILENAME".part*
+echo "VERIFIED — $FINAL"

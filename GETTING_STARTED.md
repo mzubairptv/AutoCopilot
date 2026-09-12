@@ -64,23 +64,24 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **11** | — (extension, ADR-023) | Seam-closing hardening: group-label reads bind through a `GroupReadExecutor`, §13.2 confirmation correlation, single-flight execution, production outcome→reply routing | no | no | `./gradlew test` |
 | **12** | — (extension, ADR-025) | Composition rung: `:app` composition root + `:ui` presentation layer; the §28 demo becomes a runnable `main()` (16 scenarios) with every model port on deterministic fakes | no | no (fakes) | `./gradlew test` + `:app:run` demo 16/16 |
 | **13** | — (extension, ADR-026) | Voice turns route through the executor chain: spoken commands run the full verified chain after the ASR-confidence gate; demo scenario 10 executes a verified SET | no | no (fakes) | `./gradlew test` + demo 16/16 |
+| **15** | — (extension, ADR-028) | **Real SLM rung:** base `gemma-3n-E2B-it` bound at the `LocalModelProvider` port via `OnDeviceLlmInference` → llama-server on localhost (SFT track paused by user decision); additive `slmOverride` in the composition root (default stays `FakeSlmProvider`); live decoder-rule-strict eval harness feeding the scorecard | no | **yes — opt-in** | `./gradlew test` (750) + demo 16/16 on the fake rung; eval harness for real numbers |
 
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
 build and self-verify with `./gradlew test` and never touch the emulator. You get a working,
 tested, deterministic core before you ever have to think about AAOS internals. The emulator only
 enters at Sprint 3; the first real in-car model only at Sprint 4.
 
-**Sprints 10–13 are the approved post-roadmap extension ladder.** The roadmap's own sprint list
+**Sprints 10–15 are the approved post-roadmap extension ladder.** The roadmap's own sprint list
 ends at Sprint 9 (§19–§27); each extension sprint exists because it closed a seam the previous
-rung recorded, and each carries its own ADR under `docs/adr/` (ADR-022 … ADR-026) — read that
-ADR before kicking off the sprint. After Sprint 13 two gates are deliberately still closed, both
-human decisions rather than coding tasks: the **real in-car SLM** waits on the ADR-024 benchmark
-scorecard (the composed graph still binds deterministic fakes), and the **AAOS emulator/shell
-rung** waits on your Android Studio/AVD setup (§3) — until then everything stays pure-JVM on the
-mock-VHAL rung. One former architecture debt is already settled: the ADR-025 D5 ACR was accepted
-and the group-read L3 read-out shape (`GroupReadOutcome`) is pinned in
-`INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` §10, so there is no open ACR heading into the next
-sprint.
+rung recorded, and each carries its own ADR under `docs/adr/` (ADR-022 … ADR-026, ADR-028) — read
+that ADR before kicking off the sprint. After Sprint 15 the **real-SLM gate is open**: base
+Gemma 3n E2B-it is integrated behind the `-Daaos.demo.slm=llama-server` opt-in, with the
+deterministic rungs still bound to the fake by default; the remaining closed gate is the
+**AAOS emulator/shell rung**, which waits on your Android Studio/AVD setup (§3) — until then
+everything else stays pure-JVM on the mock-VHAL rung. One former architecture debt is already
+settled: the ADR-025 D5 ACR was accepted and the group-read L3 read-out shape
+(`GroupReadOutcome`) is pinned in `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` §10, so there is
+no open ACR heading into the next sprint.
 
 **Model tip:** GLM 5.3 **Flash** is fast and cheap — great for the *implementer's* throughput. The
 *guardian* is an audit role that benefits from more reasoning, so if you can, run the guardian turn

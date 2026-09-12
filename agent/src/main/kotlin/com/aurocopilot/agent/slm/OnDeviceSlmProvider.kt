@@ -3,6 +3,7 @@ package com.aurocopilot.agent.slm
 import com.aurocopilot.agent.context.ContextPack
 import com.aurocopilot.domain.Intent
 import com.aurocopilot.domain.ToolSchema
+import com.aurocopilot.safety.SecurityAuditLog
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -48,15 +49,20 @@ import kotlinx.coroutines.flow.flow
  * @param idGenerator injectable UUID source (deterministic tests)
  * @param clock injectable time source (deterministic tests)
  * @param promptRenderer deterministic prompt construction
+ * @param audit Sprint 15 (ADR-028, additive default-null — same seam Sprint 8/ADR-021 D2
+ *   gave [FakeSlmProvider]): forwarded to the [SlmOutputDecoder] so a REAL model's
+ *   malformed output is audited as §23 MALFORMED_TOOL_OUTPUT exactly as a scripted
+ *   malformed output is. Null = no-op; decode behavior is unchanged.
  */
 class OnDeviceSlmProvider(
     private val modelHandle: OnDeviceLlmInference?,
     private val idGenerator: () -> UUID = { UUID.randomUUID() },
     private val clock: () -> Instant = { Instant.now() },
     private val promptRenderer: SlmPromptRenderer = SlmPromptRenderer(),
+    private val audit: SecurityAuditLog? = null,
 ) : LocalModelProvider {
 
-    private val decoder = SlmOutputDecoder(idGenerator, clock)
+    private val decoder = SlmOutputDecoder(idGenerator, clock, audit)
 
     override fun generate(prompt: ContextPack): Intent = runInference(prompt, schemaHint = null)
 

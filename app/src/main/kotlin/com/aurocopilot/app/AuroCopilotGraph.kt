@@ -9,6 +9,9 @@ import com.aurocopilot.agent.graph.PreferenceUserSourceAdapter
 import com.aurocopilot.agent.graph.RagKnowledgeSourceAdapter
 import com.aurocopilot.agent.respond.TurnResponder
 import com.aurocopilot.agent.slm.FakeSlmProvider
+import com.aurocopilot.agent.slm.LocalModelProvider
+import com.aurocopilot.agent.slm.OnDeviceLlmInference
+import com.aurocopilot.agent.slm.OnDeviceSlmProvider
 import com.aurocopilot.agent.slm.StructuredGenerationParser
 import com.aurocopilot.domain.CapabilityRegistry
 import com.aurocopilot.domain.PermissionState
@@ -91,6 +94,13 @@ class AuroCopilotGraph(
     private val ids: () -> UUID = { UUID.randomUUID() },
     /** Sprint 14 (ADR-027): policy configuration seam (e.g. confirmation-required overrides). */
     val policyConfiguration: com.aurocopilot.domain.PolicyConfiguration = com.aurocopilot.domain.PolicyConfiguration(),
+    /**
+     * Sprint 15 (ADR-028 D5): additive opt-in real-SLM rung. Non-null binds
+     * OnDeviceSlmProvider over this engine seam (e.g. [com.aurocopilot.app.engine.LlamaServerInference])
+     * instead of the default [FakeSlmProvider]. Null (the default) keeps every
+     * deterministic rung exactly as Sprints 12–14 left them.
+     */
+    slmOverride: OnDeviceLlmInference? = null,
 ) {
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
@@ -118,8 +128,22 @@ class AuroCopilotGraph(
         ids = ids,
     ).corpus.let { RagOrchestrator(it, HashingEmbeddingProvider()) }
 
-    // ---- model seam (D2): the deterministic fake is the bound LocalModelProvider ----
-    val model = FakeSlmProvider(script = modelScript, idGenerator = ids, clock = clock, audit = auditLog)
+    // ---- model seam (D2): the deterministic fake is the default LocalModelProvider ----
+    // ADR-028 D5: the default binding stays the scripted fake — the deterministic CI gate
+    // and the demo are model-independent. The REAL engine is an explicit opt-in override
+    // (slmOverride), which binds OnDeviceSlmProvider over the given OnDeviceLlmInference
+    // seam (e.g. LlamaServerInference for the Sprint 15 llama-server rung) at the SAME
+    // port, with the SAME fail-closed decode path (SlmOutputDecoder) and audit.
+    val model: LocalModelProvider = slmOverride
+        ?.let { engine: OnDeviceLlmInference ->
+            OnDeviceSlmProvider(
+                modelHandle = engine,
+                idGenerator = ids,
+                clock = clock,
+                audit = auditLog,
+            )
+        }
+        ?: FakeSlmProvider(script = modelScript, idGenerator = ids, clock = clock, audit = auditLog)
 
     // ---- L3 components ----
     val responder = TurnResponder()
