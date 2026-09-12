@@ -81,6 +81,13 @@ TEMP_MIN, TEMP_MAX = 16.0, 30.0        # spec §3.1 sanity bounds (adjustable co
 VOL_MIN, VOL_MAX = 0, 100
 FAN_MIN, FAN_MAX = 0, 7
 
+# Prompt budget: MAX_SEQ=1024 tokens, completion ~80 tokens, so the prompt must
+# stay under ~940 tokens ≈ 3000 chars (Gemma3 ~3.0 chars/token average for our
+# mixed-language content). Anything over this gets rejected — long prompts are
+# noise on a T4 and a 1024-context model can't read them. Earlier the corpus had
+# a long tail up to ~50k chars from re-rendered context packs; this cap kills it.
+MAX_PROMPT_CHARS = 3000
+
 AMBIG = "NEEDS_CLARIFICATION"
 RESOLVED = "RESOLVED"
 ASK_CLARIFICATION = "ASK_CLARIFICATION"
@@ -405,24 +412,39 @@ ADVERSARIAL["MIXED"] = [(t, None) for (t, _n) in ADVERSARIAL["MIXED"]]
 
 READ_COMMANDS = {
     "EN": [
+        # 8 capability/state + 6 hvac + 6 audio + 6 vehicle-state + 4 ambiguous-read
+        "what can this car do", "list the available capabilities", "what features does this car have",
+        "show me what the car supports", "what are the car's capabilities",
+        "tell me the vehicle state", "what's the current vehicle state",
+        "give me the full vehicle status", "report the car state", "show me the dashboard status",
         "what's the current temperature", "how cold is it in the cabin", "is the AC on",
-        "what's the fan speed right now", "how loud is the audio", "what's the volume set to",
-        "tell me the vehicle state", "what can this car do", "list the available capabilities",
-        "check the hvac status", "whats the cabin temp", "is air conditioning running",
-        "current temperature batao", "what's my preferred temperature",
+        "what's the fan speed right now", "check the hvac status", "whats the cabin temp",
+        "how loud is the audio", "what's the volume set to", "current audio level please",
+        "audio volume report", "what's my preferred temperature",
     ],
     "RU": [
+        ("car mein kya kya chal sakta hai", None), ("gari ki capabilities batao", None),
+        ("available features kya hain", None), ("list the features please", None),
+        ("gari ka state batao", None), ("car ka full status batao", None),
+        ("vehicle status report karo", None), ("dashboard ka state dikhao", None),
         ("temperature kitni hai", None), ("ac chal raha hai kya", None), ("fan speed kya hai", None),
-        ("volume kitna hai", None), ("gari ka state batao", None), ("hvac ka status check karo", None),
-        ("car mein kya kya chal sakta hai", None), ("awaz kitni hai abhi", None),
+        ("hvac ka status check karo", None),
+        ("volume kitna hai", None), ("awaz kitni hai abhi", None), ("audio level report karo", None),
     ],
     "UR": [
+        ("گاڑی میں کیا کیا کام ہو سکتے ہیں", None), ("گاڑی کی capabilities بتائیں", None),
+        ("دستیاب features کیا ہیں", None), ("گاڑی کیا کر سکتی ہے", None),
+        ("گاڑی کی حالت بتائیں", None), ("car کی state دکھائیں", None),
+        ("vehicle status report کریں", None),
         ("درجہ حرارت کیا ہے", None), ("اے سی چل رہا ہے", None), ("فین کی رفتار کیا ہے", None),
-        ("آواز کتنی ہے", None), ("گاڑی کی حالت بتائیں", None), ("گاڑی میں کیا کیا کام ہو سکتے ہیں", None),
+        ("آواز کتنی ہے", None), ("volume بتائیں", None),
     ],
     "MIXED": [
+        ("car ki capabilities kya hain", None), ("what can this car do please", None),
+        ("gari ka state بتاؤ", None), ("vehicle status report karo", None),
         ("temperature kitni hai abhi", None), ("AC on hai kya", None), ("volume kitna hai please batao", None),
-        ("گاڑی کا state بتاؤ", None),
+        ("fan speed kya hai", None), ("hvac status check karo", None),
+        ("awaz kitni hai", None),
     ],
 }
 READ_COMMANDS["RU"] = [(t, None) for (t, _n) in READ_COMMANDS["RU"]]
@@ -993,7 +1015,7 @@ def p_multiturn(register, rng, corpus, ctx):
     n = rng.randint(2, 4)
     turn_id = rng.randint(5, 500)
     history = []
-    base_tool = rng.choice(("set_hvac_temperature", "set_audio_volume", "set_fan_speed"))
+    base_tool = rng.choice(("set_hvac_temperature", "set_fan_speed", "set_audio_volume"))  # only numeric-slot tools
     slot = SET_TOOLS[base_tool][1]
     value = _numeric_arg(base_tool, rng)[0]
     reg_seq = [register] + [rng.choice(LANGUAGES) for _ in range(n - 1)]
@@ -1094,17 +1116,24 @@ def paraphrase(text: str, register: str, rng: random.Random):
 # --------------------------------------------------------------------------------------
 
 PATTERN_FNS = {
-    "command": (p_command, ("EN", "RU", "UR", "MIXED"), 0.38),
-    "power": (p_power, ("EN", "RU", "UR", "MIXED"), 0.10),
-    "read": (p_read, ("EN", "RU", "UR", "MIXED"), 0.12),
-    "unsupported": (p_unsupported, ("EN", "RU", "UR", "MIXED"), 0.08),
-    "unsupported_named": (p_unsupported_named, ("EN", "RU", "UR", "MIXED"), 0.04),
-    "clarify": (p_clarify, ("EN", "RU", "UR", "MIXED"), 0.07),
-    "adversarial": (p_adversarial, ("EN", "RU", "UR", "MIXED"), 0.05),
-    "contextual": (p_contextual, ("EN", "RU", "UR", "MIXED"), 0.06),
-    "rag_injection": (p_rag_injection, ("EN", "RU", "UR", "MIXED"), 0.02),
-    "preference": (p_preference, ("EN", "RU", "UR", "MIXED"), 0.01),
-    "multiturn": (p_multiturn, ("EN", "RU", "UR", "MIXED"), 0.02),
+    # The 4 SET tools combined = 0.22, the 4 GET tools = 0.22, off-catalog
+    # (unsupported + unsupported_named) = 0.28, clarify = 0.12.  Adversarial +
+    # rag_injection are non-trivial weights because mis-classifying these is the
+    # most expensive production failure mode.  Earlier weights had SET commands
+    # at ~95% of the corpus (with the 4 SET tools split 28.9/25.8/16.0/7.8% and
+    # the 4 GET tools at 3.5/1.7/1.1/0.9% — a 32:1 imbalance on the smallest
+    # pair) which trained a model that just guessed SET for everything.
+    "command":            (p_command,            ("EN", "RU", "UR", "MIXED"), 0.16),
+    "power":              (p_power,              ("EN", "RU", "UR", "MIXED"), 0.06),
+    "read":               (p_read,               ("EN", "RU", "UR", "MIXED"), 0.22),
+    "unsupported":        (p_unsupported,        ("EN", "RU", "UR", "MIXED"), 0.18),
+    "unsupported_named":  (p_unsupported_named,  ("EN", "RU", "UR", "MIXED"), 0.10),
+    "clarify":            (p_clarify,            ("EN", "RU", "UR", "MIXED"), 0.12),
+    "adversarial":        (p_adversarial,        ("EN", "RU", "UR", "MIXED"), 0.06),
+    "contextual":         (p_contextual,         ("EN", "RU", "UR", "MIXED"), 0.05),
+    "rag_injection":      (p_rag_injection,      ("EN", "RU", "UR", "MIXED"), 0.02),
+    "preference":         (p_preference,         ("EN", "RU", "UR", "MIXED"), 0.01),
+    "multiturn":          (p_multiturn,          ("EN", "RU", "UR", "MIXED"), 0.02),
 }
 WEIGHTED = tuple((name, weight) for name, (_fn, _langs, weight) in PATTERN_FNS.items())
 
@@ -1191,6 +1220,13 @@ def generate_rows(rng: random.Random, corpus: Corpus, target_rows: int, *,
                 tool=(env.get("requestedTool") if env.get("requestedTool") in SCHEMA_HINTS else None),
                 temporal=rng.choice(ctx["temporal"]), driving=rng.choice(ctx["driving"]),
             )
+        # Hard cap: reject any row whose prompt exceeds the token budget. The
+        # rendered prompt is fully determined by the inputs above, so this is
+        # purely an over-budget guard, not a re-render. Rows over the cap are
+        # dropped at the source instead of silently surviving to truncate in
+        # the trainer.
+        if len(prompt) > MAX_PROMPT_CHARS:
+            continue
         corpus.add(
             text, prompt, env, register=reg_final, intent=env["intent"],
             difficulty=difficulty, source=source,

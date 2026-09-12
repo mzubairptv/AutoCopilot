@@ -82,6 +82,14 @@ training environment (Drive) so the frozen-test contract has an independent copy
 
 ### D5 — Training and evaluation happen in a notebook track, strictly separate from deterministic CI
 
+> **Correction (2026-09-12, post-acceptance — filenames only, decision unchanged).**
+> The two notebooks named in this record were replaced during the NaN-loss incident.
+> `AAOS_SLM_gemma3n_E2B_sft.ipynb` → `Gemma3N_4B_AAOS_Conversational.ipynb` (Colab T4);
+> `AAOS_SLM_gemma3n_E2B_sft_tpu.ipynb` → `Gemma3N_4B_AAOS_Conversational_kaggle.ipynb`
+> (Kaggle T4 ×2, pinned to one GPU). The D5 contract — smoke-first, freeze-test before
+> eval, decoder-rule-strict scoring on the frozen test set only — is unchanged; only the
+> artifact names moved. See `docs/evaluation/GEMMA3N_NAN_DIAGNOSIS.md`.
+
 `tools/notebooks/AAOS_SLM_gemma3n_E2B_sft.ipynb` (Colab, T4) and its TPU sibling
 `tools/notebooks/AAOS_SLM_gemma3n_E2B_sft_tpu.ipynb` (Kaggle TPU v3-8, 8 cores,
 8-way data-parallel): smoke test (5k rows) → full generation → test freeze → SFT →
