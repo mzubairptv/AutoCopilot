@@ -7,6 +7,8 @@ import com.aurocopilot.app.engine.LlamaServerInference
 import com.aurocopilot.agent.slm.OnDeviceLlmInference
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.VehicleAdapter
+import com.aurocopilot.domain.VerificationState
+import com.aurocopilot.ui.UiCommandOutcome
 import com.aurocopilot.ui.UiHost
 import com.aurocopilot.ui.UiScreenState
 import java.nio.file.Files
@@ -81,10 +83,21 @@ fun main(args: Array<String>) {
 class TranscriptUiHost : UiHost {
     override fun render(state: UiScreenState) {
         val last = state.conversation.lastOrNull()
-        val outcome = state.lastOutcome
-        val outcomeLine = when {
-            outcome == null -> "(no command yet)"
-            outcome.verified -> "last command: VERIFIED (${(outcome as com.aurocopilot.ui.UiCommandOutcome.VerifiedOutcome).state})"
+        val outcomeLine = when (val outcome = state.lastOutcome) {
+            null -> "(no command yet)"
+            // ADR-017 / spec §8: `verified` licenses a claim for MATCHED *or* CLOSE_MATCH,
+            // so it must NOT be used as an unqualified-success test. Branch on the state:
+            // CLOSE_MATCH is worded as a caveat (Phase 0.3 §15.5), and a VerifiedOutcome in
+            // any other state is reported as not verified rather than collapsing to a bare
+            // class name that hides the state entirely.
+            is UiCommandOutcome.VerifiedOutcome -> when (outcome.state) {
+                VerificationState.MATCHED -> "last command: VERIFIED (MATCHED)"
+                VerificationState.CLOSE_MATCH ->
+                    "last command: CLOSE MATCH — requested " + outcome.target +
+                        (outcome.observed?.let { ", observed " + it } ?: "") +
+                        " (close, not exact)"
+                else -> "last command: NOT VERIFIED (${outcome.state})"
+            }
             else -> "last command: ${outcome::class.simpleName}"
         }
         println(

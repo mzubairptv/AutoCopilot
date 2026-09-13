@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprint 16 (ADR-029): the AAOS shell entry. A thin L1 surface over the portable
+     AuroCopilotGraph factory. ALL android.car access lives in :vehicle-integration
+     (the only android.car importer — freeze principle 8); this module names no
+     android.car type, and deliberately carries no android.car classpath entry either:
+     the CarService binding arrives through that module's factory as a :domain
+     VehicleAdapter. At runtime the API-35 image's own android.car classes resolve from
+     the boot classpath — see the note on <application> below; there is intentionally
+     NO <uses-library> declaration. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Car property access is enforced by CarService per-property (protection levels);
+         the deterministic permission gate inside the platform consumes PermissionState. -->
+    <uses-permission android:name="android.car.permission.CAR_INFO" />
+    <uses-permission android:name="android.car.permission.CONTROL_CAR_CLIMATE" />
+    <uses-permission android:name="android.car.permission.CAR_SPEED" />
+
+    <application
+        android:label="AuroCopilot"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:allowBackup="false">
+
+        <!-- NOTE: no <uses-library android:name="android.car"> — the API-35 AAOS image
+             places android.car on the BOOT classpath (verified: /system/etc/permissions
+             has no android.car library entry), so dex references resolve at runtime
+             without a shared-library declaration. Declaring one fails reconciliation
+             (INSTALL_FAILED_MISSING_SHARED_LIBRARY). -->
+
+        <activity
+            android:name=".AuroCopilotActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

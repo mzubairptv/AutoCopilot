@@ -16,7 +16,10 @@ import kotlin.test.fail
  *  1. `:domain` has ZERO Android dependency and no AI-framework (LangGraph) import — it is
  *     the pure-Kotlin bottom of the dependency graph.
  *  2. `android.car` may only ever be imported inside `:vehicle-integration` — the sole
- *     AAOS-dependent module (ADR-010). *  3. The L4 halves (`:memory`, `:rag`) depend on `:domain` only and are Android/AI-framework
+ *     AAOS-dependent module (ADR-010). The scan covers `:aaos-shell` too (Sprint 16): the
+ *     Android entry module holds no android.car dependency, so the guard must be able to
+ *     prove it rather than assume it.
+ *  3. The L4 halves (`:memory`, `:rag`) depend on `:domain` only and are Android/AI-framework
  *      free, and `:agent`'s project dependency set is exactly { :domain, :tooling, :safety,
  *      :memory, :rag } (Part 27 + ADR-021 D3 — `:agent` is the only module allowed to depend
  *      on BOTH L4 halves, and never on `:vehicle-integration`).
@@ -79,7 +82,13 @@ class ModuleBoundaryTest {
 
     @Test
     fun `nothing outside vehicle-integration imports android-car (ADR-010)`() {
-        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "voice", "safety")
+        // Sprint 16 (ADR-029): `aaos-shell` is the Android entry module and is the module
+        // MOST tempted to reach for android.car directly — it was omitted from this list
+        // when the module landed, so an `import android.car.*` there would have compiled
+        // and passed the gate. It is scanned here (and holds no android.car dependency at
+        // all: the CarService binding goes through `:vehicle-integration`'s factory, which
+        // returns the :domain VehicleAdapter port).
+        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "voice", "safety", "aaos-shell")
         val offenses = modules.flatMap { module ->
             offending(mainSources(module), Regex("""^\s*import\s+android\.car"""))
                 .map { "$module: $it" }
@@ -105,7 +114,7 @@ class ModuleBoundaryTest {
     @Test
     fun `carStubs exist only in vehicle-integration and are wired by no other module (ADR-010, Sprint 3)`() {
         // 1. No module build script other than :vehicle-integration's may reference carStubs.
-        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "voice", "safety", "vehicle-integration")
+        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "voice", "safety", "vehicle-integration", "aaos-shell")
         val buildScriptOffenses = modules.filter { it != "vehicle-integration" }
             .map { repoRoot.resolve(it).resolve("build.gradle.kts") }
             .filter { Files.exists(it) }
@@ -420,6 +429,41 @@ class ModuleBoundaryTest {
             ":voice must never import IO/persistence sinks (java.io / java.nio) — Phase 0.5 §19: " +
                 "raw audio is transient, persistence OFF by default. Offenses:\n" +
                 offenses.joinToString("\n"),
+        )
+    }
+
+    /**
+     * Sprint 16 close-out (ADR-029 D3 amendment; ADR-010 / Phase 0.2 Part 27): the Android
+     * entry module `:aaos-shell` must hold NO android.car classpath entry.
+     *
+     * Why a build-script assertion is required rather than relying on the import scan above:
+     * the exact regression this guards against — re-adding
+     * `compileOnly(files("libs/android.car.jar"))` to `aaos-shell/build.gradle.kts` —
+     * introduces neither an `import android.car` nor the literal string "carStubs", so both
+     * existing scans would pass while the module silently regained an android.car dependency.
+     * The boundary was violated this way once already (found in the Sprint 16 guardian audit);
+     * this test is what makes the fix enforceable instead of merely documented.
+     *
+     * Comment lines are stripped before matching, so the explanatory `//` comments that
+     * record WHY there is no dependency do not trip the check.
+     */
+    @Test
+    fun `aaos-shell declares no android-car classpath entry (ADR-029 D3 amendment, ADR-010)`() {
+        val script = repoRoot.resolve("aaos-shell").resolve("build.gradle.kts")
+        if (!Files.exists(script)) return
+        val offenses = Files.readAllLines(script).withIndex()
+            .filter { (_, line) ->
+                val code = line.substringBefore("//")
+                code.contains("android.car") || code.contains("androidCar")
+            }
+            .map { (index, line) -> "${script.fileName}: ${index + 1}: ${line.trim()}" }
+        if (offenses.isNotEmpty()) fail(
+            ":aaos-shell must not declare an android.car classpath entry — " +
+                ":vehicle-integration is the ONLY module allowed to depend on android.car " +
+                "(Phase 0.2 Part 27, ADR-010, freeze principle 8). The shell binds the " +
+                "CarService rung through :vehicle-integration's factory, which returns the " +
+                ":domain VehicleAdapter port, so no android.car type is ever needed here " +
+                "(ADR-029 D3 amendment). Offenses:\n" + offenses.joinToString("\n"),
         )
     }
 }

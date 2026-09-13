@@ -2,7 +2,7 @@ package com.aurocopilot.vehicleintegration.aaos
 
 import android.car.VehiclePropertyIds
 import android.car.hardware.CarPropertyValue
-import android.car.hardware.property.CarPropertyEventCallback
+import android.car.hardware.property.CarPropertyManager.CarPropertyEventCallback
 import android.car.hardware.property.CarPropertyManager
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
 import com.aurocopilot.domain.ErrorType

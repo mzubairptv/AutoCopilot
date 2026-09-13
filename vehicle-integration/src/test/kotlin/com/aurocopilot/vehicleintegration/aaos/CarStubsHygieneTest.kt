@@ -43,7 +43,7 @@ class CarStubsHygieneTest {
         assertFailsWith<UnsupportedOperationException> { stub.setProperty(Float::class.java, 0, 0, 1.0f) }
         assertFailsWith<UnsupportedOperationException> {
             stub.registerCallback(
-                object : android.car.hardware.property.CarPropertyEventCallback {
+                object : android.car.hardware.property.CarPropertyManager.CarPropertyEventCallback {
                     override fun onChangeEvent(value: android.car.hardware.CarPropertyValue<*>) = Unit
                     override fun onErrorEvent(propertyId: Int, areaId: Int) = Unit
                 },
@@ -53,7 +53,7 @@ class CarStubsHygieneTest {
         }
         assertFailsWith<UnsupportedOperationException> {
             stub.unregisterCallback(
-                object : android.car.hardware.property.CarPropertyEventCallback {
+                object : android.car.hardware.property.CarPropertyManager.CarPropertyEventCallback {
                     override fun onChangeEvent(value: android.car.hardware.CarPropertyValue<*>) = Unit
                     override fun onErrorEvent(propertyId: Int, areaId: Int) = Unit
                 },

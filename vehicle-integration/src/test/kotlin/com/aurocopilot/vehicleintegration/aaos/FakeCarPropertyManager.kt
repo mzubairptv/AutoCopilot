@@ -3,7 +3,7 @@ package com.aurocopilot.vehicleintegration.aaos
 import android.car.hardware.CarPropertyConfig
 import android.car.hardware.CarPropertyValue
 import android.car.hardware.property.CarInternalErrorException
-import android.car.hardware.property.CarPropertyEventCallback
+import android.car.hardware.property.CarPropertyManager.CarPropertyEventCallback
 import android.car.hardware.property.CarPropertyManager
 import android.car.hardware.property.PropertyAccessDeniedSecurityException
 import android.car.hardware.property.PropertyNotAvailableAndRetryException

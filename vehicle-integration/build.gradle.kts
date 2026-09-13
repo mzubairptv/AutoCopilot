@@ -19,7 +19,11 @@ plugins {
 // `api` for :domain so that consumers of the mock/AAOS adapters see the :domain types used
 // in their signatures.
 val carStubs = sourceSets.create("carStubs") {
-    // Sources live in src/carStubs/kotlin (package android.car.* / android.content.*).
+    // Kotlin stubs live in src/carStubs/kotlin; the android.car.Car stub is JAVA SOURCE
+    // (src/carStubs/java) because binary parity is load-bearing: a Kotlin companion-object
+    // static compiles Kotlin call sites to Companion dispatch, which the real Java class
+    // does not serve — a Java stub makes call sites emit true invoke-static (see Car.java).
+    java.srcDirs("src/carStubs/java")
     // BUILD-TIME-ONLY: compileOnly for main, test-classpath-only for tests.
 }
 

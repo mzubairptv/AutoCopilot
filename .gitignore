@@ -47,4 +47,10 @@ Thumbs.db
 *.temp
 .cache/
 
+# JVM crash artifacts (heap dumps are written to the working directory on OOM; one 289 MB
+# dump landed in the repo root during the Sprint 16 metaspace failure).
+*.hprof
+hs_err_pid*.log
+replay_pid*.log
+
 __pycache__/

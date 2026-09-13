@@ -67,3 +67,8 @@ include(":ui")
 // the wiring as a constructible graph factory, and carries the §28 16-scenario runnable
 // demo (D3). Pure JVM this sprint — no Android dependency, no AGP (D4).
 include(":app")
+// Sprint 16 (ADR-029): the AAOS shell rung — a thin Android ENTRY module that constructs
+// AuroCopilotGraph (the portable factory in :app) on the REAL CarService rung and renders
+// the :ui presentation state in Compose. Two-tier composition: :aaos-shell -> :app ->
+// everything; no production module depends on :aaos-shell. AGP is applied ONLY here.
+include(":aaos-shell")
