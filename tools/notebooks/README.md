@@ -11,26 +11,33 @@ deterministic Gradle suites.
 > that later decision. The real-SLM binding + live eval harness live in `:app`
 > (`com.aurocopilot.app.engine.LlamaServerInference`, `com.aurocopilot.app.eval.RealSlmEvalMain`).
 
-## Running the base model (Sprint 15 binding — no notebook needed)
+## Running the base model (the bound SLM rung — no notebook needed)
 
 1. **Download the model** (GGUF for llama.cpp — the notebooks' `unsloth/...-bnb-4bit`
    artifact is a transformers 4-bit format and is NOT usable with llama.cpp):
 
    ```bash
-   # Q4_K_M ≈ 3 GB, recommended balance for the envelope task
-   huggingface-cli download bartowski/google_gemma-3n-E2B-it-GGUF \
-     google_gemma-3n-E2B-it-Q4_K_M.gguf --local-dir ./models
+   # ADR-030: the bound model is gemma-2-2b-it Q4_K_M (~1.59 GB), which replaced
+   # gemma-3n-E2B-it Q4_K_M (~2.79 GB) — roughly half the footprint, which matters
+   # on memory-constrained hosts.
+   huggingface-cli download lmstudio-community/gemma-2-2b-it-GGUF \
+     gemma-2-2b-it-Q4_K_M.gguf --local-dir ./models
    ```
 
-   (Equivalent mirrors: `lmstudio-community/gemma-3n-E2B-it-text-GGUF`,
-   `second-state/gemma-3n-E2B-it-GGUF`. Gemma is license-gated — accept it on the HF
-   account you download with.)
+   Or use the repo's verifying fetchers, which check the sha256 against the HF LFS oid
+   and refuse a truncated artifact: `py tools/eval/download_eval_model.py` (default dest
+   `~/aaos-eval`), the parallel-range fallback
+   `py tools/eval/download_eval_model_parallel.py`, or `bash tools/eval/fetch_eval_model.sh`.
+
+   (Gemma is license-gated — accept it on the HF account you download with. The
+   `lmstudio-community` GGUF mirror is ungated; the sha256 check pins integrity to the
+   canonical LFS object either way.)
 
 2. **Start llama-server** (any recent llama.cpp build — CPU or CUDA both work; the
    adapter is build-agnostic):
 
    ```bash
-   llama-server -m ./models/google_gemma-3n-E2B-it-Q4_K_M.gguf --port 8080
+   llama-server -m ./models/gemma-2-2b-it-Q4_K_M.gguf --port 8080
    ```
 
 3. **Drive the platform on the real model** — the §28 demo with the SLM seam live
@@ -41,7 +48,9 @@ deterministic Gradle suites.
    ```
 
    ...or run the scored eval harness and feed the JSON to
-   `docs/evaluation/MODEL_SELECTION_SCORECARD.md`:
+   `docs/evaluation/MODEL_SELECTION_SCORECARD.md` (it writes
+   `build/eval/slm_eval_<model>.json` — the filename names the model measured, so a
+   model swap can never overwrite another model's numbers):
 
    ```bash
    ./gradlew :app:installDist

@@ -10,16 +10,24 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * ADR-028 D2/D3 (Sprint 15): the [OnDeviceLlmInference] adapter binding the BASE
- * `gemma-3n-E2B-it` GGUF through a locally-started llama.cpp `llama-server`
+ * ADR-028 D2/D3 (Sprint 15): the [OnDeviceLlmInference] adapter binding a BASE
+ * instruction-tuned GGUF through a locally-started llama.cpp `llama-server`
  * (localhost HTTP, `/v1/chat/completions`, OpenAI-shaped). ONE call, raw prompt in,
  * raw model text out — the engine-specific code behind [com.aurocopilot.agent.slm.OnDeviceSlmProvider]
  * is exactly this class and nothing else (freeze principle 10: provider selection happens
  * at the composition root, nothing above the port knows the engine).
  *
- * Determinism controls (ADR-028 D2): the server applies Gemma 3n's own chat template
- * (never hand-rolled here — the failure class that consumed the SFT track), the system
- * message is the fixed [ENVELOPE_PREAMBLE], sampling is greedy (`temperature = 0.0`),
+ * **Bound model (ADR-030):** the reference model is `gemma-2-2b-it` Q4_K_M (~1.59 GB),
+ * which replaced `gemma-3n-E2B-it` Q4_K_M (~2.79 GB) — roughly half the footprint, which
+ * matters for the device rung on memory-constrained hosts. The engine code is unchanged by
+ * the swap: [MODEL_ID] is the only model-specific constant, and the chat template still
+ * comes from the GGUF itself. The E2B row in `MODEL_SELECTION_SCORECARD.md` remains as
+ * historical evidence; Gemma 2 2B's own benchmark is NOT yet run (roadmap §30.7 — no model
+ * is selected without benchmarking).
+ *
+ * Determinism controls (ADR-028 D2): the server applies the model's own chat template from
+ * the GGUF (never hand-rolled here — the failure class that consumed the SFT track), the
+ * system message is the fixed [ENVELOPE_PREAMBLE], sampling is greedy (`temperature = 0.0`),
  * generation stops at `<end_of_turn>`, and the token cap bounds the envelope.
  *
  * Fail-closed contract: no server / connection refused / HTTP error / non-JSON /
@@ -120,8 +128,13 @@ class LlamaServerInference(
         const val DEFAULT_BASE_URL: String = "http://127.0.0.1:8080"
         const val CHAT_COMPLETIONS_PATH: String = "/v1/chat/completions"
 
-        /** Bound artifact family (provenance; see ADR-028 D4 / the scorecard row). */
-        const val MODEL_ID: String = "gemma-3n-E2B-it"
+        /**
+         * Bound artifact family (provenance; see ADR-030 and the scorecard row).
+         *
+         * ADR-030: swapped from `gemma-3n-E2B-it` to `gemma-2-2b-it` Q4_K_M. Sent verbatim
+         * to llama-server, which matches it against the `-m`/`--alias` it was started with.
+         */
+        const val MODEL_ID: String = "gemma-2-2b-it"
 
         /** Small: the envelope is a compact JSON object. */
         const val DEFAULT_MAX_TOKENS: Int = 256

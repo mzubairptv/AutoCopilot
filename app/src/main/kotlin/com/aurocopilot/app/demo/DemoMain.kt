@@ -114,7 +114,10 @@ private fun writeTranscript(path: Path, report: DemoReport, slmRung: String?) {
             "modelSeams" to if (slmRung == null)
                 "MOCKED — FakeSlmProvider / FakeStreamingAsrProvider / FakeTtsProvider / HashingEmbeddingProvider"
             else
-                "SLM LIVE (llama-server, base gemma-3n-E2B-it) — ASR/TTS/embeddings remain fixture providers (ADR-028 D5)",
+                // Model-derived (ADR-030): the rung label reads the binding's own model id,
+                // so a model swap can never leave a stale name in the transcript header.
+                "SLM LIVE (llama-server, ${LlamaServerInference.MODEL_ID} Q4_K_M) — " +
+                    "ASR/TTS/embeddings remain fixture providers (ADR-028 D5)",
             "honesty" to if (slmRung == null)
                 "This demo proves wiring, lifecycle, state flow, audit and offline posture; NOT model quality (ADR-025 D2)."
             else

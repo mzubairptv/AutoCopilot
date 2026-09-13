@@ -1,7 +1,10 @@
 #!/usr/bin/env python
-"""Parallel-range download of the Sprint 15 eval model (fallback when the HF
+"""Parallel-range download of the bound eval model (fallback when the HF
 Xet/hf_transfer path stalls). Splits the file into N byte ranges fetched over
 concurrent connections, then verifies sha256 against the HF API LFS oid.
+
+The bound model is `gemma-2-2b-it` Q4_K_M (ADR-030, ~1.59 GB), which replaced
+`gemma-3n-E2B-it` Q4_K_M (~2.79 GB).
 
 Usage:
     py tools/eval/download_eval_model_parallel.py [--dest DIR] [--parts 16]
@@ -18,8 +21,8 @@ import sys
 import urllib.request
 from pathlib import Path
 
-REPO = "lmstudio-community/gemma-3n-E2B-it-text-GGUF"
-FILENAME = "gemma-3n-E2B-it-Q4_K_M.gguf"
+REPO = "lmstudio-community/gemma-2-2b-it-GGUF"
+FILENAME = "gemma-2-2b-it-Q4_K_M.gguf"
 TREE = f"https://huggingface.co/api/models/{REPO}/tree/main"
 URL = f"https://huggingface.co/{REPO}/resolve/main/{FILENAME}"
 

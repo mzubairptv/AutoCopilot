@@ -64,24 +64,34 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **11** | — (extension, ADR-023) | Seam-closing hardening: group-label reads bind through a `GroupReadExecutor`, §13.2 confirmation correlation, single-flight execution, production outcome→reply routing | no | no | `./gradlew test` |
 | **12** | — (extension, ADR-025) | Composition rung: `:app` composition root + `:ui` presentation layer; the §28 demo becomes a runnable `main()` (16 scenarios) with every model port on deterministic fakes | no | no (fakes) | `./gradlew test` + `:app:run` demo 16/16 |
 | **13** | — (extension, ADR-026) | Voice turns route through the executor chain: spoken commands run the full verified chain after the ASR-confidence gate; demo scenario 10 executes a verified SET | no | no (fakes) | `./gradlew test` + demo 16/16 |
+| **14** | — (extension, ADR-027) | Confirmation turns close the §13.2 loop at the composed rung: the pending arm registers with `ConfirmationCorrelationRegistry`, and `processConfirmation` classifies a yes/no against a CLOSED exact-match set | no | no (fakes) | `./gradlew test` + demo 16/16 |
 | **15** | — (extension, ADR-028) | **Real SLM rung:** base `gemma-3n-E2B-it` bound at the `LocalModelProvider` port via `OnDeviceLlmInference` → llama-server on localhost (SFT track paused by user decision); additive `slmOverride` in the composition root (default stays `FakeSlmProvider`); live decoder-rule-strict eval harness feeding the scorecard | no | **yes — opt-in** | `./gradlew test` (750) + demo 16/16 on the fake rung; eval harness for real numbers |
+| **16** | — (extension, ADR-029) | **AAOS shell rung:** new `:aaos-shell` AGP application module — a thin Compose-for-Automotive L1 surface over the portable `AuroCopilotGraph` factory, binding the real CarService rung. The shell holds NO android.car classpath entry: the binding arrives through `:vehicle-integration`'s factory as the `:domain` `VehicleAdapter` port | no | yes (emulator) | `./gradlew test` (751) + `:aaos-shell:assembleDebug`; on-device instrumented tests NOT yet run |
+| **17** | — (extension, ADR-030) | **Bound-model swap:** the reference SLM becomes `gemma-2-2b-it` Q4_K_M (~1.59 GB — roughly half the footprint of E2B). Confined to `LlamaServerInference.MODEL_ID`. This is a **binding** change, not a selection: the benchmark is still outstanding | no | **yes — opt-in** | `./gradlew test`; benchmark **PENDING** |
 
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
 build and self-verify with `./gradlew test` and never touch the emulator. You get a working,
 tested, deterministic core before you ever have to think about AAOS internals. The emulator only
 enters at Sprint 3; the first real in-car model only at Sprint 4.
 
-**Sprints 10–15 are the approved post-roadmap extension ladder.** The roadmap's own sprint list
+**Sprints 10–17 are the approved post-roadmap extension ladder.** The roadmap's own sprint list
 ends at Sprint 9 (§19–§27); each extension sprint exists because it closed a seam the previous
-rung recorded, and each carries its own ADR under `docs/adr/` (ADR-022 … ADR-026, ADR-028) — read
-that ADR before kicking off the sprint. After Sprint 15 the **real-SLM gate is open**: base
-Gemma 3n E2B-it is integrated behind the `-Daaos.demo.slm=llama-server` opt-in, with the
-deterministic rungs still bound to the fake by default; the remaining closed gate is the
-**AAOS emulator/shell rung**, which waits on your Android Studio/AVD setup (§3) — until then
-everything else stays pure-JVM on the mock-VHAL rung. One former architecture debt is already
-settled: the ADR-025 D5 ACR was accepted and the group-read L3 read-out shape
-(`GroupReadOutcome`) is pinned in `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` §10, so there is
-no open ACR heading into the next sprint.
+rung recorded, and each carries its own ADR under `docs/adr/` (ADR-022 … ADR-030) — read that ADR
+before kicking off the sprint. The **real-SLM gate is open**: the bound model is
+`gemma-2-2b-it` Q4_K_M, integrated behind the `-Daaos.demo.slm=llama-server` opt-in, with the
+deterministic rungs still bound to the fake by default. Note this is a *binding*, not a
+*selection* — no benchmark has been run for it, so the scorecard's SLM cell still reads
+`OPEN — MODEL BENCHMARK`.
+
+The **AAOS shell rung landed in Sprint 16** (`:aaos-shell` builds and the JVM gate is green),
+but its on-device proof — `connectedDebugAndroidTest` and the §28 transcript on the emulator —
+has **not** been run. The *device-local* SLM binding is on hold: this dev host has
+**7.4 GB of RAM (~1 GB free)**, and a multi-gigabyte model plus an AAOS emulator plus Android
+does not fit. Device-rung work needs either a smaller model or more memory.
+
+One former architecture debt is already settled: the ADR-025 D5 ACR was accepted and the
+group-read L3 read-out shape (`GroupReadOutcome`) is pinned in
+`INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` §10.
 
 **Model tip:** GLM 5.3 **Flash** is fast and cheap — great for the *implementer's* throughput. The
 *guardian* is an audit role that benefits from more reasoning, so if you can, run the guardian turn

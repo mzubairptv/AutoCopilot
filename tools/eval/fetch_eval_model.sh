@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
-# Sprint 15 (ADR-028 D4) eval-model fetch: 16 parallel ranged curl downloads
-# of the base gemma-3n-E2B-it Q4_K_M GGUF, assembled, sha256-verified against
-# the HF LFS oid. Run from anywhere:  bash tools/eval/fetch_eval_model.sh
+# Eval-model fetch: 16 parallel ranged curl downloads of the bound GGUF,
+# assembled, sha256-verified against the HF LFS oid.
+#
+# ADR-030: the bound model is `gemma-2-2b-it` Q4_K_M (~1.59 GB), replacing
+# `gemma-3n-E2B-it` Q4_K_M (~2.79 GB). Size and sha256 below are pinned to the
+# canonical LFS object; a mismatch fails the run rather than yielding a bad model.
+#
+# Run from anywhere:  bash tools/eval/fetch_eval_model.sh
 set -u
 
 DEST="${DEST:-$HOME/aaos-eval}"
-REPO="lmstudio-community/gemma-3n-E2B-it-text-GGUF"
-FILENAME="gemma-3n-E2B-it-Q4_K_M.gguf"
+REPO="lmstudio-community/gemma-2-2b-it-GGUF"
+FILENAME="gemma-2-2b-it-Q4_K_M.gguf"
 URL="https://huggingface.co/${REPO}/resolve/main/${FILENAME}"
-TOTAL=2787805568
-WANT_SHA="4eff1cf815bdcb15c63575d266064ad609563c835a39b324531ad9266f2dd862"
+TOTAL=1708582752
+WANT_SHA="e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787"
 PARTS=16
 
 mkdir -p "$DEST"

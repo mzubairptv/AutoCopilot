@@ -1,19 +1,21 @@
 #!/usr/bin/env python
-"""Download + verify the Sprint 15 (ADR-028 D4) eval model.
+"""Download + verify the eval model bound by the SLM rung.
 
-Fetches the base gemma-3n-E2B-it Q4_K_M GGUF for the llama-server dev/eval rung
-(see tools/notebooks/README.md, "Running the base model"). Uses hf_transfer
-parallel-chunk downloads when available (much faster than a single stream) and
-VERIFIES the file's sha256 against the Hugging Face API's LFS oid before
-declaring success — a truncated or corrupted artifact never passes.
+Fetches the base `gemma-2-2b-it` Q4_K_M GGUF for the llama-server dev/eval rung
+(see tools/notebooks/README.md, "Running the base model"). ADR-030 swapped the
+bound model from `gemma-3n-E2B-it` Q4_K_M (~2.79 GB) to this one (~1.59 GB) —
+roughly half the footprint. Uses hf_transfer parallel-chunk downloads when
+available (much faster than a single stream) and VERIFIES the file's sha256
+against the Hugging Face API's LFS oid before declaring success — a truncated or
+corrupted artifact never passes.
 
 Usage:
     py tools/eval/download_eval_model.py [--dest DIR]
 
 Default dest: ../aaos-eval relative to this repo (C:\\Users\\<user>\\aaos-eval
-on this machine). Gated mirror note: bartowski's repo requires accepting the
-Gemma license; lmstudio-community's text-GGUF mirror is ungated. Either way the
-sha256 check pins integrity to the canonical LFS object.
+on this machine). Gated mirror note: the official google/gemma-2-2b-it repo
+requires accepting the Gemma license; lmstudio-community's GGUF mirror is
+ungated. Either way the sha256 check pins integrity to the canonical LFS object.
 """
 
 from __future__ import annotations
@@ -26,8 +28,8 @@ import sys
 import urllib.request
 from pathlib import Path
 
-REPO = "lmstudio-community/gemma-3n-E2B-it-text-GGUF"
-FILENAME = "gemma-3n-E2B-it-Q4_K_M.gguf"
+REPO = "lmstudio-community/gemma-2-2b-it-GGUF"
+FILENAME = "gemma-2-2b-it-Q4_K_M.gguf"
 API = f"https://huggingface.co/api/models/{REPO}/tree/main"
 
 

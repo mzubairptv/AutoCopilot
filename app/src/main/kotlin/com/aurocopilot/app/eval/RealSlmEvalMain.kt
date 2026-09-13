@@ -20,8 +20,9 @@ import kotlin.system.exitProcess
 
 /**
  * Sprint 15 live-eval harness (ADR-028 D4) — the SEPARATE eval track of ADR-024 D5:
- * drives utterances through the REAL binding (llama-server base Gemma 3n E2B-it →
- * SlmPromptRenderer → SlmOutputDecoder → IntentValidator) and scores decoder-rule-strict:
+ * drives utterances through the REAL binding (llama-server base instruct model — currently
+ * `gemma-2-2b-it` Q4_K_M per ADR-030 → SlmPromptRenderer → SlmOutputDecoder →
+ * IntentValidator) and scores decoder-rule-strict:
  *
  *  - decode outcome: PARSED vs REJECTED (any malformed envelope is a decode failure —
  *    no partial credit, no repair — exactly SlmOutputDecoder's acceptance rules);
@@ -35,9 +36,9 @@ import kotlin.system.exitProcess
  * NEVER merged into the Gradle gate (needs a live model + server); results are written as
  * JSON with provenance for MODEL_SELECTION_SCORECARD.md.
  *
- * Run (after starting llama-server with the base E2B-it GGUF) — the class has its own
- * `main`, so run RealSlmEvalMainKt directly from the IDE, or from the Gradle install
- * dist with the app lib directory on the classpath (all jars):
+ * Run (after starting llama-server with the bound GGUF — see tools/notebooks/README.md) —
+ * the class has its own `main`, so run RealSlmEvalMainKt directly from the IDE, or from the
+ * Gradle install dist with the app lib directory on the classpath (all jars):
  * ```
  * ./gradlew :app:installDist
  * java -cp app/build/install/app/lib/ALL_JARS com.aurocopilot.app.eval.RealSlmEvalMainKt
@@ -140,7 +141,9 @@ class RealSlmEvalMain {
 
         val report = summarize(scored, baseUrl)
         Files.createDirectories(reportsDir)
-        val out = reportsDir.resolve("slm_base_e2b_it_eval.json")
+        // Model-derived filename (ADR-030): the report names the model it measured, so a
+        // model swap can never overwrite — or masquerade as — another model's numbers.
+        val out = reportsDir.resolve("slm_eval_${LlamaServerInference.MODEL_ID}.json")
         Files.writeString(out, report)
         println()
         println("wrote $out")
@@ -173,6 +176,7 @@ class RealSlmEvalMain {
             append("  \"provenance\": {\n")
             append("    \"date\": \"${clock()}\",\n")
             append("    \"model\": \"${LlamaServerInference.MODEL_ID} (base, not SFT — ADR-028 D2)\",\n")
+            append("    \"quantization\": \"Q4_K_M (ADR-030 — the bound artifact is ~1.59 GB, sha256 e0aee850…)\",\n")
             append("    \"engine\": \"llama.cpp llama-server (dev/eval rung, ADR-028 D3)\",\n")
             append("    \"baseUrl\": \"$baseUrl\",\n")
             append("    \"scoring\": \"decoder-rule-strict (SlmOutputDecoder acceptance; no partial credit, no repair)\",\n")

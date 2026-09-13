@@ -18,7 +18,7 @@
 
 | Family | Candidates on record | Engine-independent evidence today | Benchmark rows |
 |---|---|---|---|
-| SLM | compact local LLMs (llama.cpp-class / LiteRT-LM / ONNX-class) | port: `LocalModelProvider` (spec §12); structured-envelope contract pinned; **Sprint 15: real binding exists (ADR-028)** | MEASURED — BASE E2B-it (Sprint 15, env C); production selection still OPEN — MODEL BENCHMARK |
+| SLM | compact local LLMs (llama.cpp-class / LiteRT-LM / ONNX-class) | port: `LocalModelProvider` (spec §12); structured-envelope contract pinned; **Sprint 15: real binding exists (ADR-028)**; **ADR-030: the bound model was swapped to `gemma-2-2b-it` Q4_K_M** | E2B-it row MEASURED (Sprint 15, env C) — retained as historical evidence; `gemma-2-2b-it` is BOUND but **NOT YET BENCHMARKED**; production selection still OPEN — MODEL BENCHMARK |
 | Embeddings | on-device embedding models | port: `EmbeddingProvider` (`:rag`); `HashingEmbeddingProvider` = fixture only | OPEN — MODEL BENCHMARK |
 | Reranker | — | port: `Reranker` (`:rag`); length-heuristic fixture only | OPEN — MODEL BENCHMARK |
 | ASR | sherpa-onnx-class streaming ASR; MMS flagged **CC-BY-NC — license constraint recorded** | port: `StreamingAsrProvider` (`:voice`, spec §12) | OPEN — MODEL BENCHMARK (env B/C) |
@@ -91,3 +91,35 @@ The two failures are scenarios 7 (unsupported) and 11 (ambiguous) — precisely 
 `requestedTool: null`, the chain executed a verified READ (vehicle state untouched — the
 fail-safe direction held). No architectural failure; a pure model-quality gap, and the
 concrete target for resuming the paused SFT track (ADR-024's unsupported family).
+
+## ADR-030: the bound model is now `gemma-2-2b-it` Q4_K_M — **NOT YET BENCHMARKED**
+
+- **Change:** the binding's reference model swapped from `gemma-3n-E2B-it` Q4_K_M
+  (~2.79 GB, sha256 `4eff1cf8…`) to `gemma-2-2b-it` Q4_K_M (**~1.59 GB**, sha256
+  `e0aee85060f168f0…`). Roughly half the footprint — which matters for the device rung on
+  memory-constrained hosts and for the eventual on-device packaging criterion.
+- **Artifact:** `lmstudio-community/gemma-2-2b-it-GGUF` / `gemma-2-2b-it-Q4_K_M.gguf`
+  (1,708,582,752 bytes). All three of the repo's fetchers pin that size and sha256.
+- **What changed in code:** `LlamaServerInference.MODEL_ID` — the only model-specific
+  constant. The chat template still comes from the GGUF itself, so the swap does not touch
+  the engine, the prompt preamble, the grammar, the decoder, or any wire shape. The eval
+  report filename is now model-derived (`slm_eval_<model>.json`) so a swap can never
+  overwrite another model's numbers.
+- **What did NOT happen: the benchmark.** **No numbers exist for `gemma-2-2b-it`.** This is
+  a *binding* change, not a selection — roadmap §30.7 ("never select a production model
+  without benchmarking") is untouched, and the selection cell above still reads OPEN.
+- **To fill this row:** `py tools/eval/download_eval_model.py`, then
+  `llama-server -m gemma-2-2b-it-Q4_K_M.gguf --port 8080`, then
+  `RealSlmEvalMainKt --base-url=http://127.0.0.1:8080 --reports-dir=build/eval`. It writes
+  `build/eval/slm_eval_gemma-2-2b-it.json` with full provenance. Paste the decoder-validity,
+  L5, tool-selection, honest-refusal, per-register and latency numbers here — dated, with
+  the environment recorded, exactly as the Sprint 15 section above does.
+- **Expected, and worth watching:** the Sprint 15 E2B run scored 13/13 decode validity and
+  13/13 L5 but **0/2 honest refusal** and 10/11 tool selection. A 2B-class model may hold
+  format compliance (the envelope is grammar-constrained and learnable) while doing worse on
+  fine tool routing and refusal. If it does, that is a finding, not a failure — record it
+  as-is.
+- **Consequence for the paused SFT track (ADR-024):** that track's corpus, notebooks and
+  NaN-loss diagnosis are all built on **Gemma 3n**. With the bound model now Gemma 2 2B, the
+  SFT track is aimed at a base the runtime no longer uses. This is recorded, not resolved —
+  resuming SFT needs a human decision about which base to target.
