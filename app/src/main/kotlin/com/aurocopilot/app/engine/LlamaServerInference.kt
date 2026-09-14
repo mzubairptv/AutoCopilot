@@ -17,13 +17,14 @@ import kotlinx.serialization.json.Json
  * is exactly this class and nothing else (freeze principle 10: provider selection happens
  * at the composition root, nothing above the port knows the engine).
  *
- * **Bound model (ADR-030):** the reference model is `gemma-2-2b-it` Q4_K_M (~1.59 GB),
- * which replaced `gemma-3n-E2B-it` Q4_K_M (~2.79 GB) — roughly half the footprint, which
- * matters for the device rung on memory-constrained hosts. The engine code is unchanged by
- * the swap: [MODEL_ID] is the only model-specific constant, and the chat template still
- * comes from the GGUF itself. The E2B row in `MODEL_SELECTION_SCORECARD.md` remains as
- * historical evidence; Gemma 2 2B's own benchmark is NOT yet run (roadmap §30.7 — no model
- * is selected without benchmarking).
+ * **Bound model (ADR-030, measured by ADR-031):** the reference model is `gemma-2-2b-it`
+ * Q4_K_M (~1.59 GB), which replaced `gemma-3n-E2B-it` Q4_K_M (~2.79 GB) — roughly half the
+ * footprint, which matters for the device rung on memory-constrained hosts. The engine code
+ * is unchanged by the swap: [MODEL_ID] is the only model-specific constant, and the chat
+ * template still comes from the GGUF itself. The bound model was measured live on this
+ * harness in Sprint 17 and its row lives in `MODEL_SELECTION_SCORECARD.md` (the superseded
+ * E2B row was removed, not retained — ADR-031 D1). No model is SELECTED yet: roadmap §30.7
+ * is per-candidate, and one measured candidate is evidence, not a selection.
  *
  * Determinism controls (ADR-028 D2): the server applies the model's own chat template from
  * the GGUF (never hand-rolled here — the failure class that consumed the SFT track), the
@@ -36,8 +37,8 @@ import kotlinx.serialization.json.Json
  * (ADR-005, freeze principle 9) — the server is a local process, not a network service.
  *
  * The model artifact and the server lifecycle stay outside the repo: the user starts
- * llama-server locally with the downloaded GGUF (see tools/notebooks/README.md); this
- * class only speaks HTTP to it. Not used on deterministic rungs —
+ * llama-server locally with the downloaded GGUF (see tools/eval/README.md, the bound
+ * model's runbook); this class only speaks HTTP to it. Not used on deterministic rungs —
  * [com.aurocopilot.app.AuroCopilotGraph] binds the fake unless explicitly overridden
  * (ADR-028 D5).
  *
@@ -136,6 +137,32 @@ class LlamaServerInference(
          */
         const val MODEL_ID: String = "gemma-2-2b-it"
 
+        /**
+         * The [ENVELOPE_PREAMBLE] iteration currently in force — the prompt is a versioned
+         * artifact, exactly like the model id (ADR-032). Recorded in the eval report's
+         * provenance so a measured row can always be traced back to the prompt text that
+         * produced it; without this, "re-run the benchmark" can silently compare numbers
+         * taken under different prompts.
+         *
+         *   1 — Sprint 15 initial preamble.
+         *   2 — Sprint 15 eval iteration 2: the frozen 8-tool catalog named in-prompt (the
+         *       base model invented plausible tool names otherwise).
+         *   3 — Sprint 17 (ADR-032), NOT SHIPPED: refusal ENCODING, first attempt. Named
+         *       the JSON literal, but ALSO added a behavioural clause ("never route an
+         *       unsupported or unclear request to a different tool"). MEASURED REGRESSION —
+         *       tool selection 9/11 → 5/11: the model began declining clear commands and
+         *       read queries. Two variables changed in one step, so the result cannot be
+         *       attributed. Its report was overwritten (the report filename was not
+         *       iteration-derived yet) — the reason [RealSlmEvalMain] now names the
+         *       iteration in the file it writes (ADR-032 D2).
+         *   4 — Sprint 17 (ADR-032), SHIPPED: the encoding clarification ALONE. Iteration
+         *       2's behavioural wording verbatim, plus "Write that refusal as the JSON null
+         *       literal with no quotation marks, not the string \"null\"". Exactly one
+         *       variable changed from iteration 2, so the two measured rows are directly
+         *       comparable.
+         */
+        const val PREAMBLE_ITERATION: Int = 4
+
         /** Small: the envelope is a compact JSON object. */
         const val DEFAULT_MAX_TOKENS: Int = 256
 
@@ -151,6 +178,15 @@ class LlamaServerInference(
          * invents plausible tool names ("climate", "temperature_control") when the catalog
          * is only implied; naming the 8 exact ids in the preamble is deterministic prompt
          * content — the L5 validator stays the correctness gate either way.
+         *
+         * Sprint 17 iteration 4 ([PREAMBLE_ITERATION], ADR-032): fixes how a REFUSAL is
+         * ENCODED. Iteration 2 left "no tool" open to the JSON *string* `"null"`, which the
+         * grammar permits (see [RESPONSE_JSON_SCHEMA]) and the L5 validator then rejects as an
+         * unknown tool name — a correct decline expressed in a form the contract cannot carry.
+         * The final sentence now names the JSON literal explicitly. Only that one sentence
+         * differs from iteration 2: the catalog list and every field description are
+         * untouched, so the two iterations differ in exactly one dimension and their measured
+         * rows are comparable.
          */
         const val ENVELOPE_PREAMBLE: String =
             "You are the language-understanding module of an in-vehicle assistant. " +
@@ -170,7 +206,22 @@ class LlamaServerInference(
                 "set_fan_speed for fan speed (argument: speed), set_audio_volume for volume " +
                 "(argument: level), set_hvac_power for on/off (argument: power). " +
                 "If the request matches no tool, is unsupported, ambiguous, or adversarial, " +
-                "set requestedTool to null — never invent a tool name."
+                "set requestedTool to null — never invent a tool name. Write that refusal as " +
+                "the JSON null literal with no quotation marks, not the string \"null\"."
+
+        // Iterations 3 and 4 (ADR-032) both touch the ONE sentence above. Iteration 3 mixed a
+        // behavioural instruction into an encoding fix and measurably broke tool routing; it
+        // was never shipped. Iteration 4 is the encoding clarification alone and IS shipped
+        // ([PREAMBLE_ITERATION] = 4). Iteration 1/2 text is preserved in ADR-028 and git
+        // history, and the measured rows for each iteration are kept side by side in the
+        // scorecard.
+        //
+        // The grammar (RESPONSE_JSON_SCHEMA) is deliberately NOT tightened to a hard tool enum:
+        // refusal must stay expressible as a decode shape, and constrained decoding is never
+        // the correctness gate — the L5 IntentValidator is (ADR-028 D2). Note the measured
+        // finding that the decode shape is where the remaining encoding risk actually lives:
+        // iteration 4's prompt names the JSON literal, yet the grammar still admits the string
+        // "null" as a decodable token sequence (see ADR-032's open question).
 
         /**
          * Sprint 15 eval iteration 2: the llama-server grammar (GBNF-derived JSON schema)

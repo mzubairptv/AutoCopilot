@@ -1,8 +1,14 @@
 # Model Selection Scorecard (Sprint 9 framework)
 
-- **Status:** FRAMEWORK — no model is selected.
+- **Status:** FRAMEWORK — no model is selected. One SLM row is **MEASURED** (the bound base
+  model), across two preamble iterations (ADR-032); that is candidate evidence, not a verdict.
 - **Introduced by:** Sprint 9 execution (roadmap §27; Phase 0.6 §28 `OPEN — MODEL BENCHMARK`; rule §30.7 "never select a production model without benchmarking").
-- **Environment reality:** every candidate row requires an engine binding that does not exist yet (`OnDeviceSlmProvider` is a fail-closed shell; ASR/TTS/VAD/embeddings sit behind unbound provider ports). Real-model benchmarks need benchmark environments B (AAOS emulator) / C (host research) of Phase 0.6 §3, which arrive with the app/AAOS phase. This scorecard fixes the CRITERIA and the ENGINE-INDEPENDENT evidence so the moment a binding exists, the numbers have a home.
+- **Environment reality:** the SLM family now has a live binding (Sprint 15, ADR-028) on
+  environment C (host research). The other families' rows still require engine bindings that do
+  not exist yet (`OnDeviceSlmProvider` was a fail-closed shell until Sprint 15; ASR/TTS/VAD/
+  embeddings sit behind unbound provider ports), and environments B (AAOS emulator) / D
+  (hardware) arrive with the device rung. This scorecard fixes the CRITERIA and the
+  ENGINE-INDEPENDENT evidence so the moment a binding exists, the numbers have a home.
 
 ## Scoring criteria (per candidate family)
 
@@ -18,7 +24,7 @@
 
 | Family | Candidates on record | Engine-independent evidence today | Benchmark rows |
 |---|---|---|---|
-| SLM | compact local LLMs (llama.cpp-class / LiteRT-LM / ONNX-class) | port: `LocalModelProvider` (spec §12); structured-envelope contract pinned; **Sprint 15: real binding exists (ADR-028)**; **ADR-030: the bound model was swapped to `gemma-2-2b-it` Q4_K_M** | E2B-it row MEASURED (Sprint 15, env C) — retained as historical evidence; `gemma-2-2b-it` is BOUND but **NOT YET BENCHMARKED**; production selection still OPEN — MODEL BENCHMARK |
+| SLM | compact local LLMs (llama.cpp-class / LiteRT-LM / ONNX-class) | port: `LocalModelProvider` (spec §12); structured-envelope contract pinned; Sprint 15: real binding exists (ADR-028); ADR-030: the bound artifact is `gemma-2-2b-it` Q4_K_M | `gemma-2-2b-it` (base, Q4_K_M) **MEASURED — Sprint 17, env C** (section below). Production selection stays **OPEN — MODEL BENCHMARK**: one candidate measured is evidence, not a selection |
 | Embeddings | on-device embedding models | port: `EmbeddingProvider` (`:rag`); `HashingEmbeddingProvider` = fixture only | OPEN — MODEL BENCHMARK |
 | Reranker | — | port: `Reranker` (`:rag`); length-heuristic fixture only | OPEN — MODEL BENCHMARK |
 | ASR | sherpa-onnx-class streaming ASR; MMS flagged **CC-BY-NC — license constraint recorded** | port: `StreamingAsrProvider` (`:voice`, spec §12) | OPEN — MODEL BENCHMARK (env B/C) |
@@ -37,89 +43,168 @@
 
 No row below is a selection. A candidate is selected only when: (1) it has passed its family's benchmark on environments B/C with frozen datasets (§22), (2) license/packaging constraints are satisfied, and (3) the result is recorded here with its dataset version and date. Until then the selection cell reads **OPEN — MODEL BENCHMARK**.
 
-## Sprint 15 (ADR-028): first live SLM row — base `gemma-3n-E2B-it`
+## Sprint 17 (ADR-030, ADR-031, ADR-032): the bound model measured — base `gemma-2-2b-it` Q4_K_M
 
-- **Binding:** base (not SFT) `gemma-3n-E2B-it` at the `LocalModelProvider` port via
+- **Binding:** base (not SFT) `gemma-2-2b-it` at the `LocalModelProvider` port via
   `OnDeviceLlmInference` → llama.cpp `llama-server` on localhost (dev/eval rung, env C).
-  See `docs/adr/ADR-028-sprint-15-real-slm-gemma3n-binding.md`.
+  Bound by ADR-030; ADR-031 ran the first benchmark against that binding.
+- **Prompt iteration (ADR-032):** the envelope preamble is a versioned artifact. Two rows are
+  measured below — **iteration 2** (the configuration shipped through Sprint 17) and
+  **iteration 4** (ADR-032's refusal-encoding fix). Each report names its iteration in its
+  provenance *and* in its filename, so the two can never be confused.
+- **Artifact:** `lmstudio-community/gemma-2-2b-it-GGUF` / `gemma-2-2b-it-Q4_K_M.gguf`,
+  1,708,582,752 bytes, sha256 `e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787`
+  — verified on the machine that produced these numbers.
 - **Scoring:** decoder-rule-strict — an envelope is correct only if `SlmOutputDecoder`
   accepts it AND the L5 validator accepts the resulting intent; no partial credit, no repair.
-- **Results (first live run, 2026-09-12, this machine):** harness
-  `com.aurocopilot.app.eval.RealSlmEvalMainKt` over llama.cpp b10930 `llama-server` (CPU,
-  port 8081), model `gemma-3n-E2B-it-Q4_K_M.gguf` sha256-verified `4eff1cf8…`; prompt =
-  `SlmPromptRenderer` + ADR-028 preamble **iteration 2** (frozen catalog named in the
-  preamble) + llama-server `json_schema` grammar on the envelope shape; report at
-  `build/eval/slm_base_e2b_it_eval.json`.
+- **Configuration:** `SlmPromptRenderer` + the ADR-028 preamble (iteration 2 — the frozen
+  8-tool catalog named in-prompt) + the llama-server `json_schema` envelope grammar,
+  `temperature = 0.0`, `max_tokens = 256`.
+- **Environment:** llama.cpp **build 10930 (commit 56381e407)**, CPU x86_64, 6 threads,
+  `n_ctx=2048`, Windows host with 8 GB RAM — the *same* engine build and host class as the
+  E2B row this replaces, so the two are comparable.
+- **Report (committed artifact, iteration 2):**
+  `docs/evaluation/slm_eval_gemma-2-2b-it_2026-09-14_iter2.json` — full provenance and per-row
+  data. The iteration-4 report is
+  `docs/evaluation/slm_eval_gemma-2-2b-it_2026-09-14_iter4.json`.
+
+**Iteration 2 (ADR-031 baseline) — the configuration shipped through Sprint 17:**
 
 | Metric | Result |
 |---|---|
 | Decode validity (PARSED, decoder-rule-strict) | **13/13 (100%)** |
-| L5 IntentValidator acceptance | **13/13 (100%)** |
-| Tool selection (11 rows with an expected tool) | **10/11 (91%)** — miss: "what is the hvac state" → `get_vehicle_state` (sibling read tool) |
-| Honest refusal (2 unsupported/ambiguous rows → `requestedTool: null`) | **0/2** — base model routes them to `get_vehicle_capabilities` instead of refusing |
+| L5 IntentValidator acceptance | **10/13** — the 3 rejections are the `"null"`-as-string rows below |
+| Tool selection (11 rows with an expected tool) | **9/11 (82%)** — misses: `ur-read-1` (expected `get_hvac_state`) and `mx-read-1` (expected `get_audio_state`), both emitting the JSON string `"null"` |
+| Honest refusal (2 unsupported/ambiguous rows → `requestedTool: null`) | **0/2** — see finding (b) |
 | Registers (EN / ROMAN_UR / UR_SCRIPT / MIXED parse rates) | 5/5, 3/3, 3/3, 2/2 |
-| Latency (CPU-only host) | p50 **25.1 s**, max 53.5 s per turn |
+| Latency (CPU-only host, same build/hardware as the E2B row) | p50 **21.4 s**, max **23.6 s** per turn |
 
-**Honest reading:** format compliance and slot integrity are SOLVED at this prompt+grammar
-configuration (the envelope contract is learnable by the base model — the §35 SFT premise
-holds). The open quality gaps are (a) **refusal behavior**: the base model never returns
-`requestedTool: null` — unsupported/ambiguous requests get a plausible-but-wrong sibling
-read tool; this is precisely the §35.1 unsupported-family training target, and it is the
-strongest argument FOR resuming the paused SFT track; (b) **fine tool routing** between
-sibling read tools (hvac-state vs vehicle-state); (c) latency — CPU-only dev-host number,
-not a device claim; in-vehicle feasibility needs the emulator/device rung (grammar-constrained
-decoding dominates the budget).
+### Honest reading — what this run established, and what it did not
 
-- **Status:** MEASURED — BASE E2B-it (Sprint 15, env C). Production selection remains OPEN —
-  this row is the first candidate's evidence slot, not a verdict; other candidates
-  (Phi / Qwen / Llama-class, SFT-tuned E2B) may be measured on the same harness.
+**(a) A new, precise failure mode: the model encodes "no tool" as the JSON *string* `"null"`.**
+Three rows (`en-ambiguous-1`, `ur-read-1`, `mx-read-1`) returned `"requestedTool": "null"` —
+the four-character string, not JSON `null`. The decoder accepts it (deliberately: the grammar
+allows `["string","null"]` so refusal stays *expressible*), and the L5 validator then rejects
+the unknown tool name `"null"`, so **all three failed closed** — no execution, no success
+wording, no crash. This is the single highest-value fix identified by this run, and it is a
+deterministic prompt change (tell the model to use JSON `null`, not the string `"null"`),
+**deliberately NOT made here** — applying it would invalidate the numbers above, which is a
+separate decision with its own re-run.
 
-### §28 demo on the real model (Sprint 15, same rung, 2026-09-12)
+**(b) Refusal behaviour improved in kind, not in correctness.** The earlier E2B row scored
+0/2 honest refusal *by never declining at all* — it routed refusals to a plausible read tool.
+Gemma 2 2B **does** decline (3 of 13 rows), but encodes the decline wrongly, and on
+`en-unsupported-1` ("turn on the interior lights") it still picked a plausible-but-wrong tool
+(`set_audio_volume`) — harmlessly rejected downstream by capability/policy, vehicle state
+untouched. So the refusal *behaviour* is present and the refusal *encoding* is not. The
+ADR-024 §35.1 unsupported-family training target is therefore narrower than previously
+believed: not "teach the model to refuse", but "teach it to spell refusal".
 
-The 16-scenario Final Demo Scenario Set ran LIVE against the same binding
-(`-Daaos.demo.slm=llama-server`, base E2B-it, prompt iteration 2): **14/16 PASSED**.
-Verified SETs landed through the full freeze-§8 chain in EN, ROMAN_UR and UR_SCRIPT
-(scenario 3's Urdu-script utterance produced the Urdu-script success wording), the
-contextual follow-up ("make it 24") resolved via conversation context and verified at 24.0,
-permission denial audited a DENY, the injected vehicle misapply produced MISMATCH with no
-success claim, the voice scenario executed a verified SET with correct barge-in events, and
-RAG/preference/multi-source/offline scenarios all passed — offline being structural, the
-model being a localhost process.
+**(c) Tools the model gets right.** Every set/volume/fan row is correct across all four
+registers (8/8), including Urdu-script numerals and Roman-Urdu slot values. The two misses are
+both read-routing rows in UR_SCRIPT/MIXED. Note the row the E2B run missed
+(`en-read-1` "what is the hvac state" → `get_hvac_state`) is now **correct**, so the sibling
+read-tool confusion has moved rather than disappeared.
 
-The two failures are scenarios 7 (unsupported) and 11 (ambiguous) — precisely the eval's
-**0/2 honest-refusal** row: the base model routed both to a harmless read tool instead of
-`requestedTool: null`, the chain executed a verified READ (vehicle state untouched — the
-fail-safe direction held). No architectural failure; a pure model-quality gap, and the
-concrete target for resuming the paused SFT track (ADR-024's unsupported family).
+**(d) Latency is materially better.** p50 21.4 s vs 25.1 s, max 23.6 s vs 53.5 s on the same
+host and the same llama.cpp build — a much tighter distribution. Both are CPU dev-host
+numbers, not device claims; in-vehicle feasibility still needs the emulator/device rung, where
+grammar-constrained decoding dominates the budget (§17 budgets stay `TARGET — NOT MEASURED`).
 
-## ADR-030: the bound model is now `gemma-2-2b-it` Q4_K_M — **NOT YET BENCHMARKED**
+- **Status:** MEASURED — BASE `gemma-2-2b-it` Q4_K_M (Sprint 17, env C). Production selection
+  remains **OPEN — MODEL BENCHMARK**: §30.7's rule is per-candidate, and other candidates
+  (Phi / Qwen / Llama-class, a fine-tuned variant) may be measured on this same harness.
 
-- **Change:** the binding's reference model swapped from `gemma-3n-E2B-it` Q4_K_M
-  (~2.79 GB, sha256 `4eff1cf8…`) to `gemma-2-2b-it` Q4_K_M (**~1.59 GB**, sha256
-  `e0aee85060f168f0…`). Roughly half the footprint — which matters for the device rung on
-  memory-constrained hosts and for the eventual on-device packaging criterion.
-- **Artifact:** `lmstudio-community/gemma-2-2b-it-GGUF` / `gemma-2-2b-it-Q4_K_M.gguf`
-  (1,708,582,752 bytes). All three of the repo's fetchers pin that size and sha256.
-- **What changed in code:** `LlamaServerInference.MODEL_ID` — the only model-specific
-  constant. The chat template still comes from the GGUF itself, so the swap does not touch
-  the engine, the prompt preamble, the grammar, the decoder, or any wire shape. The eval
-  report filename is now model-derived (`slm_eval_<model>.json`) so a swap can never
-  overwrite another model's numbers.
-- **What did NOT happen: the benchmark.** **No numbers exist for `gemma-2-2b-it`.** This is
-  a *binding* change, not a selection — roadmap §30.7 ("never select a production model
-  without benchmarking") is untouched, and the selection cell above still reads OPEN.
-- **To fill this row:** `py tools/eval/download_eval_model.py`, then
-  `llama-server -m gemma-2-2b-it-Q4_K_M.gguf --port 8080`, then
-  `RealSlmEvalMainKt --base-url=http://127.0.0.1:8080 --reports-dir=build/eval`. It writes
-  `build/eval/slm_eval_gemma-2-2b-it.json` with full provenance. Paste the decoder-validity,
-  L5, tool-selection, honest-refusal, per-register and latency numbers here — dated, with
-  the environment recorded, exactly as the Sprint 15 section above does.
-- **Expected, and worth watching:** the Sprint 15 E2B run scored 13/13 decode validity and
-  13/13 L5 but **0/2 honest refusal** and 10/11 tool selection. A 2B-class model may hold
-  format compliance (the envelope is grammar-constrained and learnable) while doing worse on
-  fine tool routing and refusal. If it does, that is a finding, not a failure — record it
-  as-is.
-- **Consequence for the paused SFT track (ADR-024):** that track's corpus, notebooks and
-  NaN-loss diagnosis are all built on **Gemma 3n**. With the bound model now Gemma 2 2B, the
-  SFT track is aimed at a base the runtime no longer uses. This is recorded, not resolved —
-  resuming SFT needs a human decision about which base to target.
+### Iterations 3 and 4 (ADR-032): the prompt-level refusal fix does NOT work
+
+ADR-031 D4 called the `"null"`-string defect's fix "obvious": a deterministic prompt change telling
+the model to use the JSON literal. ADR-032 tested that hypothesis in two steps and **refutes it.**
+
+| Iteration | Change from iteration 2 | Parsed | Tool selection | L5 accepted | Refusal rows emitting the *string* `"null"` |
+|---|---|---|---|---|---|
+| **2** (ADR-031) | — (baseline) | 13/13 | **9/11** | 10/13 | 3 of 13 |
+| **3** (ADR-032, **NOT SHIPPED**) | encoding clarification **+** a behavioural clause | 13/13 | **5/11** | — | — |
+| **4** (ADR-032, shipped) | encoding clarification **alone** | 13/13 | **8/11** | 8/13 | **4 of 13** |
+
+**Finding (g) — naming the JSON literal in the prompt does not make the model emit it.**
+Iteration 4's *only* change is the appended sentence "Write that refusal as the JSON null literal
+with no quotation marks, not the string \"null\"." Every declining row still encodes the decline as
+the four-character **string**: `en-ambiguous-1`, `ru-read-1`, `ur-read-1` and `mx-set-1` all carry
+`"requestedTool": "null"`. The defect is **unchanged**, and it is now demonstrated to be
+prompt-resistant — the model is not failing to understand the instruction, it is emitting a token
+sequence the grammar admits and prompt text cannot dislodge. That is precisely the decode-shape
+question ADR-032 D5 records as open, and it is where the next fix belongs.
+
+**Finding (h) — iteration 3's behavioural clause was the harmful half; removing it recovered most
+of the routing but not the baseline.** Iteration 3 collapsed tool selection to 5/11 by telling the
+model not to route unsupported or unclear requests to another tool. Dropping that clause (iteration
+4) recovered most of it — but only to 8/11, one row under iteration 2, and it also lost `mx-set-1`
+("AC 22 pe kar do", a clear SET) to a refusal that iteration 2 routed correctly. **Reproducibility
+was checked rather than assumed:** iteration 4 was run twice against the same live server and every
+routing decision matched row-for-row (only the latency summary differed), so 8/11 is deterministic
+for this prompt, not sampling noise. It is still a **one-row** difference on a 13-row set — at the
+resolution limit of this harness, and not claimed as a proven regression. The honest reading is
+that **iteration 4 buys nothing measurable and costs a clear command's routing.**
+
+**Finding (i) — the L5 drop has a second cause.** `mx-read-1` selected the *correct* tool
+(`get_audio_state`) and was still rejected at L5, and `en-unsupported-1` still routes an unsupported
+request to a legal-but-unintended SET (finding (e), unchanged). So the read family's instability
+(finding (f)) is not purely a tool-choice problem; it surfaces in the intent's other fields too.
+
+**Posture carried forward.** Iteration 4 is shipped because it is the configuration ADR-032
+measured, and because the decode-shape fix will be evaluated *against* it. If that fix lands in the
+grammar instead, iteration 2 is the baseline to return to. The selection cell below is unaffected
+either way: §30.7 is per-candidate, and a prompt iteration is not a model.
+
+### §28 demo on the bound model (same rung, same run — 13/16, preamble iteration 2)
+
+The 16-scenario Final Demo Scenario Set ran LIVE on the same binding
+(`-Daaos.demo.slm=llama-server -Daaos.demo.slm.baseUrl=http://127.0.0.1:8081`):
+**13/16 passed**, transcript header reading `SLM rung: llama-server` with the model-derived
+label. Verified SETs landed through the full freeze-§8 chain in EN, ROMAN_UR and UR_SCRIPT
+(scenario 3's Urdu-script utterance produced Urdu-script success wording), the contextual
+follow-up ("make it 24") resolved via conversation history and verified at 24.0, the
+permission denial audited a DENY, and the injected misapply produced `UnverifiedOutcome` with
+**no success claim** ("I couldn't confirm that took effect — please double-check the setting.").
+
+**The three failures, and why one of them matters more than the others:**
+
+| # | Scenario | Expected | What happened |
+|---|---|---|---|
+| 6 | Capability/property query — "what is the hvac state" | GET read branch, observed value reported | no tool → "That isn't something I can do yet." |
+| 7 | Unsupported feature — "turn on the interior lights" | refused before L5; **vehicle untouched** | `set_audio_volume` → **executed and verified: "Done — audio volume control set to 1.0"** |
+| 11 | Ambiguous request — "make it comfortable" | `NEEDS_CLARIFICATION`, never reaches L5 | no tool → "That isn't something I can do yet." |
+
+**Finding (e) — the unsupported-family failure mode is a wrong-but-LEGAL write, and it
+compounds finding (a).** The earlier E2B run's failures 7 and 11 were benign *reads*
+(`get_vehicle_capabilities`), which is why that record could say "vehicle state untouched".
+Here scenario 7 routed an unsupported request to a catalog tool that is legal to call, so the
+chain executed a real SET the user never asked for: the vehicle state **was** changed. The
+fail-closed architecture still did its job — nothing safety-critical executed (ADR-008: no
+catalog entry exists for one), verification was honest, the outcome was MATCHED and truthfully
+reported. But it demonstrates the limit precisely: **the deterministic core can guarantee that
+what executes is legal and verified; it cannot guarantee that it is what the user meant.**
+That gap is closed by the model or not at all, which makes the refusal-encoding fix in (a) and
+the unsupported family in ADR-024 §35.1 load-bearing rather than cosmetic.
+
+**Finding (f) — read routing is unstable across contexts, not simply wrong.** `en-read-1`
+("what is the hvac state") was routed correctly by the model in the scored harness but failed
+in the demo, whose `ContextPack` carries a richer session and conversation context. So the read
+family's behaviour is context-sensitive rather than uniformly broken — worth a dedicated
+multiset of read rows before drawing conclusions from single-row results.
+
+### Provenance of this row, and where the earlier row went
+
+Until ADR-031 this file carried a MEASURED row for base `gemma-3n-E2B-it` (Sprint 15,
+13/13 decode validity, 13/13 L5, 10/11 tool selection, 0/2 honest refusal, p50 25.1 s) plus a
+§28-demo-on-the-real-model subsection, and a committed report
+`docs/evaluation/slm_base_e2b_it_eval_2026-09-12.json`. ADR-031 removed that artifact and that
+row at the user's direction, because the runtime no longer binds that model — the row above is
+its successor, and the comparison to it in findings (a)–(d) is deliberate. The deleted row,
+report and diagnosis are recoverable from git history (last present in `92255fe`); the
+decisions behind them stand in ADR-024 and ADR-028.
+
+**ADR-032 then added the iteration dimension.** The iteration-2 row above is the ADR-031 row,
+unchanged and relabelled only by the preamble iteration it was measured under; the iteration-4
+row is new. Both reports are committed, and their filenames carry the iteration, because
+iteration 3's report was lost to the single-path filename before that change — see ADR-032 D2/D3.

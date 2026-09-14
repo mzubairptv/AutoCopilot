@@ -67,7 +67,7 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **14** | — (extension, ADR-027) | Confirmation turns close the §13.2 loop at the composed rung: the pending arm registers with `ConfirmationCorrelationRegistry`, and `processConfirmation` classifies a yes/no against a CLOSED exact-match set | no | no (fakes) | `./gradlew test` + demo 16/16 |
 | **15** | — (extension, ADR-028) | **Real SLM rung:** base `gemma-3n-E2B-it` bound at the `LocalModelProvider` port via `OnDeviceLlmInference` → llama-server on localhost (SFT track paused by user decision); additive `slmOverride` in the composition root (default stays `FakeSlmProvider`); live decoder-rule-strict eval harness feeding the scorecard | no | **yes — opt-in** | `./gradlew test` (750) + demo 16/16 on the fake rung; eval harness for real numbers |
 | **16** | — (extension, ADR-029) | **AAOS shell rung:** new `:aaos-shell` AGP application module — a thin Compose-for-Automotive L1 surface over the portable `AuroCopilotGraph` factory, binding the real CarService rung. The shell holds NO android.car classpath entry: the binding arrives through `:vehicle-integration`'s factory as the `:domain` `VehicleAdapter` port | no | yes (emulator) | `./gradlew test` (751) + `:aaos-shell:assembleDebug`; on-device instrumented tests NOT yet run |
-| **17** | — (extension, ADR-030) | **Bound-model swap:** the reference SLM becomes `gemma-2-2b-it` Q4_K_M (~1.59 GB — roughly half the footprint of E2B). Confined to `LlamaServerInference.MODEL_ID`. This is a **binding** change, not a selection: the benchmark is still outstanding | no | **yes — opt-in** | `./gradlew test`; benchmark **PENDING** |
+| **17** | — (extension, ADR-030, ADR-031, ADR-032) | **Bound-model swap + SLM-run completion:** the reference SLM becomes `gemma-2-2b-it` Q4_K_M (~1.59 GB — roughly half the footprint of E2B), confined to `LlamaServerInference.MODEL_ID`; the superseded Gemma 3n fine-tuning track (notebooks, corpus generator, NaN-loss diagnosis) is removed from the repo; the bound model is then **measured live** on the eval harness and the §28 demo; finally the envelope preamble becomes a **versioned artifact** and its refusal-encoding fix is tested — and refuted | no | **yes — opt-in** | `./gradlew test`; live eval 13/13 parsed, 9/11 tool selection, p50 21.4 s + §28 demo 13/16, transcript header honest per rung; ADR-032's preamble iteration 4 re-measured at 8/11 with the `"null"`-string defect **unchanged**; numbers in `MODEL_SELECTION_SCORECARD.md` |
 
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
 build and self-verify with `./gradlew test` and never touch the emulator. You get a working,
@@ -76,12 +76,18 @@ enters at Sprint 3; the first real in-car model only at Sprint 4.
 
 **Sprints 10–17 are the approved post-roadmap extension ladder.** The roadmap's own sprint list
 ends at Sprint 9 (§19–§27); each extension sprint exists because it closed a seam the previous
-rung recorded, and each carries its own ADR under `docs/adr/` (ADR-022 … ADR-030) — read that ADR
+rung recorded, and each carries its own ADR under `docs/adr/` (ADR-022 … ADR-032) — read that ADR
 before kicking off the sprint. The **real-SLM gate is open**: the bound model is
 `gemma-2-2b-it` Q4_K_M, integrated behind the `-Daaos.demo.slm=llama-server` opt-in, with the
-deterministic rungs still bound to the fake by default. Note this is a *binding*, not a
-*selection* — no benchmark has been run for it, so the scorecard's SLM cell still reads
-`OPEN — MODEL BENCHMARK`.
+deterministic rungs still bound to the fake by default. Sprint 17 also **removed the Gemma 3n
+fine-tuning track** (ADR-031) — it trained a base the runtime no longer binds — and
+**measured the bound model live**: 13/13 envelopes parsed, 9/11 tool selection, 0/2 honest
+refusal, p50 21.4 s, plus §28 demo 13/16. ADR-032 then made the envelope preamble a **versioned
+artifact** and tested the obvious fix for the run's one real defect (the model encodes a refusal
+as the JSON *string* `"null"`): the fix **does not work** — the defect is prompt-resistant and the
+evidence points at the decode shape instead. The scorecard's SLM cell still reads
+`OPEN — MODEL BENCHMARK` on purpose: the selection rule is per-candidate, and one measured
+candidate is evidence, not a selection — so is a *binding* still not a *selection*.
 
 The **AAOS shell rung landed in Sprint 16** (`:aaos-shell` builds and the JVM gate is green),
 but its on-device proof — `connectedDebugAndroidTest` and the §28 transcript on the emulator —

@@ -5,7 +5,20 @@
   Sprint 11 / ADR-023)
 - **Introduced by:** SLM data-track planning (user direction: train Gemma 3n E2B in a Colab
   notebook on GPU; dataset "big enough" — ≥1 GB — covering all cases, English and Urdu)
+- **Superseded by:** ADR-031 (2026-09-14) — the track was **removed**, not resumed. This
+  record's decisions are retained as history; its artifacts are not.
 - **Source:** this record
+
+> **Removal (2026-09-14, post-acceptance — ADR-031).** Every artifact this record introduces
+> has been deleted from the repository at the user's direction: the generator
+> (`data/language/generate_sft_dataset.py`), the Colab/Kaggle notebook track under
+> `tools/notebooks/` (including the `build_kaggle_nb.py` generator and the `_archive/` patch
+> scripts), and `docs/evaluation/GEMMA3N_NAN_DIAGNOSIS.md`. The reason is the one ADR-030 D4
+> recorded but did not resolve: the track trains a Gemma 3n base the runtime no longer binds.
+> Nothing in this record is retracted — the format-pinning, split-governance and
+> frozen-test decisions all stand as written, and remain the reference for any future SFT
+> track regardless of base model. The deleted files are recoverable from git history (last
+> present in `92255fe`).
 
 ## Background
 

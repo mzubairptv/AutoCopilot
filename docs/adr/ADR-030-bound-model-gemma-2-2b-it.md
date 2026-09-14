@@ -56,6 +56,11 @@ cannot leave a stale name behind:
   `slm_base_e2b_it_eval.json`), and the report's provenance block records the quantization;
 - the demo transcript's rung label reads `MODEL_ID` directly.
 
+> **Amended by ADR-032 D2 (additive):** the filename now also carries the *prompt* iteration —
+> `slm_eval_<MODEL_ID>_iter<N>.json`. Making it model-derived closed the hole a *model* swap could
+> fall through; ADR-032 closed the identical hole for the *prompt*, which had already swallowed
+> iteration 3's regression report.
+
 ### D3 — This is a BINDING change, not a model selection
 
 **No benchmark has been run for `gemma-2-2b-it`.** Roadmap §30.7 ("never select a production
@@ -75,6 +80,14 @@ resuming SFT requires a human decision about which base to train against, and po
 re-run of the dataset/format pinning ADR-024 D1 established. The notebooks and
 `GEMMA3N_NAN_DIAGNOSIS.md` are deliberately left untouched — they are a truthful record of
 work done against Gemma 3n.
+
+> **Resolved (2026-09-14 — ADR-031).** The human decision D4 was waiting on was made:
+> **remove** the track rather than re-point it. The Gemma 3n generator, notebook track and
+> NaN-loss diagnosis are deleted from the repository; this ADR's "Not touched
+> (intentionally)" impact list is therefore historical. Also per ADR-031, the bound model
+> has now been **benchmarked**, which upgrades this ADR's D3 posture from "BOUND, not
+> SELECTED" to a measured candidate row — the selection cell itself stays `OPEN`, exactly as
+> §30.7 requires.
 
 ## Impact
 

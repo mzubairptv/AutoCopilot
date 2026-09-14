@@ -4,7 +4,19 @@
   was a human gate, and the human resolved it)
 - **Introduced by:** Sprint 15 planning (user direction: "leaving fine-tuning SLM Gemma 3n E2B,
   we will use it directly, integrate the SLM and plan the current sprint")
+- **Amended by:** ADR-030 D2 (bound artifact → `gemma-2-2b-it`), ADR-031 (Gemma 3n artifacts
+  removed; the bound model benchmarked)
 - **Source:** this record
+
+> **Amendment (2026-09-14, post-acceptance — the seam decisions are unchanged).** This record's
+> subject line names a model the platform no longer binds: ADR-030 moved the bound artifact to
+> `gemma-2-2b-it` Q4_K_M and ADR-031 removed the Gemma 3n track. **What this record decided about
+> the SHAPE of the rung still governs in full** — D1 the `OnDeviceLlmInference` seam, D3 the
+> llama.cpp `llama-server` dev/eval rung with the device rung deferred, D4 the live
+> decoder-rule-strict harness, D5 the `FakeSlmProvider` default on deterministic rungs. The
+> Gemma 3n-specific artifacts this record references (`GEMMA3N_NAN_DIAGNOSIS.md`, the notebooks)
+> no longer exist in the tree; the measured E2B numbers this sprint produced were carried in
+> `MODEL_SELECTION_SCORECARD.md` until ADR-031 replaced them with the bound model's.
 
 ## Background
 

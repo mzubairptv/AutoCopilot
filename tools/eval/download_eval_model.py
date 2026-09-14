@@ -2,7 +2,7 @@
 """Download + verify the eval model bound by the SLM rung.
 
 Fetches the base `gemma-2-2b-it` Q4_K_M GGUF for the llama-server dev/eval rung
-(see tools/notebooks/README.md, "Running the base model"). ADR-030 swapped the
+(see tools/eval/README.md, "Running the bound model"). ADR-030 swapped the
 bound model from `gemma-3n-E2B-it` Q4_K_M (~2.79 GB) to this one (~1.59 GB) —
 roughly half the footprint. Uses hf_transfer parallel-chunk downloads when
 available (much faster than a single stream) and VERIFIES the file's sha256

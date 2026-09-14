@@ -36,7 +36,7 @@ import kotlin.system.exitProcess
  * NEVER merged into the Gradle gate (needs a live model + server); results are written as
  * JSON with provenance for MODEL_SELECTION_SCORECARD.md.
  *
- * Run (after starting llama-server with the bound GGUF — see tools/notebooks/README.md) —
+ * Run (after starting llama-server with the bound GGUF — see tools/eval/README.md) —
  * the class has its own `main`, so run RealSlmEvalMainKt directly from the IDE, or from the
  * Gradle install dist with the app lib directory on the classpath (all jars):
  * ```
@@ -141,9 +141,14 @@ class RealSlmEvalMain {
 
         val report = summarize(scored, baseUrl)
         Files.createDirectories(reportsDir)
-        // Model-derived filename (ADR-030): the report names the model it measured, so a
-        // model swap can never overwrite — or masquerade as — another model's numbers.
-        val out = reportsDir.resolve("slm_eval_${LlamaServerInference.MODEL_ID}.json")
+        // Model- AND prompt-derived filename (ADR-030, ADR-032 D2): the report names the model
+        // it measured and the prompt iteration it was measured under. ADR-030 stopped a model
+        // swap from overwriting — or masquerading as — another model's numbers; ADR-032 closes
+        // the same hole for the prompt, because iteration 3's regression report was lost when
+        // the filename named only the model.
+        val out = reportsDir.resolve(
+            "slm_eval_${LlamaServerInference.MODEL_ID}_iter${LlamaServerInference.PREAMBLE_ITERATION}.json"
+        )
         Files.writeString(out, report)
         println()
         println("wrote $out")
@@ -179,6 +184,10 @@ class RealSlmEvalMain {
             append("    \"quantization\": \"Q4_K_M (ADR-030 — the bound artifact is ~1.59 GB, sha256 e0aee850…)\",\n")
             append("    \"engine\": \"llama.cpp llama-server (dev/eval rung, ADR-028 D3)\",\n")
             append("    \"baseUrl\": \"$baseUrl\",\n")
+            // The prompt is versioned too (ADR-032): a measured row must name the prompt text
+            // that produced it, or a later re-run against a changed preamble compares numbers
+            // taken under a configuration that no longer exists.
+            append("    \"prompt\": \"SlmPromptRenderer + envelope preamble iteration ${LlamaServerInference.PREAMBLE_ITERATION} (ADR-028 D2 / ADR-032)\",\n")
             append("    \"scoring\": \"decoder-rule-strict (SlmOutputDecoder acceptance; no partial credit, no repair)\",\n")
             append("    \"track\": \"ADR-024 D5 separate eval track — never the Gradle gate\"\n")
             append("  },\n")
