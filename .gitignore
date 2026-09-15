@@ -54,3 +54,6 @@ hs_err_pid*.log
 replay_pid*.log
 
 __pycache__/
+
+# Another tool's session-memory directory (WorkBuddy AI) — not part of this repo's record
+.workbuddy-ai/

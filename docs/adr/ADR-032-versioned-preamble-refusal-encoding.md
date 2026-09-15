@@ -155,3 +155,61 @@ deserves its own measurement.
   `LlamaServerInferenceTest` still asserts the preamble is sent verbatim); `sh
   tools/verify-setup.sh` → PASS; and the live harness run twice against the sha256-pinned bound
   artifact, with the iteration-4 report committed under `docs/evaluation/`.
+
+## Amendment (2026-09-15) — the retained iteration-3 report, and the third iteration-4 run
+
+This ADR is amended additively; the decision text above stands as written. Three eval reports were
+found uncommitted in the tree and are now committed, and one committed report is renamed for
+consistency, because they change the *evidence base* this ADR cites — not its decisions.
+
+### What was found, and what is committed
+
+| Report | Content date (UTC) | Prompt iteration | Tool selection | Prior status |
+|---|---|---|---|---|
+| `docs/evaluation/slm_eval_gemma-2-2b-it_2026-09-14_iter3.json` | 17:24:34 | 3 | **5/11** | uncommitted — now committed |
+| `docs/evaluation/slm_eval_gemma-2-2b-it_2026-09-14_iter4_run1.json` | 17:30:34 | 4 | **6/11** | uncommitted — now committed |
+| `docs/evaluation/slm_eval_gemma-2-2b-it_2026-09-14_iter4_run2.json` | 17:53:12 | 4 | **8/11** | was `iter4.json` (committed) — **renamed** to `_run2` |
+| `docs/evaluation/slm_eval_gemma-2-2b-it_2026-09-14_iter4_run3.json` | 17:57:33 | 4 | **8/11** (routing identical to run2) | uncommitted — now committed |
+
+All four are genuine harness outputs (full per-row data, provenance, latency); none is
+reconstructed.
+
+### A1 — D3's "report not retained" is corrected
+
+D3 stated iteration 3's report was overwritten at the single report path and therefore "not
+retained". **The report survived** — `..._iter3.json` (17:24Z, 5/11) is committed with this
+amendment. Iteration 3's *prompt text* remains unpreserved (that part of D3's honest limit
+stands); the *report* is now a committed artifact, and the scorecard's "5/11 measured regression"
+rests on it rather than on a recovered memory.
+
+### A2 — iteration 4 was run three times, not two; determinism narrows to the committed pair
+
+D4's "run a second time … every routing decision matched row-for-row … these numbers are
+deterministic" is **true of the pair it ran** (run2 17:53Z, run3 17:57Z — identical routing,
+latency differed). But a **third** iteration-4 run exists — run1 (17:30Z, **6/11**) — whose routing
+**diverges** from run2/run3:
+
+| Row | run1 (17:30Z) | run2/run3 (17:53/17:57Z) |
+|---|---|---|
+| `en-read-1` | `null` (**JSON literal**, over-refusal) | `get_hvac_state` (correct) |
+| `en-unsupported-1` | string `"null"` | `set_audio_volume` (wrong-but-legal, finding (e)) |
+| `en-ambiguous-1` | `set_hvac_power` (wrong tool) | string `"null"` |
+| `ru-read-1` | `null` (JSON literal) | string `"null"` |
+| `ur-read-1` | `null` (JSON literal) | string `"null"` |
+| `mx-read-1` | `null` (JSON literal) | `get_audio_state` (correct) |
+
+So the model is **not row-for-row deterministic across all measured runs** of this prompt;
+determinism holds within the committed pair. 8/11 is the best of three iteration-4 runs, not the
+only one. This narrows D4's reproducibility claim but does not change its conclusion (the fix buys
+nothing measurable) — it changes the strength at which that conclusion is stated.
+
+### A3 — the model CAN emit the JSON literal (refines D4's "the model still does not emit it")
+
+run1 emitted the **true JSON `null` literal** on four clear read commands (`en-read-1`, `ru-read-1`,
+`ur-read-1`, `mx-read-1` — `tool: null`, `l5: null`) — the exact encoding iteration 4 requested —
+but on rows that should have been *routed*, while the rows where refusal was actually correct
+(`en-unsupported-1`, `mx-set-1`) still emitted the four-character **string** `"null"`. So the model
+is capable of the literal; what it cannot do reliably is pair *correct routing* with *correct
+refusal encoding*. D5's decode-shape recommendation stands **unchanged**: the grammar continues to
+admit `"null"` as a decodable token sequence, and the measured evidence still says the remaining
+risk lives in the decode shape.

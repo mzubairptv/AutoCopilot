@@ -65,8 +65,9 @@ No row below is a selection. A candidate is selected only when: (1) it has passe
   E2B row this replaces, so the two are comparable.
 - **Report (committed artifact, iteration 2):**
   `docs/evaluation/slm_eval_gemma-2-2b-it_2026-09-14_iter2.json` — full provenance and per-row
-  data. The iteration-4 report is
-  `docs/evaluation/slm_eval_gemma-2-2b-it_2026-09-14_iter4.json`.
+  data. The iteration-4 reports are `..._iter4_run1.json` (17:30Z, 6/11),
+  `..._iter4_run2.json` (17:53Z, 8/11 — the run ADR-032 cites) and `..._iter4_run3.json`
+  (17:57Z, 8/11, routing identical to run2); see the amendment below and ADR-032 Amendment.
 
 **Iteration 2 (ADR-031 baseline) — the configuration shipped through Sprint 17:**
 
@@ -156,6 +157,36 @@ measured, and because the decode-shape fix will be evaluated *against* it. If th
 grammar instead, iteration 2 is the baseline to return to. The selection cell below is unaffected
 either way: §30.7 is per-candidate, and a prompt iteration is not a model.
 
+### Amendment (2026-09-15): the third iteration-4 run, and iteration 3's retained report
+
+**The tree now carries the runs that were left uncommitted after ADR-032.** Three reports were
+recovered and committed: `..._iter3.json` (17:24Z, 5/11), `..._iter4_run1.json` (17:30Z, 6/11) and
+`..._iter4_run3.json` (17:57Z, 8/11); the report ADR-032 cited is renamed to `..._iter4_run2.json`
+(17:53Z, 8/11) so the three iteration-4 runs carry run numbers.
+
+**Finding (h)'s determinism claim narrows.** ADR-032 said iteration 4 "was run twice … every
+routing decision matched row-for-row … so these numbers are deterministic for this prompt". That is
+true **of the pair it ran** (run2 17:53Z and run3 17:57Z, both 8/11, identical routing), but a
+**third iteration-4 run exists** — run1 (17:30Z, 6/11) — whose routing **diverges** from run2/run3.
+So the model is not row-for-row deterministic across all measured runs of this prompt; determinism
+holds only within the committed pair. 8/11 is the *best* of three iteration-4 runs, not the only
+one, and the scorecard's numbers should be read at that strength.
+
+**Finding (g) gains a real-JSON-null data point that refines it.** run1 emitted the **true JSON
+literal `null`** on four rows (`en-read-1`, `ru-read-1`, `ur-read-1`, `mx-read-1` — all `tool:
+null`, `l5: null`) — the encoding iteration 4 was asking for — but on **clear read commands** that
+should have been routed (an over-refusal), while the rows where refusal was actually correct
+(`en-unsupported-1`, `mx-set-1`) still emitted the four-character **string** `"null"`. So the model
+*can* emit the literal; what it cannot do reliably is pair *correct routing* with *correct refusal
+encoding*. The decode-shape conclusion of ADR-032 D5 stands unchanged — the grammar continues to
+admit `"null"` as a decodable token sequence, and the measured evidence says the remaining risk
+lives in the decode shape.
+
+**ADR-032 D3's "report not retained" is corrected.** Iteration 3's report was not lost to the
+single path after all — `..._iter3.json` (17:24Z, 5/11) survived and is now committed, so
+"iteration 3 = measured regression 9/11 → 5/11, NOT shipped" rests on a committed artifact, not a
+recovered memory. The report is committed as measured, not reconstructed.
+
 ### §28 demo on the bound model (same rung, same run — 13/16, preamble iteration 2)
 
 The 16-scenario Final Demo Scenario Set ran LIVE on the same binding
@@ -206,5 +237,6 @@ decisions behind them stand in ADR-024 and ADR-028.
 
 **ADR-032 then added the iteration dimension.** The iteration-2 row above is the ADR-031 row,
 unchanged and relabelled only by the preamble iteration it was measured under; the iteration-4
-row is new. Both reports are committed, and their filenames carry the iteration, because
-iteration 3's report was lost to the single-path filename before that change — see ADR-032 D2/D3.
+row is new. All iteration reports are committed, and their filenames carry the iteration — the
+iteration-3 report included, which survived after all (amended in the section above, and in
+ADR-032's Amendment); see ADR-032 D2/D3.
