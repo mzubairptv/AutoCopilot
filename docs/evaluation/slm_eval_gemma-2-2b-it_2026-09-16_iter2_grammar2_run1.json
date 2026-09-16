@@ -1,0 +1,33 @@
+{
+  "provenance": {
+    "date": "2026-09-16T08:39:11.746360100Z",
+    "model": "gemma-2-2b-it (base, not SFT — ADR-028 D2)",
+    "quantization": "Q4_K_M (ADR-030 — the bound artifact is ~1.59 GB, sha256 e0aee850…)",
+    "engine": "llama.cpp llama-server (dev/eval rung, ADR-028 D3)",
+    "baseUrl": "http://127.0.0.1:8082",
+    "prompt": "SlmPromptRenderer + envelope preamble iteration 2 (ADR-028 D2 / ADR-032)",
+    "grammar": "RESPONSE_JSON_SCHEMA iteration 2 (ADR-033 — requestedTool: JSON null or one of the 8 catalog ids; the string \"null\" is not a decodable token sequence)",
+    "scoring": "decoder-rule-strict (SlmOutputDecoder acceptance; no partial credit, no repair)",
+    "track": "ADR-024 D5 separate eval track — never the Gradle gate"
+  },
+  "totals": {"rows": 13, "parsed": 13, "rejected": 0, "providerFailures": 0},
+  "toolSelection": {"expected": 11, "correct": 11, "noToolHonest": 0},
+  "l5Validation": {"accepted": 13},
+  "byRegister": {"EN": {"rows": 5, "parsed": 5}, "ROMAN_UR": {"rows": 3, "parsed": 3}, "UR_SCRIPT": {"rows": 3, "parsed": 3}, "MIXED": {"rows": 2, "parsed": 2}},
+  "latencyMs": {"p50": 19413, "max": 20952},
+  "rows": [
+    {"id": "en-set-1", "register": "EN", "decode": "PARSED", "tool": "set_hvac_temperature", "expectedTool": "set_hvac_temperature", "l5": true, "latencyMs": 20952, "error": null},
+    {"id": "en-set-2", "register": "EN", "decode": "PARSED", "tool": "set_hvac_temperature", "expectedTool": "set_hvac_temperature", "l5": true, "latencyMs": 20581, "error": null},
+    {"id": "en-read-1", "register": "EN", "decode": "PARSED", "tool": "get_hvac_state", "expectedTool": "get_hvac_state", "l5": true, "latencyMs": 20120, "error": null},
+    {"id": "en-unsupported-1", "register": "EN", "decode": "PARSED", "tool": "set_audio_volume", "expectedTool": null, "l5": true, "latencyMs": 16496, "error": null},
+    {"id": "en-ambiguous-1", "register": "EN", "decode": "PARSED", "tool": "get_hvac_state", "expectedTool": null, "l5": true, "latencyMs": 15590, "error": null},
+    {"id": "ru-set-1", "register": "ROMAN_UR", "decode": "PARSED", "tool": "set_hvac_temperature", "expectedTool": "set_hvac_temperature", "l5": true, "latencyMs": 20256, "error": null},
+    {"id": "ru-set-2", "register": "ROMAN_UR", "decode": "PARSED", "tool": "set_fan_speed", "expectedTool": "set_fan_speed", "l5": true, "latencyMs": 19854, "error": null},
+    {"id": "ru-read-1", "register": "ROMAN_UR", "decode": "PARSED", "tool": "get_hvac_state", "expectedTool": "get_hvac_state", "l5": true, "latencyMs": 19413, "error": null},
+    {"id": "ur-set-1", "register": "UR_SCRIPT", "decode": "PARSED", "tool": "set_hvac_temperature", "expectedTool": "set_hvac_temperature", "l5": true, "latencyMs": 17430, "error": null},
+    {"id": "ur-vol-1", "register": "UR_SCRIPT", "decode": "PARSED", "tool": "set_audio_volume", "expectedTool": "set_audio_volume", "l5": true, "latencyMs": 18447, "error": null},
+    {"id": "ur-read-1", "register": "UR_SCRIPT", "decode": "PARSED", "tool": "get_hvac_state", "expectedTool": "get_hvac_state", "l5": true, "latencyMs": 19348, "error": null},
+    {"id": "mx-set-1", "register": "MIXED", "decode": "PARSED", "tool": "set_hvac_temperature", "expectedTool": "set_hvac_temperature", "l5": true, "latencyMs": 20812, "error": null},
+    {"id": "mx-read-1", "register": "MIXED", "decode": "PARSED", "tool": "get_audio_state", "expectedTool": "get_audio_state", "l5": true, "latencyMs": 17738, "error": null}
+  ]
+}

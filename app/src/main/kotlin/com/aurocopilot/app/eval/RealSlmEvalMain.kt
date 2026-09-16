@@ -141,14 +141,15 @@ class RealSlmEvalMain {
 
         val report = summarize(scored, baseUrl)
         Files.createDirectories(reportsDir)
-        // Model- AND prompt-derived filename (ADR-030, ADR-032 D2): the report names the model
-        // it measured and the prompt iteration it was measured under. ADR-030 stopped a model
-        // swap from overwriting — or masquerading as — another model's numbers; ADR-032 closes
-        // the same hole for the prompt, because iteration 3's regression report was lost when
-        // the filename named only the model.
-        val out = reportsDir.resolve(
-            "slm_eval_${LlamaServerInference.MODEL_ID}_iter${LlamaServerInference.PREAMBLE_ITERATION}.json"
-        )
+        // Model-, prompt- AND decode-shape-derived filename (ADR-030, ADR-032 D2, ADR-033 D2):
+        // the report names the model it measured, the prompt iteration it was measured under and
+        // the grammar iteration that decoded it. ADR-030 stopped a model swap from overwriting —
+        // or masquerading as — another model's numbers; ADR-032 closed the same hole for the
+        // prompt after iteration 3's regression report was lost to a model-only filename;
+        // ADR-033 closes it for the decode shape, which changes the decodable token space
+        // WITHOUT changing the prompt — so under the iter-only name two different configurations
+        // would still have collided.
+        val out = reportsDir.resolve(reportFileName())
         Files.writeString(out, report)
         println()
         println("wrote $out")
@@ -188,6 +189,9 @@ class RealSlmEvalMain {
             // that produced it, or a later re-run against a changed preamble compares numbers
             // taken under a configuration that no longer exists.
             append("    \"prompt\": \"SlmPromptRenderer + envelope preamble iteration ${LlamaServerInference.PREAMBLE_ITERATION} (ADR-028 D2 / ADR-032)\",\n")
+            // The decode shape is versioned for the same reason (ADR-033 D1): the grammar is a
+            // second axis of the measured configuration, and it moves independently of the prompt.
+            append("    \"grammar\": \"RESPONSE_JSON_SCHEMA iteration ${LlamaServerInference.GRAMMAR_ITERATION} (ADR-033 — requestedTool: JSON null or one of the 8 catalog ids; the string \\\"null\\\" is not a decodable token sequence)\",\n")
             append("    \"scoring\": \"decoder-rule-strict (SlmOutputDecoder acceptance; no partial credit, no repair)\",\n")
             append("    \"track\": \"ADR-024 D5 separate eval track — never the Gradle gate\"\n")
             append("  },\n")
@@ -204,6 +208,21 @@ class RealSlmEvalMain {
     }
 
     private fun jsonStr(v: String?): String = v?.let { "\"$it\"" } ?: "null"
+
+    companion object {
+
+        /**
+         * The report filename — model, prompt iteration AND decode-shape iteration (ADR-030,
+         * ADR-032 D2, ADR-033 D2). All three are axes of the measured configuration, and each
+         * has at some point been able to overwrite, or masquerade as, another configuration's
+         * numbers in this harness's history. A measured row names all three.
+         */
+        fun reportFileName(
+            modelId: String = LlamaServerInference.MODEL_ID,
+            preambleIteration: Int = LlamaServerInference.PREAMBLE_ITERATION,
+            grammarIteration: Int = LlamaServerInference.GRAMMAR_ITERATION,
+        ): String = "slm_eval_${modelId}_iter${preambleIteration}_grammar${grammarIteration}.json"
+    }
 }
 
 /** CLI entry: --base-url=... --reports-dir=... --limit=N */

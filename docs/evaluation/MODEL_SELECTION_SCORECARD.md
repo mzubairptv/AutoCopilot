@@ -51,7 +51,9 @@ No row below is a selection. A candidate is selected only when: (1) it has passe
 - **Prompt iteration (ADR-032):** the envelope preamble is a versioned artifact. Two rows are
   measured below — **iteration 2** (the configuration shipped through Sprint 17) and
   **iteration 4** (ADR-032's refusal-encoding fix). Each report names its iteration in its
-  provenance *and* in its filename, so the two can never be confused.
+  provenance *and* in its filename, so the two can never be confused. (Since ADR-033 the filename
+  also carries the grammar iteration — `slm_eval_<model>_iter<N>_grammar<M>.json`; every report in
+  this section predates that axis and was measured under grammar 1.)
 - **Artifact:** `lmstudio-community/gemma-2-2b-it-GGUF` / `gemma-2-2b-it-Q4_K_M.gguf`,
   1,708,582,752 bytes, sha256 `e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787`
   — verified on the machine that produced these numbers.
@@ -186,6 +188,75 @@ lives in the decode shape.
 single path after all — `..._iter3.json` (17:24Z, 5/11) survived and is now committed, so
 "iteration 3 = measured regression 9/11 → 5/11, NOT shipped" rests on a committed artifact, not a
 recovered memory. The report is committed as measured, not reconstructed.
+
+## Sprint 18 (ADR-033): the decode-shape fix — grammar iteration 2
+
+- **Change:** `requestedTool` is `anyOf:[null, enum(the 8 frozen catalog ids)]` instead of a free
+  `["string","null"]`. The four-character string `"null"` is no longer a decodable token sequence;
+  refusal rides the JSON null literal alone.
+- **Why not the narrower form:** the converter was probed live before the narrowing was designed —
+  `not` and `pattern` are answered **HTTP 200 and then silently ignored**, so a free string branch
+  "minus the null spellings" (what ADR-032 D5 asked for in its letter) cannot be enforced in this
+  decoder at all. `enum` is the narrowing that bites (ADR-033 D1).
+- **Prompt iteration:** back to **2** — ADR-032 D4 pre-committed to the return if the fix landed in
+  the grammar, and it was then *measured* rather than assumed (finding (m)).
+- **Configuration:** otherwise unchanged — `SlmPromptRenderer` + the envelope preamble + the
+  llama-server `json_schema` grammar, `temperature = 0.0`, `max_tokens = 256`, same sha256-pinned
+  artifact, same engine build and host class.
+- **Reports (committed):** `..._2026-09-16_iter2_grammar2_run1/2.json` and
+  `..._2026-09-16_iter4_grammar2_run1/2.json`.
+
+| Configuration | Parsed | Tool selection | L5 accepted | Rows emitting the **string** `"null"` | Rows emitting the literal `null` |
+|---|---|---|---|---|---|
+| iter2 × grammar 1 (ADR-031) | 13/13 | 9/11 | 10/13 | 3 | 0 |
+| iter4 × grammar 1, run2 (ADR-032) | 13/13 | 8/11 | 8/13 | 4 | 0 |
+| **iter4 × grammar 2** (2 runs) | 13/13 | **11/11** | **13/13** | **0** | 0 |
+| **iter2 × grammar 2** (2 runs) | 13/13 | **11/11** | **13/13** | **0** | 0 |
+
+**Finding (j) — the encoding defect is closed, and nothing is left failing L5 on a tool *name*.**
+Zero rows emit the string `"null"` across all four grammar-2 runs, against 3 on iteration 2 and 4 on
+iteration 4 under grammar 1. L5 acceptance rises from 10/13 and 8/13 to **13/13**: the rejections that
+remained were rejections of a refusal the contract could not carry, not of a wrong action.
+
+**Finding (k) — routing reaches this harness's ceiling, and the rows it recovered were refusals.**
+11/11 — every row that declares an expected tool now gets it. The rows that moved are exactly the ones
+the model used to *decline* instead of acting on: `ur-read-1` and `mx-read-1` (iteration 2 under
+grammar 1), plus `ru-read-1` and `mx-set-1` (iteration 4 under grammar 1). Read routing instability
+(finding (f)) does not appear at all in these four runs.
+
+**Finding (l) — the refusal rows were never an encoding problem, and the grammar removed the one
+thing that used to catch them.** `noToolHonest` is **0/2** in every grammar-2 run. The two rows where
+refusing is correct now read: `en-unsupported-1` → `set_audio_volume` (wrong-but-**legal**),
+`en-ambiguous-1` → `get_hvac_state` (wrong-but-legal read) — both **L5-accepted**. Under grammar 1 the
+model declined these, misspelled the decline as the string, and L5 rejected it: **fail-closed, nothing
+executed, no success wording.** That interception is now gone by construction, so finding (e) — the
+legal write the user never asked for — is the load-bearing residual, and it arrives through the one
+channel that used to stop it. *The deterministic core still guarantees that what executes is legal and
+verified; it cannot guarantee that it is what the user meant.* The next fix is therefore refusal
+**behaviour** (ADR-024 §35.1 unsupported family), not refusal encoding.
+
+**Finding (m) — iteration 4's extra sentence is inert, so the prompt returns to iteration 2.** Prompt
+iteration 4 × grammar 2 and prompt iteration 2 × grammar 2 produced **row-for-row identical routing**, and
+so did each pair within itself — four runs. The sentence ADR-032 added ("write that refusal as the JSON
+null literal…") buys nothing measurable once the decode shape carries the encoding, which is exactly the
+condition ADR-032 D4 pre-committed to. `PREAMBLE_ITERATION` is 2 again; iteration 4's text and reports
+stay on record. Latency is **not** claimed as an improvement: p50 ranged 16.7–20.0 s across the four
+grammar-2 runs against 19.5–21.4 s in the grammar-1 reports — one host, CPU rung, changed token space,
+no controlled design.
+
+**Finding (n) — this converter drops constraints it does not recognize, so the decode shape is never
+self-verifying.** `not` and `pattern` were accepted and ignored (D1); an unrecognized *schema* is a hard
+HTTP 400 instead (fail-closed per schema, silent per keyword). Two consequences are now pinned in the
+repo: a deterministic test asserts the grammar's enum equals `MvpToolCatalog.ALL` so it cannot drift from
+the catalog, and `tools/eval/README.md` documents the **falsification-probe protocol** — a narrowing is
+verified by removing the permissive branch and confirming the forbidden token cannot appear, never by
+reading the schema text. The L5 validator remains the only correctness gate (ADR-028 D2), which this
+sprint's probe evidence now supports empirically rather than by assertion.
+
+**Posture.** The row is still one candidate on one host, and the harness is at its ceiling (13 rows,
+all declared expectations satisfied) — so these numbers cannot distinguish "the grammar fixed the read
+family" from "the read family happened to land right in four runs". §30.7 is per-candidate and a prompt
+or grammar iteration is not a model: the selection cell stays **OPEN — MODEL BENCHMARK**.
 
 ### §28 demo on the bound model (same rung, same run — 13/16, preamble iteration 2)
 

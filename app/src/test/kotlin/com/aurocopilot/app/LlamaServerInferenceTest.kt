@@ -4,6 +4,7 @@ import com.aurocopilot.app.engine.LlamaServerInference
 import com.aurocopilot.agent.slm.OnDeviceSlmProvider
 import com.aurocopilot.agent.slm.SlmProviderException
 import com.aurocopilot.domain.ErrorType
+import com.aurocopilot.tooling.MvpToolCatalog
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.net.http.HttpClient
@@ -14,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -81,15 +83,49 @@ class LlamaServerInferenceTest {
         val body = captured!!
         assertContains(body, "\"temperature\":0.0")
         assertContains(body, "\"max_tokens\":256")
-        // Sprint 15 eval iteration 2: the envelope grammar rides the request (decode-shape
-        // optimization, never a correctness mechanism — L5 stays the gate).
+        // Sprint 18 (ADR-033): the envelope grammar rides the request (decode-shape
+        // optimization, never a correctness mechanism — L5 stays the gate), and the
+        // requestedTool branch is the NARROWED one — not the free string form that admitted
+        // the four-character string "null" (ADR-031 D4 → ADR-032 D5).
         assertContains(body, "\"json_schema\":")
-        assertContains(body, "\"requestedTool\":{\"type\":[\"string\",\"null\"]}")
+        assertContains(body, "\"requestedTool\":" + LlamaServerInference.REQUESTED_TOOL_SCHEMA)
+        assertFalse(body.contains("\"requestedTool\":{\"type\":[\"string\",\"null\"]}"))
         assertContains(body, "\"stream\":false")
         // The user leg carries the rendered prompt verbatim (JSON-escaped).
         assertContains(body, LlamaServerInference.jsonString("RENDERED PROMPT"))
         // The system leg is the fixed envelope preamble.
         assertContains(body, LlamaServerInference.jsonString(LlamaServerInference.ENVELOPE_PREAMBLE))
+    }
+
+    // ------------------------------------------------- decode shape (Sprint 18, ADR-033)
+
+    @Test
+    fun `the decode shape keeps refusal expressible and drops the free string branch`() {
+        val schema = LlamaServerInference.REQUESTED_TOOL_SCHEMA
+        // Refusal must stay decodable — the null-literal branch is what carries an honest
+        // "no tool" (ADR-032 D5). A narrowing that removed it would force a tool choice where
+        // a refusal is correct, which is the one thing this change may not do.
+        assertContains(schema, "{\"type\":\"null\"}")
+        // …and the string branch is pinned to the catalog, so the string "null" is not in the
+        // decodable token space.
+        assertContains(schema, "\"type\":\"string\",\"enum\":[")
+        assertFalse(schema.contains("\"string\",\"null\""))
+    }
+
+    @Test
+    fun `the decodable tool names are exactly the frozen catalog, in catalog order`() {
+        // Drift guard: the decode shape names the catalog in-prompt-adjacent form, so a catalog
+        // change must not silently leave the grammar admitting a tool that no longer exists (or
+        // missing one that does). One source of truth is asserted against, not trusted.
+        val enumerated = Regex("\\\"enum\\\":\\[(.*?)]")
+            .find(LlamaServerInference.REQUESTED_TOOL_SCHEMA)!!
+            .groupValues[1]
+            .split(",")
+            .map { it.trim().trim('"') }
+        assertEquals(MvpToolCatalog.ALL.map { it.name }, enumerated)
+        // The defect this change removes, stated as a negative: the four-character string
+        // "null" is not a member of the decodable set.
+        assertFalse(enumerated.contains("null"))
     }
 
     // ---------------------------------------------------------------- fail-closed
@@ -106,6 +142,21 @@ class LlamaServerInferenceTest {
         assertEquals(ErrorType.AI_ERROR, thrown.error.type)
         assertEquals("L3", thrown.error.layer)
         assertContains(thrown.error.internalDetail, "llama-server unreachable")
+    }
+
+    @Test
+    fun `a schema the server refuses fails closed - never a silently unconstrained decode`() {
+        // Probed live (ADR-033 D1): llama-server answers an unrecognized json_schema with a hard
+        // HTTP 400 rather than dropping the grammar and decoding unconstrained. The engine maps
+        // any non-2xx onto a throw (→ structured AI_ERROR at the provider seam), so a schema the
+        // decoder cannot honour produces NO intent at all — never an ungrammared one.
+        val body = """{"error":{"code":400,"message":"Unrecognized schema: ..."}}"""
+        val (baseUrl, server) = serve(400, body)
+        server.use {
+            val engine = LlamaServerInference(baseUrl = baseUrl)
+            val thrown = assertFailsWith<IllegalStateException> { engine.run("p") }
+            assertContains(thrown.message!!, "HTTP 400")
+        }
     }
 
     @Test

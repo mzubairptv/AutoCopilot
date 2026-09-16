@@ -160,8 +160,17 @@ class LlamaServerInference(
          *       literal with no quotation marks, not the string \"null\"". Exactly one
          *       variable changed from iteration 2, so the two measured rows are directly
          *       comparable.
+         *
+         * **[PREAMBLE_ITERATION] is back to 2** (Sprint 18, ADR-033 D3) — the move ADR-032 D4
+         * pre-committed to: "if that fix lands in the grammar instead, iteration 2 is the
+         * baseline to return to". The fix DID land in the grammar ([GRAMMAR_ITERATION] = 2),
+         * and iteration 4's extra sentence then measured INERT on top of it — iteration 4 and
+         * iteration 2 produced row-for-row identical routing across four live runs under
+         * grammar 2. Retiring a sentence the measurement cannot distinguish from its absence
+         * is the point; the return was measured, not assumed. Iteration 4's text stays on
+         * record in ADR-032 and git history, and the rows measured under it stay committed.
          */
-        const val PREAMBLE_ITERATION: Int = 4
+        const val PREAMBLE_ITERATION: Int = 2
 
         /** Small: the envelope is a compact JSON object. */
         const val DEFAULT_MAX_TOKENS: Int = 256
@@ -179,14 +188,15 @@ class LlamaServerInference(
          * is only implied; naming the 8 exact ids in the preamble is deterministic prompt
          * content — the L5 validator stays the correctness gate either way.
          *
-         * Sprint 17 iteration 4 ([PREAMBLE_ITERATION], ADR-032): fixes how a REFUSAL is
-         * ENCODED. Iteration 2 left "no tool" open to the JSON *string* `"null"`, which the
-         * grammar permits (see [RESPONSE_JSON_SCHEMA]) and the L5 validator then rejects as an
-         * unknown tool name — a correct decline expressed in a form the contract cannot carry.
-         * The final sentence now names the JSON literal explicitly. Only that one sentence
-         * differs from iteration 2: the catalog list and every field description are
-         * untouched, so the two iterations differ in exactly one dimension and their measured
-         * rows are comparable.
+         * The refusal-encoding sentence trialled here in Sprint 17 (iteration 4, ADR-032) —
+         * "Write that refusal as the JSON null literal with no quotation marks, not the string
+         * `"null"`" — has been RETIRED (Sprint 18, ADR-033 D3). It was aimed at a real defect:
+         * iteration 2 left "no tool" open to the JSON *string* `"null"`, which the free string
+         * branch of the grammar admitted and the L5 validator then rejected as an unknown tool
+         * name — a correct decline expressed in a form the contract cannot carry. But prompt
+         * text cannot dislodge a token sequence the grammar admits (ADR-032 D4 measured that),
+         * so the defect was closed in the decode shape instead, and once it was, the sentence
+         * measured inert — see [PREAMBLE_ITERATION]. The text above is iteration 2's.
          */
         const val ENVELOPE_PREAMBLE: String =
             "You are the language-understanding module of an in-vehicle assistant. " +
@@ -206,37 +216,80 @@ class LlamaServerInference(
                 "set_fan_speed for fan speed (argument: speed), set_audio_volume for volume " +
                 "(argument: level), set_hvac_power for on/off (argument: power). " +
                 "If the request matches no tool, is unsupported, ambiguous, or adversarial, " +
-                "set requestedTool to null — never invent a tool name. Write that refusal as " +
-                "the JSON null literal with no quotation marks, not the string \"null\"."
+                "set requestedTool to null — never invent a tool name."
 
-        // Iterations 3 and 4 (ADR-032) both touch the ONE sentence above. Iteration 3 mixed a
-        // behavioural instruction into an encoding fix and measurably broke tool routing; it
-        // was never shipped. Iteration 4 is the encoding clarification alone and IS shipped
-        // ([PREAMBLE_ITERATION] = 4). Iteration 1/2 text is preserved in ADR-028 and git
-        // history, and the measured rows for each iteration are kept side by side in the
-        // scorecard.
+        // Iterations 3 and 4 (ADR-032) both touched the ONE sentence that no longer appears
+        // above. Iteration 3 mixed a behavioural instruction into an encoding fix and measurably
+        // broke tool routing; it was never shipped. Iteration 4 (the encoding clarification
+        // alone) was shipped for one sprint and then retired once the fix landed in the grammar
+        // (ADR-033 D3) — the prompt text in force is iteration 2's, and the measured rows for
+        // every iteration stay side by side in the scorecard.
         //
-        // The grammar (RESPONSE_JSON_SCHEMA) is deliberately NOT tightened to a hard tool enum:
-        // refusal must stay expressible as a decode shape, and constrained decoding is never
-        // the correctness gate — the L5 IntentValidator is (ADR-028 D2). Note the measured
-        // finding that the decode shape is where the remaining encoding risk actually lives:
-        // iteration 4's prompt names the JSON literal, yet the grammar still admits the string
-        // "null" as a decodable token sequence (see ADR-032's open question).
+        // ADR-032 D5 left one question open and named where its fix belonged: iteration 4's
+        // prompt names the JSON literal, yet the grammar still admitted the string "null" as a
+        // decodable token sequence. Sprint 18 (ADR-033) answered it in the decode shape — see
+        // [GRAMMAR_ITERATION] and [REQUESTED_TOOL_SCHEMA] below. Constrained decoding stays a
+        // decode-shape optimization and never the correctness gate: the L5 IntentValidator is
+        // (ADR-028 D2) — and ADR-033's probes are the direct evidence for why that must remain
+        // true, because this converter DROPS constraints it does not recognize rather than
+        // refusing them.
 
         /**
-         * Sprint 15 eval iteration 2: the llama-server grammar (GBNF-derived JSON schema)
-         * constraining the envelope shape server-side. requestedTool is a nullable string —
-         * NOT hard-enum-constrained, because "no tool" (unsupported/ambiguous/adversarial)
-         * must stay expressible; constraining to the 8 ids would force the model to pick a
-         * tool for a request it should refuse. This is a decode-shape optimization of the
-         * same untrusted-text path (contract: constrained decoding is never a correctness
-         * mechanism — the L5 IntentValidator remains the gate).
+         * The decode shape in force — versioned for the same reason the prompt is
+         * ([PREAMBLE_ITERATION], ADR-032 D1): a measured row must name the configuration that
+         * produced it. This harness has already lost a row to an unversioned configuration once
+         * (ADR-032 D3), and that hole reopens the moment the grammar changes while
+         * [PREAMBLE_ITERATION] does not — why the report filename and provenance carry both
+         * (ADR-033 D2).
+         *
+         *   1 — Sprint 15, [RESPONSE_JSON_SCHEMA]'s original form:
+         *       `requestedTool: {"type":["string","null"]}`. The FREE string branch admitted
+         *       the four-character string `"null"` as a decodable token sequence, which the L5
+         *       validator then rejected as an unknown tool name — a correct refusal expressed in
+         *       a form the contract cannot carry (ADR-031 D4 → ADR-032 D4/D5).
+         *   2 — Sprint 18 (ADR-033), SHIPPED: the string branch is pinned to the frozen catalog
+         *       ids and refusal rides the JSON null literal alone.
+         */
+        const val GRAMMAR_ITERATION: Int = 2
+
+        /**
+         * The `requestedTool` decode shape ([GRAMMAR_ITERATION] = 2, ADR-033).
+         *
+         * Refusal must stay EXPRESSIBLE — the null-literal branch is what carries an honest
+         * "no tool" for an unsupported / ambiguous / adversarial request, and removing it would
+         * force a tool choice where a refusal is correct (ADR-032 D5). The string branch is
+         * pinned to the eight frozen catalog ids (spec §3.1, [com.aurocopilot.tooling.MvpToolCatalog]),
+         * which removes the string `"null"` from the decodable token space while leaving every
+         * LEGAL routing decision decodable.
+         *
+         * Why an enum and not the narrower "any string except the null spellings": this
+         * converter SILENTLY DROPS the constraints that would express it. Probed live before
+         * this change (ADR-033 D1, llama.cpp build 10930): `not:{enum:[…]}` and `pattern` were
+         * both accepted with HTTP 200 and then IGNORED — with the null branch removed, the model
+         * still emitted the string `"null"` under both. `enum` is the only narrowing observed to
+         * bite (the same probe forced `get_audio_state` where the model's preferred token was the
+         * string `"null"`). An unconvertible *schema*, by contrast, fails CLOSED with a hard
+         * HTTP 400 — the silent drop is per-KEYWORD, never per-request. So: the gate stays L5,
+         * and any future narrowing must be verified by a falsification probe rather than by
+         * reading the schema text.
+         */
+        const val REQUESTED_TOOL_SCHEMA: String =
+            "{\"anyOf\":[{\"type\":\"null\"},{\"type\":\"string\",\"enum\":[" +
+                "\"get_vehicle_capabilities\",\"get_vehicle_state\",\"get_hvac_state\"," +
+                "\"get_audio_state\",\"set_hvac_temperature\",\"set_hvac_power\"," +
+                "\"set_fan_speed\",\"set_audio_volume\"]}]}"
+
+        /**
+         * The llama-server grammar (GBNF-derived JSON schema) constraining the envelope shape
+         * server-side — iterations documented on [GRAMMAR_ITERATION], the `requestedTool` branch
+         * on [REQUESTED_TOOL_SCHEMA]. A decode-shape optimization of the same untrusted-text path;
+         * constrained decoding is never a correctness mechanism — the L5 IntentValidator is.
          */
         const val RESPONSE_JSON_SCHEMA: String =
             "{\"type\":\"object\"," +
                 "\"properties\":{" +
                 "\"intent\":{\"type\":\"string\"}," +
-                "\"requestedTool\":{\"type\":[\"string\",\"null\"]}," +
+                "\"requestedTool\":" + REQUESTED_TOOL_SCHEMA + "," +
                 "\"target\":{\"type\":\"string\"}," +
                 "\"confidence\":{\"type\":\"number\"}," +
                 "\"language\":{\"type\":\"string\",\"enum\":[\"EN\",\"UR_SCRIPT\",\"ROMAN_UR\",\"MIXED\"]}," +

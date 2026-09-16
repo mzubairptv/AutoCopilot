@@ -11,10 +11,12 @@ Everything here serves the **real-SLM rung**: the base instruct model bound at t
   `docs/evaluation/MODEL_SELECTION_SCORECARD.md` (Sprint 17, ADR-031), but roadmap §30.7 is
   per-candidate: one measured candidate is evidence, not a selection, so the scorecard's
   selection cell stays `OPEN — MODEL BENCHMARK`.
-- **Prompt:** versioned like the model. The preamble in force is
-  `LlamaServerInference.PREAMBLE_ITERATION` (ADR-032); the eval report records it in
-  provenance *and* carries it in its filename, so numbers taken under two prompt iterations
-  can never be confused or silently overwritten.
+- **Prompt and decode shape:** both versioned like the model. The preamble in force is
+  `LlamaServerInference.PREAMBLE_ITERATION` (ADR-032) and the grammar in force is
+  `LlamaServerInference.GRAMMAR_ITERATION` (ADR-033); the eval report records both in provenance
+  *and* carries both in its filename, so numbers taken under two configurations can never be
+  confused or silently overwritten — a decode-shape change moves the decodable token space
+  without touching the prompt, so one axis in the name was not enough (ADR-033 D4).
 
 ## Running the bound model
 
@@ -48,9 +50,9 @@ Everything here serves the **real-SLM rung**: the base instruct model bound at t
 
 4. **Run the scored eval harness** and feed the resulting JSON into
    `docs/evaluation/MODEL_SELECTION_SCORECARD.md`. It writes
-   `build/eval/slm_eval_<model>_iter<N>.json` — the filename names the model measured *and*
-   the prompt iteration it was measured under, so neither a model swap nor a preamble edit can
-   overwrite another row's numbers:
+   `build/eval/slm_eval_<model>_iter<N>_grammar<M>.json` — the filename names the model measured,
+   the prompt iteration it was measured under *and* the grammar iteration that decoded it, so neither
+   a model swap, a preamble edit nor a decode-shape change can overwrite another row's numbers:
 
    ```bash
    ./gradlew :app:installDist
@@ -63,6 +65,29 @@ Everything here serves the **real-SLM rung**: the base instruct model bound at t
 Everything is localhost-only (ADR-005): llama-server is a local process, the adapter has no
 native dependency, and there is no remote fallback anywhere — an unreachable engine fails
 CLOSED with a structured AI_ERROR.
+
+## Verifying a grammar narrowing (falsification probes)
+
+The `json_schema` field is **not self-verifying**. llama-server *silently ignores* schema keywords it
+does not recognize, answering HTTP 200 as though it had honoured them — ADR-033 D1 probed exactly
+that: `not` and `pattern` were both dropped, while `enum` was enforced. (An unrecognized *schema*,
+by contrast, is a hard HTTP 400, so the fail-closed guarantee is per schema, not per keyword.) Any
+narrowing must therefore be verified by **falsification**, not by reading the schema text:
+
+1. Build a request body exactly as `LlamaServerInference` sends it — top-level `json_schema`, the
+   real preamble, `temperature: 0.0` — and choose an utterance on which you expect the forbidden
+   answer (to test the refusal encoding: an unsupported request such as "turn on the interior
+   lights", where the model wants to decline).
+2. Send the candidate schema. A literal `null` in the output proves **nothing yet**: an unconstrained
+   decode could have produced it too.
+3. **Remove the permissive branch** and send it again — for `requestedTool`, drop the `null`
+   alternative. Only a constraint that actually *bites* can stop the forbidden token here; an ignored
+   keyword lets the model emit it. Under iteration 2 the `enum` forced a catalog id where the string
+   `"null"` had been the model's preference, and `not`/`pattern` both let the string through.
+4. Record the probe in the ADR that ships the narrowing.
+
+The L5 `IntentValidator` stays the correctness gate either way (ADR-028 D2): a silently dropped
+keyword must never be the reason a bad intent becomes a command.
 
 ## Not here anymore: the SFT / notebook track
 

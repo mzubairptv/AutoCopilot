@@ -207,6 +207,21 @@ class ToolProtocolIntegrationTest {
     }
 
     @Test
+    fun `the string "null" from the model is an unknown tool - the grammar is not the gate`() {
+        // Sprint 18 (ADR-033): the decode shape now makes the four-character string "null"
+        // undecodable for requestedTool. But that ADR's live probes show this converter SILENTLY
+        // DROPS constraints it does not recognize, so the decode shape is a decode-shape
+        // optimization and never the correctness gate (ADR-028 D2). If the string arrives anyway
+        // — a dropped constraint, a different engine, a different prompt path — it must fail
+        // closed here, exactly like any other name the catalog does not have.
+        val intent = slm.intent("null")
+        val rejected = validator.validate(intent) as IntentValidationResult.Rejected
+        assertEquals(IntentState.REJECTED, rejected.intent.state)
+        // Nothing reached policy or the vehicle: no command was minted for the refusal.
+        assertEquals(8, tools.all.size)
+    }
+
+    @Test
     fun `schema violation terminates at validation as INVALID`() {
         val intent = slm.intent(
             toolName = "set_hvac_temperature",

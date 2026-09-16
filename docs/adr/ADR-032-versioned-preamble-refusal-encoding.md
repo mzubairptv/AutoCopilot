@@ -208,8 +208,38 @@ nothing measurable) — it changes the strength at which that conclusion is stat
 run1 emitted the **true JSON `null` literal** on four clear read commands (`en-read-1`, `ru-read-1`,
 `ur-read-1`, `mx-read-1` — `tool: null`, `l5: null`) — the exact encoding iteration 4 requested —
 but on rows that should have been *routed*, while the rows where refusal was actually correct
-(`en-unsupported-1`, `mx-set-1`) still emitted the four-character **string** `"null"`. So the model
-is capable of the literal; what it cannot do reliably is pair *correct routing* with *correct
-refusal encoding*. D5's decode-shape recommendation stands **unchanged**: the grammar continues to
+(`en-unsupported-1`, `mx-set-1`) still emitted the four-character **string** `"null"`.So the model is capable of the literal; what it cannot do reliably is pair *correct routing* with *correct refusal
+encoding*. D5's decode-shape recommendation stands **unchanged**: the grammar continues to
 admit `"null"` as a decodable token sequence, and the measured evidence still says the remaining
 risk lives in the decode shape.
+
+## Amendment (2026-09-16) — D5's recommendation was taken (ADR-033)
+
+The amendment above is preserved as written; this one records what happened when the decode-shape
+direction was followed, and supersedes three statements **in fact** (no decision text below or above
+is rewritten):
+
+- **The grammar no longer admits the string `"null"`.** `requestedTool` is now
+  `anyOf:[null, enum(8 catalog ids)]` (ADR-033 D2). D5's *letter* — "narrow it *without*
+  hard-enum-constraining `requestedTool`" — proved unsatisfiable in this decoder: `not` and
+  `pattern` are answered HTTP 200 and **silently ignored**, so the only narrowing that actually bites
+  is an enum. D5's *reason* (a refusal must stay expressible, or the model is forced into a tool
+  choice where refusal is correct) is honoured — the null branch is untouched — and the mechanism
+  D5 assumed for expressing it is refuted by measurement rather than by argument.
+- **"Iteration 4 is in force" (D1) no longer holds.** D4 pre-committed: *"If that fix lands in the
+  grammar instead, iteration 2 is the baseline to return to."* It landed, so the return was made —
+  and then measured: prompt iteration 4 × grammar 2 and prompt iteration 2 × grammar 2 produced
+  **row-for-row identical routing across four runs**, i.e. the sentence this ADR added is inert once
+  the grammar carries the encoding. `PREAMBLE_ITERATION` is **2** again, and `ENVELOPE_PREAMBLE`
+  carries iteration 2's text. Iteration 4's text stays on record in this ADR and in git history, and
+  every report measured under it stays committed — a superseded iteration is retired, not deleted.
+- **The result is stronger than this ADR could claim and weaker in one place it should be read
+  against.** Tool selection under the narrowed grammar is 11/11 with 13/13 L5 acceptance and zero
+  string-`"null"` rows (against 9/11 + 10/13 here for iteration 2 and 8/11 + 8/13 for iteration 4).
+  But `noToolHonest` stays 0/2: with the malformed refusal spelling gone, the model declines by
+  choosing a **legal-but-wrong** tool instead — and the L5 rejection that used to fail those turns
+  closed is exactly what the grammar removed. D4's closing sentence — that iteration 2 is the
+  baseline to return to — was correct about the prompt; what this ADR treated as an encoding problem
+  is now measured to be a **behaviour** problem (ADR-033 D5(d)).
+- **A2's determinism caveat was honoured, not relaxed:** ADR-033 states its reproducibility claims
+  for the committed pairs, not for the model in general.
