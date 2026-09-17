@@ -15,9 +15,11 @@
   boundary, wire shape, module dependency edge, dependency set or test count changes here. A rung
   that turns out to need one stops and brings an ACR to the human first (freeze §15).
 - **Amended 2026-09-21 (ADR-037):** rung 21 is EXPANDED to carry the L4 conversation write path and
-  the Phase 0.5 §20 persistence control as its **first, landed half**; the interactive-shell work
-  listed below remains its remainder and **nothing is renumbered**. Recorded here rather than by
+  the Phase 0.5 §20 persistence control, and the whole rung is now **LANDED** — its original
+  interactive-shell scope (accept/deny through the one §13.2 authority, error surface, language
+  indicator) landed in the same sprint. **Nothing is renumbered.** Recorded here rather than by
   silently doing a different rung (D12) — the ladder omitted the write path it should have carried.
+  Its device proof remains deferred to rung 27, which is expected and is what D3's protocol is for.
 - **Source:** this record
 
 ## Background
@@ -68,7 +70,7 @@ amending this record — not by quietly doing a different rung.
 
 | Rung | Name | Closes gap | One-line scope | Evidence it must produce |
 |---|---|---|---|---|
-| **21** | Interactive shell + the memory write path | 5, and the write path ADR-035 D7 named | **Landed half (ADR-037):** the conversation write path (both speakers, every completed turn, once per channel) + independent §20 persistence controls that default to REVOKED, so a granted scope is what makes state survive a restart. **Remaining:** accept/deny on the `CONFIRMATION REQUIRED` state, error surface, response-language indicator | `./gradlew test` (851) + `:aaos-shell:compileDebugKotlin` for the landed half; the §13.2 loop completed through the UI on the mock rung for the rest. Device proof of the control surface DEFERRED to rung 27 |
+| **21** | Interactive shell + the memory write path | 5, and the write path ADR-035 D7 named | **LANDED (ADR-037):** the conversation write path (both speakers, every completed turn, once per channel); independent §20 persistence controls that default to REVOKED, so a granted scope is what makes state survive a restart; accept/deny on the `CONFIRMATION REQUIRED` state submitting WORDS through the one §13.2 authority; the error surface (a write that did not happen, and a store that could not be READ — with erase-and-rebind recovery, closing ADR-035 N7); and a language indicator derived from the last reply | `./gradlew test` (868) + `:aaos-shell:compileDebugKotlin`. The §13.2 loop is driven through the same entry point the button calls; **no test presses a button** and the emulator was not run, so the on-device proof is DEFERRED to rung 27 |
 | **22** | Ship-and-prove infrastructure | 6 | `androidTest` harness + first on-device proof of the shell on the mock rung; release packaging (build types, signing, R8, version off `0.1.0-sprint16`) rides along as a mechanical track | harness committed; `assembleRelease` green under R8; `connectedDebugAndroidTest` on the emulator **or a recorded deferral** (D3) |
 | **23** | Retrieval engine | 3 | Real embeddings + a `Reranker` implementation behind the existing ports, **benchmark-first** | `./gradlew test` + a committed benchmark report; the scorecard's embedding/reranker cells stay **OPEN** (D6) |
 | **24** | At-rest encryption | 4 | A real cipher behind `AtRestEncryptionProvider`, wired into the Sprint-20 durable path; the fail-open placeholder stops being a production binding | `./gradlew test` incl. round-trip **under encryption** and a fail-closed wrong-key/tamper test; Keystore binding deferred (D3) |

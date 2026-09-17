@@ -234,7 +234,10 @@ provided.
 
 **The shell has no recovery path for an unreadable store.** A corrupt snapshot makes a durable store
 throw from its constructor, which on the device happens during `onCreate` — fail-closed by design
-(D5), but with no user-visible recovery (there is no "reset memory" affordance). On-device behaviour
+(D5), but with no user-visible recovery (there is no "reset memory" affordance). *(**Closed by ADR-037**:
+the shell catches the construction failure, falls back to the in-memory rung, states the failure, and
+offers an explicit erase-and-rebind through `AuroCopilotGraph.clearMemoryDirectory`. The store keeps
+its fail-closed behaviour — only the shell stops bricking.)* On-device behaviour
 is **UNVERIFIED**: the device rung has never been run (see the host constraints in the Sprint 19
 record — multi-GB models plus an AAOS emulator do not fit in 7.4 GB of RAM).
 

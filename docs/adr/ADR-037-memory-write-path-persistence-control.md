@@ -203,8 +203,48 @@ the stored-turn count, and a Clear action.
 ADR-036's ladder omitted the write path entirely; rung 21 was *"interactive shell: accept/deny +
 error surface + language indicator"*. Per this record's own governance (*"new gaps found mid-ladder
 are added by amending this record, not by silently inserting work"*), ADR-036 is amended: **rung 21
-gains the write path and the §20 persistence control as its first half**, and keeps the interactive
-shell work as its remainder. Nothing is renumbered — rungs 22–28 are untouched.
+gains the write path and the §20 persistence control as its first half**, and keeps the interactive shell work as its remainder. Nothing is renumbered — rungs 22–28 are untouched.
+
+### D9 — The accept/deny control submits WORDS, not verdicts
+
+The shell's confirm/deny buttons call `processConfirmation` with the literal `"yes"`/`"no"` — the
+same inputs a typed or spoken answer produces — so the button cannot be a second approval route.
+Everything the §13.2 machine enforces therefore still applies to a press: the closed exact-match
+classifier, the consume-once registry, and the re-drive from policy (never straight to execution).
+The prompt is `UiConfirmationPrompt(toolName, argumentsSummary)` — **display-only by construction**,
+because it has no field for a correlation id. The token stays in the shell, which is the only layer
+that can submit it, so the L1 surface is *structurally* unable to synthesize an approval rather than
+merely choosing not to. This is ADR-027's *one §13.2 authority per graph, both channels* carried to
+the UI: a press is an affordance for a confirmation, not a capability of its own.
+
+### D10 — The error surface states a failure and offers the one action that fixes it
+
+Two failures reach the driver, and neither is swallowed:
+
+- **A write that did not happen.** `ConversationRecorder.lastWriteFailure` → the surface says which
+turn was not saved and the exception class. The command still ran and its verification is unchanged
+(D5).
+- **A store that could not be READ.** ADR-035 D5 makes an undecodable payload fatal at construction,
+by design, so a wiped history never presents as a fresh install — but that also made an unreadable
+snapshot an app that cannot start, which ADR-035 N7 recorded as a limit (*"the shell has no recovery
+path for an unreadable store"*). The shell now catches that failure, falls back to the in-memory
+rung, states the failure, and offers **erase-and-rebind** through
+`AuroCopilotGraph.clearMemoryDirectory`. **N7 is closed.**
+
+The recovery is deliberately explicit (a driver action, never an automatic repair) and it lives in
+`:app`, not the shell: the caller names a directory, never a file name or a store id, so the engine
+choice and the store ids stay where they belong. As everywhere else in this sprint, the reported
+`cause` is an exception CLASS name — an exception message could carry stored user content, and §22's
+never-log list governs what the platform shows, not only what it writes to a log.
+
+### D11 — The language indicator reports the register the pipeline actually chose
+
+Derived from the LAST REPLY's `language` (the §29 register priority of request → conversation →
+fallback is the pipeline's to apply, and `TurnResponse` already carries its result), and it says
+`auto (no turn yet)` before the first turn rather than naming a register nothing has selected yet.
+No new state: it renders from the conversation the surface already has. The wording lives in a pure
+function outside Compose, next to `verificationBadgeLabel`, so it is testable without a UI harness —
+the precedent Sprint 16 set for exactly this kind of rule.
 
 ## Impact
 
@@ -218,7 +258,12 @@ shell work as its remainder. Nothing is renumbered — rungs 22–28 are untouch
   `clear()`/`clearAll()` changed to erase-then-hold-nothing (D6).
 - **Changed in `:app`:** `AuroCopilotGraph` gains `memoryPersistence` (defaulting to all-revoked), the
   consent-gated storage binding, and `conversationRecorder`.
-- **Changed in `:ui` / `:aaos-shell`:** the §20 control surface, the stored count, and Clear.
+- **Changed in `:ui`:** `UiScreenState` gains `confirmation` (a display-only `UiConfirmationPrompt` with
+  no token field), `memoryError` and `memoryWriteFailure`; `UiStateMapper.map` takes them as optional
+  parameters, so existing call sites are untouched.
+- **Changed in `:aaos-shell`:** the §20 control surface (stored count + Clear), the accept/deny
+  controls on a pending confirmation, the error surface with its erase-and-rebind action, and the
+  language indicator — each label a pure function outside Compose so the wording rules are unit-tested.
 - **Unchanged:** every frozen boundary, every wire shape, every module dependency edge, the §28 demo,
   the eval harness and the scorecard. No new module edge was needed: consent enforcement lives in
   `:memory`, the producer in `:agent`, and the wiring in `:app`.
@@ -241,10 +286,20 @@ persisting only when a driver grants a scope.
 | Revoking a scope resurrects stale history into the session | Deliberate and documented: view is not persistence (§20 grants view), and nothing is *written* while revoked |
 | An ungranted scope gets persisted by a future caller | D1 — absent/unknown ⇒ `false` by construction; the ladder's default is fail-closed |
 
-**Validation:** `./gradlew test` — **851 tests, 0 failures, 0 errors**. Sprint 20 recorded 833; this
-sprint adds `MemoryPersistenceGateTest` (`:memory` 80 → 91), `ConversationRecorderTest` (`:agent`
-192 → 197) and `MemoryWritePathWiringTest` (`:app` 42 → 50), and revises the storage-rung suite where
-`clear()` changed shape, so the net is not simply the sum of the new files.
+**Validation:** `./gradlew test` — **868 tests, 0 failures, 0 errors** (858 across the JVM modules +
+10 in `:aaos-shell`), plus `:aaos-shell:compileDebugKotlin`.
+
+**A correction about that number, because the first two figures this sprint published were wrong.**
+Counts taken only from `*/build/test-results/test/` **exclude `:aaos-shell`**, whose unit tests land
+in `testDebugUnitTest/` because it is an AGP application module. Measured properly, plain
+`./gradlew test` DOES run them (verified by deleting the results directory and re-running — it
+reappears). So the honest series is: Sprint 20 **833** (JVM only, as ADR-035 published it) → this
+sprint's write path **857** = 851 JVM + 6 shell → this sprint's remainder **868** = 858 JVM + 10
+shell. The interim figures "851" (in this record's earlier text and in commit `00e13df`'s message)
+and the earlier "833" are JVM-only counts, not total gates; the totals above are the numbers to
+quote. Per suite, the JVM deltas are `:memory` 80 → 91, `:agent` 192 → 197, `:app` 42 → 54 (the
+confirmation-loop suite), `:ui` 7 → 10, and `:aaos-shell` 6 → 10 (the label tests). The storage-rung
+suite was also revised where `clear()` changed shape, so the net is not the sum of the new files.
 `:aaos-shell:compileDebugKotlin` passes, which is the empirical confirmation that the shell can name
 `:memory` types through the `:ui` → `:agent` `api` chain (the correction ADR-035 now carries), and the
 `ModuleBoundaryTest` guards — including `:memory`'s pure-Kotlin/dependency pin and the `android.car`
@@ -269,9 +324,11 @@ vocabulary:
   gates are green on the reconciled result; the reconciliation is described in Background so no
   reader has to reconcile the history from the diff.
 
-**Not claimed.** Nothing here is device-proven: there are no instrumented tests and the emulator was
-not run, so the L1 control surface is compile-verified only and its on-device proof is **DEFERRED to
-rung 27** per ADR-036 D3. Vehicle memory gets the gate but **no producer** — §14's *"current discovery
+**Not claimed.** Nothing here is device-proven: there are no instrumented tests anywhere in the
+repository and the emulator was not run, so the L1 control surface is compile-verified and its
+LABELS are unit-tested, but its on-device behaviour is unproven — **DEFERRED to rung 27** per
+ADR-036 D3. In particular, no test presses a button: `ConfirmationLoopWiringTest` drives the same
+entry point the button calls, which is the closest this host can get to the press itself. Vehicle memory gets the gate but **no producer** — §14's *"current discovery
 wins"* leaves the refresh/ownership question open, and it is a later rung's decision, not this one's.
 The preference write path remains the consent surface's to call (Phase 0.4 §13: the agent proposes,
 never performs), and no proposal generator was built — that is SLM/intent work and stays

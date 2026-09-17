@@ -318,6 +318,26 @@ class AuroCopilotGraph(
 
     companion object {
 
+        /**
+         * Sprint 21 (ADR-037): erases every stored payload in a durable-memory [directory] — the
+         * recovery action for the state ADR-035 D5 deliberately makes fatal.
+         *
+         * D5 is right that a store must not start empty over an undecodable payload (a wiped
+         * history must never present as a fresh install), but that left an unreadable snapshot as
+         * an app that cannot start at all — the gap ADR-035 N7 recorded as "the shell has no
+         * recovery path". This is that path, and it lives here rather than in the shell because
+         * the composition root owns the engine choice and the store ids: the caller names only a
+         * directory, never a file name or a [MemoryStoreId].
+         *
+         * @return the number of stores erased
+         */
+        fun clearMemoryDirectory(directory: java.nio.file.Path): Int {
+            val storage = FileMemoryStorage(directory)
+            val present = storage.stores()
+            present.forEach { storage.delete(it) }
+            return present.size
+        }
+
         /** Fixture-grade knowledge corpus (scenarios 13/16). Honest labels: demo-authored. */
         val DEFAULT_KNOWLEDGE_DOCUMENTS: List<RawDocument> = listOf(
             RawDocument(

@@ -8,12 +8,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.aurocopilot.agent.conversation.PendingConfirmation
 import com.aurocopilot.app.AuroCopilotGraph
 import com.aurocopilot.app.demo.DemoSlmScripts
+import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.memory.MemoryPersistenceSettings
 import com.aurocopilot.memory.MemoryStoreId
 import com.aurocopilot.tooling.CommandResult
+import com.aurocopilot.ui.UiMemoryError
 import com.aurocopilot.ui.UiStateMapper
 import com.aurocopilot.vehicleintegration.aaos.aaosVehicleAdapterFromContext
 import java.util.UUID
@@ -63,6 +66,26 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     private val memoryPersistence = MemoryPersistenceSettings()
 
+    /**
+     * Sprint 21 (ADR-037): the §13.2 pending confirmation this shell is holding, and the register
+     * of the turn that asked for it.
+     *
+     * The token stays HERE and never enters the presentation state, so the L1 surface can only
+     * *ask*: the answer is submitted through the one §13.2 authority as the same words a typed or
+     * spoken answer uses, and the registry's consume-once rule still applies. A control that
+     * synthesized its own "user approved" signal would be an out-of-band authorization route —
+     * the exact class of thing §13.2 correlation exists to prevent (ADR-027).
+     */
+    private var pending: PendingConfirmation? = null
+    private var pendingLanguage: Language? = null
+
+    /**
+     * Sprint 21 (ADR-037): non-null when the durable store could not be READ and the graph fell
+     * back to the in-memory rung. The failure is stated to the driver rather than swallowed, and
+     * carries the recovery action (see [resetStoredMemory]).
+     */
+    private var memoryError: UiMemoryError? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -77,15 +100,7 @@ class AuroCopilotActivity : ComponentActivity() {
         // reaches :app through `implementation(project(":app"))`, so :memory is not on this
         // module's compile classpath and naming its port here would widen the dependency
         // graph for no benefit. The composition root picks the engine (freeze principle 10).
-        val g = AuroCopilotGraph(
-            adapter = aaosVehicleAdapterFromContext(this, ShellPermissionState),
-            permissions = ShellPermissionState,
-            modelScript = DemoSlmScripts.standard(),
-            memoryDirectory = filesDir.resolve("l4-memory").toPath(),
-            memoryPersistence = memoryPersistence,
-        )
-        graph = g
-        session = g.textTurns.openSession()
+        bindGraph()
 
         // Render the control surface BEFORE the first turn, so what the app may record — and
         // how much it already holds — is visible at launch. That launch render is also where
@@ -99,9 +114,48 @@ class AuroCopilotActivity : ComponentActivity() {
                     onSend = { text -> submitUtterance(text) },
                     onTogglePersistence = { store, allowed -> setPersistence(store, allowed) },
                     onClearConversation = { clearConversation() },
+                    onConfirm = { answerConfirmation(CONFIRM_ANSWER) },
+                    onDeny = { answerConfirmation(DENY_ANSWER) },
+                    onResetMemory = { resetStoredMemory() },
                 )
             }
         }
+    }
+
+    /**
+     * Constructs the frozen graph on the REAL CarService rung, opting in to durable memory.
+     *
+     * Sprint 21 (ADR-037) error surface: ADR-035 D5 makes an undecodable payload FATAL at
+     * construction by design — a wiped history must never present as a fresh install — which also
+     * left an unreadable snapshot as an app that could not start (the gap ADR-035 N7 recorded).
+     * The STORE keeps its fail-closed behaviour; the SHELL refuses to brick. It falls back to the
+     * in-memory rung, states the failure, and offers the erase-and-rebind recovery action.
+     */
+    private fun bindGraph() {
+        val directory = filesDir.resolve(MEMORY_DIRECTORY_NAME).toPath()
+        val adapter = aaosVehicleAdapterFromContext(this, ShellPermissionState)
+        graph = try {
+            AuroCopilotGraph(
+                adapter = adapter,
+                permissions = ShellPermissionState,
+                modelScript = DemoSlmScripts.standard(),
+                memoryDirectory = directory,
+                memoryPersistence = memoryPersistence,
+            )
+        } catch (e: Exception) {
+            // The class name only: an exception message could carry stored content (Phase 0.5 §22).
+            memoryError = UiMemoryError(cause = e.javaClass.simpleName, recoverable = true)
+            AuroCopilotGraph(
+                adapter = adapter,
+                permissions = ShellPermissionState,
+                modelScript = DemoSlmScripts.standard(),
+                memoryDirectory = null,
+                memoryPersistence = memoryPersistence,
+            )
+        }
+        session = graph?.textTurns?.openSession()
+        pending = null
+        pendingLanguage = null
     }
 
     /** One turn through the production chain; result mapped into the L1 screen state. */
@@ -111,6 +165,10 @@ class AuroCopilotActivity : ComponentActivity() {
         uiScope.launch {
             val outcome = withContext(Dispatchers.Default) { g.textTurns.process(s, text) }
             visibleTurns += text to outcome.response
+            // A turn that did not ask for a confirmation clears any pending token, which mirrors
+            // the §13.2 registry's own consume-once state instead of tracking it separately.
+            pending = outcome.pendingConfirmation
+            pendingLanguage = outcome.response.language
             refreshScreen(outcome.result)
         }
     }
@@ -131,6 +189,45 @@ class AuroCopilotActivity : ComponentActivity() {
         refreshScreen(lastResult = null)
     }
 
+    /**
+     * Answers the §13.2 confirmation the control surface is showing.
+     *
+     * The answer is the WORD (`yes`/`no`), handed to the same closed-set classifier a typed or
+     * spoken answer goes through — including its replay protection and consume-once registry.
+     * Pressing Accept is therefore an affordance for a confirmation, never an approval channel of
+     * its own: nothing here can authorize what the classifier or the registry would have refused
+     * ([CONFIRM_ANSWER]/[DENY_ANSWER] are those exact words, not verdicts passed around the
+     * classifier).
+     */
+    private fun answerConfirmation(answer: String) {
+        val g = graph ?: return
+        val s = session ?: return
+        val awaiting = pending ?: return
+        uiScope.launch {
+            val outcome = withContext(Dispatchers.Default) {
+                g.textTurns.processConfirmation(s, answer, awaiting, pendingLanguage)
+            }
+            visibleTurns += answer to outcome.response
+            pending = null
+            pendingLanguage = null
+            refreshScreen(outcome.result)
+        }
+    }
+
+    /**
+     * Erases the durable directory and rebinds from scratch — the recovery action for a store that
+     * could not be read. It is deliberately explicit (a driver action, not an automatic repair):
+     * erasing stored memory must never happen silently, and ADR-035 D5's refusal to start empty is
+     * what makes the choice the driver's to make.
+     */
+    private fun resetStoredMemory() {
+        AuroCopilotGraph.clearMemoryDirectory(filesDir.resolve(MEMORY_DIRECTORY_NAME).toPath())
+        memoryError = null
+        visibleTurns.clear()
+        bindGraph()
+        refreshScreen(lastResult = null)
+    }
+
     /** Re-maps the L1 state from the visible turns + the live §20 control surface. */
     private fun refreshScreen(lastResult: CommandResult?) {
         val g = graph ?: return
@@ -142,6 +239,8 @@ class AuroCopilotActivity : ComponentActivity() {
             // §23's audit vocabulary is closed, so a non-fatal memory write failure has no audit
             // class to go to — the recorder exposes it and this surface is where it is disclosed.
             writeFailure = g.conversationRecorder.lastWriteFailure,
+            pendingConfirmation = pending,
+            memoryError = memoryError,
         )
     }
 
@@ -159,6 +258,17 @@ class AuroCopilotActivity : ComponentActivity() {
 
         /** Cap on the §20 "stored turns" read — the surface shows a count, not an export. */
         const val STORED_TURN_VIEW_LIMIT = 500
+
+        /** The durable-memory directory under the app's private files area (ADR-035 D6). */
+        const val MEMORY_DIRECTORY_NAME = "l4-memory"
+
+        /**
+         * The words the accept/deny controls submit. Canonical English because they are the
+         * classifier's inputs, not prose: `classifyConfirmation` accepts the closed set in every
+         * register, and the REPLY register comes from the turn that asked (pendingLanguage).
+         */
+        const val CONFIRM_ANSWER = "yes"
+        const val DENY_ANSWER = "no"
     }
 
     override fun onDestroy() {

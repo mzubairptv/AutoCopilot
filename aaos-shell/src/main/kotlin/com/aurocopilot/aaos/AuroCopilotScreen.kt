@@ -22,9 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.VerificationState
 import com.aurocopilot.memory.MemoryStoreId
 import com.aurocopilot.ui.UiCommandOutcome
+import com.aurocopilot.ui.UiConfirmationPrompt
+import com.aurocopilot.ui.UiMemoryError
 import com.aurocopilot.ui.UiMemoryScope
 import com.aurocopilot.ui.UiMemoryWriteFailure
 import com.aurocopilot.ui.UiScreenState
@@ -41,6 +44,9 @@ fun AuroCopilotScreen(
     onSend: (String) -> Unit,
     onTogglePersistence: (MemoryStoreId, Boolean) -> Unit,
     onClearConversation: () -> Unit,
+    onConfirm: () -> Unit,
+    onDeny: () -> Unit,
+    onResetMemory: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
 
@@ -48,6 +54,28 @@ fun AuroCopilotScreen(
 
         // Verification badge of the last command (the L1 "verification result" contract).
         VerificationBadge(state?.lastOutcome)
+
+        // Response-language indicator: which register the car is answering in, derived from the
+        // last reply because the pipeline picks the register per turn.
+        Text(
+            languageIndicatorLabel(state),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+
+        // Error surface (ADR-037): a memory problem is STATED, never swallowed.
+        MemoryErrorSurface(
+            error = state?.memoryError,
+            writeFailure = state?.memoryWriteFailure,
+            onResetMemory = onResetMemory,
+        )
+
+        // §13.2 affordance (ADR-037): present only while a confirmation is actually pending, so a
+        // button can never appear for a command the chain did not gate.
+        state?.confirmation?.let { prompt ->
+            ConfirmationControls(prompt = prompt, onConfirm = onConfirm, onDeny = onDeny)
+        }
 
         // Conversation surface — latest turns, bounded for glanceability.
         LazyColumn(
@@ -162,6 +190,114 @@ private fun MemoryControlSection(
         }
     }
 }
+
+/**
+ * The memory error surface (ADR-037): a READ failure that turned persistence off, and a WRITE
+ * failure that left one turn unsaved. Stated rather than swallowed, and the read failure offers
+ * the one action that fixes it.
+ */
+@Composable
+private fun MemoryErrorSurface(
+    error: UiMemoryError?,
+    writeFailure: UiMemoryWriteFailure?,
+    onResetMemory: () -> Unit,
+) {
+    if (error == null && writeFailure == null) return
+    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            error?.let { failure ->
+                Text(
+                    memoryErrorLabel(failure),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                if (failure.recoverable) {
+                    Button(
+                        onClick = onResetMemory,
+                        modifier = Modifier.padding(top = 8.dp).heightIn(min = 76.dp),
+                    ) {
+                        Text("Erase stored memory and restart")
+                    }
+                }
+            }
+            writeFailure?.let { failure ->
+                Text(
+                    "Not saved: " + failure.speaker.lowercase() + " turn (" + failure.cause + ")",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The accept/deny affordance for a pending §13.2 confirmation (ADR-037).
+ *
+ * Deliberately just two large buttons (~76dp, the AAOS touch-target rule) and nothing else: the
+ * surface ASKS, and the answer travels the same closed-set classifier a typed or spoken "yes"
+ * does — including its replay protection. There is no third action that could authorize anything
+ * the classifier would have refused.
+ */
+@Composable
+private fun ConfirmationControls(
+    prompt: UiConfirmationPrompt,
+    onConfirm: () -> Unit,
+    onDeny: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                confirmationPromptLabel(prompt),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Button(
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1f).heightIn(min = 76.dp),
+                ) {
+                    Text("Yes")
+                }
+                Button(
+                    onClick = onDeny,
+                    modifier = Modifier.weight(1f).heightIn(min = 76.dp),
+                ) {
+                    Text("No")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The response-language indicator's LABEL, as a pure function — outside Compose so it is
+ * unit-testable without a UI harness, like [verificationBadgeLabel].
+ *
+ * Before the first turn there is nothing to report, and it says exactly that instead of naming a
+ * register the pipeline has not chosen yet (§29: the request's register first, then the
+ * conversation's, then the fallback).
+ */
+internal fun languageIndicatorLabel(state: UiScreenState?): String {
+    val language = state?.conversation?.lastOrNull()?.reply?.language
+        ?: return "LANGUAGE — auto (no turn yet)"
+    return "LANGUAGE — " + when (language) {
+        Language.EN -> "English"
+        Language.ROMAN_UR -> "Roman Urdu"
+        Language.UR_SCRIPT -> "Urdu"
+        Language.MIXED -> "Mixed"
+    }
+}
+
+/** What the driver is being asked to confirm — the tool and its arguments, never the token. */
+internal fun confirmationPromptLabel(prompt: UiConfirmationPrompt): String =
+    "Confirm: " + prompt.toolName + " (" + prompt.argumentsSummary + ")"
+
+/** The read-failure wording. The cause is an exception CLASS name, never a message (§22). */
+internal fun memoryErrorLabel(error: UiMemoryError): String =
+    "Stored memory could not be read (" + error.cause + ") — persistence is off"
 
 /**
  * The verification badge's LABEL, as a pure function — deliberately outside Compose so the

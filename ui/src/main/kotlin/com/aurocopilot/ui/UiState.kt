@@ -1,6 +1,7 @@
 package com.aurocopilot.ui
 
 import com.aurocopilot.agent.conversation.ConversationRecorder
+import com.aurocopilot.agent.conversation.PendingConfirmation
 import com.aurocopilot.agent.respond.TurnResponse
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.ResponseMode
@@ -32,6 +33,18 @@ data class UiScreenState(
      * when no control is bound (the JVM demo, whose binding stays filesystem-free).
      */
     val memoryPersistence: List<UiMemoryScope> = emptyList(),
+    /**
+     * Sprint 21 (ADR-037): non-null while the last completed turn is WAITING on a §13.2
+     * confirmation and the surface holds its token. Drives the accept/deny affordance; the
+     * answer is submitted through the one §13.2 authority, never from here.
+     */
+    val confirmation: UiConfirmationPrompt? = null,
+    /**
+     * Sprint 21 (ADR-037): a memory-layer failure the driver must be told about — either a
+     * persisted write that did not happen or a store that could not be READ (in which case
+     * persistence is off and [UiMemoryError.recoverable] says whether an action exists).
+     */
+    val memoryError: UiMemoryError? = null,
     /** How many turns the conversation store currently holds — §20's "view" of stored data. */
     val storedTurns: Int = 0,
     /**
@@ -71,6 +84,33 @@ data class UiMemoryScope(
     val store: MemoryStoreId,
     val label: String,
     val allowed: Boolean,
+)
+
+/**
+ * The §13.2 confirmation AFFORDANCE (ADR-027 / ADR-037): what the driver is being asked to
+ * confirm.
+ *
+ * **Display-only by construction** — it carries what the prompt must SAY and never the
+ * correlation id. The token stays in the layer that can submit it, so the L1 surface is
+ * structurally unable to synthesize an approval: it can only ask, and the answer travels the
+ * same closed-set classifier a typed or spoken "yes" does (one §13.2 authority, ADR-027).
+ */
+data class UiConfirmationPrompt(
+    val toolName: String,
+    val argumentsSummary: String,
+)
+
+/**
+ * A memory-layer failure, as the L1 surface states it (ADR-037 D5, ADR-035 N7).
+ *
+ * @property cause the exception's class name, NEVER its message — a message could carry stored
+ *   user content, and Phase 0.5 §22's never-log list applies to what the platform displays too.
+ * @property recoverable true when this surface has an action that fixes it (erase the stored
+ *   memory and rebind); false when the driver can only be told.
+ */
+data class UiMemoryError(
+    val cause: String,
+    val recoverable: Boolean,
 )
 
 /** One visible exchange: the user's utterance and the assistant's deterministic reply. */
@@ -158,6 +198,8 @@ class UiStateMapper {
         persistence: Map<MemoryStoreId, Boolean> = emptyMap(),
         storedTurns: Int = 0,
         writeFailure: ConversationRecorder.WriteFailure? = null,
+        pendingConfirmation: PendingConfirmation? = null,
+        memoryError: UiMemoryError? = null,
     ): UiScreenState = UiScreenState(
         conversation = turns.map { (utterance, reply) ->
             UiConversationTurn(utterance = utterance, reply = UiReply.from(reply))
@@ -170,6 +212,10 @@ class UiStateMapper {
         memoryWriteFailure = writeFailure?.let {
             UiMemoryWriteFailure(speaker = it.speaker.name, cause = it.cause)
         },
+        confirmation = pendingConfirmation?.let {
+            UiConfirmationPrompt(toolName = it.toolName, argumentsSummary = it.argumentsSummary)
+        },
+        memoryError = memoryError,
     )
 
     /** Display label for a §20 scope — the user-facing name of the store, not its file name. */
