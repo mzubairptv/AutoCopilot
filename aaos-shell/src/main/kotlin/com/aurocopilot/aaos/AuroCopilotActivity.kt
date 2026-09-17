@@ -11,6 +11,9 @@ import androidx.compose.runtime.setValue
 import com.aurocopilot.app.AuroCopilotGraph
 import com.aurocopilot.app.demo.DemoSlmScripts
 import com.aurocopilot.domain.PermissionState
+import com.aurocopilot.memory.MemoryPersistenceSettings
+import com.aurocopilot.memory.MemoryStoreId
+import com.aurocopilot.tooling.CommandResult
 import com.aurocopilot.ui.UiStateMapper
 import com.aurocopilot.vehicleintegration.aaos.aaosVehicleAdapterFromContext
 import java.util.UUID
@@ -53,6 +56,13 @@ class AuroCopilotActivity : ComponentActivity() {
     private val visibleTurns = ArrayList<Pair<String, com.aurocopilot.agent.respond.TurnResponse>>()
     private val mapper = UiStateMapper()
 
+    /**
+     * Sprint 21 (ADR-037): the §20 persistence control this shell owns and the graph reads.
+     * Every scope starts REVOKED (Phase 0.5 §20 + the fail-closed invariant "missing
+     * authorization → DENY"): the app records nothing until the driver grants a scope here.
+     */
+    private val memoryPersistence = MemoryPersistenceSettings()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -60,19 +70,35 @@ class AuroCopilotActivity : ComponentActivity() {
         // CarService connection lazily per operation (no cached stale handle); the
         // android.car-free factory keeps every android.car type inside
         // :vehicle-integration (freeze principle 8).
+        //
+        // Sprint 20 (ADR-035): the shell is the app that must REMEMBER, so it opts in to
+        // durable memory by handing the graph a directory under the app's private files
+        // area. It passes a java.nio Path rather than a :memory type on purpose — the shell
+        // reaches :app through `implementation(project(":app"))`, so :memory is not on this
+        // module's compile classpath and naming its port here would widen the dependency
+        // graph for no benefit. The composition root picks the engine (freeze principle 10).
         val g = AuroCopilotGraph(
             adapter = aaosVehicleAdapterFromContext(this, ShellPermissionState),
             permissions = ShellPermissionState,
             modelScript = DemoSlmScripts.standard(),
+            memoryDirectory = filesDir.resolve("l4-memory").toPath(),
+            memoryPersistence = memoryPersistence,
         )
         graph = g
         session = g.textTurns.openSession()
+
+        // Render the control surface BEFORE the first turn, so what the app may record — and
+        // how much it already holds — is visible at launch. That launch render is also where
+        // a RESTART shows its restored turn count.
+        refreshScreen(lastResult = null)
 
         setContent {
             AuroCopilotTheme {
                 AuroCopilotScreen(
                     state = screenState,
                     onSend = { text -> submitUtterance(text) },
+                    onTogglePersistence = { store, allowed -> setPersistence(store, allowed) },
+                    onClearConversation = { clearConversation() },
                 )
             }
         }
@@ -85,8 +111,54 @@ class AuroCopilotActivity : ComponentActivity() {
         uiScope.launch {
             val outcome = withContext(Dispatchers.Default) { g.textTurns.process(s, text) }
             visibleTurns += text to outcome.response
-            screenState = mapper.map(visibleTurns.toList(), outcome.result)
+            refreshScreen(outcome.result)
         }
+    }
+
+    /** §20 grant/revoke for one scope. Takes effect on the NEXT write — the gate is live. */
+    private fun setPersistence(store: MemoryStoreId, allowed: Boolean) {
+        memoryPersistence.setAllowed(store, allowed)
+        refreshScreen(lastResult = null)
+    }
+
+    /**
+     * §20 "clear" for the conversation scope. Deletion is never gated by consent, so this
+     * works in every state — including with persistence revoked, which is exactly when a
+     * driver is most likely to want it.
+     */
+    private fun clearConversation() {
+        graph?.conversationStore?.clear()
+        refreshScreen(lastResult = null)
+    }
+
+    /** Re-maps the L1 state from the visible turns + the live §20 control surface. */
+    private fun refreshScreen(lastResult: CommandResult?) {
+        val g = graph ?: return
+        screenState = mapper.map(
+            turns = visibleTurns.toList(),
+            lastResult = lastResult,
+            persistence = memoryPersistence.snapshot().filterKeys { it in WIRED_SCOPES },
+            storedTurns = g.conversationStore.recentTurns(STORED_TURN_VIEW_LIMIT).size,
+            // §23's audit vocabulary is closed, so a non-fatal memory write failure has no audit
+            // class to go to — the recorder exposes it and this surface is where it is disclosed.
+            writeFailure = g.conversationRecorder.lastWriteFailure,
+        )
+    }
+
+    private companion object {
+        /**
+         * The §20 scopes this shell wires. `agent_checkpoint_store` is deliberately absent:
+         * nothing consumes a checkpoint yet (ADR-035 D7), so offering its toggle would be a
+         * switch that governs nothing.
+         */
+        val WIRED_SCOPES = setOf(
+            MemoryStoreId.CONVERSATION,
+            MemoryStoreId.PREFERENCE,
+            MemoryStoreId.VEHICLE_MEMORY,
+        )
+
+        /** Cap on the §20 "stored turns" read — the surface shows a count, not an export. */
+        const val STORED_TURN_VIEW_LIMIT = 500
     }
 
     override fun onDestroy() {

@@ -1,11 +1,13 @@
 package com.aurocopilot.ui
 
+import com.aurocopilot.agent.conversation.ConversationRecorder
 import com.aurocopilot.agent.respond.TurnResponse
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.ResponseMode
 import com.aurocopilot.domain.VerificationState
 import com.aurocopilot.domain.Value
 import com.aurocopilot.domain.licensesSuccessClaim
+import com.aurocopilot.memory.MemoryStoreId
 import com.aurocopilot.tooling.CommandResult
 
 /**
@@ -24,6 +26,51 @@ data class UiScreenState(
     val conversation: List<UiConversationTurn>,
     /** Verification result of the last command, when one ran (null before any turn). */
     val lastOutcome: UiCommandOutcome?,
+    /**
+     * Sprint 21 (ADR-037): the Phase 0.5 §20 memory-persistence control surface — one row per
+     * WIRED logical store, so the driver can see and change what the app may record. Empty
+     * when no control is bound (the JVM demo, whose binding stays filesystem-free).
+     */
+    val memoryPersistence: List<UiMemoryScope> = emptyList(),
+    /** How many turns the conversation store currently holds — §20's "view" of stored data. */
+    val storedTurns: Int = 0,
+    /**
+     * Sprint 21 (ADR-037): the most recent NON-FATAL memory write failure, or null.
+     *
+     * It exists because §23's audit vocabulary is closed at seven classes and none of them
+     * describes a memory write that failed, so such a failure can neither be audited nor be
+     * swallowed: it is disclosed here instead. The turn itself is unaffected — the command has
+     * already run and its verification is the success authority — but a driver whose car has
+     * stopped recording must be able to see that, rather than inferring it from a stored-turn
+     * count that has quietly stopped advancing.
+     */
+    val memoryWriteFailure: UiMemoryWriteFailure? = null,
+)
+
+/**
+ * A memory write failure as the L1 surface renders it. Carries the two facts the recorder
+ * exposes and nothing else — never an exception message, which could contain user text (§22:
+ * no free text crosses into presentation).
+ */
+data class UiMemoryWriteFailure(
+    /** Which speaker's record failed to store ("USER" / "ASSISTANT"). */
+    val speaker: String,
+    /** The exception's class name only — the diagnostic, without the message. */
+    val cause: String,
+)
+
+/**
+ * One §20 persistence scope as the L1 surface renders it: the CLOSED store key (so a toggle
+ * can never name a store the platform does not have) plus a display label.
+ *
+ * Only the three stores a pipeline actually WIRES are offered: `agent_checkpoint_store` is
+ * deliberately unconstructed until something consumes a checkpoint (ADR-035 D7), and a
+ * control that governs nothing would be a toggle the user could flip with no effect.
+ */
+data class UiMemoryScope(
+    val store: MemoryStoreId,
+    val label: String,
+    val allowed: Boolean,
 )
 
 /** One visible exchange: the user's utterance and the assistant's deterministic reply. */
@@ -108,12 +155,30 @@ class UiStateMapper {
     fun map(
         turns: List<Pair<String, TurnResponse>>,
         lastResult: CommandResult?,
+        persistence: Map<MemoryStoreId, Boolean> = emptyMap(),
+        storedTurns: Int = 0,
+        writeFailure: ConversationRecorder.WriteFailure? = null,
     ): UiScreenState = UiScreenState(
         conversation = turns.map { (utterance, reply) ->
             UiConversationTurn(utterance = utterance, reply = UiReply.from(reply))
         },
         lastOutcome = lastResult?.let(::toUiOutcome),
+        memoryPersistence = persistence.map { (store, allowed) ->
+            UiMemoryScope(store = store, label = labelFor(store), allowed = allowed)
+        },
+        storedTurns = storedTurns,
+        memoryWriteFailure = writeFailure?.let {
+            UiMemoryWriteFailure(speaker = it.speaker.name, cause = it.cause)
+        },
     )
+
+    /** Display label for a §20 scope — the user-facing name of the store, not its file name. */
+    private fun labelFor(store: MemoryStoreId): String = when (store) {
+        MemoryStoreId.CONVERSATION -> "Conversation memory"
+        MemoryStoreId.PREFERENCE -> "Preference memory"
+        MemoryStoreId.VEHICLE_MEMORY -> "Vehicle memory"
+        MemoryStoreId.AGENTIC_CHECKPOINT -> "Agent checkpoints"
+    }
 
     private fun toUiOutcome(result: CommandResult): UiCommandOutcome = when (result) {
         is CommandResult.Verified -> {

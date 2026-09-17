@@ -13,6 +13,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,7 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.VerificationState
+import com.aurocopilot.memory.MemoryStoreId
 import com.aurocopilot.ui.UiCommandOutcome
+import com.aurocopilot.ui.UiMemoryScope
+import com.aurocopilot.ui.UiMemoryWriteFailure
 import com.aurocopilot.ui.UiScreenState
 
 /**
@@ -35,6 +39,8 @@ import com.aurocopilot.ui.UiScreenState
 fun AuroCopilotScreen(
     state: UiScreenState?,
     onSend: (String) -> Unit,
+    onTogglePersistence: (MemoryStoreId, Boolean) -> Unit,
+    onClearConversation: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
 
@@ -84,6 +90,74 @@ fun AuroCopilotScreen(
                 modifier = Modifier.padding(top = 4.dp).heightIn(min = 76.dp),
             ) {
                 Text("Send")
+            }
+        }
+
+        MemoryControlSection(
+            scopes = state?.memoryPersistence ?: emptyList(),
+            storedTurns = state?.storedTurns ?: 0,
+            writeFailure = state?.memoryWriteFailure,
+            onToggle = onTogglePersistence,
+            onClear = onClearConversation,
+        )
+    }
+}
+
+/**
+ * Sprint 21 (ADR-037): the Phase 0.5 §20 memory-persistence control.
+ *
+ * Deliberately compact and at the bottom: the driver-facing content stays the conversation and
+ * the last verification result (ADR-029 D4's glanceability rule), and this is a control
+ * surface rather than a dashboard. Every switch starts OFF, the count is §20's "view" of what
+ * is stored, and Clear is §20's deletion path — available even with persistence revoked,
+ * because deletion is never consent-gated ([com.aurocopilot.memory.MemoryPersistenceControl]).
+ */
+@Composable
+private fun MemoryControlSection(
+    scopes: List<UiMemoryScope>,
+    storedTurns: Int,
+    writeFailure: UiMemoryWriteFailure?,
+    onToggle: (MemoryStoreId, Boolean) -> Unit,
+    onClear: () -> Unit,
+) {
+    if (scopes.isEmpty()) return
+    Card(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                "Memory persistence — what this car may record",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Stored turns: " + storedTurns,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            // A failed store write does not fail the turn (the command already ran and its
+            // verification is the success authority), so it must be visible here instead —
+            // otherwise "the count stopped going up" is the only hint that recording broke.
+            writeFailure?.let { failure ->
+                Text(
+                    "Last turn was not stored (" + failure.speaker + ", " + failure.cause + ").",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            scopes.forEach { scope ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(scope.label, style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = scope.allowed,
+                        onCheckedChange = { allowed -> onToggle(scope.store, allowed) },
+                    )
+                }
+            }
+            Button(
+                onClick = onClear,
+                modifier = Modifier.padding(top = 8.dp).heightIn(min = 76.dp),
+            ) {
+                Text("Clear stored memory")
             }
         }
     }

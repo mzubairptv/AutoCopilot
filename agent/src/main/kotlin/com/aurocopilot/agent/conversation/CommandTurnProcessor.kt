@@ -111,6 +111,13 @@ class CommandTurnProcessor(
     private val confirmations: ConfirmationExecutor? = null,
     private val normalizer: TextNormalizer = TextNormalizer(),
     private val audit: SecurityAuditLog? = null,
+    /**
+     * Sprint 21 (ADR-037): the L4 conversation write path — the recorder appends both
+     * speakers' turns once a turn COMPLETES. Null (the default) = no recording, so every
+     * pre-existing construction site keeps its exact behaviour and the write path is opt-in
+     * at the composition root like every other provider binding (freeze principle 10).
+     */
+    private val recorder: ConversationRecorder? = null,
 ) {
 
     /** Opens a fresh conversation session for a text interaction. */
@@ -128,6 +135,19 @@ class CommandTurnProcessor(
     ): CommandTurnOutcome {
         require(utterance.isNotBlank()) { "process: utterance must not be blank" }
 
+        val outcome = processInternal(sessionId, utterance, language)
+        // Sprint 21 (ADR-037): record only a COMPLETED turn. A pipeline that threw records
+        // nothing — there is no reply to pair with the utterance (ConversationRecorder).
+        recorder?.recordTurn(sessionId, utterance, outcome)
+        return outcome
+    }
+
+    /** The turn spine, separated so [process] has exactly one place to record from. */
+    private fun processInternal(
+        sessionId: UUID,
+        utterance: String,
+        language: Language?,
+    ): CommandTurnOutcome {
         val normalized = normalizer.normalize(utterance).text
         val turn = conversationManager.startTurn(sessionId, normalized, language)
         return runTurn(sessionId, turn, normalized, language)
@@ -161,6 +181,20 @@ class CommandTurnProcessor(
         utterance: String,
         pending: PendingConfirmation,
         language: Language? = null,
+    ): CommandTurnOutcome {
+        // The fail-closed binding check runs inside the internal function, so a caller with
+        // no §13.2 authority still throws BEFORE anything is recorded (ADR-037).
+        val outcome = processConfirmationInternal(sessionId, utterance, pending, language)
+        recorder?.recordTurn(sessionId, utterance, outcome)
+        return outcome
+    }
+
+    /** The §13.2 answer spine; see [processConfirmation] for the recording boundary. */
+    private fun processConfirmationInternal(
+        sessionId: UUID,
+        utterance: String,
+        pending: PendingConfirmation,
+        language: Language?,
     ): CommandTurnOutcome {
         val confirmationExecutor = requireNotNull(confirmations) {
             "CommandTurnProcessor: processConfirmation with no confirmation binding — a " +

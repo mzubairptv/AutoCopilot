@@ -2,6 +2,7 @@ package com.aurocopilot.app
 
 import com.aurocopilot.agent.conversation.CommandTurnProcessor
 import com.aurocopilot.agent.conversation.ConversationManager
+import com.aurocopilot.agent.conversation.ConversationRecorder
 import com.aurocopilot.agent.conversation.VoiceTurnProcessor
 import com.aurocopilot.agent.context.ContextAssembler
 import com.aurocopilot.agent.graph.MultiSourceAgentGraph
@@ -16,10 +17,16 @@ import com.aurocopilot.agent.slm.StructuredGenerationParser
 import com.aurocopilot.domain.CapabilityRegistry
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.VehicleAdapter
+import com.aurocopilot.memory.ConsentGatedMemoryStorage
 import com.aurocopilot.memory.ConversationMemoryStore
+import com.aurocopilot.memory.DurableConversationMemoryStore
+import com.aurocopilot.memory.DurablePreferenceMemoryStore
+import com.aurocopilot.memory.DurableVehicleMemoryStore
+import com.aurocopilot.memory.FileMemoryStorage
 import com.aurocopilot.memory.InMemoryConversationMemoryStore
 import com.aurocopilot.memory.InMemoryPreferenceMemoryStore
 import com.aurocopilot.memory.InMemoryVehicleMemoryStore
+import com.aurocopilot.memory.MemoryPersistenceSettings
 import com.aurocopilot.memory.PreferenceMemoryStore
 import com.aurocopilot.memory.VehicleMemoryStore
 import com.aurocopilot.rag.Chunker
@@ -62,6 +69,10 @@ import kotlinx.coroutines.SupervisorJob
  * | `StreamingAsrProvider`     | `FakeStreamingAsrProvider`                 |
  * | `TtsProvider`              | `FakeTtsProvider`                          |
  * | `EmbeddingProvider` (RAG)  | `HashingEmbeddingProvider`                 |
+ * | L4 `*MemoryStore` (3 of 4)| `InMemory*` — or, when `memoryDirectory` is |
+ * |                            | set, the durable `Durable*` variants (ADR-035). |
+ * |                            | The 4th (`agent_checkpoint_store`) is not wired: |
+ * |                            | no pipeline consumes a checkpoint yet (D7)   |
  *
  * `OnDeviceSlmProvider` (:agent) is NOT selected here and stays a fail-closed shell — the
  * real engine replaces `FakeSlmProvider` at the same port in a later, scorecard-gated
@@ -101,6 +112,34 @@ class AuroCopilotGraph(
      * deterministic rung exactly as Sprints 12–14 left them.
      */
     slmOverride: OnDeviceLlmInference? = null,
+    /**
+     * Sprint 20 (ADR-035): additive opt-in DURABLE memory. Non-null binds the three
+     * graph-consumed L4 stores (plus the agentic checkpoint store) to their durable
+     * implementations over a [FileMemoryStorage] rooted at this directory, so state survives
+     * process death. Null (the default) keeps every deterministic rung exactly as Sprints
+     * 12–19 left them — in-memory, no filesystem, no test-order coupling.
+     *
+     * The parameter is a directory rather than a `MemoryStorage` deliberately. `:app` owns
+     * provider selection (freeze principle 10), and the only caller that must opt in is
+     * `:aaos-shell`, which reaches `:app` through `implementation(project(":app"))` and so
+     * does not have `:memory` on its compile classpath — it could not name the port type
+     * without widening the dependency graph. A `java.nio.file.Path` is a JDK type the shell
+     * can always produce (`filesDir.toPath()`), so the shell stays thin and `:memory`'s
+     * surface stays inside `:app`.
+     */
+    memoryDirectory: java.nio.file.Path? = null,
+    /**
+     * Sprint 21 (ADR-037): the Phase 0.5 §20 PERSISTENCE control — which logical stores may
+     * be WRITTEN to durable storage. Defaults to every scope REVOKED (fail-closed: an
+     * unwired composition root cannot persist by accident).
+     *
+     * Passed as the live mutable settings object rather than a boolean snapshot because it is
+     * a control surface: the L1 shell toggles it and the storage gate reads it on the next
+     * write. It gates WRITES only — reads and deletion stay available, so revoking a scope
+     * stops recording without hiding or destroying what is already stored
+     * ([com.aurocopilot.memory.MemoryPersistenceControl]).
+     */
+    val memoryPersistence: MemoryPersistenceSettings = MemoryPersistenceSettings(),
 ) {
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
@@ -115,10 +154,44 @@ class AuroCopilotGraph(
     /** L3 conversation lifecycle (spec §10). */
     val conversationManager = ConversationManager(ids, clock)
 
-    // ---- L4 stores (Phase 0.4: four logical stores; two seeded here are the demo's) ----
-    val preferenceStore: PreferenceMemoryStore = InMemoryPreferenceMemoryStore()
-    val vehicleMemoryStore: VehicleMemoryStore = InMemoryVehicleMemoryStore()
-    val conversationStore: ConversationMemoryStore = InMemoryConversationMemoryStore()
+    // ---- L4 stores (Phase 0.4 §19: four logical stores) ----
+    // ADR-035: durable binding is opt-in via memoryDirectory. Nothing downstream branches on
+    // which implementation is bound (freeze principle 10) — the ports are identical and one
+    // shared conformance suite (MemoryStoreConformanceTest) pins the two implementations to
+    // the same semantics.
+    // Sprint 21 (ADR-037): the durable engine sits BEHIND the consent gate, so no store can
+    // reach disk unless the §20 control grants that store. The gate is applied once, here,
+    // where the engine is chosen — the four stores and every caller stay unchanged.
+    private val memoryStorage = memoryDirectory
+        ?.let { FileMemoryStorage(it) }
+        ?.let { ConsentGatedMemoryStorage(it, memoryPersistence) }
+
+    val preferenceStore: PreferenceMemoryStore =
+        memoryStorage?.let { DurablePreferenceMemoryStore(it) } ?: InMemoryPreferenceMemoryStore()
+    val vehicleMemoryStore: VehicleMemoryStore =
+        memoryStorage?.let { DurableVehicleMemoryStore(it) } ?: InMemoryVehicleMemoryStore()
+    val conversationStore: ConversationMemoryStore =
+        memoryStorage?.let { DurableConversationMemoryStore(it) } ?: InMemoryConversationMemoryStore()
+
+    // The fourth §19 logical store (`agent_checkpoint_store`) is deliberately NOT constructed
+    // here. Its durable implementation exists and is tested in :memory, but nothing in this
+    // graph consumes a checkpoint — the LangGraph interrupt/resume rung that would (Phase 0.4
+    // §15) has not been built and no §28 scenario exercises it. Wiring a store no pipeline
+    // reads would be speculative public surface on the composition root, so it is left out
+    // until a consumer exists (ADR-035 D7).
+
+    /**
+     * Sprint 21 (ADR-037): the L4 conversation WRITE path. One recorder for the graph, so
+     * both channels share the same bookkeeping — voice turns inherit it through their
+     * delegate (ADR-026), which is what makes a spoken turn recorded exactly once, and a turn
+     * below the ASR-confidence gate recorded not at all (a misheard utterance must never
+     * enter memory as if the user had said it).
+     */
+    val conversationRecorder = ConversationRecorder(
+        store = conversationStore,
+        clock = clock,
+        ids = ids,
+    )
 
     // ---- L4 knowledge half: deterministic corpus + hybrid retrieval (D2: hashed embeddings) ----
     val ragOrchestrator: RAGOrchestratorPort = KnowledgeCorpus.ingest(
@@ -199,6 +272,7 @@ class AuroCopilotGraph(
         groupRead = groupRead,
         confirmations = confirmationExecutor,
         audit = auditLog,
+        recorder = conversationRecorder,
     )
 
     /**

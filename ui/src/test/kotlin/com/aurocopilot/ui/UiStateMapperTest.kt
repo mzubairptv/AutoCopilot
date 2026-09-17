@@ -1,5 +1,6 @@
 package com.aurocopilot.ui
 
+import com.aurocopilot.agent.conversation.ConversationRecorder
 import com.aurocopilot.agent.respond.TurnResponse
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
 import com.aurocopilot.domain.CommandAction
@@ -15,6 +16,8 @@ import com.aurocopilot.domain.VehicleCommand
 import com.aurocopilot.domain.VerificationRecord
 import com.aurocopilot.domain.VerificationState
 import com.aurocopilot.domain.VerificationStrategy
+import com.aurocopilot.memory.ConversationSpeaker
+import com.aurocopilot.memory.MemoryStoreId
 import com.aurocopilot.tooling.CommandResult
 import com.aurocopilot.tooling.RefusalReason
 import java.time.Instant
@@ -23,6 +26,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -156,5 +160,55 @@ class UiStateMapperTest {
         val outcome = assertIs<UiCommandOutcome.ReadOutcome>(state.lastOutcome)
         assertEquals("22.0", outcome.observed)
         assertFalse(outcome.verified)
+    }
+
+    // ------------------------------------------------------- §20 memory surface (ADR-037)
+
+    @Test
+    fun `no bound control means no memory rows and no failure`() {
+        val state = mapper.map(emptyList(), null)
+
+        assertTrue(state.memoryPersistence.isEmpty(), "the JVM demo binds no control, so it shows none")
+        assertEquals(0, state.storedTurns)
+        assertNull(state.memoryWriteFailure)
+    }
+
+    @Test
+    fun `memory scopes map to labelled rows carrying their own consent state`() {
+        val state = mapper.map(
+            turns = emptyList(),
+            lastResult = null,
+            persistence = linkedMapOf(
+                MemoryStoreId.CONVERSATION to true,
+                MemoryStoreId.PREFERENCE to false,
+            ),
+            storedTurns = 7,
+        )
+
+        assertEquals(7, state.storedTurns)
+        assertEquals(
+            listOf("Conversation memory", "Preference memory"),
+            state.memoryPersistence.map { it.label },
+            "a scope is labelled for the driver, never named by its file",
+        )
+        assertTrue(state.memoryPersistence.first { it.store == MemoryStoreId.CONVERSATION }.allowed)
+        assertFalse(state.memoryPersistence.first { it.store == MemoryStoreId.PREFERENCE }.allowed)
+    }
+
+    @Test
+    fun `a memory write failure surfaces the diagnostic but never the exception message`() {
+        val state = mapper.map(
+            turns = emptyList(),
+            lastResult = null,
+            writeFailure = ConversationRecorder.WriteFailure(
+                sessionId = UUID.randomUUID(),
+                speaker = ConversationSpeaker.ASSISTANT,
+                cause = "IOException",
+            ),
+        )
+
+        val failure = assertNotNull(state.memoryWriteFailure, "a non-fatal store failure must be visible")
+        assertEquals("ASSISTANT", failure.speaker)
+        assertEquals("IOException", failure.cause)
     }
 }
