@@ -2,7 +2,9 @@
   "permissions": {
     "ask": [
       "Edit(docs/architecture/**)",
-      "Write(docs/architecture/**)"
+      "Write(docs/architecture/**)",
+      "Edit(docs/adr/**)",
+      "Write(docs/adr/**)"
     ],
     "deny": [
       "Edit(../../system_design_phases/**)",

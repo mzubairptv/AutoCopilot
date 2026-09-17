@@ -9,9 +9,11 @@ disable-model-invocation: true
 Run the `aaos-sprint` workflow for the AAOS AI platform.
 
 If a sprint number was given, target that sprint — after confirming earlier sprints aren't
-incomplete. If none was given, determine the current sprint from the codebase state and
-`docs/architecture/IMPLEMENTATION_ROADMAP.md` (Sprint N is at roadmap §(18 + N); if nothing has
-been built yet, it's Sprint 1).
+incomplete. If none was given, determine the current sprint from the repo state: git log, the
+`docs/adr/` registry, and the ladder table in `GETTING_STARTED.md` §1. The roadmap's own list ends
+at Sprint 9 (§19–§27); the approved post-roadmap extension ladder continues past it, and each
+extension sprint carries its own ADR — read that ADR before kicking the sprint off. Do not assume
+Sprint 1, and do not refuse an extension-sprint number just because it is beyond §27.
 
 Follow the full loop from the `aaos-sprint` skill:
 

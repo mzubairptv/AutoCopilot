@@ -4,8 +4,11 @@ A generic, AI-first, fully local Android Automotive (AAOS) platform: an agent (n
 that controls vehicle functions through a deterministic, verified, fail-closed core, with an SLM
 for language understanding only. Urdu / Roman-Urdu / code-switch first-class. The architecture
 went through Phase 0 → 0.8 (Architecture Freeze) plus a post-freeze Interface/Schema/Contract
-Specification. **This repo currently contains the design docs and the Claude Code setup — the
-Kotlin implementation starts at Sprint 1 of the roadmap.**
+Specification. **The Kotlin implementation is well underway: the roadmap's own Sprints 1–9 are
+done, and the approved post-roadmap extension ladder has continued past them (each extension
+sprint carries its own ADR under `docs/adr/`). Confirm the current sprint from the repo state —
+the ladder table in `GETTING_STARTED.md` §1 and `docs/adr/ADR_INDEX.md` are the living record —
+never assume Sprint 1.**
 
 ## Repo layout
 
@@ -19,10 +22,13 @@ Kotlin implementation starts at Sprint 1 of the roadmap.**
 .zcode/       the same 3 agents + 3 skills + /sprint in ZCode-native form
 .verdent/     the same 3 agents + 3 skills + /sprint in Verdent-native form (subagents also
               installed to ~/.verdent/subagents/)
+.agents/      Codebuff/Freebuff host: the same 3 knowledge skills under .agents/skills/
+              (byte-identical SKILL.md files); no agent/command definitions (docs/FREEBUFF_SETUP.md)
 AGENTS.md     host-neutral entry point (ZCode, Cursor, Codex, Verdent) — parity with this file
 docs/
   architecture/   the frozen phase docs (canonical source of truth - see map below)
-  adr/            ADR_INDEX.md + post-freeze ADRs 015-017
+  adr/            ADR_INDEX.md + post-freeze ADRs 015 onward (ADR-018+ record the
+                  sprint-extension decisions)
   AGENT_SETUP_PARITY.md   what maps to what across the four hosts, and what differs
 tools/
   verify-setup.sh         checks doc paths, frontmatter, and cross-host parity
@@ -86,8 +92,13 @@ through the implementer in a separate turn — never patched in the same turn th
   Record (freeze §15) accepted by a human; items marked `DECIDED` are not relitigated.
 - Never implement sprints out of order or parallelize UI/SLM/RAG/voice/AAOS/LangGraph/memory
   before the deterministic core is proven (roadmap §18).
-- The 10 Implementation Rules (roadmap §30) and the 9 fail-closed invariants always apply;
-  `:domain` stays dependency-free and `:vehicle-integration` is the only `android.car` importer.
+- The 10 Implementation Rules (roadmap §30), the 10 Final Frozen Principles (freeze §17), and the
+  9 fail-closed invariants always apply; `:domain` stays dependency-free and
+  `:vehicle-integration` is the only `android.car` importer.
 - No tool catalog entry may ever exist for a safety-critical operation (ADR-008).
 - Every wire-boundary object carries `schemaVersion: Int` and matches the contract spec exactly.
+- Closed enums reject unknown values; they never coerce them to a default (spec §0).
 - Code without verification has no success wording; `CLOSE_MATCH` is a caveat, not success.
+- Writes to `docs/architecture/**` and `docs/adr/**` are gated in Claude Code
+  (`.claude/settings.json`). Other hosts don't enforce that — a post-freeze doc or ADR edit still
+  needs a human's ACR decision, so ask first.

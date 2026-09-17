@@ -86,12 +86,13 @@ aaos-contract-spec]` (ZCode can pre-attach skills to a subagent) and `injectAgen
 subagent inherits `AGENTS.md`. Claude Code, Cursor, and Verdent load skills by
 description-matching instead, so there is no equivalent field to mirror.
 
-**Permission guardrail.** `.claude/settings.json` puts `docs/architecture/**` writes behind an
-`ask` prompt and denies the `../../system_design_phases/` archive outright. That is the ACR
-requirement (freeze §15) expressed as a permission rule. Cursor, ZCode, and Verdent have their own
-permission systems with different schemas; rather than guess at them, `AGENTS.md` states the rule
-in prose and all hosts' agents are told to ask before editing a frozen doc. **If you work in
-Cursor, ZCode, or Verdent, that gate is advisory, not enforced.**
+**Permission guardrail.** `.claude/settings.json` puts `docs/architecture/**` and `docs/adr/**`
+writes behind an `ask` prompt and denies the `../../system_design_phases/` archive outright. That
+is the ACR requirement (freeze §15) expressed as a permission rule — ADRs are post-freeze
+decisions accepted by a human, so they are gated the same way as the phase docs. Cursor, ZCode,
+and Verdent have their own permission systems with different schemas; rather than guess at them,
+`AGENTS.md` states the rule in prose and all hosts' agents are told to ask before editing a frozen
+doc. **If you work in Cursor, ZCode, or Verdent, that gate is advisory, not enforced.**
 
 ## Freebuff — a fifth consumer, deliberately outside the four-host tables
 

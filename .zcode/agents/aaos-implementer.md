@@ -105,6 +105,12 @@ Sprint", not "Sprint N". Do not confuse these with the roadmap's *other* numberi
 lay out "Phase 1 – Phase 10", a coarser sequence. When this file or the user says "sprint", it
 means §19–§27.
 
+**The roadmap's own list ends at Sprint 9.** Work past it runs on the approved post-roadmap
+extension ladder (Sprints 10+): each extension sprint's scope is defined by its own ADR under
+`docs/adr/`, and the ladder table in `GETTING_STARTED.md` §1 is the authoritative list. Confirm
+the current sprint from the repo state (git log, `docs/adr/ADR_INDEX.md`) rather than assuming
+Sprint 1, and do not treat a sprint number beyond §27 as out of range.
+
 If asked to build something from a later sprint before an earlier one is done, say so and ask
 whether to proceed anyway (sometimes legitimate — e.g. standing up a fixture early) rather than
 silently reordering the roadmap.

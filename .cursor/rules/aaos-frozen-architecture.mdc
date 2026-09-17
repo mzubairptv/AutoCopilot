@@ -10,8 +10,11 @@ A generic, AI-first, fully local Android Automotive (AAOS) platform: an agent (n
 that controls vehicle functions through a deterministic, verified, fail-closed core, with an SLM
 for language understanding only. Urdu / Roman-Urdu / code-switch first-class. The architecture
 went through Phase 0 → 0.8 (Architecture Freeze) plus a post-freeze Interface/Schema/Contract
-Specification. **This repo currently contains the design docs and the agent setup — the Kotlin
-implementation starts at Sprint 1 of the roadmap.**
+Specification. **The Kotlin implementation is well underway: the roadmap's own Sprints 1–9 are
+done, and the approved post-roadmap extension ladder has continued past them (each extension
+sprint carries its own ADR under `docs/adr/`). Confirm the current sprint from the repo state —
+the ladder table in `GETTING_STARTED.md` §1 and `docs/adr/ADR_INDEX.md` are the living record —
+never assume Sprint 1.**
 
 The architecture is FROZEN. You implement inside boundaries that were already decided; you do not
 redesign them. `docs/architecture/` is the binding text — when this rule and a doc disagree, the

@@ -7,9 +7,12 @@ Run the aaos-sprint workflow for the AAOS AI platform.
 Sprint: $ARGUMENTS
 
 If a sprint number is given above, target that sprint (after confirming earlier sprints aren't
-incomplete). If empty, determine the current sprint from the codebase state and
-docs/architecture/IMPLEMENTATION_ROADMAP.md — Sprint N is at roadmap §(18 + N), and if nothing has
-been built yet it's Sprint 1.
+incomplete). If empty, determine the current sprint from the codebase state — git log, the
+docs/adr/ registry, and the ladder table in GETTING_STARTED.md §1 are the living record. The
+roadmap's own list ends at Sprint 9 (§19–§27; Sprint N = §(18 + N)); the approved post-roadmap
+extension ladder continues past it, and each extension sprint carries its own ADR — read that ADR
+before kicking the sprint off. Do not assume Sprint 1, and do not refuse an extension-sprint
+number just because it is beyond §27.
 
 Follow the full loop from the aaos-sprint skill: confirm sprint scope, delegate implementation to
 the aaos-implementer subagent, delegate test-writing to the aaos-tester subagent, then run the

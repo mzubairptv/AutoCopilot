@@ -111,7 +111,8 @@ Check the ten Implementation Rules (roadmap §30) are respected — in particula
 - nothing implements the current sprint out of roadmap order (roadmap §18: don't parallelize UI/
   SLM/RAG/voice/AAOS/LangGraph/memory before the deterministic core is proven). Sprint N's scope is
   at roadmap §(18 + N) — check the diff against that section, not against the roadmap's separate
-  "Phase 1–10" numbering at §3–§14
+  "Phase 1–10" numbering at §3–§14. Extension-ladder sprints (10+) are the exception: their scope
+  is their own ADR under `docs/adr/`, not a roadmap section — audit against that ADR
 - a command may not move `CREATED → EXECUTING` (spec §13.1) — any transition not drawn in that
   state machine is illegal, and this one in particular is the structural form of "no shortcut"
 - closed enums reject unknown values rather than coercing them (spec §0) — a parser that defaults an

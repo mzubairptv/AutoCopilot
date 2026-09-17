@@ -12,7 +12,15 @@ the specialized work — delegate with whatever subagent-invocation mechanism th
 subagent mechanism at all, run the three roles yourself in three separate, clearly-labelled
 passes rather than collapsing them into one — the separation is the point, not the tooling.
 
-## The sprint sequence (roadmap §19-§27, do not reorder or merge)
+## The sprint sequence (roadmap §19–§27, do not reorder or merge)
+
+**The roadmap's own sprint list ends at Sprint 9.** The project runs an approved post-roadmap
+**extension ladder** past it (Sprints 10+, one ADR per sprint under `docs/adr/` — the ladder table
+in `GETTING_STARTED.md` §1 is the authoritative list). "Sprint N is at roadmap §(18 + N)" applies
+only to N = 1–9; for an extension sprint, the sprint's scope is its ADR, and the current sprint is
+determined from the repo state (git log, `docs/adr/ADR_INDEX.md`, the ladder table), never assumed.
+When the user names a sprint beyond §27, do not refuse it as out-of-range — read its ADR and run
+the same loop.
 
 ```text
 Sprint 1  (§19) pure domain models, VehicleAdapter interface, MockVehicleAdapter, capability
