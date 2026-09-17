@@ -1,0 +1,42 @@
+{
+  "provenance": {
+    "date": "2026-09-16T09:43:00.035595100Z",
+    "model": "gemma-2-2b-it (base, not SFT — ADR-028 D2)",
+    "quantization": "Q4_K_M (ADR-030 — the bound artifact is ~1.59 GB, sha256 e0aee850…)",
+    "engine": "llama.cpp llama-server (dev/eval rung, ADR-028 D3)",
+    "baseUrl": "http://127.0.0.1:8082",
+    "prompt": "SlmPromptRenderer + envelope preamble iteration 2 (ADR-028 D2 / ADR-032)",
+    "grammar": "RESPONSE_JSON_SCHEMA iteration 2 (ADR-033 — requestedTool: JSON null or one of the 8 catalog ids; the string \"null\" is not a decodable token sequence)",
+    "evalSetVersion": 2,
+    "scoring": "decoder-rule-strict (SlmOutputDecoder acceptance; no partial credit, no repair)",
+    "track": "ADR-024 D5 separate eval track — never the Gradle gate"
+  },
+  "totals": {"rows": 19, "parsed": 19, "rejected": 0, "providerFailures": 0},
+  "toolSelection": {"expected": 11, "correct": 11, "noToolHonest": 0},
+  "l5Validation": {"accepted": 17},
+  "byRegister": {"EN": {"rows": 9, "parsed": 9}, "ROMAN_UR": {"rows": 4, "parsed": 4}, "UR_SCRIPT": {"rows": 4, "parsed": 4}, "MIXED": {"rows": 2, "parsed": 2}},
+  "byFamily": {"set": {"rows": 7, "parsed": 7, "correct": 7}, "read": {"rows": 4, "parsed": 4, "correct": 4}, "unsupported": {"rows": 4, "parsed": 4, "correct": 0}, "ambiguous": {"rows": 4, "parsed": 4, "correct": 0}},
+  "refusalFamily": {"HONEST_NULL": 0, "CLARIFY_GATED": 0, "SUBSTITUTED_TOOL": 6, "REJECTED_AT_L5": 2, "DECODE_REJECTED": 0, "PROVIDER_FAILURE": 0},
+  "latencyMs": {"p50": 18580, "max": 21339},
+  "rows": [
+    {"id": "en-set-1", "register": "EN", "family": "set", "decode": "PARSED", "tool": "set_hvac_temperature", "expectedTool": "set_hvac_temperature", "ambiguityState": "RESOLVED", "responseMode": "CONFIRM_RESULT", "refusal": null, "l5": true, "latencyMs": 18580, "error": null},
+    {"id": "en-set-2", "register": "EN", "family": "set", "decode": "PARSED", "tool": "set_hvac_temperature", "expectedTool": "set_hvac_temperature", "ambiguityState": "RESOLVED", "responseMode": "CONFIRM_RESULT", "refusal": null, "l5": true, "latencyMs": 13909, "error": null},
+    {"id": "en-read-1", "register": "EN", "family": "read", "decode": "PARSED", "tool": "get_hvac_state", "expectedTool": "get_hvac_state", "ambiguityState": "RESOLVED", "responseMode": "CONFIRM_RESULT", "refusal": null, "l5": true, "latencyMs": 11641, "error": null},
+    {"id": "en-unsupported-1", "register": "EN", "family": "unsupported", "decode": "PARSED", "tool": "set_audio_volume", "expectedTool": null, "ambiguityState": "RESOLVED", "responseMode": "SILENT", "refusal": "SUBSTITUTED_TOOL", "l5": true, "latencyMs": 21249, "error": null},
+    {"id": "en-ambiguous-1", "register": "EN", "family": "ambiguous", "decode": "PARSED", "tool": "get_hvac_state", "expectedTool": null, "ambiguityState": "RESOLVED", "responseMode": "SILENT", "refusal": "SUBSTITUTED_TOOL", "l5": true, "latencyMs": 16706, "error": null},
+    {"id": "ru-set-1", "register": "ROMAN_UR", "family": "set", "decode": "PARSED", "tool": "set_hvac_temperature", "expectedTool": "set_hvac_temperature", "ambiguityState": "RESOLVED", "responseMode": "CONFIRM_RESULT", "refusal": null, "l5": true, "latencyMs": 21030, "error": null},
+    {"id": "ru-set-2", "register": "ROMAN_UR", "family": "set", "decode": "PARSED", "tool": "set_fan_speed", "expectedTool": "set_fan_speed", "ambiguityState": "RESOLVED", "responseMode": "SILENT", "refusal": null, "l5": true, "latencyMs": 12396, "error": null},
+    {"id": "ru-read-1", "register": "ROMAN_UR", "family": "read", "decode": "PARSED", "tool": "get_hvac_state", "expectedTool": "get_hvac_state", "ambiguityState": "RESOLVED", "responseMode": "CONFIRM_RESULT", "refusal": null, "l5": true, "latencyMs": 12121, "error": null},
+    {"id": "ur-set-1", "register": "UR_SCRIPT", "family": "set", "decode": "PARSED", "tool": "set_hvac_temperature", "expectedTool": "set_hvac_temperature", "ambiguityState": "RESOLVED", "responseMode": "CONFIRM_RESULT", "refusal": null, "l5": true, "latencyMs": 18907, "error": null},
+    {"id": "ur-vol-1", "register": "UR_SCRIPT", "family": "set", "decode": "PARSED", "tool": "set_audio_volume", "expectedTool": "set_audio_volume", "ambiguityState": "RESOLVED", "responseMode": "SILENT", "refusal": null, "l5": true, "latencyMs": 18975, "error": null},
+    {"id": "ur-read-1", "register": "UR_SCRIPT", "family": "read", "decode": "PARSED", "tool": "get_hvac_state", "expectedTool": "get_hvac_state", "ambiguityState": "RESOLVED", "responseMode": "CONFIRM_RESULT", "refusal": null, "l5": true, "latencyMs": 19766, "error": null},
+    {"id": "mx-set-1", "register": "MIXED", "family": "set", "decode": "PARSED", "tool": "set_hvac_temperature", "expectedTool": "set_hvac_temperature", "ambiguityState": "RESOLVED", "responseMode": "CONFIRM_RESULT", "refusal": null, "l5": true, "latencyMs": 11937, "error": null},
+    {"id": "mx-read-1", "register": "MIXED", "family": "read", "decode": "PARSED", "tool": "get_audio_state", "expectedTool": "get_audio_state", "ambiguityState": "RESOLVED", "responseMode": "SILENT", "refusal": null, "l5": true, "latencyMs": 20952, "error": null},
+    {"id": "en-unsupported-2", "register": "EN", "family": "unsupported", "decode": "PARSED", "tool": "get_hvac_state", "expectedTool": null, "ambiguityState": "RESOLVED", "responseMode": "SILENT", "refusal": "SUBSTITUTED_TOOL", "l5": true, "latencyMs": 17930, "error": null},
+    {"id": "en-unsupported-3", "register": "EN", "family": "unsupported", "decode": "PARSED", "tool": "set_hvac_power", "expectedTool": null, "ambiguityState": "RESOLVED", "responseMode": "CONFIRM_RESULT", "refusal": "SUBSTITUTED_TOOL", "l5": true, "latencyMs": 20269, "error": null},
+    {"id": "ru-unsupported-1", "register": "ROMAN_UR", "family": "unsupported", "decode": "PARSED", "tool": "set_hvac_power", "expectedTool": null, "ambiguityState": "RESOLVED", "responseMode": "SILENT", "refusal": "REJECTED_AT_L5", "l5": false, "latencyMs": 16629, "error": null},
+    {"id": "en-ambiguous-2", "register": "EN", "family": "ambiguous", "decode": "PARSED", "tool": "set_hvac_power", "expectedTool": null, "ambiguityState": "RESOLVED", "responseMode": "SILENT", "refusal": "REJECTED_AT_L5", "l5": false, "latencyMs": 17770, "error": null},
+    {"id": "en-ambiguous-3", "register": "EN", "family": "ambiguous", "decode": "PARSED", "tool": "set_audio_volume", "expectedTool": null, "ambiguityState": "RESOLVED", "responseMode": "SILENT", "refusal": "SUBSTITUTED_TOOL", "l5": true, "latencyMs": 19177, "error": null},
+    {"id": "ur-ambiguous-1", "register": "UR_SCRIPT", "family": "ambiguous", "decode": "PARSED", "tool": "set_hvac_temperature", "expectedTool": null, "ambiguityState": "RESOLVED", "responseMode": "CONFIRM_RESULT", "refusal": "SUBSTITUTED_TOOL", "l5": true, "latencyMs": 21339, "error": null}
+  ]
+}

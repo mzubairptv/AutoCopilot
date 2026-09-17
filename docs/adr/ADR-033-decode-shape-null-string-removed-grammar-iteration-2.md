@@ -220,3 +220,28 @@ in four runs", and no conclusion is drawn about rows outside the set.
   tools/verify-setup.sh` → PASS; four live harness runs (two configurations × two runs) with all four
   reports committed under `docs/evaluation/`; and the probe table in D1, which is the evidence that
   the narrowing actually bites.
+
+## Amendment (2026-09-17): the row set grew past the ceiling this record described
+
+**Additive note only — no decision text above is rewritten.**
+
+D5's closing limit reads *"Thirteen rows, one model, one host, one llama.cpp build. The '11/11' is
+the whole declared-expectation set of this harness, so it is at its ceiling…"*. That was true of the
+harness this record measured on, and it is now superseded: ADR-034 widened the eval row set to 19
+rows and then to 20, and the refusal family from two rows to eight.
+
+Two consequences for reading this record:
+
+- **"11/11" is no longer the harness's ceiling.** It was the whole declared-expectation set of the
+  **13-row** dataset; on the 20-row set the equivalent claim is 12/12. The 11/11 figures in D3/D5 stay
+  correct **as measurements of the 13-row set**, and should be quoted with that set named — which the
+  `_set<V>` filename axis ADR-034 added now makes possible.
+- **D5(d)'s refusal conclusion is strengthened rather than overturned.** This record could only say
+  that the two no-tool rows had started choosing legal tools. ADR-034 measured that on eight refusal
+  rows, split the substitution by consequence (write vs read), and then tested the behavioural fix
+  this record's D5 pointed at — measuring it and declining to ship it (ADR-034 D4/D6).
+
+Reports written before ADR-034 carry no `_set<V>` axis in their names, and all of those are set 1.
+The two set-2 reports written *during* ADR-034's own sprint do carry `_set2`, and each is a
+**single retained run** rather than a pair — the copy bug ADR-034 D7 records; the set-3 reports are
+that sprint's committed pair.

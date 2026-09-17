@@ -11,12 +11,15 @@ Everything here serves the **real-SLM rung**: the base instruct model bound at t
   `docs/evaluation/MODEL_SELECTION_SCORECARD.md` (Sprint 17, ADR-031), but roadmap §30.7 is
   per-candidate: one measured candidate is evidence, not a selection, so the scorecard's
   selection cell stays `OPEN — MODEL BENCHMARK`.
-- **Prompt and decode shape:** both versioned like the model. The preamble in force is
-  `LlamaServerInference.PREAMBLE_ITERATION` (ADR-032) and the grammar in force is
-  `LlamaServerInference.GRAMMAR_ITERATION` (ADR-033); the eval report records both in provenance
-  *and* carries both in its filename, so numbers taken under two configurations can never be
-  confused or silently overwritten — a decode-shape change moves the decodable token space
-  without touching the prompt, so one axis in the name was not enough (ADR-033 D4).
+- **Prompt, decode shape and dataset:** all three versioned like the model. The preamble in force
+  is `LlamaServerInference.PREAMBLE_ITERATION` (ADR-032), the grammar in force is
+  `LlamaServerInference.GRAMMAR_ITERATION` (ADR-033) and the eval row set in force is
+  `RealSlmEvalMain.EVAL_SET_VERSION` (ADR-034); the eval report records all three in provenance
+  *and* carries all three in its filename, so numbers taken under two configurations can never be
+  confused or silently overwritten. Each axis earned its place the hard way: a decode-shape change
+  moves the decodable token space without touching the prompt (ADR-033 D4), and a row-set change
+  moves every denominator in the file without touching either (ADR-034 D2) — a widened dataset
+  briefly shared a filename with its narrower predecessor.
 
 ## Running the bound model
 
@@ -38,8 +41,17 @@ Everything here serves the **real-SLM rung**: the base instruct model bound at t
    build-agnostic):
 
    ```bash
-   llama-server -m ~/aaos-eval/gemma-2-2b-it-Q4_K_M.gguf --port 8080
+   # Native Windows binaries cannot open a Git-Bash path like /c/Users/... — the argument is
+   # received literally and the load fails with "No such file or directory". Pass a Windows-style
+   # path, or cd into the model's directory and pass a bare filename.
+   llama-server -m C:/Users/me/aaos-eval/gemma-2-2b-it-Q4_K_M.gguf --port 8082
    ```
+
+   **Pick the port deliberately, and pass `--base-url` explicitly everywhere.** `8080` is the
+   adapter's code default, but on a developer host it is often already taken — on the machine that
+   produced the committed reports it is Oracle's TNS listener (`TNSLSNR.EXE`), and the eval engine
+   has had to move (8081, then 8082). Nothing here depends on a particular port; the harness
+   records the one it actually used in the report's `baseUrl`.
 
 3. **Drive the platform on the real model** — the §28 demo with the SLM seam live (ASR / TTS /
    embeddings stay deterministic fakes):
@@ -50,17 +62,26 @@ Everything here serves the **real-SLM rung**: the base instruct model bound at t
 
 4. **Run the scored eval harness** and feed the resulting JSON into
    `docs/evaluation/MODEL_SELECTION_SCORECARD.md`. It writes
-   `build/eval/slm_eval_<model>_iter<N>_grammar<M>.json` — the filename names the model measured,
-   the prompt iteration it was measured under *and* the grammar iteration that decoded it, so neither
-   a model swap, a preamble edit nor a decode-shape change can overwrite another row's numbers:
+   `build/eval/slm_eval_<model>_iter<N>_grammar<M>_set<V>.json` — the filename names the model
+   measured, the prompt iteration it was measured under, the grammar iteration that decoded it
+   *and* the eval row set it was measured on, so neither a model swap, a preamble edit, a
+   decode-shape change nor a dataset change can overwrite another row's numbers:
 
    ```bash
    ./gradlew :app:installDist
    java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.RealSlmEvalMainKt \
-     --base-url=http://127.0.0.1:8080 --reports-dir=build/eval
+     --base-url=http://127.0.0.1:8082 --reports-dir=build/eval
    ```
 
-   `--limit=N` runs the first N rows as a smoke pass.
+   `--limit=N` runs the first N rows as a smoke pass. The original 13 rows stay first for exactly
+   that reason, so `--limit=13` still selects the pre-ADR-034 dataset and a row-for-row diff
+   against any report from ADR-031 onward still lines up.
+
+   **The report is not the whole story.** The harness measures; it does not gate, and it writes no
+   run axis — the `_run<N>` suffix on committed reports is applied by hand. That manual step has
+   already gone wrong once: a hardcoded copy source silently duplicated one run over another, and
+   the overwritten report was not recoverable (ADR-034 D7). If you script this, delete the target
+   before the run and refuse to copy a file that was not just written.
 
 Everything is localhost-only (ADR-005): llama-server is a local process, the adapter has no
 native dependency, and there is no remote fallback anywhere — an unreachable engine fails

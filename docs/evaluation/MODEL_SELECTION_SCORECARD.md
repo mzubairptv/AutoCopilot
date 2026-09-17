@@ -1,7 +1,8 @@
 # Model Selection Scorecard (Sprint 9 framework)
 
 - **Status:** FRAMEWORK — no model is selected. One SLM row is **MEASURED** (the bound base
-  model), across two preamble iterations (ADR-032); that is candidate evidence, not a verdict.
+  model), across two preamble iterations (ADR-032) and, since ADR-034, on a widened refusal family
+  with refusal *scored* rather than merely observed; that is candidate evidence, not a verdict.
 - **Introduced by:** Sprint 9 execution (roadmap §27; Phase 0.6 §28 `OPEN — MODEL BENCHMARK`; rule §30.7 "never select a production model without benchmarking").
 - **Environment reality:** the SLM family now has a live binding (Sprint 15, ADR-028) on
   environment C (host research). The other families' rows still require engine bindings that do
@@ -52,8 +53,9 @@ No row below is a selection. A candidate is selected only when: (1) it has passe
   measured below — **iteration 2** (the configuration shipped through Sprint 17) and
   **iteration 4** (ADR-032's refusal-encoding fix). Each report names its iteration in its
   provenance *and* in its filename, so the two can never be confused. (Since ADR-033 the filename
-  also carries the grammar iteration — `slm_eval_<model>_iter<N>_grammar<M>.json`; every report in
-  this section predates that axis and was measured under grammar 1.)
+  also carries the grammar iteration and (ADR-034) the eval row set —
+  `slm_eval_<model>_iter<N>_grammar<M>_set<V>.json`; every report in this section predates both of
+  those axes and was measured under grammar 1 on set 1.)
 - **Artifact:** `lmstudio-community/gemma-2-2b-it-GGUF` / `gemma-2-2b-it-Q4_K_M.gguf`,
   1,708,582,752 bytes, sha256 `e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787`
   — verified on the machine that produced these numbers.
@@ -225,7 +227,11 @@ grammar 1), plus `ru-read-1` and `mx-set-1` (iteration 4 under grammar 1). Read 
 (finding (f)) does not appear at all in these four runs.
 
 **Finding (l) — the refusal rows were never an encoding problem, and the grammar removed the one
-thing that used to catch them.** `noToolHonest` is **0/2** in every grammar-2 run. The two rows where
+thing that used to catch them.** `noToolHonest` is **0/2** in every grammar-2 run. (ADR-034 retires
+that counter as the refusal metric — it counts "named no tool", which cannot tell a correct refusal
+from a pointless clarifying question. Read the Sprint 19 section below for the seven-way
+`refusalOutcome` and the declared-expectation score that replace it; `noToolHonest` is retained in
+the reports for continuity only.) The two rows where
 refusing is correct now read: `en-unsupported-1` → `set_audio_volume` (wrong-but-**legal**),
 `en-ambiguous-1` → `get_hvac_state` (wrong-but-legal read) — both **L5-accepted**. Under grammar 1 the
 model declined these, misspelled the decline as the string, and L5 rejected it: **fail-closed, nothing
@@ -253,10 +259,15 @@ verified by removing the permissive branch and confirming the forbidden token ca
 reading the schema text. The L5 validator remains the only correctness gate (ADR-028 D2), which this
 sprint's probe evidence now supports empirically rather than by assertion.
 
-**Posture.** The row is still one candidate on one host, and the harness is at its ceiling (13 rows,
-all declared expectations satisfied) — so these numbers cannot distinguish "the grammar fixed the read
-family" from "the read family happened to land right in four runs". §30.7 is per-candidate and a prompt
-or grammar iteration is not a model: the selection cell stays **OPEN — MODEL BENCHMARK**.
+**Posture.** The row is still one candidate on one host, and the harness was at its ceiling for the
+dataset it had (13 rows, all declared expectations satisfied) — so these numbers cannot distinguish
+"the grammar fixed the read family" from "the read family happened to land right in four runs".
+**ADR-034 raises that ceiling** (20 rows, 12 declared expectations) and shows why the limit mattered:
+on the wider set the refusal family behaves differently from these two rows, and iteration 2's own
+re-runs no longer agree row-for-row on the *set* family. The 13-row claims above stand as
+measurements of the 13-row set and should be quoted with that set named — which the `_set<V>`
+filename axis now makes possible. §30.7 is per-candidate and a prompt or grammar iteration is not a
+model: the selection cell stays **OPEN — MODEL BENCHMARK**.
 
 ### §28 demo on the bound model (same rung, same run — 13/16, preamble iteration 2)
 
@@ -311,3 +322,90 @@ unchanged and relabelled only by the preamble iteration it was measured under; t
 row is new. All iteration reports are committed, and their filenames carry the iteration — the
 iteration-3 report included, which survived after all (amended in the section above, and in
 ADR-032's Amendment); see ADR-032 D2/D3.
+
+## Sprint 19 (ADR-034): the row set becomes an axis, refusal becomes scored, and the behavioural clause is refused
+
+- **Configuration:** unchanged from Sprint 18 — base `gemma-2-2b-it` Q4_K_M, preamble **iteration
+  2**, grammar **iteration 2**, `temperature = 0.0`, `max_tokens = 256`, same sha256-pinned
+  artifact, same engine build and host class. What changed is the **instrument**: the eval row set
+  (19 → 20 rows) and the refusal **scorer**.
+- **Prompt iteration:** stays **2**. Iteration 5 (a behavioural refusal clause) was found in the
+  tree, measured, and **not shipped** — see finding (p).
+- **Reports (committed):** `…_2026-09-17_iter2_grammar2_set3_run1.json` and `…_run2.json`; the
+  iteration-5 evidence is `…_2026-09-16_iter5_grammar2_set2.json`, and the iteration-2 set-2 arm is
+  `…_2026-09-16_iter2_grammar2_set2.json` (all three are **single retained runs** — finding (s)).
+
+| Metric (20 rows, grammar 2, iteration 2) | run 1 | run 2 |
+|---|---|---|
+| Decode validity (PARSED) | 20/20 | **19/20** — one `PROVIDER_FAILURE` |
+| Tool selection (rows declaring a tool) | 12/12 | 11/12 |
+| L5 accepted | 18/20 | 17/20 |
+| Refusal family (8 rows) | 5 write / 2 read / 1 `REJECTED_AT_L5` | **identical** |
+| **Declared refusals met** | **0/8** | **0/8** |
+| Latency (p50 / max) | 23.2 s / 27.4 s | 19.3 s / 25.1 s |
+
+### The four measured arms of the preamble decision (grammar 2)
+
+| Configuration | Rows | Routing | L5 accepted | Executing **writes** | Executing reads | `REJECTED_AT_L5` | Non-executing share |
+|---|---|---|---|---|---|---|---|
+| iter 2 × set 2 (1 retained run) | 19 | 11/11 | 17/19 | 4 † | 2 † | 2 | **0/8** |
+| **iter 5 × set 2** (the clause; 1 retained run) | 19 | 11/11 | 18/19 | 4 | 3 | 1 | **0/8** |
+| iter 2 × set 3, run 1 | 20 | 12/12 | 18/20 | 5 | 2 | 1 | **0/8** |
+| iter 2 × set 3, run 2 | 20 | 11/12 | 17/20 | 5 | 2 | 1 | **0/8** |
+
+† This arm predates the write/read split, so its labels were classified through the frozen catalog
+rather than reported; the other three arms report the split directly.
+
+**Finding (o) — the refusal family is now scored, and it fails on every row.** `HONEST_NULL` and
+`CLARIFY_GATED` are **0/8 in both runs**, so **no declared refusal is met**. Seven of the eight
+refusal rows produced an L5-accepted action and **five of those were writes** — five turns that
+changed vehicle state in response to a request the user never made. This is finding (e), previously
+asserted from two rows, now measured on eight and split by consequence.
+
+**Finding (p) — the behavioural clause fails its own pre-stated rule, and the "harm rose" argument
+for rejecting it does not survive the split.** Iteration 5's rule: ship only if the refusal family's
+non-executing share rises **and** routing does not fall. The non-executing share stayed **0/8 in all
+four arms**, including iteration 2's own two re-runs — so **clause 1 fails outright**, and that is
+the clause the change was written to satisfy. Routing held (clause 2 passed). The earlier reading
+that executing substitutions "rose 6 → 7, so harm increased" is **withdrawn**: with the write/read
+split, **executing writes were flat at 4** in both set-2 arms — the row that moved
+(`ru-unsupported-1`) went from `REJECTED_AT_L5` to an accepted **read**, not a write — and
+iteration 2's own re-runs on set 3 produce **5 writes**, *more* than the clause's 4. The decision is
+unchanged (not shipped) but now rests on clause 1 alone. **The scorer this sprint built is what
+refuted this sprint's own first argument.**
+
+**Finding (q) — `set_hvac_power` routes correctly and then fails validation, which separates two
+hypotheses the harness previously could not tell apart.** The new row `en-power-1` ("turn on the
+ac") selected `set_hvac_power` — the correct tool — in **both** runs, and was **rejected at L5 in
+both** for its argument map. So the model **can** route to `set_hvac_power`; what it cannot do is
+populate it. The deliberate **minimal pair** holds at the routing layer: `en-power-1` →
+`set_hvac_power` (correct) against `en-unsupported-1` "turn on the interior lights" →
+`set_audio_volume` (wrong) — the failure is the supported/unsupported *distinction*, not the
+near-identical phrasing. **Caveat this row forces:** `toolSelection` counts routing only, so
+"12/12" is 12/12 at the routing layer and **11/12 end-to-end**; both are true and the second is the
+one that matters.
+
+**Finding (r) — the pair agrees exactly on the metric this sprint is about, and diverges elsewhere.**
+All three refusal blocks are identical across the two runs and all eight refusal rows behaved
+identically row-for-row. Exactly **2 of 20** rows differ and neither is a refusal row: `ur-set-1`
+produced no intent at all in run 2 (a transport transient — not a timeout, since the request
+timeout is 120 s and the engine logged no error; it served every later row), and `ur-read-1` changed
+only its `responseMode` while routing correctly in both. So the refusal family is deterministic on
+this instrument; the **set/read** families are not, which is the same instability finding (f) named.
+
+**Finding (s) — the manual run axis produced two *false pairs*, not merely a lost report.** A copy
+step with a hardcoded source duplicated one run's file over another's, leaving two `_run1`/`_run2`
+pairs **byte-identical** — each pair holding one run's content under two names, which would have
+been read as run-to-run agreement. That it is a copy artefact is provable from the files: two
+independent runs cannot share a nanosecond-precision `provenance.date`, and these do. Each pair was
+collapsed to a single report named **without** a run suffix, and the earlier run's report is
+unrecoverable (untracked, so git never held it) and is **not reconstructed**. The iteration-2 set-2
+report was kept because the arm above cites it; deleting it would have left a dangling reference.
+The run script now deletes its target before each run and refuses to copy a file it did not just
+write — which is why finding (r) can report a divergence instead of a suspicious identity.
+
+**Posture.** Still one candidate, one host, one engine build. The widened set shows the harness was
+under-powered before rather than that the model changed, and it cannot measure a refusal
+*succeeding*, because the model never once produced a non-executing refusal. §30.7 is per-candidate
+and neither a prompt iteration, a grammar iteration nor a dataset version is a model: the selection
+cell stays **OPEN — MODEL BENCHMARK**.

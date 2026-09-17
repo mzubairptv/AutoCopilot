@@ -19,27 +19,34 @@ import kotlin.test.assertEquals
 class EvalReportNamingTest {
 
     @Test
-    fun `the report filename names the model the prompt iteration and the grammar iteration`() {
+    fun `the report filename names the model and every configuration axis it was measured under`() {
         assertEquals(
             "slm_eval_${LlamaServerInference.MODEL_ID}_iter${LlamaServerInference.PREAMBLE_ITERATION}" +
-                "_grammar${LlamaServerInference.GRAMMAR_ITERATION}.json",
+                "_grammar${LlamaServerInference.GRAMMAR_ITERATION}_set${RealSlmEvalMain.EVAL_SET_VERSION}.json",
             RealSlmEvalMain.reportFileName(),
         )
-        // The shipped decode shape is iteration 2 (ADR-033): pinned here so a silent bump is a
-        // failing test rather than a quiet relabelling of numbers measured under another shape.
-        assertContains(RealSlmEvalMain.reportFileName(), "_grammar2.json")
+        // The shipped decode shape is iteration 2 (ADR-033) and the shipped row set is version 3
+        // (ADR-034): pinned so a silent bump is a failing test rather than a quiet relabelling of
+        // numbers measured under another shape or another dataset.
+        assertContains(RealSlmEvalMain.reportFileName(), "_grammar2_set3.json")
     }
 
     @Test
     fun `each configuration axis lands at its own path instead of overwriting a measured row`() {
         val shipped = RealSlmEvalMain.reportFileName()
-        // The two configurations in force immediately BEFORE this one: prompt iteration 4 (the
-        // Sprint 17 preamble, retired in ADR-033 D3 because its sentence measured inert once the
-        // grammar carried the encoding) and grammar iteration 1 (the free string branch ADR-031
-        // and ADR-032 measured). Neither may collide with the shipped name or with each other —
-        // their committed reports have to stay addressable.
+        // The configurations in force immediately BEFORE this one: prompt iteration 4 (retired in
+        // ADR-033 D3, its sentence measured inert), grammar iteration 1 (the free string branch
+        // ADR-031/ADR-032 measured) and eval row sets 1 and 2 (the 13-row dataset every report from
+        // ADR-031 through ADR-033 was measured on, then the 19-row set the iteration-5 evidence was
+        // measured on). None may collide with the shipped name or with each other — their committed
+        // reports have to stay addressable.
         val preambleBefore = RealSlmEvalMain.reportFileName(preambleIteration = 4)
         val decodeShapeBefore = RealSlmEvalMain.reportFileName(grammarIteration = 1)
-        assertEquals(3, setOf(shipped, preambleBefore, decodeShapeBefore).size)
+        val rowSet1 = RealSlmEvalMain.reportFileName(evalSetVersion = 1)
+        val rowSet2 = RealSlmEvalMain.reportFileName(evalSetVersion = 2)
+        assertEquals(
+            5,
+            setOf(shipped, preambleBefore, decodeShapeBefore, rowSet1, rowSet2).size,
+        )
     }
 }

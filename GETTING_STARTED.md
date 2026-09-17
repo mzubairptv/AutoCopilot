@@ -69,15 +69,16 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **16** | — (extension, ADR-029) | **AAOS shell rung:** new `:aaos-shell` AGP application module — a thin Compose-for-Automotive L1 surface over the portable `AuroCopilotGraph` factory, binding the real CarService rung. The shell holds NO android.car classpath entry: the binding arrives through `:vehicle-integration`'s factory as the `:domain` `VehicleAdapter` port | no | yes (emulator) | `./gradlew test` (751) + `:aaos-shell:assembleDebug`; on-device instrumented tests NOT yet run |
 | **17** | — (extension, ADR-030, ADR-031, ADR-032) | **Bound-model swap + SLM-run completion:** the reference SLM becomes `gemma-2-2b-it` Q4_K_M (~1.59 GB — roughly half the footprint of E2B), confined to `LlamaServerInference.MODEL_ID`; the superseded Gemma 3n fine-tuning track (notebooks, corpus generator, NaN-loss diagnosis) is removed from the repo; the bound model is then **measured live** on the eval harness and the §28 demo; finally the envelope preamble becomes a **versioned artifact** and its refusal-encoding fix is tested — and refuted | no | **yes — opt-in** | `./gradlew test`; live eval 13/13 parsed, 9/11 tool selection, p50 21.4 s + §28 demo 13/16, transcript header honest per rung; ADR-032's preamble iteration 4 re-measured at 8/11 with the `"null"`-string defect **unchanged**; numbers in `MODEL_SELECTION_SCORECARD.md` |
 | **18** | — (extension, ADR-033) | **Decode shape narrowed:** the string `"null"` is removed from the decodable token space — `requestedTool` becomes `anyOf:[null, enum(the 8 catalog ids)]` — and the converter was probed *before* the change was designed (`not` and `pattern` are silently ignored; `enum` bites). `GRAMMAR_ITERATION` versions the shape, the report filename and provenance carry it, and the prompt returns to iteration 2 because iteration 4's sentence measured inert on top of the fix | no | **yes — opt-in** | `./gradlew test` (763); four live runs — 11/11 tool selection, 13/13 L5, 0 string-`"null"` rows, routing identical within both pairs; numbers in `MODEL_SELECTION_SCORECARD.md` |
+| **19** | — (extension, ADR-034) | **The eval instrument becomes a versioned, scored artifact — and the behavioural prompt fix is refused.** The refusal family widens 2 → 8 rows (three per mode, one of each outside EN) because two rows cannot tell an effect from a coin flip; the row set becomes a fourth measurement axis (`EVAL_SET_VERSION`, filename `…_grammar<M>_set<V>.json`); the single `noToolHonest` count is replaced by a seven-way `refusalOutcome` with the substitution **split by consequence** (write vs read, via the frozen catalog's `ExecutionSemantics`) and a **declared** `HONEST_NULL`/`CLARIFY_GATED` expectation per row, so refusal is scored rather than observed; a `set_hvac_power` row closes the sharpest catalog gap as a deliberate minimal pair with `en-unsupported-1`. The preamble clause found in the tree (iteration 5) was measured against its own pre-stated ship rule and **not shipped** — the non-executing share stayed 0/8 in every arm | no | **yes — opt-in** | `./gradlew test` (778); two live runs on the 20-row set — 12/12 and 11/12 routing, refusal family **identical across the pair**, **0/8 declared refusals met**; numbers in `MODEL_SELECTION_SCORECARD.md` |
 
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
 build and self-verify with `./gradlew test` and never touch the emulator. You get a working,
 tested, deterministic core before you ever have to think about AAOS internals. The emulator only
 enters at Sprint 3; the first real in-car model only at Sprint 4.
 
-**Sprints 10–17 are the approved post-roadmap extension ladder.** The roadmap's own sprint list
+**Sprints 10–19 are the approved post-roadmap extension ladder.** The roadmap's own sprint list
 ends at Sprint 9 (§19–§27); each extension sprint exists because it closed a seam the previous
-rung recorded, and each carries its own ADR under `docs/adr/` (ADR-022 … ADR-032) — read that ADR
+rung recorded, and each carries its own ADR under `docs/adr/` (ADR-022 … ADR-034) — read that ADR
 before kicking off the sprint. The **real-SLM gate is open**: the bound model is
 `gemma-2-2b-it` Q4_K_M, integrated behind the `-Daaos.demo.slm=llama-server` opt-in, with the
 deterministic rungs still bound to the fake by default. Sprint 17 also **removed the Gemma 3n
@@ -86,9 +87,25 @@ fine-tuning track** (ADR-031) — it trained a base the runtime no longer binds 
 refusal, p50 21.4 s, plus §28 demo 13/16. ADR-032 then made the envelope preamble a **versioned
 artifact** and tested the obvious fix for the run's one real defect (the model encodes a refusal
 as the JSON *string* `"null"`): the fix **does not work** — the defect is prompt-resistant and the
-evidence points at the decode shape instead. The scorecard's SLM cell still reads
-`OPEN — MODEL BENCHMARK` on purpose: the selection rule is per-candidate, and one measured
-candidate is evidence, not a selection — so is a *binding* still not a *selection*.
+evidence points at the decode shape instead. ADR-033 then made the **decode shape** a versioned
+artifact too and shipped the narrowing that actually bites (`enum` over the 8 catalog ids), giving
+11/11 tool selection and 13/13 L5 on the 13-row set.
+
+**ADR-034 is the honest coda, and the most useful sprint to read if you want to see how this repo
+reasons.** It widens the refusal family from 2 rows to 8 (two rows cannot distinguish an effect
+from a coin flip), makes the **eval row set a versioned axis of its own**, and replaces the single
+"did it name a tool" counter with a seven-way outcome **split by consequence** — a substituted
+**write** (the vehicle moved) is not a substituted **read** — plus a **declared** expectation on
+every refusal row, so refusal is *scored* rather than merely observed. Then it measures the
+behavioural preamble clause that was sitting unrecorded in the tree, and **refuses to ship it**:
+the non-executing share stayed 0/8 in every arm, so the clause did nothing it was written to do —
+and the write/read split the sprint had just built is what showed the *original* argument against
+the clause ("harm rose 6 → 7") was itself an artefact. Two lessons generalise: **a metric you
+haven't split can make you argue your own case wrong**, and **prompt text is now a refuted
+mechanism** for refusal behaviour — the remaining lever is the model (ADR-024 §35.1). The
+scorecard's SLM cell still reads `OPEN — MODEL BENCHMARK` on purpose: the selection rule is
+per-candidate, and one measured candidate is evidence, not a selection — so is a *binding* still
+not a *selection*, and so is a *dataset version*.
 
 The **AAOS shell rung landed in Sprint 16** (`:aaos-shell` builds and the JVM gate is green),
 but its on-device proof — `connectedDebugAndroidTest` and the §28 transcript on the emulator —

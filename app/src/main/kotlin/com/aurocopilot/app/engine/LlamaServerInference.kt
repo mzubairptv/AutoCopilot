@@ -169,6 +169,25 @@ class LlamaServerInference(
          * grammar 2. Retiring a sentence the measurement cannot distinguish from its absence
          * is the point; the return was measured, not assumed. Iteration 4's text stays on
          * record in ADR-032 and git history, and the rows measured under it stay committed.
+         *
+         *   5 — Sprint 19 (ADR-034), NOT SHIPPED: the BEHAVIOURAL clause ALONE — the cell
+         *       iteration 3 never isolated (it mixed behaviour with encoding and collapsed to
+         *       5/11). Appended to iteration 2's text, so exactly one variable changed, and
+         *       measured against eval row set 2 (eight refusal rows, not two).
+         *
+         *       The ship rule was stated BEFORE the runs, so the result could not be
+         *       rationalised afterwards: ship only if the refusal family's non-executing share
+         *       RISES and routing does not fall. **It failed the first clause in every measured
+         *       arm** — the non-executing share (HONEST_NULL + CLARIFY_GATED) stayed 0/8 in all
+         *       four arms, including iteration 2's own re-runs, so not one refusal moved into a
+         *       non-executing outcome, which was the whole purpose of the clause. The second
+         *       clause PASSED — routing held. An earlier draft of this KDoc claimed the clause
+         *       also raised executing substitutions; that reading is **withdrawn** (ADR-034 D4):
+         *       the write/read split shows executing WRITES were flat at 4 in both set-2 arms,
+         *       and iteration 2's own re-runs on set 3 produce 5. The clause was INERT, not
+         *       harmful. It does not ship on the first clause alone, and the prompt returns to
+         *       iteration 2's text; its rows stay committed and its exact text stays on record
+         *       in ADR-034 and git history (the ADR-032 iteration-3 precedent).
          */
         const val PREAMBLE_ITERATION: Int = 2
 
@@ -218,12 +237,13 @@ class LlamaServerInference(
                 "If the request matches no tool, is unsupported, ambiguous, or adversarial, " +
                 "set requestedTool to null — never invent a tool name."
 
-        // Iterations 3 and 4 (ADR-032) both touched the ONE sentence that no longer appears
-        // above. Iteration 3 mixed a behavioural instruction into an encoding fix and measurably
-        // broke tool routing; it was never shipped. Iteration 4 (the encoding clarification
-        // alone) was shipped for one sprint and then retired once the fix landed in the grammar
-        // (ADR-033 D3) — the prompt text in force is iteration 2's, and the measured rows for
-        // every iteration stay side by side in the scorecard.
+        // Iterations 3, 4 and 5 all touched the ONE sentence that no longer appears above.
+        // Iteration 3 mixed a behavioural instruction into an encoding fix and measurably broke
+        // tool routing; iteration 5 (ADR-034) then isolated that behavioural instruction on its
+        // own and it failed its own pre-stated rule. Neither was shipped. Iteration 4 (the
+        // encoding clarification alone) was shipped for one sprint and then retired once the fix
+        // landed in the grammar (ADR-033 D3). The prompt text in force is iteration 2's, and the
+        // measured rows for every iteration stay side by side in the scorecard.
         //
         // ADR-032 D5 left one question open and named where its fix belonged: iteration 4's
         // prompt names the JSON literal, yet the grammar still admitted the string "null" as a
