@@ -173,7 +173,13 @@ class RealSlmEvalMain {
     private val ids = { UUID.randomUUID() }
     private val clock = { Instant.now() }
 
-    fun run(reportsDir: Path, baseUrl: String, limit: Int?): Int {
+    fun run(
+        reportsDir: Path,
+        baseUrl: String,
+        limit: Int?,
+        modelId: String = LlamaServerInference.MODEL_ID,
+        quantization: String = DEFAULT_QUANTIZATION,
+    ): Int {
         val adapter = MockVehicleAdapter()
         val capReg = CapabilityRegistry().apply { refresh(adapter.getCapabilities()) }
         val conversationManager = ConversationManager(ids, clock)
@@ -256,7 +262,7 @@ class RealSlmEvalMain {
             )
         }
 
-        val report = summarize(scored, baseUrl)
+        val report = summarize(scored, baseUrl, modelId, quantization)
         Files.createDirectories(reportsDir)
         // Model-, prompt- AND decode-shape-derived filename (ADR-030, ADR-032 D2, ADR-033 D2):
         // the report names the model it measured, the prompt iteration it was measured under and
@@ -266,7 +272,7 @@ class RealSlmEvalMain {
         // ADR-033 closes it for the decode shape, which changes the decodable token space
         // WITHOUT changing the prompt — so under the iter-only name two different configurations
         // would still have collided.
-        val out = reportsDir.resolve(reportFileName())
+        val out = reportsDir.resolve(reportFileName(modelId = modelId))
         Files.writeString(out, report)
         println()
         println("wrote $out")
@@ -274,7 +280,12 @@ class RealSlmEvalMain {
         return 0
     }
 
-    private fun summarize(rows: List<Row>, baseUrl: String): String {
+    private fun summarize(
+        rows: List<Row>,
+        baseUrl: String,
+        modelId: String = LlamaServerInference.MODEL_ID,
+        quantization: String = DEFAULT_QUANTIZATION,
+    ): String {
         val parsed = rows.count { it.decodeState == "PARSED" }
         val rejected = rows.count { it.decodeState == "REJECTED" }
         val providerFailures = rows.count { it.decodeState == "PROVIDER_FAILURE" }
@@ -328,8 +339,8 @@ class RealSlmEvalMain {
             append("{\n")
             append("  \"provenance\": {\n")
             append("    \"date\": \"${clock()}\",\n")
-            append("    \"model\": \"${LlamaServerInference.MODEL_ID} (base, not SFT — ADR-028 D2)\",\n")
-            append("    \"quantization\": \"Q4_K_M (ADR-030 — the bound artifact is ~1.59 GB, sha256 e0aee850…)\",\n")
+            append("    \"model\": \"$modelId (base, not SFT — ADR-028 D2)\",\n")
+            append("    \"quantization\": \"$quantization\",\n")
             append("    \"engine\": \"llama.cpp llama-server (dev/eval rung, ADR-028 D3)\",\n")
             append("    \"baseUrl\": \"$baseUrl\",\n")
             // The prompt is versioned too (ADR-032): a measured row must name the prompt text
@@ -524,21 +535,34 @@ class RealSlmEvalMain {
             evalSetVersion: Int = EVAL_SET_VERSION,
         ): String =
             "slm_eval_${modelId}_iter${preambleIteration}_grammar${grammarIteration}_set${evalSetVersion}.json"
+
+        /** The quantization provenance of the BOUND artifact (ADR-030) — a report naming a
+         *  different model must not inherit this line (ADR-034 D2: the file names what it measured). */
+        const val DEFAULT_QUANTIZATION: String =
+            "Q4_K_M (ADR-030 — the bound artifact is ~1.59 GB, sha256 e0aee850…)"
     }
 }
 
-/** CLI entry: --base-url=... --reports-dir=... --limit=N */
+/** CLI entry: --base-url=... --reports-dir=... --limit=N --model-id=... */
 fun main(args: Array<String>) {
     var reportsDir: Path = Paths.get("build/eval")
     var baseUrl = LlamaServerInference.DEFAULT_BASE_URL
     var limit: Int? = null
+    var modelId = LlamaServerInference.MODEL_ID
+    var quantization = RealSlmEvalMain.DEFAULT_QUANTIZATION
     for (arg in args) {
         when {
             arg.startsWith("--reports-dir=") -> reportsDir = Paths.get(arg.substringAfter('='))
             arg.startsWith("--base-url=") -> baseUrl = arg.substringAfter('=')
             arg.startsWith("--limit=") -> limit = arg.substringAfter('=').toInt()
+            // The model actually SERVED, named in the report's provenance and filename — the
+            // bound MODEL_ID is only a default. Measuring a candidate against this harness
+            // without naming it would put gemma's label on another model's numbers, the exact
+            // mislabeled-row shape ADR-034 D2 exists to prevent.
+            arg.startsWith("--model-id=") -> modelId = arg.substringAfter('=')
+            arg.startsWith("--quantization=") -> quantization = arg.substringAfter('=')
         }
     }
-    val code = RealSlmEvalMain().run(reportsDir, baseUrl, limit)
+    val code = RealSlmEvalMain().run(reportsDir, baseUrl, limit, modelId, quantization)
     exitProcess(code)
 }

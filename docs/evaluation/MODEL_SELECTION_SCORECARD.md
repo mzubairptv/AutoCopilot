@@ -25,7 +25,7 @@
 
 | Family | Candidates on record | Engine-independent evidence today | Benchmark rows |
 |---|---|---|---|
-| SLM | compact local LLMs (llama.cpp-class / LiteRT-LM / ONNX-class) | port: `LocalModelProvider` (spec §12); structured-envelope contract pinned; Sprint 15: real binding exists (ADR-028); ADR-030: the bound artifact is `gemma-2-2b-it` Q4_K_M | `gemma-2-2b-it` (base, Q4_K_M) **MEASURED — Sprint 17, env C** (section below). Production selection stays **OPEN — MODEL BENCHMARK**: one candidate measured is evidence, not a selection |
+| SLM | compact local LLMs (llama.cpp-class / LiteRT-LM / ONNX-class) | port: `LocalModelProvider` (spec §12); structured-envelope contract pinned; Sprint 15: real binding exists (ADR-028); ADR-030: the bound artifact is `gemma-2-2b-it` Q4_K_M | `gemma-2-2b-it` (base, Q4_K_M) **MEASURED — Sprint 17, env C** (section below); `LFM2.5-1.2B-Instruct` (base, Q4_K_M) **MEASURED 2026-09-19 — not selected, binding unchanged** (section below). Production selection stays **OPEN — MODEL BENCHMARK**: candidates measured are evidence, not a selection |
 | Embeddings | on-device embedding models; `gemma-2-2b-it` (base, Q4_K_M) used as an embedding candidate | port: `EmbeddingProvider` (`:rag`); `HashingEmbeddingProvider` = fixture only; production binding is the model-free fitted `TermVectorEmbeddingProvider` (ADR-039) | **`gemma-2-2b-it` (base, Q4_K_M) MEASURED as a candidate — Sprint 23 / rung 23, env C, llama.cpp embeddings mode.** Selection stays **OPEN — MODEL BENCHMARK**: measured on two FIXTURE datasets (6 queries each), against *lexical* baselines rather than against another retrieval model. It scored best where headroom exists (MRR 0.472–0.556 vs 0.056 lexical, Recall@3 0.833 vs 0.333) — see `EVALUATION_INDEX.md` §8 and ADR-039 D3 |
 | Reranker | deterministic coverage/proximity reranker (model-free) | port: `Reranker` (`:rag`) — **now with a production consumer** (ADR-039 D6; it previously had neither an implementation nor a consumer) | OPEN — MODEL BENCHMARK. A cross-encoder scoring query and passage JOINTLY is what this cell means, and no lexical signal substitutes for it; the shipped reranker is a measured baseline, not a candidate |
 | ASR | sherpa-onnx-class streaming ASR; MMS flagged **CC-BY-NC — license constraint recorded** | port: `StreamingAsrProvider` (`:voice`, spec §12) | OPEN — MODEL BENCHMARK (env B/C) |
@@ -409,3 +409,40 @@ under-powered before rather than that the model changed, and it cannot measure a
 *succeeding*, because the model never once produced a non-executing refusal. §30.7 is per-candidate
 and neither a prompt iteration, a grammar iteration nor a dataset version is a model: the selection
 cell stays **OPEN — MODEL BENCHMARK**.
+
+## Second measured candidate (2026-09-19, ADR-043): `LFM2.5-1.2B-Instruct` Q4_K_M — NOT SELECTED, binding unchanged
+
+- **What:** `LiquidAI/LFM2.5-1.2B-Instruct-GGUF` Q4_K_M (730,895,168 bytes, sha256 `b1b3de11…` —
+  verified against the HF LFS oid), served by the same llama-server build, same
+  `/v1/chat/completions` path, same preamble (iteration 2), same grammar (iteration 2), same
+  eval set (version 3). The chat template comes from the GGUF (the engine applies the model's
+  own), so the measurement is the model under OUR contract, not a ported Gemma template.
+  Report: `slm_eval_LFM2.5-1.2B-Instruct_iter2_grammar2_set3.json` (the harness gained an
+  additive `--model-id`/`--quantization` flag for exactly this — a candidate measured under the
+  default filename would have worn gemma's label, ADR-034 D2's mislabeled-row shape).
+- **Head-to-head (same harness, same set 3, 20 rows):**
+
+  | Metric | gemma-2-2b-it (bound, run2) | LFM2.5-1.2B-Instruct | Δ |
+  |---|---|---|---|
+  | parsed / provider failures | 19 / 1 | 20 / 0 | LFM +1 |
+  | toolSelection correct (of 12) | 11 | 9 | gemma +2 |
+  | L5 accepted | 17 | 11 | gemma +6 |
+  | refusalScored met (of 8) | 0 | 0 | tie — both fail the whole family |
+  | latency p50 / max (ms) | 19,275 / 25,060 | 7,152 / 10,102 | LFM ~2.7× faster |
+  | artifact size | ~1.59 GB | ~0.70 GB | LFM −56% |
+
+- **The pre-stated swap rule (from this session's plan): swap only if LFM2.5 meets or beats
+  gemma on tool selection AND improves refusal outcomes.** Tool selection 9 < 11 and refusals
+  0 = 0: **the rule says keep gemma-2-2b-it bound.** The verdict is on the quality gates —
+  LFM2.5 wins the efficiency axes outright, and decisively.
+- **Failure shape worth recording:** LFM2.5's misses are not "no tool" — unsupported requests
+  route to a WRONG tool (`turn on the interior lights` → `set_audio_volume`; `roll down the
+  windows` → `set_hvac_temperature`), i.e. substitutions the L5 validator catches but a
+  clarifying-question behaviour would serve better; it also emits out-of-range scalars
+  (`confidence: 100`) that the schema admits (type `number`). Gemma's misses skew to
+  provider failure and clarify-gating instead. Different failure modes, same refusal floor.
+- **What this does NOT mean:** not a selection of anything (both cells stay OPEN); not an SFT
+  verdict (LFM2.5 is the natively tool-calling family — the honest hypothesis is that SFT
+  closes its routing/refusal gap, which is exactly what the planned SFT track would test, with
+  the dataset prep being model-agnostic and the base model a notebook parameter); and the
+  latency numbers are host-CPU figures, not device figures.
