@@ -1,0 +1,17 @@
+DEMO_TURN|1|English command|PASS|PASS: verified (MATCHED) — Done — hvac temperature control set to 24.0
+DEMO_TURN|2|Roman Urdu command|PASS|PASS: verified (MATCHED) — Ho gaya — hvac temperature control set to 22.0
+DEMO_TURN|3|Urdu command|PASS|PASS: verified (MATCHED) — ہو گیا — hvac temperature control set to 22.0
+DEMO_TURN|4|Mixed command|PASS|PASS: verified (MATCHED) — Ho gaya — hvac temperature control set to 22.0
+DEMO_TURN|5|Relative/contextual command|PASS|PASS: both verified; follow-up observed NumberValue(v=24.0)
+DEMO_TURN|6|Capability/property query|PASS|PASS: read hvac temperature NumberValue(v=22.0) — Currently — hvac temperature control 22.0, hvac power control false, hvac fan control 0.0
+DEMO_TURN|7|Unsupported feature|PASS|PASS: That isn't something I can do yet.
+DEMO_TURN|8|Permission denial|PASS|PASS: DENY (DENY); audited=true
+DEMO_TURN|9|Verification failure|PASS|PASS: MISMATCH; no success claim; audited=true
+DEMO_TURN|10|TTS interruption|PASS|PASS: voice-executed verified SET (landed 22.0); barge-in events=[USER_INTERRUPT, TTS_CANCELLED]; next=Ho gaya — hvac temperature control set to 22.0
+DEMO_TURN|11|Ambiguous request|PASS|PASS: Could you please tell me more clearly what you'd like me to do?
+DEMO_TURN|12|Multi-turn interaction|PASS|PASS: languages=[EN, ROMAN_UR, ROMAN_UR]
+DEMO_TURN|13|RAG knowledge query|PASS|PASS: terminal=SUCCESS knowledge=true
+DEMO_TURN|14|Preference query|PASS|PASS: terminal=SUCCESS preference=true
+DEMO_TURN|15|Offline operation|PASS|PASS: verified offline (MATCHED); no network dependency in the chain
+DEMO_TURN|16|LangGraph multi-source context flow|PASS|PASS: terminal=SUCCESS vehicle=true knowledge=true
+DEMO_SUMMARY|passed=16|failed=0
