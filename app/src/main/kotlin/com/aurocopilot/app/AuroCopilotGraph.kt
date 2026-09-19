@@ -30,11 +30,12 @@ import com.aurocopilot.memory.MemoryPersistenceSettings
 import com.aurocopilot.memory.PreferenceMemoryStore
 import com.aurocopilot.memory.VehicleMemoryStore
 import com.aurocopilot.rag.Chunker
-import com.aurocopilot.rag.HashingEmbeddingProvider
 import com.aurocopilot.rag.KnowledgeCorpus
+import com.aurocopilot.rag.QueryCoverageReranker
 import com.aurocopilot.rag.RAGOrchestratorPort
 import com.aurocopilot.rag.RagOrchestrator
 import com.aurocopilot.rag.RawDocument
+import com.aurocopilot.rag.TermVectorEmbeddingProvider
 import com.aurocopilot.safety.InMemoryBoundedAuditLog
 import com.aurocopilot.tooling.CommandExecutor
 import com.aurocopilot.tooling.CommandLifecycleTracker
@@ -68,7 +69,10 @@ import kotlinx.coroutines.SupervisorJob
  * |                            | unseen utterances — never guesses)         |
  * | `StreamingAsrProvider`     | `FakeStreamingAsrProvider`                 |
  * | `TtsProvider`              | `FakeTtsProvider`                          |
- * | `EmbeddingProvider` (RAG)  | `HashingEmbeddingProvider`                 |
+ * | `EmbeddingProvider` (RAG)  | `TermVectorEmbeddingProvider` (fitted,     |
+ * |                            | model-free — rung 23, ADR-039)              |
+ * | `Reranker` (RAG)           | `QueryCoverageReranker` (deterministic,    |
+ * |                            | model-free — rung 23, ADR-039)              |
  * | L4 `*MemoryStore` (3 of 4)| `InMemory*` — or, when `memoryDirectory` is |
  * |                            | set, the durable `Durable*` variants (ADR-035). |
  * |                            | The 4th (`agent_checkpoint_store`) is not wired: |
@@ -193,13 +197,35 @@ class AuroCopilotGraph(
         ids = ids,
     )
 
-    // ---- L4 knowledge half: deterministic corpus + hybrid retrieval (D2: hashed embeddings) ----
+    // ---- L4 knowledge half: corpus + hybrid retrieval (rung 23, ADR-039) ----
+    //
+    // The embedding provider is FITTED from the corpus text rather than hashed. The previous
+    // binding was `HashingEmbeddingProvider`, whose own KDoc calls it a development stub and
+    // whose measured effect was that the dense half of the pipeline was noise — the scorecard
+    // recorded "hash embedder ⇒ lexical≈vector≈hybrid", i.e. it could not be distinguished
+    // from lexical retrieval at all.
+    //
+    // This is NOT an embedding-model selection: the embedding cell stays OPEN — MODEL BENCHMARK
+    // (Phase 0.4 §27; roadmap §30.7). `TermVectorEmbeddingProvider` is model-free and lexical
+    // by construction, so nothing here claims semantic capability — it is a measured baseline
+    // that a benchmarked model must beat (ADR-039 records both numbers).
+    //
+    // `fitOrNull` rather than `fit`: a corpus with no tokenizable text yields an empty
+    // vocabulary, and a provider that cannot produce a vector must be bound as UNBOUND (`null`)
+    // so retrieval degrades to lexical — not bound and then crashing inside VectorIndex
+    // (ADR-039 D5).
+    private val ragEmbeddingProvider = TermVectorEmbeddingProvider.fitOrNull(knowledgeDocuments.map { it.text })
+
+    // The reranker port gains its first production consumer (ADR-039). Deterministic and
+    // model-free; the reranking MODEL cell likewise stays OPEN.
+    private val ragReranker = QueryCoverageReranker()
+
     val ragOrchestrator: RAGOrchestratorPort = KnowledgeCorpus.ingest(
         rawDocuments = knowledgeDocuments,
         chunker = Chunker(),
-        embeddingProvider = HashingEmbeddingProvider(),
+        embeddingProvider = ragEmbeddingProvider,
         ids = ids,
-    ).corpus.let { RagOrchestrator(it, HashingEmbeddingProvider()) }
+    ).corpus.let { RagOrchestrator(it, ragEmbeddingProvider, reranker = ragReranker) }
 
     // ---- model seam (D2): the deterministic fake is the default LocalModelProvider ----
     // ADR-028 D5: the default binding stays the scripted fake — the deterministic CI gate

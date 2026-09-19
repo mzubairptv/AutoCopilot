@@ -6,6 +6,10 @@ plugins {
     alias(libs.plugins.kotlin.compose.compiler)
 }
 
+// Script-scope handle for the release-signing fallback below: the `SigningConfig` DSL block has no
+// logger in its receiver chain, and that fallback must be LOUD (ADR-038 D5).
+val buildLogger = logger
+
 android {
     namespace = "com.aurocopilot.aaos"
     // compileSdk 37: Compose BOM 2026.09 artifacts (runtime 1.12.x) require APIs 37+ at
@@ -16,9 +20,90 @@ android {
         applicationId = "com.aurocopilot.aaos"
         minSdk = 35            // the Automotive API-35 image is the dev rung (ADR-029)
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-sprint16"
+        // Rung 22 (ADR-038): the version stops being the Sprint-16 placeholder and becomes
+        // sprint-derived. versionCode tracks the sprint number so an upgrade is monotonic and
+        // a bug report names the rung it came from; the app is still pre-1.0 by design (no
+        // rung in the ladder claims production readiness, and rung 27 is what would).
+        versionCode = 22
+        versionName = "0.1.0-sprint22"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    /**
+     * Rung 22 (ADR-038): a REAL release signing configuration, with no key committed.
+     *
+     * Resolution order: an explicit `aaos.release.*` Gradle property (or `AAOS_RELEASE_*`
+     * environment variable) when one is supplied, otherwise the local debug keystore that AGP
+     * already maintains. The fallback is the point: it makes `assembleRelease` runnable on a
+     * dev host and in CI without secrets, which is what the rung's evidence requires, and it
+     * keeps a distribution key out of the repository entirely (Phase 0.5 §22's never-log /
+     * never-commit discipline). A debug-signed release artifact is NOT distributable, and
+     * nothing here should be read as a deployment path.
+     *
+     * Taking the fallback is **announced, never silent** (the same principle as the fail-closed
+     * invariants: an unknown authorization state must not resolve quietly to a usable one). A
+     * release build that produced a debug-signed artifact without a word is exactly the fail-open
+     * shape this platform bans elsewhere, so the fallback warns on every build that takes it.
+     */
+    signingConfigs {
+        create("release") {
+            val configuredStore = (findProperty("aaos.release.storeFile") as String?)
+                ?: System.getenv("AAOS_RELEASE_STORE_FILE")
+            if (configuredStore != null) {
+                storeFile = file(configuredStore)
+                storePassword = (findProperty("aaos.release.storePassword") as String?)
+                    ?: System.getenv("AAOS_RELEASE_STORE_PASSWORD")
+                keyAlias = (findProperty("aaos.release.keyAlias") as String?)
+                    ?: System.getenv("AAOS_RELEASE_KEY_ALIAS")
+                keyPassword = (findProperty("aaos.release.keyPassword") as String?)
+                    ?: System.getenv("AAOS_RELEASE_KEY_PASSWORD")
+            } else {
+                buildLogger.warn(
+                    "aaos-shell: no aaos.release.storeFile / AAOS_RELEASE_STORE_FILE supplied — " +
+                        "signing the release variant with the LOCAL DEBUG KEY. The artifact is " +
+                        "installable for on-device proof and is NOT distributable; supply the " +
+                        "aaos.release.* properties (or AAOS_RELEASE_* env vars) for a real release. " +
+                        "No distribution key is ever committed (ADR-038 D5).",
+                )
+                storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
+    /**
+     * Rung 22 (ADR-038): two real build types.
+     *
+     * Release runs R8 with resource shrinking. R8 lands at rung 22 rather than at the end
+     * because minification failures are cheapest to diagnose while the reflective/codec surface
+     * is still small — the same reason ADR-036 D5 gives for putting packaging here at all. The
+     * device proof in this rung uses the DEBUG install; the release artifact's requirement is
+     * that it assembles and runs under R8, not that it is the artifact under test.
+     */
+    buildTypes {
+        getByName("debug") {
+            // Deliberately no applicationIdSuffix: the instrumented tests and the manual
+            // emulator loop install one package id, so a debug/release mix-up cannot present as
+            // a passing test against the wrong variant.
+            applicationIdSuffix = null
+        }
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    testOptions {
+        // The instrumented rung's results are reported separately and never folded into the
+        // JVM gate's count (ADR-036 D3): an on-device test is evidence, not a unit test.
+        animationsDisabled = true
     }
 
     compileOptions {
@@ -55,6 +140,14 @@ dependencies {
     // ADR-029 amendment note on why the compileOnly dependency was dropped.
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlin.test.junit)
+
+    // Rung 22 (ADR-038): the instrumented harness. `androidx.test:core` supplies
+    // `ActivityScenario` (the shell's launch proof); the Compose test artifact supplies
+    // `createAndroidComposeRule`, which is the ONLY way to assert on rendered text — a Compose
+    // surface is one AndroidComposeView to Espresso, so view matchers cannot see it.
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
 }

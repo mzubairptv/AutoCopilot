@@ -26,8 +26,8 @@
 | Family | Candidates on record | Engine-independent evidence today | Benchmark rows |
 |---|---|---|---|
 | SLM | compact local LLMs (llama.cpp-class / LiteRT-LM / ONNX-class) | port: `LocalModelProvider` (spec §12); structured-envelope contract pinned; Sprint 15: real binding exists (ADR-028); ADR-030: the bound artifact is `gemma-2-2b-it` Q4_K_M | `gemma-2-2b-it` (base, Q4_K_M) **MEASURED — Sprint 17, env C** (section below). Production selection stays **OPEN — MODEL BENCHMARK**: one candidate measured is evidence, not a selection |
-| Embeddings | on-device embedding models | port: `EmbeddingProvider` (`:rag`); `HashingEmbeddingProvider` = fixture only | OPEN — MODEL BENCHMARK |
-| Reranker | — | port: `Reranker` (`:rag`); length-heuristic fixture only | OPEN — MODEL BENCHMARK |
+| Embeddings | on-device embedding models; `gemma-2-2b-it` (base, Q4_K_M) used as an embedding candidate | port: `EmbeddingProvider` (`:rag`); `HashingEmbeddingProvider` = fixture only; production binding is the model-free fitted `TermVectorEmbeddingProvider` (ADR-039) | **`gemma-2-2b-it` (base, Q4_K_M) MEASURED as a candidate — Sprint 23 / rung 23, env C, llama.cpp embeddings mode.** Selection stays **OPEN — MODEL BENCHMARK**: measured on two FIXTURE datasets (6 queries each), against *lexical* baselines rather than against another retrieval model. It scored best where headroom exists (MRR 0.472–0.556 vs 0.056 lexical, Recall@3 0.833 vs 0.333) — see `EVALUATION_INDEX.md` §8 and ADR-039 D3 |
+| Reranker | deterministic coverage/proximity reranker (model-free) | port: `Reranker` (`:rag`) — **now with a production consumer** (ADR-039 D6; it previously had neither an implementation nor a consumer) | OPEN — MODEL BENCHMARK. A cross-encoder scoring query and passage JOINTLY is what this cell means, and no lexical signal substitutes for it; the shipped reranker is a measured baseline, not a candidate |
 | ASR | sherpa-onnx-class streaming ASR; MMS flagged **CC-BY-NC — license constraint recorded** | port: `StreamingAsrProvider` (`:voice`, spec §12) | OPEN — MODEL BENCHMARK (env B/C) |
 | TTS | — | port: `TtsProvider` (`:voice`, spec §12) | OPEN — MODEL BENCHMARK |
 | VAD / wake word | — | ports: `VoiceActivityDetector`, `WakeWordDetector` (`:voice`) | OPEN — MODEL BENCHMARK |
@@ -36,8 +36,8 @@
 
 | Family | Fixture-baseline result | Meaning |
 |---|---|---|
-| Hybrid retrieval configs | §8 metrics over frozen fixture corpus (see `EVALUATION_INDEX.md`) | harness works, deterministic; hash embedder ⇒ lexical≈vector≈hybrid on fixtures |
-| Reranker (length heuristic) | §8: reranked config scored LOWER than unreranked on fixtures | length is not relevance — real rerankers require real embeddings |
+| Hybrid retrieval configs | §8 metrics over two versioned fixture corpora, 3 embedding providers × 2 rerankers × 4 configs (see `EVALUATION_INDEX.md`) | harness works, deterministic, and now DISCRIMINATES. The old "hash embedder ⇒ lexical≈vector≈hybrid" reading was an artefact of a degenerate provider, not a property of hybrid retrieval — on `2026.09-sprint23-paraphrase` the hash is measurably the WORST dense half (prec@3 0.056 vs 0.167 vs 0.222) |
+| Reranker (length heuristic) | **REPAIRED, ADR-039.** The heuristic's regression (reranked scored LOWER than unreranked: MRR 0.583 vs 0.833) is gone — the real coverage/proximity reranker equals unreranked on the in-vocabulary corpus and IMPROVES the paraphrase one (MRR 0.472 → 0.556) | "length is not relevance" was right, and the replacement is measured rather than assumed. Recorded because a fixture-grade regression, left standing, would have read as evidence that reranking is harmful |
 | Orchestration | graph vs direct on fixtures: graph ≈ +18µs mean overhead | the §11 harness measures the machinery cost real models will sit on |
 
 ## Decision rule

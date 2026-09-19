@@ -20,6 +20,20 @@
   indicator) landed in the same sprint. **Nothing is renumbered.** Recorded here rather than by
   silently doing a different rung (D12) — the ladder omitted the write path it should have carried.
   Its device proof remains deferred to rung 27, which is expected and is what D3's protocol is for.
+- **Amended 2026-09-19 (ADR-038):** rung 22 is **LANDED** — the harness, the Fake VHAL driver, the
+  first on-device proof and the release packaging all landed in one rung. **Nothing is renumbered.**
+  The part of rung 21's deferral this discharges is the emulator itself: it runs a full instrumented
+  suite on this host despite the AVD being configured for roughly 2.5× the free RAM (Background of
+  ADR-038 records the measured host). What it does NOT discharge is the accept/deny press, which is
+  now an open item with a named route rather than a deferral (ADR-038 D4).
+- **Amended 2026-09-19 (ADR-039):** rung 23 is **LANDED**. **Nothing is renumbered.** Its gate is
+  met at full strength rather than in the cheaper form the row allowed: the committed reports exist
+  *and* a real embedding candidate was measured, so the scorecard's embedding row moves from
+  "unmeasured" to "one candidate measured, not selected". The rung also corrected its own premise —
+  the sprint-9 fixture corpus had NO headroom for a dense half (lexical retrieval was already at
+  ceiling), so measuring an embedding model on it would have measured nothing; a new versioned
+  dataset was the prerequisite, not an extra. And it is the first extension rung to close with
+  **no emulator and no device work**, which is D2's evidence-first ordering working as intended.
 - **Source:** this record
 
 ## Background
@@ -71,8 +85,8 @@ amending this record — not by quietly doing a different rung.
 | Rung | Name | Closes gap | One-line scope | Evidence it must produce |
 |---|---|---|---|---|
 | **21** | Interactive shell + the memory write path | 5, and the write path ADR-035 D7 named | **LANDED (ADR-037):** the conversation write path (both speakers, every completed turn, once per channel); independent §20 persistence controls that default to REVOKED, so a granted scope is what makes state survive a restart; accept/deny on the `CONFIRMATION REQUIRED` state submitting WORDS through the one §13.2 authority; the error surface (a write that did not happen, and a store that could not be READ — with erase-and-rebind recovery, closing ADR-035 N7); and a language indicator derived from the last reply | `./gradlew test` (868) + `:aaos-shell:compileDebugKotlin`. The §13.2 loop is driven through the same entry point the button calls; **no test presses a button** and the emulator was not run, so the on-device proof is DEFERRED to rung 27 |
-| **22** | Ship-and-prove infrastructure | 6 | `androidTest` harness + first on-device proof of the shell on the mock rung; release packaging (build types, signing, R8, version off `0.1.0-sprint16`) rides along as a mechanical track | harness committed; `assembleRelease` green under R8; `connectedDebugAndroidTest` on the emulator **or a recorded deferral** (D3) |
-| **23** | Retrieval engine | 3 | Real embeddings + a `Reranker` implementation behind the existing ports, **benchmark-first** | `./gradlew test` + a committed benchmark report; the scorecard's embedding/reranker cells stay **OPEN** (D6) |
+| **22** | Ship-and-prove infrastructure | 6 | **LANDED (ADR-038):** the `androidTest` source set with a Fake VHAL harness configured from the production AAOS catalog; the first on-device proof of the shell (the real Activity, assertions on the RENDERED tree, the deterministic script so the footprint is Android + the emulator only); the frozen chain and L4 durability on a real filesystem; AND the packaging track — two build types, a signing config whose debug-key fallback is announced rather than silent, R8 + resource shrinking, `versionCode 22` | harness committed; `connectedDebugAndroidTest` **14/14 on the API-35 automotive image**; `assembleRelease` green AND the APK installed + launched under R8; `./gradlew test` 868/0/0. The real image MEASURES `DENIED` (no priv-app allowlisting), so the turn test asserts arrival, not outcome; the accept/deny **press** is still unproven, with its route named (ADR-038 D4) |
+| **23** | Retrieval engine | 3 | **LANDED (ADR-039):** real model-free implementations behind both ports — a corpus-fitted term-vector embedder replacing the content-hash stub, and a coverage/proximity reranker that also gives the `Reranker` port its **first consumer**; a NEW versioned paraphrase dataset, because the sprint-9 fixtures are at ceiling and the first matrix run measured every configuration identical; a shared metrics + dataset artifact so the JVM and model-backed runners measure the same thing; and the **first measured embedding candidate** (`gemma-2-2b-it` via llama.cpp embeddings mode) | `./gradlew test` (888) + THE §28 demo 16/16 + **two committed reports** in `docs/evaluation/` naming every axis. The candidate is the best configuration on the paraphrase set (MRR 0.472–0.556 vs 0.056 lexical) — **a prediction this ladder's own scope-setting made is REFUTED and recorded as such**; the cells stay **OPEN** (D6) |
 | **24** | At-rest encryption | 4 | A real cipher behind `AtRestEncryptionProvider`, wired into the Sprint-20 durable path; the fail-open placeholder stops being a production binding | `./gradlew test` incl. round-trip **under encryption** and a fail-closed wrong-key/tamper test; Keystore binding deferred (D3) |
 | **25** | Real audio I/O | 2 | `AudioCaptureProvider` implemented (push-to-talk capture), speaker playback, platform TTS — behind the existing L2 seams | `./gradlew test` (fixtures unchanged) + instrumented audio test on the emulator **or a recorded deferral** |
 | **26** | Streaming decode & barge-in | 7 | `streamGenerate` stops throwing; barge-in can cancel playback mid-flight (§22 / roadmap §25) | `./gradlew test` + instrumented barge-in test on the emulator **or a recorded deferral** |

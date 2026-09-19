@@ -112,12 +112,18 @@ private fun writeTranscript(path: Path, report: DemoReport, slmRung: String?) {
             "sprint" to "Sprint 15 (ADR-028): 16-scenario demo on the opt-in SLM rung '" + (slmRung ?: "fake (default)") + "'",
             "rung" to "mock-VHAL (MockVehicleAdapter), pure JVM",
             "modelSeams" to if (slmRung == null)
-                "MOCKED — FakeSlmProvider / FakeStreamingAsrProvider / FakeTtsProvider / HashingEmbeddingProvider"
+                // Rung 23 (ADR-039): the RAG embedding provider is no longer a fixture — it is
+                // the fitted `TermVectorEmbeddingProvider`, model-free but REAL (no model is
+                // bound for it, and the embedding cell stays OPEN). The SLM/ASR/TTS ports are
+                // still fixture providers on this rung.
+                "MOCKED — FakeSlmProvider / FakeStreamingAsrProvider / FakeTtsProvider; " +
+                    "RAG retrieval is real and model-free (TermVectorEmbeddingProvider + QueryCoverageReranker, ADR-039)"
             else
                 // Model-derived (ADR-030): the rung label reads the binding's own model id,
                 // so a model swap can never leave a stale name in the transcript header.
                 "SLM LIVE (llama-server, ${LlamaServerInference.MODEL_ID} Q4_K_M) — " +
-                    "ASR/TTS/embeddings remain fixture providers (ADR-028 D5)",
+                    "ASR/TTS remain fixture providers (ADR-028 D5); embeddings are the model-free " +
+                    "fitted provider unless the RAG benchmark runner binds the model itself (ADR-039)",
             "honesty" to if (slmRung == null)
                 "This demo proves wiring, lifecycle, state flow, audit and offline posture; NOT model quality (ADR-025 D2)."
             else

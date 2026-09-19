@@ -72,8 +72,8 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **19** | — (extension, ADR-034) | **The eval instrument becomes a versioned, scored artifact — and the behavioural prompt fix is refused.** The refusal family widens 2 → 8 rows (three per mode, one of each outside EN) because two rows cannot tell an effect from a coin flip; the row set becomes a fourth measurement axis (`EVAL_SET_VERSION`, filename `…_grammar<M>_set<V>.json`); the single `noToolHonest` count is replaced by a seven-way `refusalOutcome` with the substitution **split by consequence** (write vs read, via the frozen catalog's `ExecutionSemantics`) and a **declared** `HONEST_NULL`/`CLARIFY_GATED` expectation per row, so refusal is scored rather than observed; a `set_hvac_power` row closes the sharpest catalog gap as a deliberate minimal pair with `en-unsupported-1`. The preamble clause found in the tree (iteration 5) was measured against its own pre-stated ship rule and **not shipped** — the non-executing share stayed 0/8 in every arm | no | **yes — opt-in** | `./gradlew test` (778); two live runs on the 20-row set — 12/12 and 11/12 routing, refusal family **identical across the pair**, **0/8 declared refusals met**; numbers in `MODEL_SELECTION_SCORECARD.md` |
 | **20** | — (extension, ADR-035) | **L4 memory becomes durable.** The four `:memory` stores stop being `InMemory*`-only: a byte-oriented `MemoryStorage` seam plus a `FileMemoryStorage` engine (temp file → `force(true)` → atomic rename), a hand-written versioned codec (five escapes; collections flattened into a single field; a **CRC32 of the body**, because structural checks cannot catch a clipped timestamp that still parses), and four `Durable*` stores that **persist before committing** so a failed write can never leave memory ahead of disk. Loading is fail-closed — an undecodable payload makes the store throw from its constructor rather than start empty, so a wiped history cannot present as a fresh install. Wiring is additive and opt-in (`memoryDirectory`), mirroring the `slmOverride` precedent; `:aaos-shell` passes `filesDir`, so the app **constructs** the durable stores — but **nothing writes to them, so nothing survives a restart**. There is no user-facing or agent-initiated writer, conversation and vehicle memory have none at all, and preference writes are reserved for a memory-consent UI by design; the tree's one production writer is the §28 demo's scenario-14 seed, which runs against the in-memory default and never reaches disk. Only **three** of the four stores are wired either (the agentic checkpoint store has no consumer yet) | no | no | `./gradlew test` (833); boundary guards re-run explicitly rather than assumed; `:aaos-shell:compileDebugKotlin` passes. **The guardian pass found 2 blockers + 7 findings, all in the ADR rather than the code** — including a false honesty claim the audit disproved (`DemoRunner.kt:316` *is* a production writer); see `ADR-035` |
 | **21** | — (extension, ADR-036, ADR-037) | **Memory write path + §20 persistence control + interactive shell (LANDED).** Conversation turns are recorded by the L3 turn path — both speakers, §12's fields, once per turn, for both channels. Every logical store gets an **independent** Phase 0.5 §20 persistence control that **defaults to REVOKED**, so a granted scope is exactly what makes state survive a restart. The `CONFIRMATION REQUIRED` state is now **answerable**: Yes/No submit the words `yes`/`no` through the ONE §13.2 authority (`processConfirmation`), so a press cannot be a second approval path; the prompt is display-only and carries no correlation id. Plus an error surface (a turn that was not saved, a store that could not be **read** — with erase-and-rebind recovery) and a response-language indicator | no | no (fakes) | `./gradlew test` (868) + `:aaos-shell:compileDebugKotlin`. The loop is driven through the same entry point the button calls, but **no test presses a button** and the emulator was not run, so the on-device proof is **DEFERRED to 27** |
-| **22** *(planned)* | — (extension, ADR-036) | **Ship-and-prove infrastructure:** the `androidTest` harness, a way to drive the Fake VHAL from a test, and the first on-device proof of the shell on the mock rung — deliberately **without** the SLM, so the footprint is Android plus the emulator only. Release packaging (build types, signing, R8, a version off `0.1.0-sprint16`) rides along as a mechanical track | **yes — AVD** | no | harness committed; `assembleRelease` green under R8; `connectedDebugAndroidTest` on the emulator **or a recorded deferral to rung 27**. Instrumented results never enter the JVM test count |
-| **23** *(planned)* | — (extension, ADR-036) | **Retrieval engine:** real embeddings and a `Reranker` implementation behind the existing ports, **benchmark-first** (roadmap §30.7 / rule 7) — the scorecard's embedding and reranker cells stay `OPEN`, because one measured candidate is evidence, not a selection | no | no (fakes) | `./gradlew test` + a committed benchmark report naming every axis; the Phase 0.6 §8 fixture numbers (where dense ≈ lexical *because the embedder is a content hash*) are **re-run** on the real provider, never carried over |
+| **22** | — (extension, ADR-038) | **Ship-and-prove infrastructure (LANDED).** The `androidTest` harness exists: a **Fake VHAL** driver that configures itself from the production AAOS catalog — so a property it drives is, by construction, one the real adapter binds — and the **first on-device proof** of the shell: the real Activity on the API-35 automotive image, asserted against the **rendered tree**, deliberately **without** the SLM so the footprint is Android plus the emulator only. Plus the frozen chain and L4 durability on a real filesystem, and release packaging: two build types, a signing config whose debug-key fallback is **announced, never silent** (no key is ever committed), R8 + resource shrinking, `versionCode 22` off `0.1.0-sprint16` | **yes — AVD** | no (deterministic script) | `connectedDebugAndroidTest` **14/14 on the automotive image**; `assembleRelease` green AND the APK **installed + launched** under R8; `./gradlew test` (868). The real image MEASURES `DENIED` — no priv-app allowlisting — so the turn test asserts arrival, not outcome; the accept/deny **press** is still unproven, with its route named (ADR-038 D4). Instrumented results never enter the JVM count |
+| **23** | — (extension, ADR-039) | **Retrieval engine (LANDED).** The production pipeline stops running on a content hash: a corpus-**fitted** term-vector embedder and a coverage/proximity reranker replace the stub and the length heuristic, and the `Reranker` port gets its **first consumer**. A **new versioned paraphrase dataset** was the prerequisite, not an extra — the sprint-9 fixtures share vocabulary with their queries, so lexical retrieval was already at ceiling and the first matrix run measured every configuration *identical*. Then the rung's real payload: the **first measured embedding candidate** (`gemma-2-2b-it` via llama.cpp embeddings mode), which turned out to be the **best configuration on the paraphrase set** (MRR 0.472–0.556 vs 0.056 lexical) — refuting the poor score this rung's own scope-setting predicted | no | no (fakes) | `./gradlew test` (**888**) + the §28 demo **16/16** + **two committed reports** in `docs/evaluation/` naming every axis; a re-run is `diff`-identical. The scorecard's embedding and reranker cells stay **OPEN** — one measured candidate is evidence, not a selection |
 | **24** *(planned)* | — (extension, ADR-036) | **At-rest encryption:** a real cipher behind `AtRestEncryptionProvider`, wired into Sprint 20's durable path; the fail-open `PlaintextPlaceholderEncryptionProvider` stops being a production binding (Phase 0.5 §21's crypto details stay `OPEN — EXPERIMENT REQUIRED`) | no (Keystore binding deferrable) | no (fakes) | `./gradlew test` incl. a round-trip **under encryption** and a fail-closed wrong-key/tamper test; the rung must state what is still unprotected, and prove the bytes on disk changed before claiming encryption |
 | **25** *(planned)* | — (extension, ADR-036) | **Real audio I/O:** `AudioCaptureProvider` implemented (push-to-talk capture), speaker playback, platform TTS — **platform APIs, not a model selection**, so ASR/TTS-engine/VAD models stay benchmark-gated | **yes — AVD** | no | `./gradlew test` (fixtures unchanged) + an instrumented audio test **or a recorded deferral**; `:voice`'s dependency pin and its raw-audio persistence ban must both still hold |
 | **26** *(planned)* | — (extension, ADR-036) | **Streaming decode & barge-in:** `streamGenerate` stops throwing by design (it does today, deliberately), and a spoken reply becomes cancellable mid-flight (§22 / roadmap §25) | **yes — AVD** | yes (opt-in) | `./gradlew test` + an instrumented barge-in test **or a recorded deferral**; a cancelled turn licenses no success claim |
@@ -85,10 +85,10 @@ build and self-verify with `./gradlew test` and never touch the emulator. You ge
 tested, deterministic core before you ever have to think about AAOS internals. The emulator only
 enters at Sprint 3; the first real in-car model only at Sprint 4.
 
-**Sprints 10–20 are the landed post-roadmap extension ladder** (21–28 are planned — see the
+**Sprints 10–23 are the landed post-roadmap extension ladder** (24–28 are planned — see the
 paragraph after the table). The roadmap's own sprint list
 ends at Sprint 9 (§19–§27); each extension sprint exists because it closed a seam the previous
-rung recorded, and each carries its own ADR under `docs/adr/` (ADR-022 … ADR-035) — read that ADR
+rung recorded, and each carries its own ADR under `docs/adr/` (ADR-022 … ADR-039) — read that ADR
 before kicking off the sprint. The **real-SLM gate is open**: the bound model is
 `gemma-2-2b-it` Q4_K_M, integrated behind the `-Daaos.demo.slm=llama-server` opt-in, with the
 deterministic rungs still bound to the fake by default. Sprint 17 also **removed the Gemma 3n
@@ -117,14 +117,16 @@ scorecard's SLM cell still reads `OPEN — MODEL BENCHMARK` on purpose: the sele
 per-candidate, and one measured candidate is evidence, not a selection — so is a *binding* still
 not a *selection*, and so is a *dataset version*.
 
-**Sprints 21–28 are planned rather than done, and their order is now recorded** (ADR-036). The
-ladder had been drafted in working notes marked *"awaiting user sign-off"*, so "what is next" was
-not answerable from the repository; it is now. Eight rungs: an **interactive shell** — the
-accept/deny control that makes the §13.2 confirmation loop finishable (21, whose **first half has
-since landed** in ADR-037: the memory write path and the §20 persistence control) — **ship-and-prove
-infrastructure** (the `androidTest` harness plus release packaging, 22), the **retrieval engine**
-(23), **at-rest encryption** (24), **real audio I/O** (25), **streaming decode & barge-in** (26),
-**device proof closure** (27) and **refusal determinism** (28). Two ordering rules decide the
+**Sprints 21–28 are the extension ladder's remaining rungs, and their order is recorded**
+(ADR-036) — **21, 22 and 23 have since landed** (ADR-037, ADR-038, ADR-039). The ladder had been drafted in
+working notes marked *"awaiting user sign-off"*, so "what is next" was not answerable from the
+repository; it is now. Eight rungs: an **interactive shell** — the accept/deny control that makes the
+§13.2 confirmation loop finishable (21; **LANDED**, together with the memory write path and the §20
+persistence control it turned out to need) — **ship-and-prove infrastructure** (the `androidTest`
+harness, the first on-device proof and release packaging, 22; **LANDED** in ADR-038), the
+**retrieval engine** (23; **LANDED** in ADR-039, together with the first measured embedding
+candidate), **at-rest encryption** (24), **real audio I/O** (25), **streaming decode
+& barge-in** (26), **device proof closure** (27) and **refusal determinism** (28). Two ordering rules decide the
 sequence. **Dependency order** is hard: retrieval precedes encryption, because encrypting a surface
 that is about to grow would rebuild the work, and real audio precedes real barge-in. **Evidence
 first** is the other: the pure-JVM rungs come before the rungs this host's ~1 GB of free RAM may
@@ -132,16 +134,22 @@ block, because an unverifiable rung cannot be honestly closed and a blocked rung
 queued behind it. That is also why a device proof is **deferred rather than assumed** — a rung that
 cannot reach the emulator closes with its JVM gate green and its on-device proof *recorded as
 deferred to rung 27*, exactly as Sprint 16 recorded `:aaos-shell`'s missing instrumented proof, and
-no rung ever claims device-level success it did not measure. Not every rung is a feature: 23 and 25
+no rung ever claims device-level success it did not measure. Rung 22 turned out **not** to need that
+protocol: the emulator does run on this host (ADR-038 Background records the measured host), so its
+proof is measured rather than recorded as deferred. Not every rung is a feature: 23 and 25
 deliberately **select no model** (the embedding, reranker, ASR and TTS-engine cells stay `OPEN —
 MODEL BENCHMARK`), and 28 is allowed to end *"not converged"* if its pre-stated ship rule is not
 met. This ladder makes the app **complete and provable**, not finished.
 
-The **AAOS shell rung landed in Sprint 16** (`:aaos-shell` builds and the JVM gate is green),
-but its on-device proof — `connectedDebugAndroidTest` and the §28 transcript on the emulator —
-has **not** been run. The *device-local* SLM binding is on hold: this dev host has
-**7.4 GB of RAM (~1 GB free)**, and a multi-gigabyte model plus an AAOS emulator plus Android
-does not fit. Device-rung work needs either a smaller model or more memory.
+The **AAOS shell rung landed in Sprint 16** (`:aaos-shell` builds and the JVM gate is green), and its
+first **on-device proof landed in rung 22** (ADR-038): `connectedDebugAndroidTest` runs **14
+instrumented tests on the API-35 automotive image, 0 failures** — so an earlier version of this
+paragraph, which said the on-device proof had *not* been run, no longer holds. What is still unrun is
+the **§28 demo transcript on the emulator**, and anything at the SLM rung. The *device-local* SLM
+binding remains on hold: this dev host has **7.5 GB of RAM (~1.2 GB free)**, and a multi-gigabyte
+model plus an AAOS emulator plus Android does not fit — but the emulator **alone** does fit (it ran
+a full instrumented suite here), which is exactly why the mock rung is provable on this host and the
+model rung is not. Device-rung work needs either a smaller model or more memory.
 
 One former architecture debt is already settled: the ADR-025 D5 ACR was accepted and the
 group-read L3 read-out shape (`GroupReadOutcome`) is pinned in

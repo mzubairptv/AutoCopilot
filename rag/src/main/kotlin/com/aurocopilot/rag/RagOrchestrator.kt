@@ -28,6 +28,26 @@ class RagOrchestrator(
     private val corpus: KnowledgeCorpus,
     private val embeddingProvider: EmbeddingProvider? = null,
     private val config: Config = Config(),
+    /**
+     * Optional reranker over the fused candidate list (Phase 0.4 §4's rerank step).
+     *
+     * Default `null` preserves fusion order exactly as before — this parameter is ADDITIVE,
+     * and an unbound reranker is a valid configuration, not a degraded one. It exists because
+     * the [Reranker] port previously had **no consumer anywhere in the tree**: an implementation
+     * could be written and measured (rung 23 did both) yet never reach a production retrieval
+     * path, which makes the port decoration rather than a seam.
+     *
+     * **Deliberately the LAST parameter**, so adding it cannot renumber the positional
+     * arguments of existing callers. It was placed third in the first draft of this change and
+     * the compiler immediately caught two call sites that pass [Config] positionally — an
+     * optional parameter inserted before an existing one is a silent source-compatibility break,
+     * and `:rag`'s constructor is called from other modules.
+     *
+     * The reranking MODEL cell stays `OPEN — MODEL BENCHMARK` (Phase 0.4 §27). What may be bound
+     * here is a deterministic, non-model reranker that was measured against the fixtures — see
+     * ADR-039 for what that measurement does and does not support.
+     */
+    private val reranker: Reranker? = null,
 ) : RAGOrchestratorPort {
 
     data class Config(
@@ -52,8 +72,8 @@ class RagOrchestrator(
         val scopedChunks = scopeChunks(corpus.currentDocuments, scope, disclosures)
 
         // 3. Hybrid retrieval over the scoped chunk set (candidate fusion happens inside
-        //    HybridRetriever; the reranker port is unbound in MVP — fusion order is the
-        //    deterministic fallback).
+        //    HybridRetriever, then the optional reranker — rung 23, ADR-039). With no reranker
+        //    bound, fusion order is the deterministic fallback exactly as before.
         val retriever = retrieverFor(scopedChunks)
         val hybrid = retriever.retrieve(normalized, query.topK)
         disclosures.addAll(hybrid.degradations)
@@ -97,6 +117,7 @@ class RagOrchestrator(
                 lexicalIndex = corpus.currentLexicalIndex,
                 vectorIndex = corpus.currentVectorIndex,
                 embeddingProvider = embeddingProvider,
+                reranker = reranker,
                 candidatePool = HybridRetriever.DEFAULT_CANDIDATE_POOL,
             )
         } else {
@@ -111,6 +132,7 @@ class RagOrchestrator(
                 lexicalIndex = LexicalIndex.build(scopedChunks),
                 vectorIndex = vector,
                 embeddingProvider = embeddingProvider,
+                reranker = reranker,
                 candidatePool = HybridRetriever.DEFAULT_CANDIDATE_POOL,
             )
         }

@@ -6,7 +6,50 @@
 
 ## Executed tracks (§3A) — results
 
-### RAG §8 — retrieval metrics (frozen corpus: 6 queries × 4 configs, k=3; dataset v2026.09-sprint9-fixtures)
+### RAG §8 — retrieval metrics, rung 23 matrix (ADR-039) — supersedes the Sprint-9 table below
+
+**Axes, all named** (ADR-030 §32 / ADR-034 D2): dataset version (2) · embedding provider (3, counting
+the measured candidate) · reranker (2) · retrieval config (4) · k = 3. Reports:
+`docs/evaluation/rag_eval_llama-server-gemma-2-2b-it_2026-09-19_rr-query-coverage_{sprint9-fixtures,sprint23-paraphrase}_k3.json`.
+
+**Dataset `2026.09-sprint23-paraphrase` — authored for headroom; queries share NO content term with their targets**
+
+| Config | Embedding | Reranker | Recall@3 | Prec@3 | MRR | nDCG@3 |
+|---|---|---|---|---|---|---|
+| lexical-only | n/a | none | 0.333 | 0.389 | 0.056 | 0.105 |
+| dense-only | hash (fixture) | none | 0.333 | 0.056 | 0.056 | 0.105 |
+| dense-only | term-vector (fitted) | none | 0.667 | 0.167 | 0.167 | 0.315 |
+| dense-only | **llama-server gemma-2-2b-it** | none | **0.833** | 0.222 | **0.472** | **0.605** |
+| hybrid | term-vector (fitted) | none | 0.333 | 0.389 | 0.056 | 0.105 |
+| hybrid | **llama-server gemma-2-2b-it** | none | **0.833** | 0.222 | **0.472** | **0.605** |
+| hybrid+reranker | term-vector (fitted) | query-coverage | 0.500 | 0.444 | 0.222 | 0.272 |
+| hybrid+reranker | **llama-server gemma-2-2b-it** | query-coverage | **0.833** | 0.222 | **0.556** | **0.605** |
+
+**Dataset `2026.09-sprint9-fixtures` — in-vocabulary, every dense configuration at ceiling**
+
+| Config | Embedding | Recall@3 | Prec@3 | MRR | nDCG@3 |
+|---|---|---|---|---|---|
+| lexical-only | n/a | 1.000 | 0.278 | 0.833 | 0.833 |
+| dense-only | hash (fixture) | 1.000 | 0.278 | 0.833 | 0.833 |
+| dense-only | term-vector (fitted) | 1.000 | 0.278 | 0.833 | 0.833 |
+| dense-only | llama-server gemma-2-2b-it | 0.833 | 0.222 | 0.667 | 0.667 |
+| hybrid | term-vector (fitted) | 1.000 | 0.278 | 0.833 | 0.833 |
+| hybrid | llama-server gemma-2-2b-it | 1.000 | 0.278 | 0.833 | 0.833 |
+| hybrid+reranker | term-vector (fitted) | 1.000 | 0.278 | 0.833 | 0.833 |
+| hybrid+reranker | llama-server gemma-2-2b-it | 1.000 | 0.278 | 0.833 | 0.833 |
+
+Interpretation (fixture-grade throughout — both datasets are fixture-authored; §22 corpora remain DATA REQUIRED):
+
+- **The measured candidate is the strongest configuration where headroom exists** — MRR 0.472–0.556 against 0.056 (lexical) and 0.167 (fitted), Recall@3 0.833 against 0.333/0.667. The prediction that an instruction-tuned generation model would score *poorly* as an embedder is **REFUTED**; recorded as such in ADR-039 D3, along with what it does not mean (not a selection; one candidate; fixture corpora; compared against lexical baselines, not a retrieval model). Predictions about dense-vs-lexical behaviour on this set, made before the run, otherwise held.
+- **The hash stub is the worst dense half**, measurably (prec@3 0.056 vs 0.167 vs 0.222) — replacing the old "hash embedder ⇒ lexical ≈ vector ≈ hybrid" reading, which was an artefact of a degenerate provider rather than a property of hybrid retrieval.
+- **Fusion hurts a WEAK dense half**: `hybrid · term-vector` (MRR 0.056) equals lexical-only while `dense-only · term-vector` is 0.167 — a confident-but-wrong lexical list dilutes the dense ranking when fused. The candidate is immune (hybrid = dense-only, 0.472 exactly). Recorded against §5's default-fusion direction; it is a design choice, not a universal win.
+- **The length-heuristic reranker's regression is repaired**: sprint-9 `hybrid+reranker` now equals unreranked (0.833 / 0.278 / 0.833 / 0.833) where the heuristic scored lower (0.833 / 0.222 / 0.583 / 0.667), and the real reranker shows a **gain** on paraphrase (candidate MRR 0.472 → 0.556).
+- **On in-vocabulary queries a dense half adds nothing** — every configuration at ceiling; the candidate alone is slightly worse (0.667 vs 0.833 MRR), equal once fused. Dense retrieval's measured value here is paraphrase handling.
+- **Reproducible**: a full re-run produced a `diff`-identical report, so determinism covers the model path too. Cross-runner agreement (the `:app` model runner vs the `:rag` JVM matrix) was verified row-by-row rather than assumed — a mid-rung fixture correction had moved `lexical-only` MRR 0.222 → 0.056 with the model and configuration untouched, which is ADR-034's row-set lesson demonstrated live.
+
+Sprint-9's deliverable — the harness, the metrics, and determinism — stands. Its reranker row is superseded by the table above.
+
+### RAG §8 — the Sprint-9 table, kept as written (superseded by the matrix above)
 | Config | Recall@3 | Precision@3 | MRR | nDCG@3 |
 |---|---|---|---|---|
 | lexical-only | 1.000 | 0.278 | 0.833 | 0.833 |
@@ -14,7 +57,7 @@
 | hybrid | 1.000 | 0.278 | 0.833 | 0.833 |
 | hybrid+reranker (length heuristic) | 0.833 | 0.222 | 0.583 | 0.667 |
 
-Interpretation (fixture-grade): `HashingEmbeddingProvider` is content-hash, so dense ≈ lexical and fusion is a no-op; the length-heuristic reranker actively hurts. Real corpora/embeddings are §22 DATA + §28 MODEL-BENCHMARK work. The harness, metrics, and determinism are the Sprint-9 deliverable.
+Original interpretation (fixture-grade): `HashingEmbeddingProvider` is content-hash, so dense ≈ lexical and fusion is a no-op; the length-heuristic reranker actively hurts. The three unchanged rows still reproduce exactly — rung 23 asserts them rather than printing them, so a drift fails.
 
 ### RAG §9 — capability-aware experiment (fixture)
 Flat retrieval surfaces the unsupported-feature document for an unsupported query; capability-aware retrieval never does (`aware=never`). Confirms the mechanism works on fixtures; the real-document hallucination-rate comparison is DATA REQUIRED.
