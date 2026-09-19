@@ -1,6 +1,58 @@
 package com.aurocopilot.memory
 
 /**
+ * Reversible [MemoryPayloadCodec] for tests that need a transform in the path without needing
+ * a cipher (Sprint 24, ADR-040).
+ *
+ * Deliberately **integrity-free**: it frames the payload with a marker and masks the bytes, and
+ * nothing more. That is what makes it usable by the shared conformance suite — a fake that also
+ * authenticated would reject a corrupted payload before [MemorySnapshotCodec] could, so the
+ * suite would silently stop covering the snapshot codec's own fail-closed path. Tamper
+ * detection is the REAL cipher's half of the contract and is asserted where the real cipher
+ * lives (`AesGcmEncryptionTest` in `:safety`).
+ *
+ * The marker is the part tests lean on: its absence is how a fake "foreign payload" and a
+ * pre-encryption plaintext payload are simulated.
+ */
+class TestPayloadCodec : MemoryPayloadCodec {
+
+    override fun seal(plaintext: ByteArray): ByteArray = ByteArray(plaintext.size + 1).also { framed ->
+        framed[0] = MARKER
+        plaintext.forEachIndexed { index, byte -> framed[index + 1] = mask(byte) }
+    }
+
+    override fun open(sealed: ByteArray): ByteArray {
+        require(sealed.isNotEmpty() && sealed[0] == MARKER) {
+            "payload does not carry the test codec marker — it is plaintext or foreign data"
+        }
+        return ByteArray(sealed.size - 1) { index -> mask(sealed[index + 1]) }
+    }
+
+    private fun mask(byte: Byte): Byte = (byte.toInt() xor MASK).toByte()
+
+    companion object {
+        const val MARKER: Byte = 0x7E
+        private const val MASK = 0x5A
+    }
+}
+
+/**
+ * A codec whose [open] always throws, so a test can put the decorator in its failure state
+ * without arranging a real key mismatch (Sprint 24, ADR-040).
+ *
+ * [seal] is a pass-through, which is the point: the bytes the test then re-reads are exactly
+ * what was written, so the only reason a read can fail is the codec. Never a production
+ * binding — `AtRestEncryptionBindingTest` in `:testing` enforces that this class cannot leave
+ * the test source set.
+ */
+class ThrowingPayloadCodec(private val reason: String = "key unavailable") : MemoryPayloadCodec {
+
+    override fun seal(plaintext: ByteArray): ByteArray = plaintext
+
+    override fun open(sealed: ByteArray): ByteArray = throw IllegalStateException(reason)
+}
+
+/**
  * Byte-level in-memory [MemoryStorage] for tests that exercise store LOGIC without touching
  * a filesystem. Surviving "restart" is simulated by handing a second store instance the SAME
  * [InMemoryByteStorage] — the bytes outlive the store object, which is the only property the

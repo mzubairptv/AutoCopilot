@@ -76,6 +76,22 @@ class MemoryStoreConformanceTest {
         )
     }
 
+    /**
+     * Sprint 24 (ADR-040): the same shared suite with a payload codec between the store and the
+     * medium. Sealing is supposed to be invisible to store semantics; a decorator that changed
+     * any of them would be a second implementation of the port, not a decoration of it. The
+     * four variants below are what makes that a checked claim rather than a comment.
+     */
+    @Test
+    fun `durable conversation store conforms with a payload codec in the path`() {
+        val storage = InMemoryByteStorage()
+        val coded = { EncryptingMemoryStorage(storage, TestPayloadCodec()) }
+        conversationConformance(
+            open = { DurableConversationMemoryStore(coded()) },
+            reopen = { DurableConversationMemoryStore(coded()) },
+        )
+    }
+
     private fun conversationConformance(
         open: () -> ConversationMemoryStore,
         reopen: (() -> ConversationMemoryStore)?,
@@ -139,6 +155,17 @@ class MemoryStoreConformanceTest {
         )
     }
 
+    /** See the conversation variant above for why the codec copies of this suite exist. */
+    @Test
+    fun `durable preference store conforms with a payload codec in the path`() {
+        val storage = InMemoryByteStorage()
+        val coded = { EncryptingMemoryStorage(storage, TestPayloadCodec()) }
+        preferenceConformance(
+            open = { DurablePreferenceMemoryStore(coded()) },
+            reopen = { DurablePreferenceMemoryStore(coded()) },
+        )
+    }
+
     private fun preferenceConformance(
         open: () -> PreferenceMemoryStore,
         reopen: (() -> PreferenceMemoryStore)?,
@@ -184,6 +211,17 @@ class MemoryStoreConformanceTest {
         vehicleConformance(
             open = { DurableVehicleMemoryStore(storage) },
             reopen = { DurableVehicleMemoryStore(storage) },
+        )
+    }
+
+    /** See the conversation variant above for why the codec copies of this suite exist. */
+    @Test
+    fun `durable vehicle store conforms with a payload codec in the path`() {
+        val storage = InMemoryByteStorage()
+        val coded = { EncryptingMemoryStorage(storage, TestPayloadCodec()) }
+        vehicleConformance(
+            open = { DurableVehicleMemoryStore(coded()) },
+            reopen = { DurableVehicleMemoryStore(coded()) },
         )
     }
 
@@ -239,6 +277,17 @@ class MemoryStoreConformanceTest {
         agenticConformance(
             open = { DurableAgenticMemoryStore(storage) },
             reopen = { DurableAgenticMemoryStore(storage) },
+        )
+    }
+
+    /** See the conversation variant above for why the codec copies of this suite exist. */
+    @Test
+    fun `durable agentic store conforms with a payload codec in the path`() {
+        val storage = InMemoryByteStorage()
+        val coded = { EncryptingMemoryStorage(storage, TestPayloadCodec()) }
+        agenticConformance(
+            open = { DurableAgenticMemoryStore(coded()) },
+            reopen = { DurableAgenticMemoryStore(coded()) },
         )
     }
 

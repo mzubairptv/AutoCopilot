@@ -5,6 +5,7 @@ import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.Value
 import com.aurocopilot.memory.ConversationSpeaker
+import com.aurocopilot.memory.FileMemoryStorage
 import com.aurocopilot.memory.MemoryPersistenceSettings
 import com.aurocopilot.memory.MemoryStoreId
 import com.aurocopilot.memory.PreferenceEntry
@@ -49,8 +50,19 @@ class MemoryWritePathWiringTest {
         }
     }
 
+    /** Raw directory contents. Only for assertions that the filesystem was never TOUCHED. */
     private fun filesIn(dir: Path): List<String> =
         Files.list(dir).use { stream -> stream.map { it.fileName.toString() }.sorted().toList() }
+
+    /**
+     * The logical stores that hold a payload, as the STORAGE sees them.
+     *
+     * Consent assertions use this rather than a directory listing. Sprint 24 (ADR-040) puts the
+     * at-rest key file in the same directory, so "what is in the directory" stopped being the
+     * same question as "which stores were written" — and a raw listing would now fail on a file
+     * that is not a store, while a store-scoped listing keeps saying exactly what it means.
+     */
+    private fun storesOn(dir: Path): Set<MemoryStoreId> = FileMemoryStorage(dir).stores()
 
     private fun graph(dir: Path?, granted: Set<MemoryStoreId> = emptySet()) = AuroCopilotGraph(
         modelScript = DemoSlmScripts.standard(),
@@ -84,7 +96,7 @@ class MemoryWritePathWiringTest {
 
             g.textTurns.process(session, "set the temperature to 24")
 
-            assertTrue(filesIn(dir).isEmpty(), "no scope was granted, so no store may reach disk")
+            assertTrue(storesOn(dir).isEmpty(), "no scope was granted, so no store may reach disk")
             assertEquals(
                 2,
                 g.conversationStore.turnsForSession(session).size,
@@ -100,7 +112,7 @@ class MemoryWritePathWiringTest {
             val session = first.textTurns.openSession()
             first.textTurns.process(session, "set the temperature to 24")
 
-            assertEquals(listOf("conversation_store"), filesIn(dir), "the consent gate let exactly this store through")
+            assertEquals(setOf(MemoryStoreId.CONVERSATION), storesOn(dir), "the consent gate let exactly this store through")
 
             // The app-restart shape: a brand-new composition root, only the directory carrying over.
             val restarted = graph(dir, granted = setOf(MemoryStoreId.CONVERSATION))
@@ -158,7 +170,7 @@ class MemoryWritePathWiringTest {
             assertEquals(2, revoked.conversationStore.recentTurns(10).size, "view is not gated by consent")
 
             revoked.conversationStore.clear()
-            assertTrue(filesIn(dir).isEmpty(), "erasure is a delete, so a revoked scope cannot refuse it")
+            assertTrue(storesOn(dir).isEmpty(), "erasure is a delete, so a revoked scope cannot refuse it")
             assertEquals(
                 0,
                 graph(dir).conversationStore.recentTurns(10).size,
@@ -172,12 +184,12 @@ class MemoryWritePathWiringTest {
         withTempDir { dir ->
             val revoked = graph(dir)
             revoked.preferenceStore.put(preference(22.0))
-            assertTrue(filesIn(dir).isEmpty(), "a revoked preference scope must not persist")
+            assertTrue(storesOn(dir).isEmpty(), "a revoked preference scope must not persist")
             assertEquals(1, revoked.preferenceStore.all().size, "but the entry is live in session")
 
             val granted = graph(dir, granted = setOf(MemoryStoreId.PREFERENCE))
             granted.preferenceStore.put(preference(23.0))
-            assertEquals(listOf("preference_store"), filesIn(dir))
+            assertEquals(setOf(MemoryStoreId.PREFERENCE), storesOn(dir))
             assertEquals(Value.NumberValue(23.0), graph(dir).preferenceStore.get("preferred_hvac_temperature")?.value)
         }
     }

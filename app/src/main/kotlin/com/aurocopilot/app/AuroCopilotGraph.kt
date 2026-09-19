@@ -14,6 +14,7 @@ import com.aurocopilot.agent.slm.LocalModelProvider
 import com.aurocopilot.agent.slm.OnDeviceLlmInference
 import com.aurocopilot.agent.slm.OnDeviceSlmProvider
 import com.aurocopilot.agent.slm.StructuredGenerationParser
+import com.aurocopilot.app.engine.SafetyBackedMemoryPayloadCodec
 import com.aurocopilot.domain.CapabilityRegistry
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.VehicleAdapter
@@ -22,6 +23,7 @@ import com.aurocopilot.memory.ConversationMemoryStore
 import com.aurocopilot.memory.DurableConversationMemoryStore
 import com.aurocopilot.memory.DurablePreferenceMemoryStore
 import com.aurocopilot.memory.DurableVehicleMemoryStore
+import com.aurocopilot.memory.EncryptingMemoryStorage
 import com.aurocopilot.memory.FileMemoryStorage
 import com.aurocopilot.memory.InMemoryConversationMemoryStore
 import com.aurocopilot.memory.InMemoryPreferenceMemoryStore
@@ -36,6 +38,8 @@ import com.aurocopilot.rag.RAGOrchestratorPort
 import com.aurocopilot.rag.RagOrchestrator
 import com.aurocopilot.rag.RawDocument
 import com.aurocopilot.rag.TermVectorEmbeddingProvider
+import com.aurocopilot.safety.AesGcmEncryptionProvider
+import com.aurocopilot.safety.FileKeySource
 import com.aurocopilot.safety.InMemoryBoundedAuditLog
 import com.aurocopilot.tooling.CommandExecutor
 import com.aurocopilot.tooling.CommandLifecycleTracker
@@ -56,6 +60,17 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+
+/**
+ * Sprint 24 (ADR-040): name of the at-rest key file inside a durable-memory directory.
+ *
+ * It lives in the SAME directory as the payloads it protects so the driver's one destructive
+ * action — erasing stored memory — removes the ciphertext and its key together (see
+ * [AuroCopilotGraph.clearMemoryDirectory]). Two directories would let "erase" leave a usable
+ * key behind while claiming the data is gone; and the threat model this custody choice
+ * accepts does not distinguish the two locations anyway (ADR-040 states the limit).
+ */
+private const val AT_REST_KEY_FILE_NAME = "at_rest_key"
 
 /**
  * Sprint 12 composition root (ADR-025 D1/D2): the constructible factory that wires the
@@ -123,6 +138,12 @@ class AuroCopilotGraph(
      * process death. Null (the default) keeps every deterministic rung exactly as Sprints
      * 12–19 left them — in-memory, no filesystem, no test-order coupling.
      *
+     * Sprint 24 (ADR-040): a durable directory is sealed at rest, always. Enabling the durable
+     * rung therefore makes payloads written BEFORE it undecodable, and the recovery is the erase
+     * path below ([clearMemoryDirectory], ADR-037 D10) rather than a silent read-through —
+     * ADR-040 records why a migration was rejected. There is no plaintext durable mode to fall
+     * back to: an opt-out flag would make a Phase 0.5 §21 requirement a configuration choice.
+     *
      * The parameter is a directory rather than a `MemoryStorage` deliberately. `:app` owns
      * provider selection (freeze principle 10), and the only caller that must opt in is
      * `:aaos-shell`, which reaches `:app` through `implementation(project(":app"))` and so
@@ -166,9 +187,16 @@ class AuroCopilotGraph(
     // Sprint 21 (ADR-037): the durable engine sits BEHIND the consent gate, so no store can
     // reach disk unless the §20 control grants that store. The gate is applied once, here,
     // where the engine is chosen — the four stores and every caller stay unchanged.
-    private val memoryStorage = memoryDirectory
-        ?.let { FileMemoryStorage(it) }
-        ?.let { ConsentGatedMemoryStorage(it, memoryPersistence) }
+    // Sprint 24 (ADR-040): the medium is sealed. Innermost first — medium, then cipher, then
+    // policy — because the decorators answer different questions ("what lands on disk" vs "may
+    // this be written at all") and neither needs to know the other exists.
+    private val memoryStorage = memoryDirectory?.let { directory ->
+        val medium = FileMemoryStorage(directory)
+        val cipher = SafetyBackedMemoryPayloadCodec(
+            AesGcmEncryptionProvider(FileKeySource(directory.resolve(AT_REST_KEY_FILE_NAME))),
+        )
+        ConsentGatedMemoryStorage(EncryptingMemoryStorage(medium, cipher), memoryPersistence)
+    }
 
     val preferenceStore: PreferenceMemoryStore =
         memoryStorage?.let { DurablePreferenceMemoryStore(it) } ?: InMemoryPreferenceMemoryStore()
@@ -361,6 +389,11 @@ class AuroCopilotGraph(
             val storage = FileMemoryStorage(directory)
             val present = storage.stores()
             present.forEach { storage.delete(it) }
+            // Sprint 24 (ADR-040): the key goes too, so the action means "unrecoverable" and
+            // not "unlinked". Leaving it behind would let anyone holding a copy of the erased
+            // directory read the next generation of payloads sealed under the same key — the
+            // one outcome §20's erase must not produce. The next bind generates a fresh key.
+            java.nio.file.Files.deleteIfExists(directory.resolve(AT_REST_KEY_FILE_NAME))
             return present.size
         }
 

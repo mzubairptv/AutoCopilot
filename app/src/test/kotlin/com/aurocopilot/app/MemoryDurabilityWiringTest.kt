@@ -6,6 +6,7 @@ import com.aurocopilot.memory.ConversationRecord
 import com.aurocopilot.memory.ConversationSpeaker
 import com.aurocopilot.memory.DurableConversationMemoryStore
 import com.aurocopilot.memory.DurablePreferenceMemoryStore
+import com.aurocopilot.memory.FileMemoryStorage
 import com.aurocopilot.memory.InMemoryPreferenceMemoryStore
 import com.aurocopilot.memory.MemoryPersistenceSettings
 import com.aurocopilot.memory.MemoryStoreId
@@ -172,8 +173,11 @@ class MemoryDurabilityWiringTest {
             )
             graph.preferenceStore.put(preference(23.0))
 
-            val written = Files.list(dir).use { stream -> stream.map { it.fileName.toString() }.sorted().toList() }
-            assertEquals(listOf("preference_store"), written)
+            // Asserted through the STORAGE rather than a directory listing: Sprint 24
+            // (ADR-040) keeps the at-rest key file in this directory, and it is not a store.
+            // Reading it back through FileMemoryStorage is also the stronger claim — the bytes
+            // are recoverable from disk, not merely present on it.
+            assertEquals(setOf(MemoryStoreId.PREFERENCE), FileMemoryStorage(dir).stores())
         }
     }
 
