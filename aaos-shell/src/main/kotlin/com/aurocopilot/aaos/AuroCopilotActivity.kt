@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import com.aurocopilot.agent.conversation.PendingConfirmation
 import com.aurocopilot.app.AuroCopilotGraph
 import com.aurocopilot.app.demo.DemoSlmScripts
+import com.aurocopilot.app.engine.AndroidKeystoreKeySource
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.memory.MemoryPersistenceSettings
@@ -65,6 +66,29 @@ class AuroCopilotActivity : ComponentActivity() {
      * press, so the surface never shows a stale failure over a later success.
      */
     private var pushToTalkStatusLabel: String? by mutableStateOf(null)
+
+    /**
+     * Rung 27 (ADR-045 D4 discharge): the push-to-talk capture window the graph's
+     * `pushToTalkHeld` opt-in samples — the production "UI's button state" the rung-25
+     * capture loop reads once per 100 ms chunk. The shell's control is a click today, so the
+     * press is modelled as held for the duration of the blocking controller call: true from the
+     * moment the press begins, false only when the interaction has ended. The consequence is
+     * stated rather than hidden — on an emulator whose virtual microphone delivers silence, a
+     * press runs until the capture's §19 bound (30 s of silence) and then reports the honest
+     * no-speech outcome. A real press-and-hold control replaces this model, not this seam.
+     */
+    @Volatile
+    private var pushToTalkPressHeld: Boolean = false
+
+    /**
+     * Rung 27 (ADR-038 D4 route): the graph-injection seam the instrumented device proofs use.
+     * Non-null, [bindGraph] binds THIS graph instead of constructing the standard one — the
+     * confirmation press proof needs a confirmation-gated policy, which the shell's default
+     * policy deliberately does not produce. Injected factories bypass the memory-failure
+     * fallback on purpose: a graph that cannot be constructed under test is a test failure,
+     * never a state to fall back out of. Never set in production code.
+     */
+    private var graphFactoryOverride: (() -> AuroCopilotGraph)? = null
 
     /**
      * Sprint 21 (ADR-037): the §20 persistence control this shell owns and the graph reads.
@@ -143,6 +167,15 @@ class AuroCopilotActivity : ComponentActivity() {
     private fun bindGraph() {
         val directory = filesDir.resolve(MEMORY_DIRECTORY_NAME).toPath()
         val adapter = aaosVehicleAdapterFromContext(this, ShellPermissionState)
+        // Rung 27 test seam first (ADR-038 D4): an injected graph IS the graph — no fallback,
+        // no custody override of the factory's own choices.
+        graphFactoryOverride?.let { injected ->
+            graph = injected()
+            session = graph?.textTurns?.openSession()
+            pending = null
+            pendingLanguage = null
+            return
+        }
         graph = try {
             AuroCopilotGraph(
                 adapter = adapter,
@@ -150,6 +183,15 @@ class AuroCopilotActivity : ComponentActivity() {
                 modelScript = DemoSlmScripts.standard(),
                 memoryDirectory = directory,
                 memoryPersistence = memoryPersistence,
+                // Rung 27 (ADR-040 D2/D3 closure): the key material is wrapped under a
+                // non-exportable AndroidKeyStore key and stored beside the payloads. The
+                // cipher is untouched — only the custody half changed. A Keystore refusal
+                // throws here, which the catch below turns into the stated in-memory fallback
+                // (fail-closed at the same place, for the same reason, as an unreadable store).
+                atRestKeySourceOverride = AndroidKeystoreKeySource(directory),
+                // Rung 27 (ADR-045 D4 discharge): the capture window the mic press drives —
+                // see [pushToTalkPressHeld] for the click-modelled-as-held consequence.
+                pushToTalkHeld = { pushToTalkPressHeld },
             )
         } catch (e: Exception) {
             // The class name only: an exception message could carry stored content (Phase 0.5 §22).
@@ -160,6 +202,9 @@ class AuroCopilotActivity : ComponentActivity() {
                 modelScript = DemoSlmScripts.standard(),
                 memoryDirectory = null,
                 memoryPersistence = memoryPersistence,
+                // The capture window survives the memory fallback: a shell that lost its durable
+                // store must not also lose its microphone.
+                pushToTalkHeld = { pushToTalkPressHeld },
             )
         }
         session = graph?.textTurns?.openSession()
@@ -167,8 +212,14 @@ class AuroCopilotActivity : ComponentActivity() {
         pendingLanguage = null
     }
 
-    /** One turn through the production chain; result mapped into the L1 screen state. */
-    private fun submitUtterance(text: String) {
+    /**
+     * One turn through the production chain; result mapped into the L1 screen state.
+     *
+     * `internal` for the rung-27 device proofs: the §13.2 press proof drives THIS entry (the one
+     * the Send control calls) rather than synthesizing a turn out-of-band — the rung-22
+     * discipline "no test presses a button", kept by driving the entry the button calls.
+     */
+    internal fun submitUtterance(text: String) {
         val g = graph ?: return
         val s = session ?: return
         uiScope.launch {
@@ -195,16 +246,26 @@ class AuroCopilotActivity : ComponentActivity() {
      * [visibleTurns]); a §13.2 confirmation raised by a voice turn is next-wiring work — the
      * reply itself plays, and this rung states that limitation rather than leaving it to be
      * discovered (the pending token this activity holds belongs to text turns).
+     *
+     * `internal` for the rung-27 press proof: the test drives this entry — the exact call the
+     * Mic control makes — with the capture window bound, and asserts the RENDERED status line.
      */
-    private fun beginPushToTalk() {
+    internal fun beginPushToTalk() {
         val g = graph ?: return
         uiScope.launch {
-            val outcome = withContext(Dispatchers.Default) { g.pushToTalkController().beginPushToTalk() }
-            outcome.reply?.let { reply ->
-                visibleTurns += (outcome.utteranceText ?: "(spoken)") to reply
+            pushToTalkPressHeld = true
+            try {
+                val outcome = withContext(Dispatchers.Default) { g.pushToTalkController().beginPushToTalk() }
+                outcome.reply?.let { reply ->
+                    visibleTurns += (outcome.utteranceText ?: "(spoken)") to reply
+                }
+                pushToTalkStatusLabel = pushToTalkStatusLabel(outcome)
+                refreshScreen(lastResult = null)
+            } finally {
+                // The press ends when the interaction does — including the failure paths: a
+                // capture that threw must not leave the window held for the next press.
+                pushToTalkPressHeld = false
             }
-            pushToTalkStatusLabel = pushToTalkStatusLabel(outcome)
-            refreshScreen(lastResult = null)
         }
     }
 
@@ -233,8 +294,12 @@ class AuroCopilotActivity : ComponentActivity() {
      * its own: nothing here can authorize what the classifier or the registry would have refused
      * ([CONFIRM_ANSWER]/[DENY_ANSWER] are those exact words, not verdicts passed around the
      * classifier).
+     *
+     * `internal` for the rung-27 press proof: the test drives this entry — the exact call the
+     * Yes/No controls make — with the answer WORD, through `processConfirmation`'s one §13.2
+     * authority.
      */
-    private fun answerConfirmation(answer: String) {
+    internal fun answerConfirmation(answer: String) {
         val g = graph ?: return
         val s = session ?: return
         val awaiting = pending ?: return
@@ -259,6 +324,20 @@ class AuroCopilotActivity : ComponentActivity() {
         AuroCopilotGraph.clearMemoryDirectory(filesDir.resolve(MEMORY_DIRECTORY_NAME).toPath())
         memoryError = null
         visibleTurns.clear()
+        bindGraph()
+        refreshScreen(lastResult = null)
+    }
+
+    /**
+     * Rung 27 device-proof seam (ADR-038 D4 route): rebinds this shell over a caller-supplied
+     * graph factory and resets the visible surface. Used ONLY by the instrumented proofs, to
+     * bind a confirmation-gated policy the shell's default deliberately lacks; the next turn the
+     * test drives runs through the same entries the controls call, on the same rendered surface.
+     */
+    internal fun rebindGraphWith(graphFactory: () -> AuroCopilotGraph) {
+        graphFactoryOverride = graphFactory
+        visibleTurns.clear()
+        memoryError = null
         bindGraph()
         refreshScreen(lastResult = null)
     }

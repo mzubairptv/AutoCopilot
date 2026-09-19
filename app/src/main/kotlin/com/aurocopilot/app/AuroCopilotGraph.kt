@@ -17,6 +17,7 @@ import com.aurocopilot.agent.slm.OnDeviceSlmProvider
 import com.aurocopilot.agent.slm.StructuredGenerationParser
 import com.aurocopilot.app.engine.AndroidAudioCapture
 import com.aurocopilot.app.engine.AndroidAudioTrackSpeaker
+import com.aurocopilot.app.engine.AndroidKeystoreKeySource
 import com.aurocopilot.app.engine.AndroidPlatformTts
 import com.aurocopilot.app.engine.AudioRecordPcmFactory
 import com.aurocopilot.app.engine.AudioTrackPcmFactory
@@ -47,6 +48,7 @@ import com.aurocopilot.rag.RagOrchestrator
 import com.aurocopilot.rag.RawDocument
 import com.aurocopilot.rag.TermVectorEmbeddingProvider
 import com.aurocopilot.safety.AesGcmEncryptionProvider
+import com.aurocopilot.safety.AtRestKeySource
 import com.aurocopilot.safety.FileKeySource
 import com.aurocopilot.safety.InMemoryBoundedAuditLog
 import com.aurocopilot.tooling.CommandExecutor
@@ -210,6 +212,22 @@ class AuroCopilotGraph(
      * nameable by the shell, which owns the platform SDK but not `:app`'s test doubles.
      */
     platformTts: PlatformTtsBinding? = null,
+    /**
+     * Rung 27 (ADR-040 D2/D3 closure): the custody override for the at-rest key — the one half
+     * of the at-rest design that was built to be replaceable. Non-null seals the durable
+     * directory's payloads under THIS key source instead of [FileKeySource]; the cipher, the
+     * framing and every byte of payload protection are untouched (ADR-040 D2's split existing
+     * precisely so this binding "changes nothing about how bytes are protected").
+     *
+     * The Android entry binds [AndroidKeystoreKeySource] (key material wrapped under a
+     * non-exportable Keystore key, blob beside the data); every deterministic JVM rung — the
+     * demo, the eval entries, this module's tests — passes nothing and keeps the pure-JVM
+     * [FileKeySource], which is why the JVM gate needs no device.
+     *
+     * Inert without [memoryDirectory]: no durable directory means no cipher and nothing to
+     * attach custody to (there is deliberately no flag to disable sealing — ADR-040 D4).
+     */
+    atRestKeySourceOverride: AtRestKeySource? = null,
 ) {
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
@@ -238,7 +256,13 @@ class AuroCopilotGraph(
     private val memoryStorage = memoryDirectory?.let { directory ->
         val medium = FileMemoryStorage(directory)
         val cipher = SafetyBackedMemoryPayloadCodec(
-            AesGcmEncryptionProvider(FileKeySource(directory.resolve(AT_REST_KEY_FILE_NAME))),
+            AesGcmEncryptionProvider(
+                // Rung 27 (ADR-040 D2/D3): custody is the replaceable half. The Android entry
+                // binds the Keystore-wrapped key source; every deterministic JVM rung keeps the
+                // beside-the-data FileKeySource. Either way the cipher reads 32 raw bytes once,
+                // here, so a custody failure stops construction before any payload is touched.
+                atRestKeySourceOverride ?: FileKeySource(directory.resolve(AT_REST_KEY_FILE_NAME)),
+            ),
         )
         ConsentGatedMemoryStorage(EncryptingMemoryStorage(medium, cipher), memoryPersistence)
     }
@@ -478,6 +502,11 @@ class AuroCopilotGraph(
             // directory read the next generation of payloads sealed under the same key — the
             // one outcome §20's erase must not produce. The next bind generates a fresh key.
             java.nio.file.Files.deleteIfExists(directory.resolve(AT_REST_KEY_FILE_NAME))
+            // Rung 27 (ADR-040 D2/D3): the Keystore-custody rung seals the key material in a
+            // second file beside the payloads; the one erase action removes it with the rest,
+            // under the same contract as the plain key. The Keystore KEY itself survives app
+            // erasure by design — the next bind mints a fresh payload key wrapped under it.
+            java.nio.file.Files.deleteIfExists(directory.resolve(AndroidKeystoreKeySource.WRAPPED_KEY_FILE_NAME))
             return present.size
         }
 

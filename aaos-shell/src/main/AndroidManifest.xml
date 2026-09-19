@@ -15,6 +15,12 @@
     <uses-permission android:name="android.car.permission.CONTROL_CAR_CLIMATE" />
     <uses-permission android:name="android.car.permission.CAR_SPEED" />
 
+    <!-- Rung 27 (ADR-045 D4 discharge): the mic press drives the rung-25 capture port, whose
+         production implementation opens a VOICE_RECOGNITION AudioRecord. Without this the
+         recorder initializes in an error state and every press would state a capture refusal
+         instead of the honest no-speech outcome the proof asserts. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <application
         android:label="AuroCopilot"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"

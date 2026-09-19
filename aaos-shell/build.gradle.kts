@@ -150,4 +150,12 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
+    // Rung 27: the instrumented audio proofs drive :app's real bindings (AndroidAudioCapture,
+    // AndroidAudioTrackSpeaker, AndroidPlatformTts), whose signatures and returned values are
+    // :voice port types. :voice reaches this module only as a hidden transitive of :app
+    // (`implementation` inside `implementation`), which is runtime-only — so the ANDROIDTEST
+    // source set names it directly. TEST-ONLY scope: every production dependency set is
+    // unchanged (:aaos-shell's production surface still names no :voice type — ADR-045 D1's
+    // boundary stands; this is the rung-22 harness adding its own fixtures, not an edge move).
+    androidTestImplementation(project(":voice"))
 }
