@@ -1,0 +1,112 @@
+package com.aurocopilot.app.voice
+
+import com.aurocopilot.agent.respond.TurnResponse
+import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.ResponseMode
+import com.aurocopilot.ui.UiPushToTalkOutcome
+import com.aurocopilot.voice.BargeInEvent
+import com.aurocopilot.voice.BargeInType
+import com.aurocopilot.voice.InteractionResult
+import com.aurocopilot.voice.SpeechOutput
+import com.aurocopilot.voice.Transcription
+import java.time.Instant
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * ADR-045: the push-to-talk seam's MAPPING half — the pure translation from the `:voice`
+ * outcome to the `:ui` primitive shape. The wiring around it (runBlocking, exception boundary)
+ * is a few lines by design; the mapping is where a wrong shape would silently drop a driver
+ * fact (a "no speech" rendered as an error, or an error swallowed into silence), so every
+ * branch is pinned here.
+ */
+class PushToTalkControllerFactoryTest {
+
+    private fun speaking(replyText: String = "Temperature set to 22"): InteractionResult.Speaking {
+        val turnId = UUID.randomUUID()
+        return InteractionResult.Speaking(
+            transcript = Transcription(
+                schemaVersion = 1,
+                segmentId = turnId,
+                text = "set the temperature to 22",
+                confidence = 0.9f,
+                language = Language.EN,
+            ),
+            reply = TurnResponse(text = replyText, language = Language.EN, mode = ResponseMode.CONFIRM_RESULT),
+            speech = SpeechOutput(
+                schemaVersion = 1,
+                turnId = turnId,
+                text = replyText,
+                targetLanguage = Language.EN,
+            ),
+            turnId = turnId,
+        )
+    }
+
+    private fun bargeIn(next: InteractionResult?): InteractionResult.BargeIn {
+        val turnId = UUID.randomUUID()
+        return InteractionResult.BargeIn(
+            interrupted = SpeechOutput(schemaVersion = 1, turnId = turnId, text = "old reply", targetLanguage = Language.EN),
+            events = listOf(
+                BargeInEvent(schemaVersion = 1, turnId = turnId, type = BargeInType.USER_INTERRUPT, timestamp = Instant.now()),
+            ),
+            next = next,
+        )
+    }
+
+    @Test
+    fun `a speaking turn maps to its reply and transcript with no error`() {
+        val outcome = PushToTalkControllerFactory.mapOutcome(speaking())
+        assertEquals("Temperature set to 22", assertNotNull(outcome.reply).text)
+        assertEquals("set the temperature to 22", outcome.utteranceText)
+        assertEquals(false, outcome.noSpeech)
+        assertNull(outcome.errorLabel)
+    }
+
+    @Test
+    fun `a barge-in whose next turn spoke maps to the NEW turn, never the interrupted one`() {
+        val outcome = PushToTalkControllerFactory.mapOutcome(bargeIn(next = speaking(replyText = "new reply")))
+        assertEquals("new reply", assertNotNull(outcome.reply).text)
+        assertNull(outcome.errorLabel)
+    }
+
+    @Test
+    fun `a barge-in whose interrupting press found no speech reports noSpeech - not an error`() {
+        val outcome = PushToTalkControllerFactory.mapOutcome(bargeIn(next = InteractionResult.NoSpeech))
+        assertNull(outcome.reply)
+        assertEquals(true, outcome.noSpeech)
+        assertNull(outcome.errorLabel, "a normal no-speech outcome must not wear an error label")
+    }
+
+    @Test
+    fun `NoSpeech maps to noSpeech with no reply and no error`() {
+        val outcome = PushToTalkControllerFactory.mapOutcome(InteractionResult.NoSpeech)
+        assertNull(outcome.reply)
+        assertEquals(true, outcome.noSpeech)
+        assertNull(outcome.errorLabel)
+    }
+
+    @Test
+    fun `the wake-word outcomes are unreachable on this trigger and fail closed with a stated label`() {
+        // The seam always sends PUSH_TO_TALK, so these outcomes cannot arise; the mapping must
+        // not coerce them into a plausible success (spec §0 posture).
+        val outcome = PushToTalkControllerFactory.mapOutcome(InteractionResult.WakeWordDisabled)
+        assertNull(outcome.reply)
+        assertEquals(UiPushToTalkOutcome.UNREACHABLE_OUTCOME, outcome.errorLabel)
+    }
+
+    @Test
+    fun `the no-microphone label is the fixed vocabulary, not an exception message`() {
+        // VoiceSessionException is caught in the controller; the seam's label is the fixed
+        // constant so a message change upstream can never leak into the driver surface.
+        assertEquals(
+            "no microphone bound (capture unavailable)",
+            UiPushToTalkOutcome.NO_MICROPHONE,
+        )
+        assertTrue(UiPushToTalkOutcome.NO_MICROPHONE.isNotBlank())
+    }
+}

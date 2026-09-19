@@ -1,7 +1,7 @@
 package com.aurocopilot.rag
 
 /**
- * Corrective retrieval (offline-adapted CRAG), rung 27 (ADR-044). CRAG's published shape is:
+ * Corrective retrieval (offline-adapted CRAG), ADR-044. CRAG's published shape is:
  * evaluate whether the retrieved evidence can answer the query; if not, rewrite the query and
  * retrieve again; fall back to a broader source when both fail. The web-fallback half does not
  * exist here — the platform is fully local (ADR-005), so the corrective loop is bounded by the
@@ -75,7 +75,7 @@ class FillerStrippingQueryRewriter : QueryRewriter {
             "what", "whats", "is", "the", "a", "an", "of", "for", "to", "how", "do", "does",
             "did", "can", "could", "would", "should", "i", "you", "my", "me", "we", "it",
             "this", "that", "there", "isnt", "dont", "please", "tell", "about", "some",
-            "any", "actually", "like", "just", "go", "about", "thing", "things",
+            "any", "actually", "like", "just", "go", "thing", "things",
             // Roman-Urdu / Urdu function words (voice-first languages).
             "kya", "mujhe", "batao", "bata", "zara", "kuch", "ke", "bare", "mein", "main",
             "hai", "hain", "ka", "ki", "ko", "se", "meri", "mera", "wala", "wali",

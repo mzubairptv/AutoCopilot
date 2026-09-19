@@ -31,6 +31,7 @@ import com.aurocopilot.ui.UiMemoryError
 import com.aurocopilot.ui.UiMemoryScope
 import com.aurocopilot.ui.UiMemoryWriteFailure
 import com.aurocopilot.ui.UiScreenState
+import com.aurocopilot.ui.UiPushToTalkOutcome
 
 /**
  * Sprint 16 (ADR-029 D4): the Compose-for-Automotive shell — deliberately THIN. AAOS
@@ -42,6 +43,8 @@ import com.aurocopilot.ui.UiScreenState
 fun AuroCopilotScreen(
     state: UiScreenState?,
     onSend: (String) -> Unit,
+    onPushToTalk: () -> Unit,
+    pushToTalkStatusLabel: String?,
     onTogglePersistence: (MemoryStoreId, Boolean) -> Unit,
     onClearConversation: () -> Unit,
     onConfirm: () -> Unit,
@@ -96,11 +99,29 @@ fun AuroCopilotScreen(
             }
         }
 
+        // Push-to-talk (ADR-045): the mic control beside the text input. The status label is
+        // stated, never swallowed — "no microphone bound" and "no speech detected" are
+        // different driver-facing facts and must not collapse into silence.
+        pushToTalkStatusLabel?.let { label ->
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+        }
+
         // Text input this sprint (voice capture on-device is a later rung — ADR-029 D4).
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Button(
+                onClick = onPushToTalk,
+                modifier = Modifier.heightIn(min = 76.dp),
+            ) {
+                Text("Mic")
+            }
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
@@ -289,6 +310,21 @@ internal fun languageIndicatorLabel(state: UiScreenState?): String {
         Language.UR_SCRIPT -> "Urdu"
         Language.MIXED -> "Mixed"
     }
+}
+
+/**
+ * The push-to-talk status label, as a pure function — outside Compose so it is unit-testable
+ * without a UI harness, like [verificationBadgeLabel].
+ *
+ * The rule this exists to pin: an error is STATED, "no speech" is STATED as a normal outcome
+ * (not an error), and a voiced reply renders NO status line — the reply itself is the visible
+ * outcome, and a stale failure must never outlive the success that followed it.
+ */
+internal fun pushToTalkStatusLabel(outcome: UiPushToTalkOutcome?): String? = when {
+    outcome == null -> null
+    outcome.errorLabel != null -> "MIC — " + outcome.errorLabel
+    outcome.reply != null -> null
+    else -> "MIC — no speech detected"
 }
 
 /** What the driver is being asked to confirm — the tool and its arguments, never the token. */

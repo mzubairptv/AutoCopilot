@@ -434,6 +434,15 @@ class AuroCopilotGraph(
         captureProvider = androidCapture,
     )
 
+    /**
+     * ADR-045: the push-to-talk seam for the shell, implemented over [voiceSession] — the
+     * `:ui` interface exists precisely so `:aaos-shell` never needs a `:voice` type (no
+     * dependency-set widening, no ACR; see `PushToTalkController`'s KDoc). This is the
+     * FIRST production caller of the rung-25 `pushToTalk` capture path.
+     */
+    fun pushToTalkController(): com.aurocopilot.ui.PushToTalkController =
+        com.aurocopilot.app.voice.PushToTalkControllerFactory.controller(voiceSession)
+
     /** The multi-source context graph (scenario 16): vehicle + memory + knowledge. */
     val agentGraph = MultiSourceAgentGraph(
         adapter = adapter,

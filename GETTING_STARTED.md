@@ -86,9 +86,11 @@ tested, deterministic core before you ever have to think about AAOS internals. T
 enters at Sprint 3; the first real in-car model only at Sprint 4.
 
 **Sprints 10–26 are the landed post-roadmap extension ladder** (27–28 are planned — see the
-paragraph after the table). The roadmap's own sprint list
+paragraph after the table). Two user-directed extension records — ADR-044 (corrective
+retrieval, measured and held OFF) and ADR-045 (the shell push-to-talk seam) — landed between
+planned rungs 26 and 27 without claiming their numbers. The roadmap's own sprint list
 ends at Sprint 9 (§19–§27); each extension sprint exists because it closed a seam the previous
-rung recorded, and each carries its own ADR under `docs/adr/` (ADR-022 … ADR-042) — read that ADR
+rung recorded, and each carries its own ADR under `docs/adr/` (ADR-022 … ADR-045) — read that ADR
 before kicking off the sprint. The **real-SLM gate is open**: the bound model is
 `gemma-2-2b-it` Q4_K_M, integrated behind the `-Daaos.demo.slm=llama-server` opt-in, with the
 deterministic rungs still bound to the fake by default. Sprint 17 also **removed the Gemma 3n
@@ -239,6 +241,20 @@ You do this part yourself once. GLM can't install software or click through the 
 > One Sprint-3 detail to expect: to use the car APIs, GLM will add `useLibrary("android.car")` to
 > the app module's `build.gradle.kts` and the automotive feature/permission entries to the manifest.
 > You don't need to do this by hand — just recognize it when it appears in the diff.
+
+### Building on a low-RAM host (build only what changed)
+
+This repo's `gradle.properties` is already tuned for a ~7.4 GB machine (modest `-Xmx`, no
+parallel modules, in-process Kotlin daemon, local build cache). The other half of the discipline
+is *which tasks you invoke*:
+
+- **While iterating, test the module you touched**, not the world: `gradlew :agent:test`,
+  `gradlew :rag:test`, `gradlew :app:test`. Gradle's up-to-date checks + the build cache make
+  the targeted run cheap, and it keeps one JVM busy instead of five.
+- **Run the FULL gate (`gradlew test`) only at a rung's close** — the count goes in the ADR, and
+  that is the number the ledger reconciles against.
+- Avoid `gradlew build` for routine checks; it assembles everything (including the Android
+  module's lint pipelines) when a `test` or a `classes` task would answer the question.
 
 ---
 

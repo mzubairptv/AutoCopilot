@@ -1,0 +1,56 @@
+package com.aurocopilot.ui
+
+import com.aurocopilot.agent.respond.TurnResponse
+
+/**
+ * ADR-045: the push-to-talk seam the shell can name.
+ *
+ * The routing problem this exists to solve: `:aaos-shell` reaches `:app` through
+ * `implementation(project(":app"))`, so `:voice` types are not on its compile classpath and
+ * naming `VoiceSession` there would widen the entry module's pinned dependency set — the exact
+ * change ADR-041 D1/D12 said to bring as an ACR. This seam avoids that change entirely by the
+ * ADR-040 D3 pattern: the interface is declared HERE (in `:ui`, whose `api` set is `:agent` and
+ * needs nothing new), implemented in `:app` where the `VoiceSession` lives, and the shell wires
+ * the interface. Every module dependency set is unchanged, and there is still exactly ONE turn
+ * path: the implementation calls the real `VoiceSession.pushToTalk` — capture, ASR, the agent
+ * chain, verification and TTS are the rung-25 code path, never a second pipeline.
+ *
+ * The method is deliberately BLOCKING (like `CommandTurnProcessor.process`): dispatch is the
+ * caller's choice and belongs to the composition root side, not to a UI seam. The shell launches
+ * it off the main thread exactly as it launches text turns.
+ */
+fun interface PushToTalkController {
+
+    /**
+     * Captures one push-to-talk utterance and runs it through the production turn chain.
+     *
+     * Fail-closed: a session with no capture provider bound reports a stated [UiPushToTalkOutcome.errorLabel]
+     * rather than dispatching an empty turn as if the driver had said nothing (ADR-041 D2).
+     */
+    fun beginPushToTalk(): UiPushToTalkOutcome
+}
+
+/**
+ * The primitive-shaped outcome of one push-to-talk press.
+ *
+ * [reply] carries the turn's `TurnResponse` (an `:agent` type `:ui` already exposes) so the
+ * shell can render a voice turn through its existing conversation surface; [utteranceText] is
+ * the ASR transcript as a plain string (the `:voice` `Transcription` type never crosses this
+ * seam). [noSpeech] is the NORMAL "VAD found nothing" outcome — not an error. [errorLabel] is a
+ * fixed-vocabulary label or an exception CLASS name only, never a message (Phase 0.5 §22: a
+ * message could carry stored content).
+ */
+data class UiPushToTalkOutcome(
+    val reply: TurnResponse?,
+    val utteranceText: String?,
+    val noSpeech: Boolean,
+    val errorLabel: String?,
+) {
+    companion object {
+        /** The stated failure for a session with no capture provider bound (ADR-041 D2). */
+        const val NO_MICROPHONE: String = "no microphone bound (capture unavailable)"
+
+        /** The stated failure for a turn that asked to speak with the §23 wake gate off. */
+        const val UNREACHABLE_OUTCOME: String = "unreachable outcome (wake-word result on a push-to-talk press)"
+    }
+}

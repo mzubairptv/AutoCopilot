@@ -1,0 +1,80 @@
+package com.aurocopilot.app.voice
+
+import com.aurocopilot.ui.PushToTalkController
+import com.aurocopilot.ui.UiPushToTalkOutcome
+import com.aurocopilot.voice.InteractionResult
+import com.aurocopilot.voice.VoiceSession
+import com.aurocopilot.voice.VoiceSessionException
+
+/**
+ * ADR-045: the `:app`-side implementation of the `:ui` push-to-talk seam.
+ *
+ * The class is deliberately thin and the MAPPING is the tested half: [mapOutcome] is a pure
+ * function over `InteractionResult`, so the outcome translation is provable on a plain JVM
+ * while the wiring around it (blocking call, exception boundary) stays a few lines. The turn
+ * itself is `VoiceSession.pushToTalk` UNCHANGED — capture through the rung-25 port, then the
+ * identical `interaction` path (state machine, §13.2, verification, wording). This factory
+ * adds no behaviour to the turn; it only carries the result across the `:ui` seam, whose
+ * primitive shape exists so `:aaos-shell` never needs a `:voice` type (no dependency-set
+ * widening, no ACR — see [PushToTalkController]'s KDoc).
+ */
+object PushToTalkControllerFactory {
+
+    /**
+     * The controller for [session]. The call is BLOCKING (the seam's contract): the capture is
+     * blocking and `pushToTalk` suspends around it, so the bridge is `runBlocking` — the caller
+     * chose the thread, exactly as `CommandTurnProcessor`'s streaming leg documents (ADR-042 D4).
+     * A failure is a STATED outcome, never a throw across the seam: the shell renders
+     * [UiPushToTalkOutcome.errorLabel] and the driver sees what happened.
+     */
+    fun controller(session: VoiceSession): PushToTalkController = PushToTalkController {
+        try {
+            kotlinx.coroutines.runBlocking { session.pushToTalk() }.let(::mapOutcome)
+        } catch (e: VoiceSessionException) {
+            // No capture provider bound — the fail-closed ADR-041 D2 posture, surfaced as the
+            // seam's fixed-vocabulary label rather than an exception crossing into the shell.
+            UiPushToTalkOutcome(reply = null, utteranceText = null, noSpeech = false, errorLabel = UiPushToTalkOutcome.NO_MICROPHONE)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt() // restore the flag: the caller owns the outcome
+            UiPushToTalkOutcome(reply = null, utteranceText = null, noSpeech = false, errorLabel = e.javaClass.simpleName)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Rethrown before the generic handler (ADR-042 D4's own precedent): a cancelled
+            // press belongs to its canceller, and swallowing it would state a fake outcome.
+            throw e
+        } catch (e: Exception) {
+            // Exception CLASS name only — a message could carry stored content (Phase 0.5 §22).
+            UiPushToTalkOutcome(reply = null, utteranceText = null, noSpeech = false, errorLabel = e.javaClass.simpleName)
+        }
+    }
+
+    /** Pure mapping from the `:voice` outcome to the `:ui` seam's primitive shape. */
+    internal fun mapOutcome(result: InteractionResult): UiPushToTalkOutcome = when (result) {
+        is InteractionResult.Speaking -> UiPushToTalkOutcome(
+            reply = result.reply,
+            utteranceText = result.transcript.text,
+            noSpeech = false,
+            errorLabel = null,
+        )
+        is InteractionResult.BargeIn -> when (val next = result.next) {
+            // A barge-in press during SPEAKING: the driver interrupted the old reply and this
+            // press's own turn already ran — its outcome IS the press's outcome.
+            is InteractionResult.Speaking -> UiPushToTalkOutcome(
+                reply = next.reply,
+                utteranceText = next.transcript.text,
+                noSpeech = false,
+                errorLabel = null,
+            )
+            else -> UiPushToTalkOutcome(reply = null, utteranceText = null, noSpeech = true, errorLabel = null)
+        }
+        InteractionResult.NoSpeech -> UiPushToTalkOutcome(reply = null, utteranceText = null, noSpeech = true, errorLabel = null)
+        // Unreachable with the PUSH_TO_TALK trigger this seam always sends: the wake-word
+        // outcomes exist for the WAKE_WORD trigger. Fail-closed honesty over a silent default
+        // (spec §0: closed enums reject unknowns, they never coerce them).
+        InteractionResult.WakeWordDisabled -> UiPushToTalkOutcome(
+            reply = null,
+            utteranceText = null,
+            noSpeech = false,
+            errorLabel = UiPushToTalkOutcome.UNREACHABLE_OUTCOME,
+        )
+    }
+}

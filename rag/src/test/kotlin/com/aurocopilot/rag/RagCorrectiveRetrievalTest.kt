@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Rung 27 (ADR-044): the offline-adapted CRAG corrective loop. The loop's MECHANICS are
+ * ADR-044: the offline-adapted CRAG corrective loop. The loop's MECHANICS are
  * proven here against injected fakes (the orchestrator's evaluator/rewriter are constructor
  * seams precisely so this stays deterministic); its VALUE is measured, not asserted, over the
  * frozen datasets at the bottom — reported numbers, recorded in ADR-044.

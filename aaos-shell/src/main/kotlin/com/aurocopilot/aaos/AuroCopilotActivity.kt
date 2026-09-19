@@ -60,6 +60,13 @@ class AuroCopilotActivity : ComponentActivity() {
     private val mapper = UiStateMapper()
 
     /**
+     * ADR-045: the last push-to-talk outcome, as a driver-facing status line. Null after a
+     * successful voiced reply (the reply itself is the visible outcome) and before the first
+     * press, so the surface never shows a stale failure over a later success.
+     */
+    private var pushToTalkStatusLabel: String? by mutableStateOf(null)
+
+    /**
      * Sprint 21 (ADR-037): the §20 persistence control this shell owns and the graph reads.
      * Every scope starts REVOKED (Phase 0.5 §20 + the fail-closed invariant "missing
      * authorization → DENY"): the app records nothing until the driver grants a scope here.
@@ -112,6 +119,8 @@ class AuroCopilotActivity : ComponentActivity() {
                 AuroCopilotScreen(
                     state = screenState,
                     onSend = { text -> submitUtterance(text) },
+                    onPushToTalk = { beginPushToTalk() },
+                    pushToTalkStatusLabel = pushToTalkStatusLabel,
                     onTogglePersistence = { store, allowed -> setPersistence(store, allowed) },
                     onClearConversation = { clearConversation() },
                     onConfirm = { answerConfirmation(CONFIRM_ANSWER) },
@@ -170,6 +179,32 @@ class AuroCopilotActivity : ComponentActivity() {
             pending = outcome.pendingConfirmation
             pendingLanguage = outcome.response.language
             refreshScreen(outcome.result)
+        }
+    }
+
+    /**
+     * ADR-045: the push-to-talk control. The seam is the `:ui` `PushToTalkController` — the
+     * shell never names a `:voice` type (no dependency-set widening, no ACR) — and the turn it
+     * runs is the rung-25 capture path into the IDENTICAL `interaction` chain, so a spoken turn
+     * and a typed turn share everything after the capture. The controller call is BLOCKING (the
+     * seam's contract), so it runs on Default like a text turn; the reply is appended to the
+     * visible conversation exactly as a typed reply would be, and the outcome is STATED via the
+     * status label — "no speech detected" and "no microphone bound" are different facts.
+     *
+     * The screen state is refreshed from the store-backed counts (turn content arrives through
+     * [visibleTurns]); a §13.2 confirmation raised by a voice turn is next-wiring work — the
+     * reply itself plays, and this rung states that limitation rather than leaving it to be
+     * discovered (the pending token this activity holds belongs to text turns).
+     */
+    private fun beginPushToTalk() {
+        val g = graph ?: return
+        uiScope.launch {
+            val outcome = withContext(Dispatchers.Default) { g.pushToTalkController().beginPushToTalk() }
+            outcome.reply?.let { reply ->
+                visibleTurns += (outcome.utteranceText ?: "(spoken)") to reply
+            }
+            pushToTalkStatusLabel = pushToTalkStatusLabel(outcome)
+            refreshScreen(lastResult = null)
         }
     }
 

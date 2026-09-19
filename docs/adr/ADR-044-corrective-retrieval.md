@@ -1,8 +1,12 @@
-# ADR-044: Rung 27 — corrective retrieval (offline-adapted CRAG), measured and held OFF
+# ADR-044: User-directed extension — corrective retrieval (offline-adapted CRAG), measured and held OFF
 
-- **Status:** Accepted, **LANDED** (2026-09-19).
-- **Introduced by:** the post-rung-28 extension work ("add some things in RAG like CRAG and
-  more"), planned under the rung-26/27 session.
+- **Status:** Accepted (2026-09-19). **Not a ladder rung**: ADR-036's rungs 27–28 are defined
+  other work (device proof closure; refusal determinism) and remain planned — this record is
+  user-directed extension work landed BETWEEN planned rungs 26 and 27, on the user's explicit
+  "add some things in RAG like CRAG" instruction. Nothing is renumbered and no planned rung is
+  claimed.
+- **Introduced by:** the user's instruction — *"add some things in RAG like CRAG and more"* —
+  planned under the session that landed rungs 25–26.
 - **Does NOT need an ACR.** Everything stays inside `:rag` behind the module's existing ports;
   the loop reuses the established single-pass pipeline; `RagResult`, `RagQuery` and every other
   cross-module shape are untouched — the correction is carried in the existing `disclosures`
@@ -92,6 +96,8 @@ fakes, the two-dataset measured comparison with non-regression + determinism ass
 
 ## Validation
 
-- `./gradlew test` — see the rung-27 row in `GETTING_STARTED.md` §1 for the reconciled count.
+- `./gradlew test` — 974, 0 failures, 0 errors at this record's close (delta +8 over the
+  rung-26 count of 966: 8 new `:rag` tests). The push-to-talk extension (ADR-045)
+  lands on top of it; the full-gate count at ITS close is that record's.
 - The two-dataset comparison re-run is deterministic (asserted in the benchmark test).
 - `tools/verify-setup.sh` — PASS.

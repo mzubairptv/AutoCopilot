@@ -49,7 +49,7 @@ class RagOrchestrator(
      */
     private val reranker: Reranker? = null,
     /**
-     * Corrective-retrieval components (rung 27, ADR-044). ADDITIVE trailing parameters, same
+     * Corrective-retrieval components (ADR-044). ADDITIVE trailing parameters, same
      * source-compatibility rule as [reranker] above. Defaults keep the loop available but
      * INERT — [Config.correctiveRetrieval] is the switch, and it is OFF by default until the
      * benchmark comparison says the loop earns its latency (two retrieval passes on weak
@@ -85,7 +85,7 @@ class RagOrchestrator(
         val primary = retrieveOnce(query)
         if (!config.correctiveRetrieval) return primary
 
-        // Corrective loop (rung 27, ADR-044): CRAG's evaluate → rewrite → re-retrieve,
+        // Corrective loop (ADR-044): CRAG's evaluate → rewrite → re-retrieve,
         // offline-bounded — no web fallback exists to reach for (ADR-005), so the loop
         // compares the rewrite against the first pass on the SAME corpus and keeps the
         // better one. A miss that survives both passes is still an explicit §21 status.
