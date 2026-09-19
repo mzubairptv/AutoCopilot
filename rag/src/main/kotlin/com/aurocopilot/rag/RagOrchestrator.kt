@@ -48,19 +48,75 @@ class RagOrchestrator(
      * ADR-039 for what that measurement does and does not support.
      */
     private val reranker: Reranker? = null,
+    /**
+     * Corrective-retrieval components (rung 27, ADR-044). ADDITIVE trailing parameters, same
+     * source-compatibility rule as [reranker] above. Defaults keep the loop available but
+     * INERT — [Config.correctiveRetrieval] is the switch, and it is OFF by default until the
+     * benchmark comparison says the loop earns its latency (two retrieval passes on weak
+     * queries) on the frozen datasets.
+     */
+    private val qualityEvaluator: RetrievalQualityEvaluator = TokenCoverageQualityEvaluator(),
+    private val queryRewriter: QueryRewriter = FillerStrippingQueryRewriter(),
 ) : RAGOrchestratorPort {
 
     data class Config(
         /** Fused score at or below which results are LOW_RELEVANCE (§21 low relevance). */
         val minRelevanceScore: Double = 1e-6,
         val topK: Int = RagQuery.DEFAULT_TOP_K,
+        /**
+         * The corrective loop (ADR-044): when the first pass is weak (non-EVIDENCE status, or
+         * retrieval quality below [correctiveQualityFloor]), rewrite the query once and
+         * re-retrieve; the pass with the higher evaluated quality wins, and the loser's
+         * rejection is DISCLOSED either way. Default OFF — behaviour-preserving until measured.
+         */
+        val correctiveRetrieval: Boolean = false,
+        /** First-pass quality at or below which a rewrite is attempted (with EVIDENCE status). */
+        val correctiveQualityFloor: Double = 0.5,
     ) {
         init {
             require(topK > 0) { "Config.topK must be > 0" }
+            require(correctiveQualityFloor in 0.0..1.0) {
+                "Config.correctiveQualityFloor must be in [0,1]"
+            }
         }
     }
 
     override fun retrieve(query: RagQuery): RagResult {
+        val primary = retrieveOnce(query)
+        if (!config.correctiveRetrieval) return primary
+
+        // Corrective loop (rung 27, ADR-044): CRAG's evaluate → rewrite → re-retrieve,
+        // offline-bounded — no web fallback exists to reach for (ADR-005), so the loop
+        // compares the rewrite against the first pass on the SAME corpus and keeps the
+        // better one. A miss that survives both passes is still an explicit §21 status.
+        val primaryQuality = qualityEvaluator.evaluate(query.text, primary.evidence)
+        val weak = primary.status != RagStatus.EVIDENCE || primaryQuality < config.correctiveQualityFloor
+        if (!weak) return primary
+
+        val rewritten = queryRewriter.rewrite(query.text)
+        if (rewritten == query.text.trim()) return primary // nothing to correct with
+
+        val corrective = retrieveOnce(query.copy(text = rewritten))
+        val correctiveQuality = qualityEvaluator.evaluate(rewritten, corrective.evidence)
+        return if (correctiveQuality > primaryQuality) {
+            corrective.copy(
+                disclosures = listOf(
+                    "corrective retrieval: first pass quality %.2f — query rewritten to \"$rewritten\" (quality %.2f)"
+                        .format(primaryQuality, correctiveQuality),
+                ) + corrective.disclosures,
+            )
+        } else {
+            primary.copy(
+                disclosures = listOf(
+                    "corrective retrieval: rewritten query scored lower (%.2f vs %.2f) — first pass kept"
+                        .format(correctiveQuality, primaryQuality),
+                ) + primary.disclosures,
+            )
+        }
+    }
+
+    /** The single retrieval pass: the pipeline exactly as it existed before the loop. */
+    private fun retrieveOnce(query: RagQuery): RagResult {
         val disclosures = ArrayList<String>()
 
         // 1. Normalization (§4): trim; retrieval uses the verbatim text (BM25 tokenizes internally).

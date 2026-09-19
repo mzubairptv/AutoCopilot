@@ -49,6 +49,29 @@ Interpretation (fixture-grade throughout — both datasets are fixture-authored;
 
 Sprint-9's deliverable — the harness, the metrics, and determinism — stands. Its reranker row is superseded by the table above.
 
+### RAG §8 — corrective retrieval, rung 27 (ADR-044) — mechanism landed, flag measured OFF
+
+**Axes:** the rung-23 production configuration (hybrid + query-coverage reranker, hash fixture
+embedding, k = 3) with `correctiveRetrieval` OFF vs ON. Both frozen datasets; identical re-run
+deterministic (asserted).
+
+| Dataset | Config | Recall@3 | Prec@3 | MRR | nDCG@3 |
+|---|---|---|---|---|---|
+| 2026.09-sprint9-fixtures | baseline (loop off) | 1.000 | 0.278 | 0.833 | 0.833 |
+| 2026.09-sprint9-fixtures | corrective (loop on) | 1.000 | 0.278 | 0.833 | 0.833 |
+| 2026.09-sprint23-paraphrase | baseline (loop off) | 0.333 | 0.389 | 0.167 | 0.167 |
+| 2026.09-sprint23-paraphrase | corrective (loop on) | 0.333 | 0.389 | 0.167 | 0.167 |
+
+**The delta is exactly zero, and the reason is structural, not tuning debt**: the paraphrase
+dataset was authored so queries share NO content term with their targets — the failures are
+out-of-vocabulary, and a deterministic filler-stripping rewrite cannot synthesize synonyms.
+Sprint-9 is at ceiling; there was nothing to correct. The pre-stated ship rule therefore holds
+the flag **OFF**: the corrective loop (`TokenCoverageQualityEvaluator` + `FillerStrippingQueryRewriter`,
+one rewrite, better-pass-wins, loser disclosed) is landed behind `Config.correctiveRetrieval`
+and proven by test, but the production wiring does not enable it. Re-measure at dataset scale —
+with a semantic embedding half, where a weak-but-semantic first pass is the case CRAG's
+evaluator can actually arbitrate.
+
 ### RAG §8 — the Sprint-9 table, kept as written (superseded by the matrix above)
 | Config | Recall@3 | Precision@3 | MRR | nDCG@3 |
 |---|---|---|---|---|
