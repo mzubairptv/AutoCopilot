@@ -72,6 +72,19 @@ class VoiceSession(
     private val audioFocusManager: AudioFocusManager = PassthroughAudioFocusManager,
     private val idGenerator: () -> UUID = { UUID.randomUUID() },
     private val clock: () -> Instant = { Instant.now() },
+    /**
+     * Rung 25 (ADR-041): the capture seam — and the reason [pushToTalk] can exist at all.
+     *
+     * Optional and LAST so every existing construction site (the composition root and three
+     * tests) keeps compiling positionally. That placement is the rung-23 lesson about adding a
+     * parameter to a pinned constructor: an insertion ahead of existing ones silently renumbers
+     * every positional caller, and the compiler only catches the ones it can see.
+     *
+     * Null means the caller supplies audio itself, which is the deterministic rungs' posture.
+     * Non-null means the session captures through the port — the consumer
+     * [AudioCaptureProvider] was declared in Sprint 6 without one.
+     */
+    private val captureProvider: AudioCaptureProvider? = null,
 ) {
 
     /** L1 partial-transcript surface (never reaches L3 — Part 14). */
@@ -110,6 +123,37 @@ class VoiceSession(
         else -> throw VoiceSessionException(
             "interaction: session is $state — only IDLE (new turn) and SPEAKING (barge-in) accept audio",
         )
+    }
+
+    /**
+     * One push-to-talk interaction that CAPTURES its own audio (rung 25, ADR-041).
+     *
+     * The only difference from [interaction] is where the audio comes from. [interaction] takes
+     * it as a parameter, which is what the deterministic rungs do — a fixture hands in payloads.
+     * This method asks [captureProvider] instead, and that is the only production path that
+     * exists for the port: it was declared in Sprint 6, documented, and called by NOTHING, so a
+     * correct implementation could never reach a running turn. That is the same defect rung 23
+     * found in `Reranker`, and it takes the same remedy — give the port a consumer.
+     *
+     * Everything after the capture is [interaction] unchanged, so the state machine, the §13.2
+     * confirmation path, verification and the response wording are identical whether the driver
+     * typed, spoke into a fixture, or spoke into a microphone. That identity is the point: a
+     * separate push-to-talk pipeline would be a second implementation of a turn, and the two
+     * would drift.
+     *
+     * `suspend`, but the capture it calls is BLOCKING — the dispatcher is the caller's choice and
+     * belongs to the composition root, not to this class (ADR-041 D2).
+     *
+     * @throws VoiceSessionException when no [captureProvider] is bound. An unconfigured
+     *   push-to-talk must fail rather than silently dispatch an empty turn as if the driver had
+     *   said nothing.
+     */
+    suspend fun pushToTalk(trigger: InteractionTrigger = InteractionTrigger.PUSH_TO_TALK): InteractionResult {
+        val provider = captureProvider ?: throw VoiceSessionException(
+            "pushToTalk: no capture provider is bound — pass audio to interaction() instead, or bind one " +
+                "at the composition root (ADR-041)",
+        )
+        return interaction(audio = provider.capture(), trigger = trigger)
     }
 
     /**
@@ -169,7 +213,11 @@ class VoiceSession(
         events.add(emitBarge(BargeInType.USER_INTERRUPT, interrupted.turnId))
         // §22.1 scoped cancel + join: the old speech must be fully stopped (release/restore
         // media focus) before the new turn starts, so its completion can never contaminate it.
-        cancelActivePlayback()
+        // The interrupted speech's end is captured HERE — at the join — because the single
+        // lastEnd slot would otherwise be overwritten by the interrupting turn's own speech
+        // (rung 26, ADR-042 D5: the barge-in caller must be able to observe that the
+        // interrupted reply recorded interruption, not the new turn's natural end).
+        val interruptedEnd = cancelActivePlayback()
         events.add(emitBarge(BargeInType.TTS_CANCELLED, interrupted.turnId))
 
         // §13.4 NEW_ASR_SESSION: same buffer becomes the interrupting utterance's turn.
@@ -185,7 +233,12 @@ class VoiceSession(
                 speak(processed.first, processed.second)
             }
         }
-        return InteractionResult.BargeIn(interrupted = interrupted, events = events, next = next)
+        return InteractionResult.BargeIn(
+            interrupted = interrupted,
+            events = events,
+            next = next,
+            interruptedEnd = interruptedEnd,
+        )
     }
 
     // ---------------------------------------------------------- shared steps
@@ -261,13 +314,35 @@ class VoiceSession(
         lastEnd = SpeechEnd(speech = speech, ttsFailed = ttsFailed, interrupted = interrupted)
     }
 
-    private suspend fun cancelActivePlayback() {
+    private suspend fun cancelActivePlayback(): SpeechEnd? {
         val job = activePlayback
+        var cut = false
         if (job != null && job.isActive) {
-            tts.cancel(activeSpeech?.turnId ?: return)
+            // Rung 26 (ADR-042 D5): cut the SINK first. A blocking platform write (AudioTrack)
+            // does not observe coroutine cancellation, so `cancelAndJoin` alone can wait out an
+            // in-flight chunk — the driver hears the interrupted reply keep sounding while the
+            // state machine believes it stopped. The device cut is best-effort (the fixture
+            // sink has nothing to cut); the coroutine cancel below remains the correctness
+            // guarantee, and the engine's own cancel (§22.1, turn-scoped) stops synthesis.
+            (speaker as? CancellableSpeaker)?.cancelActive()
+            cut = true
+            tts.cancel(activeSpeech?.turnId ?: return null)
             job.cancelAndJoin()
         }
         activePlayback = null
+        // The join above guarantees the cancelled job's `finishPlayback` has run, so lastEnd
+        // IS this speech's end at this exact point — before the interrupting turn's own
+        // speech can overwrite the slot.
+        val end = lastEnd
+        if (cut && end != null && !end.interrupted) {
+            // Coroutine cancellation is best-effort TIMING: a drained collect can complete
+            // naturally in the window between the device cut and the cancel landing, and the
+            // job's own `interrupted` flag would then read false. The DRIVER-facing truth is
+            // the cut: once this session has cut the device, this speech ended because the
+            // driver interrupted it, whatever the race did to the coroutine's view.
+            lastEnd = end.copy(interrupted = true)
+        }
+        return lastEnd
     }
 
     private fun emitBarge(type: BargeInType, turnId: UUID): BargeInEvent {
@@ -345,11 +420,18 @@ sealed interface InteractionResult {
      * A barge-in interrupted the active speech (§22/§13.4). [events] carries the emitted
      * `USER_INTERRUPT` → `TTS_CANCELLED` sequence; [next] is the outcome of the interrupting
      * utterance (Speaking / NoSpeech). The interrupted speech can never contaminate [next]'s turn.
+     *
+     * Rung 26 (ADR-042 D5): [interruptedEnd] is how the INTERRUPTED speech ended, captured at
+     * the cancel-join — the additive field exists because the session's single `lastEnd` slot
+     * is overwritten by [next]'s own speech, which would make the interruption unobservable
+     * to the caller. Null only in the impossible case of no recorded end (fail-closed callers
+     * treat that as "unknown", never as "not interrupted").
      */
     data class BargeIn(
         val interrupted: SpeechOutput,
         val events: List<BargeInEvent>,
         val next: InteractionResult?,
+        val interruptedEnd: SpeechEnd? = null,
     ) : InteractionResult
 }
 

@@ -53,6 +53,19 @@ fun interface Speaker {
 }
 
 /**
+ * Rung 26 (ADR-042 D5): the barge-in cut for a sink that may be mid-write on a device.
+ * A coroutine cancel cannot interrupt a BLOCKING platform write (AudioTrack.write does not
+ * observe coroutines), which is why rung 25 made the real speaker's `stop()` public — but
+ * the session cannot call it through the [Speaker] port, and a fan-out must cut EVERY
+ * sink. [cancelActive] is that cut, default no-op so every existing Speaker keeps
+ * compiling and behaving identically; the real speaker overrides it.
+ */
+interface CancellableSpeaker : Speaker {
+    /** Stops any in-flight playback immediately. Safe to call when nothing is playing. */
+    fun cancelActive()
+}
+
+/**
  * L2 wake-word seam (Phase 0.3 §2.1 "optional wake-word provider"; §23 strategy). A
  * deterministic fixture stands in for the engine; no model is locked (Phase 0.6 /
  * Sprint 9 benchmark track), and §23's hybrid posture keeps the seam OPTIONAL and

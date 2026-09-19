@@ -12,8 +12,16 @@ import com.aurocopilot.agent.respond.TurnResponder
 import com.aurocopilot.agent.slm.FakeSlmProvider
 import com.aurocopilot.agent.slm.LocalModelProvider
 import com.aurocopilot.agent.slm.OnDeviceLlmInference
+import com.aurocopilot.agent.slm.OnDeviceStreamingInference
 import com.aurocopilot.agent.slm.OnDeviceSlmProvider
 import com.aurocopilot.agent.slm.StructuredGenerationParser
+import com.aurocopilot.app.engine.AndroidAudioCapture
+import com.aurocopilot.app.engine.AndroidAudioTrackSpeaker
+import com.aurocopilot.app.engine.AndroidPlatformTts
+import com.aurocopilot.app.engine.AudioRecordPcmFactory
+import com.aurocopilot.app.engine.AudioTrackPcmFactory
+import com.aurocopilot.app.engine.FanOutSpeaker
+import com.aurocopilot.app.engine.PlatformTtsBinding
 import com.aurocopilot.app.engine.SafetyBackedMemoryPayloadCodec
 import com.aurocopilot.domain.CapabilityRegistry
 import com.aurocopilot.domain.PermissionState
@@ -48,6 +56,7 @@ import com.aurocopilot.tooling.ConfirmationExecutor
 import com.aurocopilot.tooling.GroupReadExecutor
 import com.aurocopilot.tooling.ToolRegistry
 import com.aurocopilot.vehicleintegration.MockVehicleAdapter
+import com.aurocopilot.voice.AudioCaptureProvider
 import com.aurocopilot.voice.AudioChunk
 import com.aurocopilot.voice.EnergyVoiceActivityDetector
 import com.aurocopilot.voice.LanguageIdentifier
@@ -132,6 +141,14 @@ class AuroCopilotGraph(
      */
     slmOverride: OnDeviceLlmInference? = null,
     /**
+     * Rung 26 (ADR-042 D2): the streaming engine seam, opted in ONLY together with
+     * [slmOverride] — a streaming transport without the non-streamed engine it mirrors has
+     * no model behind it, so the composition root refuses the half-bound state (fail-closed
+     * at DI time rather than at first turn). Null (the default) keeps every deterministic
+     * rung on the fake and streamGenerate unbound exactly as rungs 12–25 left it.
+     */
+    streamingOverride: OnDeviceStreamingInference? = null,
+    /**
      * Sprint 20 (ADR-035): additive opt-in DURABLE memory. Non-null binds the three
      * graph-consumed L4 stores (plus the agentic checkpoint store) to their durable
      * implementations over a [FileMemoryStorage] rooted at this directory, so state survives
@@ -165,6 +182,34 @@ class AuroCopilotGraph(
      * ([com.aurocopilot.memory.MemoryPersistenceControl]).
      */
     val memoryPersistence: MemoryPersistenceSettings = MemoryPersistenceSettings(),
+    /**
+     * Rung 25 (ADR-041): additive opt-in REAL Android audio I/O — the push-to-talk control's
+     * state. Non-null binds [AndroidAudioCapture] over a real `android.media.AudioRecord` and
+     * [AndroidAudioTrackSpeaker] over a real `android.media.AudioTrack`, and gives the `:voice`
+     * [AudioCaptureProvider] port the consumer it never had. Null (the default) keeps every
+     * deterministic rung exactly as Sprints 6–24 left them: no microphone, no speaker, and not
+     * one Android class loaded.
+     *
+     * A lambda rather than a provider because it is the only thing the caller must supply, and
+     * because the caller that must opt in — `:aaos-shell` — has `:app` on its classpath but NOT
+     * `:voice`, so it can express a `() -> Boolean` and cannot express an [AudioCaptureProvider].
+     * This is the same constraint that gave [memoryDirectory] a JDK type: the shell states a fact
+     * about the world, and the composition root chooses the provider (freeze principle 10).
+     */
+    pushToTalkHeld: (() -> Boolean)? = null,
+    /**
+     * Rung 25 (ADR-041 D5): additive opt-in REAL platform TTS. Non-null binds
+     * [AndroidPlatformTts] over `android.speech.tts.TextToSpeech` in `synthesizeToFile` mode, so
+     * the synthesized PCM flows through the SAME `Speaker` seam as the fixture's — which is what
+     * keeps rung 26's barge-in able to cancel a reply mid-flight. Null (the default) keeps
+     * [FakeTtsProvider] and every deterministic rung unchanged.
+     *
+     * A holder of `:app` types rather than a nullable factory plus a nullable directory: the two
+     * cannot be useful apart, and two parameters that must both be set is a coupling a caller can
+     * get half right. The Android `Context` stays inside the factory so this surface remains
+     * nameable by the shell, which owns the platform SDK but not `:app`'s test doubles.
+     */
+    platformTts: PlatformTtsBinding? = null,
 ) {
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
@@ -261,10 +306,22 @@ class AuroCopilotGraph(
     // (slmOverride), which binds OnDeviceSlmProvider over the given OnDeviceLlmInference
     // seam (e.g. LlamaServerInference for the Sprint 15 llama-server rung) at the SAME
     // port, with the SAME fail-closed decode path (SlmOutputDecoder) and audit.
+    init {
+        // Rung 26 (ADR-042 D2): a streaming transport without the engine it mirrors is a
+        // half-bound provider — fail at construction, not at the first barge-in-adjacent turn.
+        // The inverse state (slmOverride alone, streaming unbound) is the legal ADR-028
+        // rung: streamGenerate then fails closed at the turn, exactly as rungs 15–25 did.
+        require(streamingOverride == null || slmOverride != null) {
+            "streamingOverride without slmOverride: a streaming transport has no model behind it — " +
+                "bind the engine it mirrors (ADR-042 D2)"
+        }
+    }
+
     val model: LocalModelProvider = slmOverride
         ?.let { engine: OnDeviceLlmInference ->
             OnDeviceSlmProvider(
                 modelHandle = engine,
+                streamingHandle = streamingOverride,
                 idGenerator = ids,
                 clock = clock,
                 audit = auditLog,
@@ -348,15 +405,33 @@ class AuroCopilotGraph(
     /** L2 speaker sink — kept as a field so the demo/tests can inspect played audio. */
     val speaker: RecordingSpeaker = speaker
 
+    // Rung 25 (ADR-041): real audio, when opted in. Both ends are bound together because
+    // push-to-talk is ONE interaction with two ends, and a microphone without a speaker would
+    // leave a driver able to speak to a car that cannot answer.
+    private val androidCapture: AudioCaptureProvider? = pushToTalkHeld?.let { held ->
+        AndroidAudioCapture(pcm = AudioRecordPcmFactory(), keepsCapturing = held)
+    }
+
+    private val androidSpeaker: Speaker? = pushToTalkHeld?.let {
+        AndroidAudioTrackSpeaker(pcm = AudioTrackPcmFactory())
+    }
+
     /** L2 voice session with the deterministic fixture providers (D2). */
     val voiceSession = VoiceSession(
         vad = EnergyVoiceActivityDetector(),
         asr = FakeStreamingAsrProvider(),
-        tts = FakeTtsProvider(),
+        // Rung 25 (ADR-041 D5): platform TTS when opted in, the fixture otherwise. A synthesis
+        // failure lands on the session's existing §30 path, so a car with no voice for a reply's
+        // language shows that reply as TEXT instead of reading Urdu words with an English voice.
+        tts = platformTts?.let { AndroidPlatformTts(it.engineFactory, it.workDirectory) } ?: FakeTtsProvider(),
         languageIdentifier = LanguageIdentifier(),
         processor = voiceTurns,
-        speaker = speaker,
+        // A FAN-OUT, not a substitution: the recording sink stays in the chain, so every
+        // existing assertion about what was spoken still holds when a real speaker is bound.
+        // Substituting would either silence the device or break the deterministic rung.
+        speaker = FanOutSpeaker.of(speaker, androidSpeaker),
         playbackScope = playbackScope,
+        captureProvider = androidCapture,
     )
 
     /** The multi-source context graph (scenario 16): vehicle + memory + knowledge. */

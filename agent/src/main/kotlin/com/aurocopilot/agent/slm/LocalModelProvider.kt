@@ -57,6 +57,14 @@ data class PartialToken(
     val token: String,
     val index: Int,
     val isFinal: Boolean,
+    /**
+     * Rung 26 (ADR-042 D3): the decoded [Intent] carried ONLY on the final token. Additive
+     * with a default so existing constructions are source-compatible, `:agent`-internal
+     * (the shape was already flagged as unpinned-within-module), and fail-closed in the
+     * same direction as the rest of the pipeline: a stream that never terminates never
+     * produces a decoded envelope, so partial text can never masquerade as a decision.
+     */
+    val decoded: Intent? = null,
 )
 
 /**

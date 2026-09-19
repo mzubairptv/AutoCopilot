@@ -5,9 +5,11 @@ import com.aurocopilot.agent.language.TextNormalizer
 import com.aurocopilot.agent.respond.TurnResponder
 import com.aurocopilot.agent.respond.TurnResponse
 import com.aurocopilot.agent.slm.LocalModelProvider
+import com.aurocopilot.agent.slm.PartialToken
 import com.aurocopilot.agent.slm.SlmProviderException
 import com.aurocopilot.agent.slm.StructuredGenerationParser
 import com.aurocopilot.domain.CommandAction
+import com.aurocopilot.domain.Intent
 import com.aurocopilot.domain.IntentState
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.Value
@@ -118,6 +120,16 @@ class CommandTurnProcessor(
      * at the composition root like every other provider binding (freeze principle 10).
      */
     private val recorder: ConversationRecorder? = null,
+    /**
+     * Rung 26 (ADR-042 D4): the L1 partial-decode surface. Null (the default) keeps the
+     * exact pre-existing behaviour — [runTurn] calls [LocalModelProvider.generate] and no
+     * partial reaches anyone. Non-null: the turn runs through [LocalModelProvider.streamGenerate],
+     * every partial token is forwarded with its turnId, and the FINAL token's decoded
+     * envelope feeds the identical chain (validate → policy → execute → verify → respond).
+     * The listener is a mirror, not a decision point: what the L1 surface does with partials
+     * is presentation, and it can never alter the turn's outcome.
+     */
+    private val decodeProgress: ((turnId: UUID, partial: PartialToken) -> Unit)? = null,
 ) {
 
     /** Opens a fresh conversation session for a text interaction. */
@@ -239,7 +251,47 @@ class CommandTurnProcessor(
     ): CommandTurnOutcome {
         return try {
             val pack = assembler.assemble(sessionId, turn.turnId, normalized)
-            val intent = model.generate(pack)
+            val intent = if (decodeProgress != null) {
+                // Streaming leg (rung 26, ADR-042 D4): block on the streamed turn, mirror
+                // every partial to the L1 surface, and take the envelope from the FINAL
+                // token. runBlocking is honest here — runTurn is already a blocking JVM
+                // function (this is a text-turn spine, not a coroutine pipeline), and the
+                // alternative would be an async rework of a frozen call chain for zero
+                // behavioural gain.
+                //
+                // Cancellation bridge: runBlocking runs its event loop on THIS thread, so
+                // a caller that interrupts the thread (barge-in's mechanic for a blocking
+                // spine) does not reach the suspend points on its own — the flag is checked
+                // per token instead, bounding the engine's wasted decode to one delta. The
+                // thrown cancellation unwinds the collect (upstream emission stops, the
+                // engine seam's disconnect runs), the turn lifecycle is closed below, and
+                // the exception is RETHROWN: the interrupting caller owns the outcome, and
+                // speaking a not-understood reply over a driver who just interrupted would
+                // be the wrong behaviour.
+                var decoded: Intent? = null
+                try {
+                    kotlinx.coroutines.runBlocking {
+                        model.streamGenerate(pack).collect { partial ->
+                            if (Thread.currentThread().isInterrupted) {
+                                throw kotlinx.coroutines.CancellationException(
+                                    "streaming leg interrupted mid-turn ${turn.turnId} (ADR-042 D4)"
+                                )
+                            }
+                            decodeProgress.invoke(turn.turnId, partial)
+                            if (partial.isFinal) decoded = partial.decoded
+                        }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    conversationManager.completeTurn(turn.turnId)
+                    throw e
+                }
+                requireNotNull(decoded) {
+                    "streamGenerate terminated without a final decoded envelope — the " +
+                        "provider contract (ADR-042 D3) makes that a provider defect"
+                }
+            } else {
+                model.generate(pack)
+            }
             conversationManager.attachIntent(turn.turnId, intent.intentId)
             route(intent, language, turn.turnId)
         } catch (e: SlmProviderException) {

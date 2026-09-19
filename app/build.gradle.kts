@@ -43,6 +43,25 @@ tasks.withType<JavaExec>().configureEach {
 // localhost). The composition-root role is exactly where provider selection belongs
 // (freeze principle 10). Core modules (:agent/:domain/...) stay engine-free — pinned by
 // the ModuleBoundaryTest boundary guard.
+// Rung 25 (ADR-041): `:app` is the Android audio binding's home, and `android.media` is not on a
+// plain JVM module's classpath any more than `android.car` is. The binding therefore compiles
+// against BUILD-TIME-ONLY stubs in this source set, exactly as :vehicle-integration compiles
+// `android.car` against its `carStubs` (ADR-010) — same mechanism, same reason, same guarantee:
+// the stubs are attached to the COMPILE classpath only and never packaged, so on a device the
+// platform's own `android.media` classes satisfy these symbols at runtime and no stub is loaded.
+//
+// Every stub method THROWS rather than returning a plausible value: a build-time class that
+// quietly returned zero samples would let a packaging mistake present as a working binding.
+val mediaStubs = sourceSets.create("mediaStubs") {
+    java.srcDirs("src/mediaStubs/java")
+}
+
+sourceSets {
+    named("main") {
+        compileClasspath += mediaStubs.output
+    }
+}
+
 dependencies {
     implementation(project(":ui"))
     implementation(project(":agent"))

@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.flow
  */
 class OnDeviceSlmProvider(
     private val modelHandle: OnDeviceLlmInference?,
+    private val streamingHandle: OnDeviceStreamingInference? = null,
     private val idGenerator: () -> UUID = { UUID.randomUUID() },
     private val clock: () -> Instant = { Instant.now() },
     private val promptRenderer: SlmPromptRenderer = SlmPromptRenderer(),
@@ -69,18 +70,52 @@ class OnDeviceSlmProvider(
     override fun generateStructured(prompt: ContextPack, schema: ToolSchema): Intent =
         runInference(prompt, schemaHint = schema)
 
-    override fun streamGenerate(prompt: ContextPack): Flow<PartialToken> = flow {
-        // Fail-closed: incremental streaming is an engine-capability question that needs
-        // on-device verification (see class KDoc item 4); until then the shell never
-        // pretends to stream. The throw surfaces to the collector as a structured
-        // provider failure.
-        SlmProviderException.raise(
-            "OnDeviceSlmProvider.streamGenerate: streaming requires a verified on-device " +
-                "engine seam — failing closed instead of simulating a stream",
-            idGenerator,
-            clock,
-        )
+    override fun streamGenerate(prompt: ContextPack): Flow<PartialToken> {
+        val streaming = streamingHandle
+            ?: SlmProviderException.raise(
+                "OnDeviceSlmProvider.streamGenerate: no streaming engine is bound — failing " +
+                    "closed instead of simulating a stream (rung 26, ADR-042 D3)",
+                idGenerator,
+                clock,
+            )
+        val handle = modelHandle
+            ?: SlmProviderException.raise(
+                "OnDeviceSlmProvider: no on-device model is present (modelHandle == null) — " +
+                    "failing closed; there is no remote fallback (ADR-005)",
+                idGenerator,
+                clock,
+            )
+        return flow {
+            val rendered = promptRenderer.render(prompt, outputSchemaHint = null)
+            var index = 0
+            val text = StringBuilder()
+            try {
+                streaming.stream(rendered).collect { delta ->
+                    text.append(delta)
+                    emit(PartialToken(token = delta, index = index++, isFinal = false, decoded = null))
+                }
+                // The stream is the TRANSPORT, not the decision: what the pipeline consumes
+                // is still the decoded, untrusted envelope — validated by the same decoder
+                // path as a non-streamed reply, so streaming cannot smuggle a weaker
+                // correctness story in (freeze principle 1; ADR-042 D3).
+                val intent = runInferenceOn(text.toString(), prompt)
+                emit(PartialToken(token = "", index = index, isFinal = true, decoded = intent))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // barge-in: abandon the stream; the collector owns the semantics
+            } catch (failure: Exception) {
+                SlmProviderException.raise(
+                    "OnDeviceSlmProvider.streamGenerate: streaming failed for turn ${prompt.turnId}: " +
+                        "${failure::class.simpleName}: ${failure.message}",
+                    idGenerator,
+                    clock,
+                )
+            }
+        }
     }
+
+    /** Decode a completed raw text through the same path [runInference] uses. */
+    private fun runInferenceOn(rawOutput: String, prompt: ContextPack): Intent =
+        decoder.decode(rawOutput, prompt).intent
 
     private fun runInference(prompt: ContextPack, schemaHint: ToolSchema?): Intent {
         val handle = modelHandle

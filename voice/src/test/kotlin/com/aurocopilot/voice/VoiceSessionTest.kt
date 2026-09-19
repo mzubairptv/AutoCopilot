@@ -19,6 +19,7 @@ import com.aurocopilot.voice.fixture.FakeTtsProvider
 import com.aurocopilot.voice.fixture.FakeWakeWordDetector
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -106,8 +107,24 @@ class VoiceSessionTest {
         override fun getVehicleState(): VehicleStateSnapshot = emptyMap()
     }
 
+    /**
+     * A capture seam that answers with programmed chunks and counts how often it was asked
+     * (rung 25, ADR-041). The count is the assertion that matters: a consumer that re-captured
+     * per chunk would open the microphone several times for ONE driver interaction.
+     */
+    private class ScriptedCapture(private val chunks: List<AudioChunk>) : AudioCaptureProvider {
+        var calls: Int = 0
+            private set
+
+        override fun capture(): List<AudioChunk> {
+            calls++
+            return chunks
+        }
+    }
+
     private class Harness(
         scope: CoroutineScope,
+        val capture: AudioCaptureProvider? = null,
         val asr: FakeStreamingAsrProvider = FakeStreamingAsrProvider(),
         val tts: FakeTtsProvider = FakeTtsProvider(),
         val speaker: RecordingSpeaker = RecordingSpeaker(),
@@ -138,6 +155,7 @@ class VoiceSessionTest {
             wakeWordDetector = wakeDetector,
             wakeWordEnabled = wakeEnabled,
             audioFocusManager = focus,
+            captureProvider = capture,
         )
     }
 
@@ -184,6 +202,56 @@ class VoiceSessionTest {
         assertTrue(speaking.reply.text.startsWith("Samajh gaya: set_hvac_temperature"))
         assertEquals(Language.ROMAN_UR, speaking.speech.targetLanguage)
         h.session.awaitSpeechEnd()
+        assertEquals(VoiceSessionState.IDLE, h.session.currentState)
+    }
+
+    // ------------------------------------------- rung 25: push-to-talk capture (ADR-041)
+
+    @Test
+    fun `push-to-talk captures through the port and produces the identical turn`() = runBlocking {
+        val capture = ScriptedCapture(listOf(silenceChunk(), textChunk("set the temperature to 22")))
+        val viaPort = Harness(this, capture = capture)
+        val viaParameter = Harness(this)
+
+        val captured = viaPort.session.pushToTalk()
+        val passed = viaParameter.session.interaction(
+            listOf(silenceChunk(), textChunk("set the temperature to 22")),
+        )
+
+        assertEquals(1, capture.calls, "the port must be asked once per interaction, not once per chunk")
+        val fromPort = assertIs<InteractionResult.Speaking>(captured)
+        val fromParameter = assertIs<InteractionResult.Speaking>(passed)
+        // The point of giving the port a consumer: the turn a captured utterance produces is the
+        // SAME turn a caller-supplied one produces. A parallel push-to-talk pipeline would be a
+        // second implementation of the turn, and the two would drift.
+        assertEquals(fromParameter.transcript.text, fromPort.transcript.text)
+        assertEquals(fromParameter.reply.text, fromPort.reply.text)
+        assertTrue(fromPort.reply.text.startsWith("Understood: set_hvac_temperature"))
+        viaPort.session.awaitSpeechEnd()
+        assertEquals(VoiceSessionState.IDLE, viaPort.session.currentState)
+    }
+
+    @Test
+    fun `push-to-talk fails closed when no capture provider is bound`() = runBlocking {
+        val h = Harness(this)
+
+        val failure = assertFailsWith<VoiceSessionException> { h.session.pushToTalk() }
+
+        assertTrue(failure.message!!.contains("no capture provider"), failure.message!!)
+        // Fail closed AND stay put: an unconfigured capture must not leave the session in a state
+        // a later interaction would misread.
+        assertEquals(VoiceSessionState.IDLE, h.session.currentState)
+    }
+
+    @Test
+    fun `push-to-talk on a silent capture is no-speech, not a failure`() = runBlocking {
+        val capture = ScriptedCapture(listOf(silenceChunk(), silenceChunk()))
+        val h = Harness(this, capture = capture)
+
+        // "The driver said nothing" and "the microphone was unavailable" must not be the same
+        // outcome: this is the first, and it is an ordinary result rather than an error.
+        assertEquals(InteractionResult.NoSpeech, h.session.pushToTalk())
+        assertEquals(1, capture.calls)
         assertEquals(VoiceSessionState.IDLE, h.session.currentState)
     }
 

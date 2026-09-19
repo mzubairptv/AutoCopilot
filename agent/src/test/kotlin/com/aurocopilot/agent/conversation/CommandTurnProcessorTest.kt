@@ -2,7 +2,10 @@ package com.aurocopilot.agent.conversation
 
 import com.aurocopilot.agent.context.ContextAssembler
 import com.aurocopilot.agent.respond.TurnResponder
+import com.aurocopilot.agent.context.ContextPack
 import com.aurocopilot.agent.slm.FakeSlmProvider
+import com.aurocopilot.agent.slm.LocalModelProvider
+import com.aurocopilot.agent.slm.PartialToken
 import com.aurocopilot.agent.slm.StructuredGenerationParser
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
 import com.aurocopilot.domain.CapabilityDataType
@@ -40,9 +43,13 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Sprint 12 L3 text-turn pipeline tests (ADR-025 D1): the orchestrator closes the frozen
@@ -93,6 +100,8 @@ class CommandTurnProcessorTest {
         script: Map<String, String>,
         permissions: PermissionState = grantAll,
         caps: List<VehicleCapability> = capabilities,
+        model: LocalModelProvider? = null,
+        decodeProgress: ((turnId: UUID, partial: PartialToken) -> Unit)? = null,
     ): Harness {
         val adapter = MapVehicleAdapter(caps, ids = ::nextId, clock = clock)
         val audit = InMemoryBoundedAuditLog(capacity = 64)
@@ -124,13 +133,14 @@ class CommandTurnProcessorTest {
         val processor = CommandTurnProcessor(
             conversationManager = manager,
             assembler = assembler,
-            model = FakeSlmProvider(script = script, idGenerator = ::nextId, clock = clock, audit = audit),
+            model = model ?: FakeSlmProvider(script = script, idGenerator = ::nextId, clock = clock, audit = audit),
             parser = parser,
             executor = executor,
             responder = TurnResponder(),
             toolRegistry = toolRegistry,
             groupRead = groupRead,
             audit = audit,
+            decodeProgress = decodeProgress,
         )
         return Harness(adapter, manager, processor, audit)
     }
@@ -285,6 +295,55 @@ class CommandTurnProcessorTest {
         val h = harness(script)
         val session = h.processor.openSession()
         assertFailsWith<IllegalArgumentException> { h.processor.process(session, "   ") }
+    }
+
+    // ------------------------------------------------------------- streaming leg (rung 26)
+
+    @Test
+    fun `interrupting the streaming leg cancels upstream, closes the turn lifecycle, and rethrows`() {
+        var emitted = 0
+        val streamingModel =
+            object : LocalModelProvider by FakeSlmProvider(script = script, idGenerator = ::nextId, clock = clock) {
+                override fun streamGenerate(prompt: ContextPack): Flow<PartialToken> = flow {
+                    repeat(1_000_000) { i ->
+                        emitted += 1
+                        emit(PartialToken(token = "d$i", index = i, isFinal = false))
+                    }
+                }
+            }
+        val firstTokens = CountDownLatch(4)
+        var seenTurnId: UUID? = null
+        val h = harness(
+            script,
+            model = streamingModel,
+            decodeProgress = { turnId, _ ->
+                seenTurnId = turnId
+                firstTokens.countDown()
+            },
+        )
+        val session = h.processor.openSession()
+
+        var captured: Throwable? = null
+        val worker = Thread {
+            try {
+                h.processor.process(session, "set the temperature to 22", Language.EN)
+            } catch (t: Throwable) {
+                captured = t
+            }
+        }
+        worker.start()
+        assertTrue(firstTokens.await(5, TimeUnit.SECONDS), "the stream never produced partials")
+        worker.interrupt()
+        worker.join(5_000)
+        assertTrue(!worker.isAlive, "the worker hung — the interrupt bridge never reached the collect")
+
+        val cancellation = assertIs<CancellationException>(captured)
+        assertTrue("interrupted" in (cancellation.message ?: ""), cancellation.message)
+        assertTrue(emitted < 1_000_000, "upstream must stop — a cancelled collect cannot keep the engine decoding")
+        assertTrue(
+            h.manager.turn(assertNotNull(seenTurnId))!!.isCompleted,
+            "an abandoned turn still closes its lifecycle (no open §10 turn leaks)",
+        )
     }
 }
 
