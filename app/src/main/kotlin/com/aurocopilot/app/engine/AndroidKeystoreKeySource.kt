@@ -1,7 +1,7 @@
 package com.aurocopilot.app.engine
 
-import android.security.KeyProperties
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import com.aurocopilot.safety.AtRestEncryptionException
 import com.aurocopilot.safety.AtRestKeySource
 import com.aurocopilot.safety.FileKeySource

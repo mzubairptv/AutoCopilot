@@ -24,8 +24,13 @@ android {
         // sprint-derived. versionCode tracks the sprint number so an upgrade is monotonic and
         // a bug report names the rung it came from; the app is still pre-1.0 by design (no
         // rung in the ladder claims production readiness, and rung 27 is what would).
-        versionCode = 22
-        versionName = "0.1.0-sprint22"
+        //
+        // Rung 27 (ADR-046 D1): bumped to 27 because THIS rung's evidence is the installed
+        // artifact's own behaviour — the device proofs and the committed §28 transcript name
+        // the rung they were measured on, and `versionCode` is how the transcript does that.
+        // (Rungs 23–26 changed no shell code, which is why the number sat at 22.)
+        versionCode = 27
+        versionName = "0.1.0-sprint27"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -103,6 +108,17 @@ android {
     testOptions {
         // The instrumented rung's results are reported separately and never folded into the
         // JVM gate's count (ADR-036 D3): an on-device test is evidence, not a unit test.
+        //
+        // Rung 27 (ADR-046 D3): per-test wall-clock bounds are declared on the @Test methods
+        // themselves (`timeout = ...`), NOT here. The `execution = ORCHESTRATOR` form would
+        // isolate each test in its own process — attractive, since the first device run of
+        // this suite stalled for ~16 minutes with the app alive and the log idle, and the
+        // only way out was killing the invocation, which left no result artifact at all —
+        // but it requires the androidx.test orchestrator dependency, which rung 27 does not
+        // otherwise need. A bound that costs no new dependency and is visible at the test
+        // that needs it is the smaller change. NOTE: a timeout converts "no result" into "a
+        // result"; it never proves a test was hung rather than merely slow, and it is never
+        // a pass.
         animationsDisabled = true
     }
 
@@ -148,6 +164,11 @@ dependencies {
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.core)
+    // Rung 27 (ADR-046 D5): GrantPermissionRule. The audio proofs drive the REAL bindings,
+    // and the production app does not yet request RECORD_AUDIO at runtime (a named remaining
+    // gap), so the harness grants it explicitly rather than letting a missing runtime grant
+    // masquerade as a broken audio binding. TEST-ONLY: no production dependency set changes.
+    androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     // Rung 27: the instrumented audio proofs drive :app's real bindings (AndroidAudioCapture,

@@ -1,5 +1,6 @@
 package com.aurocopilot.aaos
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -76,7 +77,7 @@ class ConfirmationPressDeviceTest {
         }
     }
 
-    @Test
+    @Test(timeout = 180_000)
     fun `answering yes re-drives the chain to a verified result on the rendered surface`() {
         rebindConfirmationGatedGraph()
         submit(SCRIPTED_COMMAND)
@@ -96,13 +97,21 @@ class ConfirmationPressDeviceTest {
             "the confirmation affordance must disappear once the token is consumed",
             composeTestRule.onAllNodesWithText("Confirm: ", substring = true).fetchSemanticsNodes().isEmpty(),
         )
-        // The answer is a turn like any other, rendered in the conversation.
-        composeTestRule.onNodeWithText("» $YES", substring = true).assertExists()
+        // The answer is a turn like any other, rendered in the conversation — and rendered
+        // VISIBLY. This assertion is the one rung 27's first device run failed: the shell held
+        // the turn (its state read `conversationSize=2`) but the list viewport had collapsed to
+        // ZERO height under the fixed chrome, so the card was never composed. The fix is on the
+        // surface (ADR-046 D2); the proof is now the stronger pair — the turn must compose AND
+        // be displayed on the driver-facing screen.
+        composeTestRule.waitUntil(timeoutMillis = 30_000) {
+            composeTestRule.onAllNodesWithText("» $YES", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("» $YES", substring = true).assertIsDisplayed()
         composeTestRule.onRoot().printToLog(LOG_TAG)
         android.util.Log.i(TAG, "DEVICE_PROOF|CONFIRM_PRESS|accept|badge=$BADGE_VERIFIED_PREFIX")
     }
 
-    @Test
+    @Test(timeout = 180_000)
     fun `answering no acknowledges and executes nothing on the rendered surface`() {
         rebindConfirmationGatedGraph()
         submit(SCRIPTED_COMMAND)

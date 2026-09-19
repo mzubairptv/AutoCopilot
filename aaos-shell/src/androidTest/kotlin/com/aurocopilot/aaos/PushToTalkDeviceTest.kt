@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.printToLog
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import com.aurocopilot.app.AuroCopilotGraph
 import com.aurocopilot.app.demo.DemoSlmScripts
 import com.aurocopilot.vehicleintegration.MockVehicleAdapter
@@ -39,7 +40,18 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PushToTalkDeviceTest {
 
-    @get:Rule
+    /**
+     * Rung 27 (ADR-046 D5): the permission the real capture path needs. The shell declares
+     * RECORD_AUDIO but does not request it at runtime yet, so without this grant the bound press
+     * would fail closed with an AudioCaptureException — the shell's missing request flow, not a
+     * broken binding, and the two must not be confused in the evidence. Order 0: the grant is in
+     * place before the activity rule launches anything.
+     */
+    @get:Rule(order = 0)
+    val recordAudioPermission: GrantPermissionRule =
+        GrantPermissionRule.grant(android.Manifest.permission.RECORD_AUDIO)
+
+    @get:Rule(order = 1)
     val composeTestRule = createAndroidComposeRule<AuroCopilotActivity>()
 
     private fun rebindGraph(boundCaptureWindow: Boolean) {
@@ -69,7 +81,7 @@ class PushToTalkDeviceTest {
      * Generous timeout: the press runs the capture's §19 bound (30 s of silence) before the VAD
      * verdict arrives — the press is modelled as held, so the wait is the bound, not a hang.
      */
-    @Test
+    @Test(timeout = 180_000)
     fun `a mic press with the capture window bound states the no-speech outcome`() {
         rebindGraph(boundCaptureWindow = true)
         pressMic()
@@ -89,7 +101,7 @@ class PushToTalkDeviceTest {
      * This is the outcome the shell rendered for every press before rung 27's binding — it must
      * stay reachable and distinct from "no speech detected".
      */
-    @Test
+    @Test(timeout = 60_000)
     fun `a mic press with no capture window bound states the no-microphone outcome`() {
         rebindGraph(boundCaptureWindow = false)
         pressMic()
@@ -111,6 +123,14 @@ class PushToTalkDeviceTest {
          * the test fails the moment the driver-facing wording changes.
          */
         const val MIC_NO_SPEECH = "MIC — no speech detected"
-        const val MIC_NO_MICROPHONE = "MIC — no microphone bound"
+
+        /**
+         * The exact rendered wording, matching `UiPushToTalkOutcome.NO_MICROPHONE` — the fixed
+         * constant the `:app` mapping publishes. The first draft of this literal carried the
+         * ADR-045 D2 prose ("no microphone bound") rather than the constant's full value, and
+         * the rung-27 suite run caught the drift (ADR-046 D6): the harness must duplicate what
+         * RENDERS, not what the ADR paraphrased.
+         */
+        const val MIC_NO_MICROPHONE = "MIC — no microphone bound (capture unavailable)"
     }
 }

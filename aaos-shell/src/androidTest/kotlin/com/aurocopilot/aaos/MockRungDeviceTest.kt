@@ -17,7 +17,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,7 +51,7 @@ class MockRungDeviceTest {
             "l4-memory-device",
         )
 
-    @Test
+    @Test(timeout = 120_000)
     fun `a full command round-trip runs the frozen chain on the device`() {
         val graph = AuroCopilotGraph(modelScript = DemoSlmScripts.standard(), clock = clock)
         val session = graph.textTurns.openSession()
@@ -66,7 +65,7 @@ class MockRungDeviceTest {
         assertEquals(24.0, observed.v, 0.0)
     }
 
-    @Test
+    @Test(timeout = 120_000)
     fun `a completed turn maps into the L1 presentation state on the device`() {
         val graph = AuroCopilotGraph(modelScript = DemoSlmScripts.standard(), clock = clock)
         val session = graph.textTurns.openSession()
@@ -88,8 +87,8 @@ class MockRungDeviceTest {
 
     /**
      * The fail-closed default, measured on a real filesystem: with every §20 scope revoked, a
-     * completed turn must leave the directory EMPTY — the claim is about what reached DISK, and this
-     * counts files rather than trusting a state object.
+     * completed turn must add NOTHING to the durable directory — the claim is about what reached
+     * DISK, and this counts files rather than trusting a state object.
      *
      * With one correction learned by running it: the turn IS still held in memory while revoked, and
      * that is not a leak. The gate sits on persistence (ADR-037 D1 — the storage decorator), not on
@@ -98,8 +97,16 @@ class MockRungDeviceTest {
      * while revoked"*). So the honest assertion is the pair below — held in the session, absent from
      * the filesystem — and an assertion that the store is empty would be asserting a design the ADR
      * explicitly rejected.
+     *
+     * With a second correction, from the rung-27 suite run: "the directory is empty" stopped being
+     * the right question the moment ADR-040's encryption landed, because the at-rest CUSTODY
+     * material is created when the graph BINDS, not when a turn runs — the old assertion failed on
+     * the key file, not on a leaked snapshot. The assertion is now a before/after comparison of the
+     * directory's file set, which states the claim exactly: the TURN added nothing. It also stays
+     * true under either custody binding (the plain key file or the Keystore-wrapped blob), so it
+     * cannot drift with ADR-040 D3's custody half.
      */
-    @Test
+    @Test(timeout = 120_000)
     fun `a revoked scope writes nothing to the device filesystem`() {
         val directory = newDirectory()
         val graph = AuroCopilotGraph(
@@ -109,22 +116,32 @@ class MockRungDeviceTest {
         )
         val session = graph.textTurns.openSession()
 
+        // What the bind already put on disk (custody material, ADR-040) is the baseline.
+        val before = directoryFileNames(directory)
+
         graph.textTurns.process(session, "set the temperature to 24", Language.EN)
 
         // Held in the session (both speakers), and yet:
         assertEquals(2, graph.conversationStore.recentTurns(limit = RECENT_TURN_LIMIT).size)
-        assertFalse(
-            "a revoked scope must not create a snapshot file",
-            Files.list(directory).use { it.findAny().isPresent },
+        assertEquals(
+            "a revoked turn must not add or remove anything in the durable directory",
+            before,
+            directoryFileNames(directory),
         )
     }
+
+    /** The durable directory's file set, sorted — the before/after unit of the revoked test. */
+    private fun directoryFileNames(directory: Path): List<String> =
+        Files.list(directory).use { stream ->
+            stream.map { it.fileName.toString() }.sorted().toList()
+        }
 
     /**
      * The durability rung end to end on-device: grant the conversation scope, run a turn, and a
      * freshly built graph over the SAME directory must read the turn back. This is the restart the
      * shell performs, minus the process boundary.
      */
-    @Test
+    @Test(timeout = 120_000)
     fun `a granted conversation scope persists a turn that a rebuilt graph reads back`() {
         val directory = newDirectory()
         val persistence = MemoryPersistenceSettings().apply {

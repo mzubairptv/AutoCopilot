@@ -57,7 +57,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DemoTranscriptDeviceTest {
 
-    @Test
+    @Test(timeout = 900_000)
     fun `the sixteen demo scenarios run on the device with Keystore-custodied durable memory`() {
         val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
         val clock = { Instant.parse("2026-09-22T00:00:00Z") }

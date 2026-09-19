@@ -48,7 +48,7 @@ class ShellOnDeviceProofTest {
      * REVOKED (fail-closed), and the stored-turn count is the §20 "view" of what is on disk — so a
      * RESTART shows its restored count here. At launch on a fresh install it must read zero.
      */
-    @Test
+    @Test(timeout = 120_000)
     fun `the persistence control renders at launch with every scope revoked`() {
         composeTestRule.onNodeWithText(MEMORY_SECTION_TITLE).assertExists()
         composeTestRule.onNodeWithText("Stored turns: 0").assertExists()
@@ -64,7 +64,7 @@ class ShellOnDeviceProofTest {
      * the pipeline has not made). Its wording rule is unit-tested in
      * `ConfirmationAndLanguageLabelTest`; THIS is the proof that the rule reaches a screen.
      */
-    @Test
+    @Test(timeout = 120_000)
     fun `the language indicator renders its no-turn-yet wording on the device`() {
         composeTestRule.onNodeWithText("LANGUAGE — auto (no turn yet)").assertExists()
     }
@@ -73,7 +73,7 @@ class ShellOnDeviceProofTest {
      * The verification badge's initial state, on-device: nothing has been claimed yet, and the badge
      * must not imply otherwise (ADR-017 / spec §8: only MATCHED licenses unqualified success).
      */
-    @Test
+    @Test(timeout = 120_000)
     fun `the badge renders its no-command-yet state before any turn`() {
         composeTestRule.onNodeWithText("no command yet").assertExists()
     }
@@ -90,7 +90,7 @@ class ShellOnDeviceProofTest {
      * false-confidence failure mode a device proof exists to avoid. The badge is logged instead, so
      * the transcript records what actually happened.
      */
-    @Test
+    @Test(timeout = 120_000)
     fun `a typed turn reaches the conversation surface on the device`() {
         composeTestRule.onNode(hasSetTextAction()).performTextInput(SCRIPTED_UTTERANCE)
         composeTestRule.onNodeWithText("Send").performClick()

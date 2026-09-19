@@ -98,4 +98,38 @@ class SlmEngineBoundaryTest {
                 offenses.joinToString("\\n"),
         )
     }
+
+    /**
+     * Rung 27 (ADR-046 D8): the RELEASE SHELL half of the local-only rule. `:aaos-shell`
+     * is the INSTALLED artifact — the thing a driver runs — so its production sources must
+     * never name a dev/eval model endpoint: not `localhost`/`127.0.0.1` (the JVM demo's
+     * llama-server, ADR-028) and not `10.0.2.2` (the emulator's host loopback, which the
+     * OPT-IN device eval main and the opt-in `RealSlmAttemptDeviceTest` use). Those are
+     * dev/eval concerns living in `:app`'s eval sources and `androidTest`; the shell binds
+     * the deterministic fake, and a device-local model ENGINE is a later, scorecard-gated
+     * rung (ADR-029 D4) — when it lands it arrives through a scored ADR and this guard is
+     * re-argued, never by quietly adding a loopback endpoint. Scans `src/main` only, per
+     * ModuleBoundaryTest's convention: the `androidTest` opt-in attempt legitimately names
+     * the host loopback and is not release code.
+     *
+     * What is deliberately NOT banned here: the `com.aurocopilot.app.engine` package as a
+     * whole (the shell's Keystore-custody binding, `AndroidKeystoreKeySource`, lives there
+     * — ADR-040 — and is a platform binding, not a model engine), and `DemoSlmScripts`
+     * (the fake rung's script). The banned names are exactly the model runtime's: the
+     * llama-server adapter and any loopback endpoint.
+     */
+    @Test
+    fun `shell main sources name no model endpoint or engine (local-only release guard, ADR-046 D8)`() {
+        val offenses = offending(
+            mainSources("aaos-shell"),
+            Regex("""(?i)(llama|localhost|127\.0\.0\.1|10\.0\.2\.2)"""),
+        )
+        if (offenses.isNotEmpty()) fail(
+            ":aaos-shell production sources must name NO dev/eval model endpoint or engine " +
+                "(ADR-005: fully local; ADR-029 D4: the shell's SLM seam is the deterministic " +
+                "fake until a scored device-local rung lands; ADR-046 D8: release shell code " +
+                "must not depend on localhost or emulator host loopback as the model runtime). " +
+                "Offenses:\\n" + offenses.joinToString("\\n"),
+        )
+    }
 }

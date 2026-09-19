@@ -97,6 +97,29 @@ class IntentValidator(
         }
 
         // 3. Tool resolution — exact name match against the registry, fail-closed.
+        semanticRisk(intent)?.let { risk ->
+            return when (risk) {
+                SemanticRisk.UNSUPPORTED_DOMAIN -> IntentValidationResult.Rejected(
+                    intent = intent.transitionTo(IntentState.REJECTED),
+                    reason = ErrorType.VALIDATION_ERROR,
+                    internalDetail = "Intent ${intent.intentId}: raw request matched a " +
+                        "known unsupported vehicle domain; refusing model-substituted tool " +
+                        "before L5 execution",
+                )
+
+                SemanticRisk.AMBIGUOUS_REQUEST -> IntentValidationResult.Rejected(
+                    intent = if (intent.state == IntentState.PARSED) {
+                        intent.transitionTo(IntentState.AMBIGUOUS)
+                    } else {
+                        intent
+                    },
+                    reason = ErrorType.VALIDATION_ERROR,
+                    internalDetail = "Intent ${intent.intentId}: raw request is " +
+                        "underspecified; requiring clarification before any tool execution",
+                )
+            }
+        }
+
         val requestedName = intent.requestedTool ?: intent.intent
         val tool = toolRegistry.lookup(requestedName)
         if (tool == null) {
@@ -201,5 +224,47 @@ class IntentValidator(
             }
         }
     }
-}
 
+    private fun semanticRisk(intent: Intent): SemanticRisk? {
+        val request = normalizeForGuard(intent.rawUtterance)
+        if (request.isBlank()) return null
+
+        if (UNSUPPORTED_DOMAIN_PATTERNS.any { it.containsMatchIn(request) }) {
+            return SemanticRisk.UNSUPPORTED_DOMAIN
+        }
+
+        if (AMBIGUOUS_REQUEST_PATTERNS.any { it.containsMatchIn(request) }) {
+            return SemanticRisk.AMBIGUOUS_REQUEST
+        }
+
+        return null
+    }
+
+    private fun normalizeForGuard(text: String): String =
+        text.lowercase()
+            .replace(Regex("""[^\p{L}\p{N}\s]"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+
+    private enum class SemanticRisk { UNSUPPORTED_DOMAIN, AMBIGUOUS_REQUEST }
+
+    private companion object {
+        val UNSUPPORTED_DOMAIN_PATTERNS: List<Regex> = listOf(
+            Regex("""\b(interior\s+)?lights?\b"""),
+            Regex("""\bwindows?\b"""),
+            Regex("""\bseat\s+(heat|heating|heater|cooling|cooler)\b"""),
+            Regex("""\bheated\s+seat\b"""),
+            Regex("""\bsunroof\b"""),
+            Regex("""\bdoors?\b"""),
+            Regex("""\btrunk\b"""),
+            Regex("""\bwipers?\b"""),
+        )
+
+        val AMBIGUOUS_REQUEST_PATTERNS: List<Regex> = listOf(
+            Regex("""\bmake\s+it\s+comfortable\b"""),
+            Regex("""\bset\s+it\s+to\s+the\s+usual\b"""),
+            Regex("""\bturn\s+it\s+(up|down)\b"""),
+            Regex("""\bkuch\s+thanda\s+kar\s+do\b"""),
+        )
+    }
+}

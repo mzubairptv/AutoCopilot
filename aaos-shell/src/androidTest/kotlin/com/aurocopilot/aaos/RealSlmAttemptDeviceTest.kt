@@ -11,7 +11,6 @@ import com.aurocopilot.tooling.CommandResult
 import com.aurocopilot.vehicleintegration.MockVehicleAdapter
 import java.time.Instant
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -28,9 +27,12 @@ import org.junit.runner.RunWith
  * ```
  *
  * and only while a llama-server is reachable FROM THE EMULATOR at `http://10.0.2.2:8083`
- * (10.0.2.2 is the host loopback). Without both, it is skipped with this message — the
- * deterministic `connectedDebugAndroidTest` suite stays hermetic by default: no network, no
- * model, no RAM question.
+ * (10.0.2.2 is the host loopback). Without the flag, the test logs a SKIPPED line and asserts
+ * nothing, so the deterministic `connectedDebugAndroidTest` suite stays hermetic by default: no
+ * network, no model, no RAM question. (A log-line return, not a JUnit assumption: AGP reports
+ * an AssumptionViolatedException as a FAILURE, and a permanently red default suite hides real
+ * regressions — ADR-046 D4.) With the flag set, the attempt runs at full strength and fails
+ * honestly if the server is unreachable.
  *
  * ## What is asserted, and what deliberately is not
  *
@@ -51,15 +53,19 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RealSlmAttemptDeviceTest {
 
-    @Test
+    @Test(timeout = 600_000)
     fun `one turn through the graph with the real model arrives as a decodable envelope`() {
         val args = InstrumentationRegistry.getArguments()
-        assumeTrue(
-            "real-SLM device attempt is opt-in: pass -Pandroid.testInstrumentationRunnerArguments." +
-                "realSlmAttempt=1 with llama-server reachable from the emulator at ${HOST}, and " +
-                "quality scoring stays the eval track's job",
-            args.getString("realSlmAttempt") == "1",
-        )
+        if (args.getString("realSlmAttempt") != "1") {
+            // STATED skip, and it asserts NOTHING: this row's green in a default run means "the
+            // opt-in was not requested", never "the model worked". The opt-in run is the only
+            // source of evidence, and the transcript records which of the two happened.
+            android.util.Log.i(
+                TAG,
+                "SLM_ATTEMPT|SKIPPED|reason=realSlmAttempt=1 not set — deterministic suite stays hermetic",
+            )
+            return
+        }
 
         val graph = AuroCopilotGraph(
             adapter = MockVehicleAdapter(),

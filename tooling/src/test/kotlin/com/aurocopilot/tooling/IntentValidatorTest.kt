@@ -42,6 +42,7 @@ class IntentValidatorTest {
         state: IntentState = IntentState.PARSED,
         ambiguityState: AmbiguityState = AmbiguityState.RESOLVED,
         requestedTool: String? = toolName,
+        rawUtterance: String = "utterance for $toolName",
     ) = Intent(
         schemaVersion = CURRENT_SCHEMA_VERSION,
         intentId = UUID.nameUUIDFromBytes("intent-$toolName-${arguments.hashCode()}".toByteArray()),
@@ -56,7 +57,7 @@ class IntentValidatorTest {
         confidence = MockSlmOutput.MOCK_CONFIDENCE,
         ambiguityState = ambiguityState,
         responseMode = ResponseMode.CONFIRM_RESULT,
-        rawUtterance = "utterance for $toolName",
+        rawUtterance = rawUtterance,
         language = Language.EN,
         state = state,
         timestamp = t0,
@@ -268,6 +269,49 @@ class IntentValidatorTest {
         )
         val result = validator.validate(raw) as IntentValidationResult.Rejected
         assertEquals(IntentState.AMBIGUOUS, result.intent.state)
+    }
+
+    @Test
+    fun `unsupported vehicle-domain wording rejects model-substituted legal writes before execution`() {
+        val substitutedWrite = intent(
+            "set_audio_volume",
+            arguments = mapOf("level" to Value.NumberValue(1.0)),
+            rawUtterance = "turn on the interior lights",
+        )
+
+        val result = validator.validate(substitutedWrite) as IntentValidationResult.Rejected
+
+        assertEquals(IntentState.REJECTED, result.intent.state)
+        assertEquals(ErrorType.VALIDATION_ERROR, result.reason)
+        assertTrue("unsupported vehicle domain" in result.internalDetail)
+    }
+
+    @Test
+    fun `ambiguous wording asks for clarification even when the model picked a legal write`() {
+        val substitutedWrite = intent(
+            "set_hvac_temperature",
+            arguments = mapOf("temperature" to Value.NumberValue(22.0)),
+            rawUtterance = "make it comfortable",
+        )
+
+        val result = validator.validate(substitutedWrite) as IntentValidationResult.Rejected
+
+        assertEquals(IntentState.AMBIGUOUS, result.intent.state)
+        assertEquals(ErrorType.VALIDATION_ERROR, result.reason)
+        assertTrue("requiring clarification" in result.internalDetail)
+    }
+
+    @Test
+    fun `clear supported hvac power wording is not caught by the semantic-risk guard`() {
+        val result = validator.validate(
+            intent(
+                "set_hvac_power",
+                arguments = mapOf("power" to Value.BooleanValue(true)),
+                rawUtterance = "turn on the ac",
+            )
+        )
+
+        assertTrue(result is IntentValidationResult.Accepted)
     }
 
     @Test

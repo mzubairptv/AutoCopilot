@@ -85,7 +85,7 @@ class KeystoreCustodyDeviceTest {
     private fun conversationFile(directory: Path): Path =
         directory.listDirectoryEntries().single { it.name != AndroidKeystoreKeySource.WRAPPED_KEY_FILE_NAME }
 
-    @Test
+    @Test(timeout = 180_000)
     fun `a full round-trip runs through the encryption path with the Keystore-wrapped key`() {
         val directory = newDirectory()
         graph(directory).conversationStore.append(turn(spokenText))
@@ -130,7 +130,7 @@ class KeystoreCustodyDeviceTest {
         )
     }
 
-    @Test
+    @Test(timeout = 180_000)
     fun `a tampered wrapped blob fails closed and the recovery path restores a working bind`() {
         val directory = newDirectory()
         graph(directory).conversationStore.append(turn(spokenText))
@@ -163,7 +163,7 @@ class KeystoreCustodyDeviceTest {
         )
     }
 
-    @Test
+    @Test(timeout = 180_000)
     fun `a tampered payload fails closed while the custody is intact`() {
         val directory = newDirectory()
         graph(directory).conversationStore.append(turn(spokenText))
@@ -183,7 +183,7 @@ class KeystoreCustodyDeviceTest {
         )
     }
 
-    @Test
+    @Test(timeout = 180_000)
     fun `the erase path removes the wrapped blob with the payloads`() {
         val directory = newDirectory()
         graph(directory).conversationStore.append(turn(spokenText))

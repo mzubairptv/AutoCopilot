@@ -26,7 +26,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class FakeVhalDeviceTest {
 
-    @Test
+    @Test(timeout = 120_000)
     fun `an injected value reaches subscribers and reads back`() {
         val harness = FakeVhalHarness()
 
@@ -38,7 +38,7 @@ class FakeVhalDeviceTest {
         assertEquals(24.0f, notification.value)
     }
 
-    @Test
+    @Test(timeout = 120_000)
     fun `an injected value bypasses the read-only access rule only where the panel would`() {
         val harness = FakeVhalHarness()
         val speed = harness.binding(FakeVhalHarness.VEHICLE_SPEED)
@@ -57,7 +57,7 @@ class FakeVhalDeviceTest {
         assertEquals(8.0f, harness.read(FakeVhalHarness.VEHICLE_SPEED))
     }
 
-    @Test
+    @Test(timeout = 120_000)
     fun `a supported property with no reported value fails closed instead of defaulting`() {
         val harness = FakeVhalHarness()
 
@@ -69,7 +69,7 @@ class FakeVhalDeviceTest {
         }
     }
 
-    @Test
+    @Test(timeout = 120_000)
     fun `a property the vehicle does not expose is NOT_SUPPORTED rather than assumed`() {
         val harness = FakeVhalHarness()
 
@@ -82,7 +82,7 @@ class FakeVhalDeviceTest {
         }
     }
 
-    @Test
+    @Test(timeout = 120_000)
     fun `a scripted hardware fault fails closed and is cleared explicitly`() {
         val harness = FakeVhalHarness(
             initialValues = mapOf(FakeVhalHarness.HVAC_TEMPERATURE to 22.0f),
@@ -105,7 +105,7 @@ class FakeVhalDeviceTest {
      * is a real invariant and not a restatement: every binding it drives must be one the real
      * adapter binds, with a resolvable access mode.
      */
-    @Test
+    @Test(timeout = 120_000)
     fun `the harness is configured from the production AAOS catalog`() {
         val harness = FakeVhalHarness()
 

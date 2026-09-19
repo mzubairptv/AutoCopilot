@@ -313,6 +313,12 @@ class TextToSpeechEngineFactory(
             initialized.complete(status == TextToSpeech.SUCCESS)
         }
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            // The platform declares onStart ABSTRACT; the first draft omitted it and the device
+            // proof died with AbstractMethodError when the callback fired (ADR-046 D7). The
+            // binding has no driver-facing "started" signal to raise, so this is an explicit
+            // no-op rather than an omission.
+            override fun onStart(utteranceId: String) = Unit
+
             override fun onDone(utteranceId: String) = onDone(utteranceId)
 
             override fun onError(utteranceId: String) = onError(utteranceId, "platform reported a synthesis error")
@@ -335,9 +341,15 @@ class TextToSpeechEngineFactory(
             }
 
             override fun synthesizeToFile(text: String, target: Path, utteranceId: String) {
+                // The real android.os.Bundle mutators return void (BaseBundle), not Bundle: the
+                // fluent one-liner this first used compiled against the build-time stub and died
+                // on the emulator with NoSuchMethodError (rung 27, ADR-046 D7). The params bag is
+                // built as statements, which is what the platform actually accepts.
+                val params = Bundle()
+                params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId)
                 val result = engine.synthesizeToFile(
                     text,
-                    Bundle().putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId),
+                    params,
                     target.toFile(),
                     utteranceId,
                 )

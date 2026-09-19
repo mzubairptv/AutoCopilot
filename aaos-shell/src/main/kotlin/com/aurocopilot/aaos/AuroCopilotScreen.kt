@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -16,10 +17,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.Language
@@ -81,7 +84,24 @@ fun AuroCopilotScreen(
         }
 
         // Conversation surface — latest turns, bounded for glanceability.
+        //
+        // Rung 27 (ADR-046 D2): the device proof MEASURED this list at ZERO height on the
+        // 792dp automotive screen — the fixed chrome below it (input row + the settings card)
+        // consumed every pixel the `weight(1f)` had to hand out, so the newest turn was not
+        // even composed. Two changes come from that finding: the settings card was made
+        // compact (see [MemoryControlSection]) and the list now anchors on the NEWEST turn,
+        // because a driver looking for a fraction of a second must see the reply that just
+        // happened, not the top of the oldest card.
+        val listState = rememberLazyListState()
+        LaunchedEffect(state?.conversation?.size) {
+            val newest = (state?.conversation?.size ?: 0) - 1
+            // scrollToItem, not animateScrollToItem: the anchor must be DETERMINISTIC for
+            // the rung-27 proof (no animation left in flight when the assertion reads the
+            // tree), and a driver looking for a moment does not need a glide to read.
+            if (newest >= 0) listState.scrollToItem(newest)
+        }
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -172,10 +192,27 @@ private fun MemoryControlSection(
     if (scopes.isEmpty()) return
     Card(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                "Memory persistence — what this car may record",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            // Rung 27 (ADR-046 D2): the title and Clear share a row, and the switches below
+            // share ONE row — not three stacked rows. The stacked form alone measured ~230px
+            // of this 620px screen in the device proof and left the conversation list with
+            // zero height. The 76dp targets stay: the change is layout, not touch size.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Memory persistence — what this car may record",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = onClear,
+                    modifier = Modifier.heightIn(min = 76.dp),
+                ) {
+                    Text("Clear stored memory")
+                }
+            }
             Text(
                 "Stored turns: " + storedTurns,
                 style = MaterialTheme.typography.bodySmall,
@@ -190,23 +227,19 @@ private fun MemoryControlSection(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            scopes.forEach { scope ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(scope.label, style = MaterialTheme.typography.bodyMedium)
-                    Switch(
-                        checked = scope.allowed,
-                        onCheckedChange = { allowed -> onToggle(scope.store, allowed) },
-                    )
-                }
-            }
-            Button(
-                onClick = onClear,
-                modifier = Modifier.padding(top = 8.dp).heightIn(min = 76.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("Clear stored memory")
+                scopes.forEach { scope ->
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(scope.label, style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = scope.allowed,
+                            onCheckedChange = { allowed -> onToggle(scope.store, allowed) },
+                        )
+                    }
+                }
             }
         }
     }
