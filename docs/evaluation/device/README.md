@@ -73,3 +73,67 @@ now discharged with committed evidence, but the rung's own row requires the RAM-
 real-SLM device attempt recorded **whether it runs or fails**. Until that opt-in run happens
 (llama-server reachable from the emulator at `10.0.2.2:8083`), the rung remains open — stated
 here rather than papered over.
+
+## The RAM-gated real-SLM device attempt — RAN, and FAILED HONESTLY (2026-09-19, later the same day)
+
+Per the rung's own requirement — the attempt recorded **whether it runs or fails** — the opt-in
+run was performed. Every prerequisite was proven first; the failure is a real, structural
+finding about the device rung, recorded as such.
+
+### Prerequisites, all proven before the attempt
+
+- **The RAM gate PASSED.** With the emulator already running, `llama-server` (llama.cpp build
+  b10930) loaded `gemma-2-2b-it` Q4_K_M (1.6 GB, 4 CPU threads, ctx 2048) on the host beside
+  it — host free RAM at the time: ~0.95 GB — and served `/health` → `{"status":"ok"}`. A full
+  inference probe (the attempt's own turn) completed in ~20 s CPU (prompt 15.0 s + predict
+  4.7 s for 17 tokens) and returned a well-formed completion.
+- **Reachability proven in BOTH directions:** from the host (`/health` → 200) and from the
+  emulator (`10.0.2.2:8083` → `HTTP/1.1 200 OK`, `Server: llama.cpp`).
+
+### The attempt
+
+```
+./gradlew :aaos-shell:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.realSlmAttempt=1 \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.aurocopilot.aaos.RealSlmAttemptDeviceTest
+```
+
+BUILD FAILED in 1m 45s — `tests="1" failures="1"`. The test failed at GRAPH CONSTRUCTION
+(`RealSlmAttemptDeviceTest.kt:75` → `LlamaServerInference.<init>`), before any HTTP request
+was attempted:
+
+```
+java.lang.NoClassDefFoundError: Failed resolution of: Ljava/net/http/HttpClient;
+Caused by: ClassNotFoundException: Didn't find class "java.net.http.HttpClient"
+  on path: DexPathList[[...com.aurocopilot.aaos.test-.../base.apk ...]]
+```
+
+### What this means (the finding, recorded rather than worked around here)
+
+The ADR-028 engine adapter (`LlamaServerInference`, `LlamaServerStreamingInference`,
+`LlamaServerEmbeddingProvider`) is built on `java.net.http.HttpClient` — a **Java 11 API the
+Android runtime does not ship**. This is not a bug in the adapter's logic, a network path, a
+RAM limit or a permission: the class does not exist on-device. It also cannot be brought in by
+API desugaring — Google's Java 11+ desugaring table (minimal / default / nio flavors,
+`desugar_jdk_libs:2.0.1`) contains **no `java.net.http` entry** (verified against the
+published table, 2026-09-19); the nio flavor adds `java.nio.file`, not `java.net.http`.
+
+The attempt therefore MEASURED the real boundary of the device rung: **the real-SLM device rung
+(ADR-036's scoring-gated engine swap at the same seam) needs a device-capable HTTP transport
+in the engine adapter** — e.g. `HttpURLConnection`, OkHttp, or Ktor — as a device-side binding
+of the same `OnDeviceLlmInference` seam. The adapter's logic (preamble, grammar, greedy
+sampling, SSE parsing) is reusable; only the transport class is JVM-only.
+
+### What the rung's ledger records
+
+| Rung-27 requirement | Verdict |
+|---|---|
+| RAM gate: can the host run the model beside the emulator? | **YES — measured** (model loaded, /health ok, inference ~20 s/turn CPU at ~0.95 GB free) |
+| Emulator → host loopback reachability? | **YES — measured** (10.0.2.2:8083 → 200) |
+| One turn through the graph with the real model? | **FAILED — measured** (`NoClassDefFoundError: java.net.http.HttpClient` at graph construction; audit would have recorded MODEL_PROVIDER had the turn completed — it did not reach the turn) |
+| Rung 27 closed? | **The attempt is now RECORDED — the rung's own 'whether it runs or fails' requirement is met for this attempt.** The remaining open items are the device-capable transport binding (a future scored rung) and the RECORD_AUDIO runtime request flow (ADR-046 D5) |
+
+Per ADR-036 D13, this is recorded honestly: no SLM viability claim follows from this run —
+the model never served a turn ON DEVICE, and the emulator-loopback serving arrangement is a
+dev/eval posture, not the device-local rung. What this run DID establish is the exact
+technical shape of the next step to the device-SLM rung, with every other prerequisite proven.

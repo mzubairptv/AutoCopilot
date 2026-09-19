@@ -172,19 +172,29 @@ before/after revoked assertion, `runBlocking<Unit>`).
   this ADR's own work: the tree carried codex's step-2 guard verified first at 991, then
   `:testing` +1 for the D8 guard). Counting rule per ADR-037 D8: the AGP module's
   `testDebugUnitTest` results included.
-- NOT YET VERIFIED — the two things rung 27 exists for: **no `connectedDebugAndroidTest`
-  transcript** is committed, and the **RAM-gated real-SLM device attempt** has not been run
-  with the hardened harness. The corrected stubs and `GrantPermissionRule` fixes are JVM-
-  compiled and device-INFORMED (each fix names the runtime error that demanded it) but the
-  suite has not re-run green end-to-end on the AVD. Rung 27 stays OPEN until the transcript
-  exists and the attempt is recorded either way — per this repo's own rule, an unrun proof is
-  stated as unrun, never implied.
+- **DEVICE RUN, 2026-09-19 (post-commit of this record):** the full hardened suite ran green
+  on the API-35 automotive AVD — **28 instrumented / 0 failures / 0 errors / 0 skipped**, the
+  §28 on-device transcript **16/16**, and every deferral this rung inherited is discharged
+  with committed evidence (`docs/evaluation/device/README.md`) — EXCEPT the RAM-gated
+  real-SLM device attempt, which was then run per the rung's own "recorded whether it runs or
+  fails" rule and **FAILED honestly**: every prerequisite measured green (RAM gate passed —
+  the host loaded the 1.6 GB bound model beside the emulator at ~0.95 GB free and served
+  ~20 s/turn CPU; emulator → host loopback proven, `10.0.2.2:8083` → 200), and the test then
+  failed at graph construction with `NoClassDefFoundError: java.net.http.HttpClient` — the
+  ADR-028 engine adapter's JVM-only transport, which Android does not ship and which NO
+  desugaring flavor provides (verified against Google's Java 11+ desugaring table). The
+  finding, recorded rather than worked around: the device-SLM rung needs a device-capable
+  HTTP transport behind the SAME `OnDeviceLlmInference` seam; the adapter's prompt/grammar/
+  sampling logic is reusable, only the transport class is JVM-only.
 
 ## Not claimed
 
-- No rung-27 closure: the committed §28 transcript and the recorded real-SLM attempt are the
-  rung's deliverables and neither exists yet.
-- No driver-facing RECORD_AUDIO runtime request flow (D5 names the gap).
+- No rung-27 closure beyond what the device run delivered: the §28 transcript is committed
+  (16/16) and the real-SLM attempt is recorded (failed honestly, cause identified) — but the
+  device-SLM rung itself (a device-capable transport binding) is future scored work, and the
+  driver-facing RECORD_AUDIO runtime request flow (D5) remains unimplemented.
+- No device SLM viability claim: the model never served a turn ON DEVICE; the failure is
+  structural (no `java.net.http` on Android), not a latency or quality measurement.
 - No semantic understanding: D9's guard is a closed pattern list over the measured failure
   vocabulary, not a domain classifier.
 - No model selection, no SFT verdict, no streaming-leg production caller (ADR-042 D5's record
