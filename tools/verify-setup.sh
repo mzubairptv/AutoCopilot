@@ -227,10 +227,15 @@ ok '/sprint entry point present in all four hosts'
 if [ -d "$HOME/.verdent" ]; then
 	[ -f "$HOME/.verdent/commands/sprint.md" ] ||
 		bad "missing $HOME/.verdent/commands/sprint.md (Verdent command catalog install)"
-	if diff -q .verdent/commands/sprint.md "$HOME/.verdent/commands/sprint.md" >/dev/null 2>&1; then
+	# Compare CONTENT, not bytes. A host install may normalize line endings (the Verdent
+	# catalog writer on Windows writes LF where the repo copy is CRLF), and a byte diff then
+	# fails on a file whose text is identical — a false alarm that hides a real drift the next
+	# time one appears. \r is stripped from both sides before the comparison.
+	if diff -q <(tr -d '\r' < .verdent/commands/sprint.md) \
+	           <(tr -d '\r' < "$HOME/.verdent/commands/sprint.md") >/dev/null 2>&1; then
 		ok 'user-level /sprint command matches the repo copy'
 	else
-		bad "$HOME/.verdent/commands/sprint.md does not match .verdent/commands/sprint.md"
+		bad "$HOME/.verdent/commands/sprint.md does not match .verdent/commands/sprint.md (content differs)"
 	fi
 fi
 
