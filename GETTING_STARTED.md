@@ -80,13 +80,18 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **27** | — (extension, **ADR-046**) | **Device proof closure (LANDED).** Every deferred device proof is discharged or re-deferred with a reason: the full §28 emulator transcript with everything bound is committed, and the RAM-gated real-SLM device attempt is recorded **whether it runs or fails** — it ran, and it failed structurally: `NoClassDefFoundError: java.net.http.HttpClient` at graph construction, a Java 11 API the Android runtime does not ship and desugaring cannot provide, so the ADR-028 adapter needs a **device-capable transport binding** (written, JVM-verified, parked by user direction to land with the device-SLM rung). The harness was hardened by its first full run (per-test timeouts, permission grants, stub-signature corrections, newest-turn UI anchor) and the rung added the deterministic wrong-write guard (`IntentValidator` checks the RAW UTTERANCE before tool resolution) plus the local-only release-shell guard | **yes — AVD** | yes (opt-in) | `connectedDebugAndroidTest` **28/28** + the committed §28 transcript **16/16** with Keystore-custodied durable memory (`docs/evaluation/device/`); the attempt's verdict and the host's memory boundary stated honestly; the RECORD_AUDIO runtime request flow named as owed |
 | **28** | — (extension, **ADR-047**) | **Refusal determinism (LANDED).** The model lever for the standing 0/8 refusal result, measured against a ship rule **pre-stated and committed before any result existed** (`7d242c4` precedes the measurement commit — the ordering is the audit). The baseline was **re-measured at the current code state** because rung 27's wrong-write guard landed after the last report: the guard's contribution is now a number (`SUBSTITUTED_WRITE` 5 → **1**, `REJECTED_AT_L5` 2 → **7**, parsed **20/20**, toolSelection **12/12**) while the declared-refusal floor stayed **0/8** — the guard governs what happens *after* the model answers; only the model can make it *decline*. The SFT/data track is re-aimed at the bound `gemma-2-2b-it` and **delivered** (`tools/notebooks/` — three Colab notebooks + a contract artifact + a 9-test drift pin + a 10-assertion guard check), with its own measurement **deferred with a stated reason** (no GPU on this host) | no | yes (opt-in) | the rule committed before the measurement; a committed report at the named `(model, prompt, grammar, set)`; an honest **"not converged at the measured levers"** verdict rather than a swap claim; scorecard cells stay `OPEN` |
 
+| **P1** | — (extension, **ADR-048**) | **Microphone runtime permission (LANDED).** The audit found the manifest declared `RECORD_AUDIO`, the instrumented harness granted it with `GrantPermissionRule`, and **production code never asked for it** — zero `requestPermission`/`checkSelfPermission` call sites — so on a real device `AudioRecord` initialized in an error state and every mic press stated a refusal **the driver had no way to fix**. The test-only grant is exactly what kept the suite green over an unreachable production path. The gate is now real: a CLOSED four-member state where `PERMANENTLY_DENIED` is separated from "never asked" by whether this install has already requested (the platform answers `false` to `shouldShowRequestPermissionRationale` in BOTH cases, and in the second a request shows **no dialog at all** — the unescapable loop this rung removes); a pure `micPressAction` with `CAPTURE` reachable **only** from a grant, so "must not call the capture when ungranted" is an exhaustively-asserted property rather than an absence inferred from a timeout; re-derivation on every resume (the driver can revoke from settings while the app is backgrounded); and two DIFFERENT actions for the two denial kinds — a re-request where the dialog will appear, `ACTION_APPLICATION_DETAILS_SETTINGS` where it never will | no | no | `./gradlew test` (shell **27**, 14 → 27); 13 new JVM tests incl. the two `false`-rationale cases asserted **not to collapse** and the capture-routing property; `PushToTalkDeviceTest` extended with the deniable/blocked proofs, which assert the gate's DECISION (a forced state + a counted action) because a real dialog cannot be asserted through a Compose rule. **Not claimed:** the platform dialog itself is not driven, and the instrumented run is RAM-gated as before |
+
+| **P2** | — (extension, **ADR-049**) | **Bilingual chrome, real theme, RTL (LANDED).** `:aaos-shell` had **no `res/` directory at all** — every driver-facing string was a Kotlin literal (English-only by construction), `AuroCopilotTheme` was an empty `MaterialTheme(content = content)` wrapper, and `Language.UR_SCRIPT` rendered left-to-right because no `LayoutDirection` existed anywhere in the repo. Now: 45 keys in `values/` + `values-ur/`, a mechanical guard that no sink renders a literal and the two locales are key-complete (verified by breaking it, then deleting the probes), labels as `LabelSpec(id, args)` with the tests migrated from prose to **identity** — a stronger assertion, since the ADR-017 caveat rule is now structural and translation-proof — a real dark-only Material3 theme with a 16sp type floor, and **two independent reading directions**: chrome from the toggle, turn text from the reply's register, so an Urdu-script reply renders RTL under English chrome (`ROMAN_UR → LTR` is the plausible bug) | no | no | `./gradlew test` (**1032**; shell 27 → 42, +3 guard tests); 14 label tests migrated to `(id, args)`; the guard's three rules each made to fail on a probe before the probes were deleted. **Not claimed:** the two instrumented proofs were **not run** (no emulator started), and the Urdu translations are not reviewed by a native speaker |
+
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
 build and self-verify with `./gradlew test` and never touch the emulator. You get a working,
 tested, deterministic core before you ever have to think about AAOS internals. The emulator only
 enters at Sprint 3; the first real in-car model only at Sprint 4.
 
-**Sprints 10–27 are the landed post-roadmap extension ladder** (28 is the current push; see the
-paragraph after the table). Two user-directed extension records — ADR-044 (corrective
+**Sprints 10–28 are the landed post-roadmap extension ladder** (28 closed; the current push is the
+**production-readiness pass**, rungs **P1–P7**, ADR-048 … ADR-054 — see the paragraph after this
+one). Two user-directed extension records — ADR-044 (corrective
 retrieval, measured and held OFF) and ADR-045 (the shell push-to-talk seam) — landed between
 planned rungs 26 and 27 without claiming their numbers. The roadmap's own sprint list
 ends at Sprint 9 (§19–§27); each extension sprint exists because it closed a seam the previous
@@ -150,6 +155,23 @@ proof is measured rather than recorded as deferred. Not every rung is a feature:
 deliberately **select no model** (the embedding, reranker, ASR and TTS-engine cells stay `OPEN —
 MODEL BENCHMARK`), and 28 is allowed to end *"not converged"* if its pre-stated ship rule is not
 met. This ladder makes the app **complete and provable**, not finished.
+
+**The production-readiness pass (P1–P7, ADR-048 … ADR-054) is the current work, and it is the
+other half of that sentence.** Rung 28 closed the ladder's *scope*; the pass closes the distance
+between "the rungs are done" and "this is a shippable AAOS app", with the code as the deliverable.
+It is **seven rungs, not one push**, because each carries its own ADR, its own tester and guardian
+pass, and its own gate — and skipping that to go faster is the wrong trade for this repository.
+The gaps it closes were found by an audit of the tree rather than assumed: a microphone whose
+runtime permission production code never requested (**P1**, ADR-048 — LANDED); no `res/` directory
+at all, so every driver-facing string is hardcoded English and the theme is an empty
+`MaterialTheme` wrapper (**P2**, ADR-049); no app icon, a blank first-run screen, no accessibility
+metadata, and the rung-27 zero-height conversation list unguarded (**P3**, ADR-050); a 23-second
+frozen screen because `decodeProgress` has no production caller (**P4**, ADR-051); no way to point
+the shell at a real model (**P5**, ADR-052); vehicle memory, the L2 agent graph and the RAG corpus
+all reaching production through nothing (**P6**, ADR-053); and no logging, no crash surface and no
+driving-state awareness anywhere (**P7**, ADR-054). Every phase is additive and
+optional-by-construction, the deterministic core and the frozen boundaries do not move, and
+**nothing in the pass is a model selection** — the scorecard's cells stay `OPEN`.
 
 The **AAOS shell rung landed in Sprint 16** (`:aaos-shell` builds and the JVM gate is green), its
 first **on-device proof landed in rung 22** (ADR-038), and rung 27 then ran the full instrumented

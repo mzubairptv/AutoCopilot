@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  P2 (ADR-049): the driver-facing chrome, as resources.
+
+  Before this rung `:aaos-shell` had NO res/ directory at all: every string a driver reads was a
+  Kotlin literal in AuroCopilotScreen.kt, which made the surface English-only by construction and
+  made "did every string get extracted?" a question only review could answer. The strings live
+  here now, the label functions return resource-backed LabelSpecs, and
+  `ShellStringResourceGuardTest` asserts mechanically that no `Text("literal")` remains and that
+  this file and values-ur/strings.xml are key-complete with respect to each other.
+
+  Convention: every placeholder is %s, including counts. A LabelSpec carries `List<String>` — a
+  presentation spec's arguments are already rendered text, and keeping one placeholder type means
+  the JVM assertions are about identity and arity rather than about String/Int overloads.
+  Deliberately NOT supported: <plurals>. "Stored turns: 1" reads correctly in both locales here,
+  and a genuine pluralisation need should extend this spec rather than be smuggled past it.
+-->
+<resources>
+
+    <!-- ================================================================== chrome -->
+
+    <string name="shell_app_name">AuroCopilot</string>
+    <string name="shell_mic">Mic</string>
+    <string name="shell_input_hint">Ask the car…</string>
+    <string name="shell_send">Send</string>
+    <!-- The utterance marker on a conversation card. A glyph, but it is read on screen, so it
+         is a resource like everything else. -->
+    <string name="shell_utterance_prefix">» </string>
+    <!--
+      The toggle names the language it switches TO, each in its OWN script. This is the one
+      convention that still works when the driver cannot read the language they are currently in:
+      a button labelled in a script you cannot read is not an affordance. So both locales carry
+      the same two values, and that duplication is deliberate.
+    -->
+    <string name="shell_language_switch_to_en">English</string>
+    <string name="shell_language_switch_to_ur">اردو</string>
+
+    <!-- ================================================================== conversation -->
+
+    <string name="shell_language_auto">LANGUAGE — auto (no turn yet)</string>
+    <string name="shell_language_en">LANGUAGE — English</string>
+    <string name="shell_language_roman_ur">LANGUAGE — Roman Urdu</string>
+    <string name="shell_language_ur">LANGUAGE — Urdu</string>
+    <string name="shell_language_mixed">LANGUAGE — Mixed</string>
+
+    <!-- ================================================================== verification badge -->
+    <!--
+      Only MATCHED may wear unqualified success wording (ADR-017 / spec §8); CLOSE_MATCH carries
+      the Phase 0.3 §15.5 caveat. The with/without-observed pairs are separate resources rather
+      than one resource with an optional suffix, because the suffix itself is driver-facing text
+      and must be translatable as a unit.
+    -->
+    <string name="shell_verify_none">no command yet</string>
+    <string name="shell_verify_matched">VERIFIED — target %1$s</string>
+    <string name="shell_verify_matched_observed">VERIFIED — target %1$s · observed %2$s</string>
+    <string name="shell_verify_close">CLOSE MATCH — requested %1$s (close, not exact)</string>
+    <string name="shell_verify_close_observed">CLOSE MATCH — requested %1$s · observed %2$s (close, not exact)</string>
+    <string name="shell_verify_failed">MISMATCH/FAILED — %1$s</string>
+    <string name="shell_verify_unverified">UNVERIFIED</string>
+    <string name="shell_verify_denied">DENIED</string>
+    <string name="shell_verify_confirmation">CONFIRMATION REQUIRED</string>
+    <string name="shell_verify_refused">REFUSED</string>
+    <string name="shell_verify_read">READ — %1$s</string>
+
+    <!-- ================================================================== microphone -->
+    <string name="shell_mic_error">MIC — %1$s</string>
+    <string name="shell_mic_no_speech">MIC — no speech detected</string>
+    <string name="shell_mic_permission_denied">MIC — microphone permission not granted</string>
+    <string name="shell_mic_permission_blocked">MIC — microphone blocked in system settings</string>
+    <string name="shell_mic_action_allow">Allow microphone</string>
+    <string name="shell_mic_action_settings">Open system settings</string>
+
+    <!-- ================================================================== §13.2 confirmation -->
+    <string name="shell_confirm_prompt">Confirm: %1$s (%2$s)</string>
+    <string name="shell_confirm_yes">Yes</string>
+    <string name="shell_confirm_no">No</string>
+
+    <!-- ================================================================== §20 memory control -->
+    <string name="shell_memory_title">Memory persistence — what this car may record</string>
+    <string name="shell_memory_clear">Clear stored memory</string>
+    <string name="shell_memory_stored_turns">Stored turns: %1$s</string>
+    <string name="shell_memory_write_failed">Last turn was not stored (%1$s, %2$s).</string>
+    <string name="shell_memory_not_saved">Not saved: %1$s turn (%2$s)</string>
+    <string name="shell_memory_reset">Erase stored memory and restart</string>
+    <string name="shell_memory_read_failed">Stored memory could not be read (%1$s) — persistence is off</string>
+
+    <!--
+      The §20 scope names. `:ui`'s UiMemoryScope carries its own English label for the JVM demo
+      host; the shell deliberately renders its OWN resource-backed name for the same closed
+      MemoryStoreId rather than displaying `:ui`'s, so the driver-facing surface has no string
+      that bypassed the resource path.
+    -->
+    <string name="shell_scope_conversation">Conversation memory</string>
+    <string name="shell_scope_preference">Preference memory</string>
+    <string name="shell_scope_vehicle">Vehicle memory</string>
+    <string name="shell_scope_agentic">Agent checkpoints</string>
+
+</resources>

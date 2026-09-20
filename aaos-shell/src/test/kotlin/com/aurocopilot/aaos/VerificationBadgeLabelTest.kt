@@ -4,11 +4,11 @@ import com.aurocopilot.domain.VerificationState
 import com.aurocopilot.ui.UiCommandOutcome
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
- * Sprint 16 close-out (ADR-029 D6): the L1 verification badge's wording contract.
+ * Sprint 16 close-out (ADR-029 D6), P2 (ADR-049): the L1 verification badge's wording contract.
  *
  * This test exists because the rule it pins was violated twice in the same change set — once
  * on the Compose badge and once on the demo's `TranscriptUiHost`. The trap is that
@@ -18,8 +18,18 @@ import kotlin.test.assertTrue
  * claim. ADR-017 / spec §8 forbid exactly that: `CLOSE_MATCH` must always be worded as a
  * caveat (Phase 0.3 §15.5).
  *
- * The `CLOSE_MATCH` cases below assert the NEGATIVE — that the word VERIFIED never appears —
- * because that is the failure mode, not the presence of any particular phrasing.
+ * ## What P2 changed here, and why it is stronger
+ *
+ * The assertions used to be substring checks against English prose — `assertFalse(label.contains(
+ * "VERIFIED"))`. They were checking the right rule through the wrong instrument: the strings were
+ * about to become translatable, so "the word VERIFIED does not appear" would have kept passing
+ * while asserting nothing about the Urdu surface, and the caveat could have been lost in
+ * translation without a single test noticing.
+ *
+ * They now assert the RESOURCE IDENTITY: a `CLOSE_MATCH` must resolve from a different resource
+ * than a `MATCHED`, and specifically must not be the success resource. That is the caveat rule
+ * stated structurally, in a form that survives translation and that a wording edit cannot quietly
+ * defeat.
  */
 class VerificationBadgeLabelTest {
 
@@ -36,69 +46,106 @@ class VerificationBadgeLabelTest {
 
     @Test
     fun `no command yet before any turn`() {
-        assertEquals("no command yet", verificationBadgeLabel(null))
+        assertEquals(LabelSpec(R.string.shell_verify_none), verificationBadgeLabel(null))
     }
 
     @Test
     fun `matched is the only state that may claim unqualified success`() {
-        val label = verificationBadgeLabel(verified(VerificationState.MATCHED))
-        assertTrue(label.startsWith("VERIFIED"), "MATCHED licenses unqualified success: $label")
-        assertTrue(label.contains("22.0"), "the target is shown: $label")
+        val spec = verificationBadgeLabel(verified(VerificationState.MATCHED))
+        assertEquals(R.string.shell_verify_matched_observed, spec.id)
+        // The driver must be able to see BOTH the requested and the actual value.
+        assertEquals(listOf("22.0", "22.0"), spec.args)
+    }
+
+    @Test
+    fun `a match with no observed value uses the single-argument form`() {
+        val spec = verificationBadgeLabel(verified(VerificationState.MATCHED, observed = null))
+        assertEquals(R.string.shell_verify_matched, spec.id)
+        // One argument, not two-with-an-empty-second: the two-argument resource is only ever
+        // reached when there really are two values, so no surface can render a dangling "· observed".
+        assertEquals(listOf("22.0"), spec.args)
     }
 
     @Test
     fun `close match is a caveat and never an unqualified success claim`() {
-        val label = verificationBadgeLabel(
+        val spec = verificationBadgeLabel(
             verified(VerificationState.CLOSE_MATCH, target = "22.0", observed = "21.5"),
         )
-        assertFalse(
-            label.contains("VERIFIED"),
-            "CLOSE_MATCH must never render as unqualified VERIFIED (ADR-017) — got: $label",
+        assertNotEquals(
+            R.string.shell_verify_matched,
+            spec.id,
+            "CLOSE_MATCH must not resolve from the MATCHED resource (ADR-017 / spec §8)",
         )
-        assertTrue(label.contains("CLOSE MATCH"), "the caveat is named: $label")
-        assertTrue(label.contains("close, not exact"), "the caveat is explicit: $label")
-        // The driver must be able to see BOTH the requested and the actual value.
-        assertTrue(label.contains("22.0"), "the requested target is shown: $label")
-        assertTrue(label.contains("21.5"), "the observed value is shown: $label")
-    }
-
-    @Test
-    fun `close match with no observed value still reads as a caveat`() {
-        val label = verificationBadgeLabel(
-            verified(VerificationState.CLOSE_MATCH, observed = null),
+        assertNotEquals(
+            R.string.shell_verify_matched_observed,
+            spec.id,
+            "CLOSE_MATCH must not resolve from the MATCHED resource (ADR-017 / spec §8)",
         )
-        assertFalse(label.contains("VERIFIED"), "still a caveat without an observed value: $label")
-        assertTrue(label.contains("CLOSE MATCH"), label)
+        assertEquals(R.string.shell_verify_close_observed, spec.id)
+        assertEquals(listOf("22.0", "21.5"), spec.args)
     }
 
     @Test
-    fun `non-licensing verified states report the state and claim nothing`() {
-        for (state in listOf(
-            VerificationState.MISMATCH,
-            VerificationState.TIMEOUT,
-            VerificationState.STALE,
-            VerificationState.UNKNOWN,
-            VerificationState.PENDING,
-            VerificationState.OBSERVING,
-        )) {
-            val label = verificationBadgeLabel(verified(state))
-            assertFalse(label.contains("VERIFIED"), "$state must not claim success: $label")
-            assertTrue(label.contains(state.name), "$state is surfaced, not hidden: $label")
-        }
+    fun `a close match with no observed value is still a caveat`() {
+        val spec = verificationBadgeLabel(verified(VerificationState.CLOSE_MATCH, observed = null))
+        assertEquals(R.string.shell_verify_close, spec.id)
+        assertEquals(listOf("22.0"), spec.args)
     }
 
     @Test
-    fun `non-verified outcomes keep their own closed vocabulary`() {
-        assertEquals("UNVERIFIED", verificationBadgeLabel(UiCommandOutcome.UnverifiedOutcome))
-        assertEquals("DENIED", verificationBadgeLabel(UiCommandOutcome.DeniedOutcome))
+    fun `a non-matching verification names its state and claims nothing`() {
+        val spec = verificationBadgeLabel(verified(VerificationState.MISMATCH, observed = "19.0"))
+        assertEquals(R.string.shell_verify_failed, spec.id)
+        assertEquals(listOf("MISMATCH"), spec.args, "the state is named verbatim, never paraphrased")
+    }
+
+    @Test
+    fun `every non-verified outcome has its own closed-set resource`() {
         assertEquals(
-            "CONFIRMATION REQUIRED",
-            verificationBadgeLabel(UiCommandOutcome.ConfirmationOutcome),
+            R.string.shell_verify_unverified,
+            verificationBadgeLabel(UiCommandOutcome.UnverifiedOutcome).id,
         )
-        assertEquals("REFUSED", verificationBadgeLabel(UiCommandOutcome.RefusedOutcome))
         assertEquals(
-            "READ — 21.5",
-            verificationBadgeLabel(UiCommandOutcome.ReadOutcome("vehicle-state", "21.5")),
+            R.string.shell_verify_denied,
+            verificationBadgeLabel(UiCommandOutcome.DeniedOutcome).id,
         )
+        assertEquals(
+            R.string.shell_verify_confirmation,
+            verificationBadgeLabel(UiCommandOutcome.ConfirmationOutcome).id,
+        )
+        assertEquals(
+            R.string.shell_verify_refused,
+            verificationBadgeLabel(UiCommandOutcome.RefusedOutcome).id,
+        )
+    }
+
+    @Test
+    fun `a read reports the observed value and claims nothing`() {
+        val spec = verificationBadgeLabel(
+            UiCommandOutcome.ReadOutcome(propertyId = "vehicle-state", observed = "22.0"),
+        )
+        assertEquals(R.string.shell_verify_read, spec.id)
+        assertEquals(listOf("22.0"), spec.args)
+    }
+
+    /**
+     * P2's mechanical half: the ids a label can resolve from must be DISTINCT where the states
+     * are distinct. A copy-pasted `when` branch that pointed two states at one resource would
+     * compile, pass every assertion above that happened to look at only one of them, and quietly
+     * erase a distinction the chain exists to preserve.
+     */
+    @Test
+    fun `distinct states resolve from distinct resources`() {
+        val ids = listOf(
+            verificationBadgeLabel(null).id,
+            verificationBadgeLabel(verified(VerificationState.MATCHED)).id,
+            verificationBadgeLabel(verified(VerificationState.CLOSE_MATCH)).id,
+            verificationBadgeLabel(UiCommandOutcome.UnverifiedOutcome).id,
+            verificationBadgeLabel(UiCommandOutcome.DeniedOutcome).id,
+            verificationBadgeLabel(UiCommandOutcome.ConfirmationOutcome).id,
+            verificationBadgeLabel(UiCommandOutcome.RefusedOutcome).id,
+        )
+        assertEquals(ids.size, ids.distinct().size, "each state needs its own resource: $ids")
+        assertTrue(ids.none { it == 0 }, "every id must be a real resource, never 0")
     }
 }

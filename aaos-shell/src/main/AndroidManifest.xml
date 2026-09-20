@@ -22,8 +22,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
-        android:label="AuroCopilot"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:label="@string/shell_app_name"
+        android:theme="@style/Theme.AuroCopilot"
         android:allowBackup="false">
 
         <!-- NOTE: no <uses-library android:name="android.car"> — the API-35 AAOS image

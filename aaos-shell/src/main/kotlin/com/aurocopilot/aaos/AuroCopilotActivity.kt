@@ -1,13 +1,22 @@
 package com.aurocopilot.aaos
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.aurocopilot.aaos.ui.theme.AuroCopilotTheme
+import com.aurocopilot.aaos.ui.theme.ChromeLanguage
+import com.aurocopilot.aaos.ui.theme.ChromeLanguageProvider
+import com.aurocopilot.aaos.ui.theme.ChromeLanguageStore
+import com.aurocopilot.aaos.ui.theme.SharedPreferencesChromeLanguageStore
 import com.aurocopilot.agent.conversation.PendingConfirmation
 import com.aurocopilot.app.AuroCopilotGraph
 import com.aurocopilot.app.demo.DemoSlmScripts
@@ -64,8 +73,213 @@ class AuroCopilotActivity : ComponentActivity() {
      * ADR-045: the last push-to-talk outcome, as a driver-facing status line. Null after a
      * successful voiced reply (the reply itself is the visible outcome) and before the first
      * press, so the surface never shows a stale failure over a later success.
+     *
+     * P2 (ADR-049): a resource-backed spec rather than resolved prose — the shell no longer knows
+     * what language the status line is in, which is the point.
      */
-    private var pushToTalkStatusLabel: String? by mutableStateOf(null)
+    private var pushToTalkStatusLabel: LabelSpec? by mutableStateOf(null)
+
+    /**
+     * P2 (ADR-049): the language of the chrome, held here and restored from the store in
+     * `onCreate`.
+     *
+     * It is deliberately NOT re-read on resume: unlike the microphone permission (which the
+     * platform can change behind the app's back, so P1 re-derives it), nothing outside this
+     * activity can change the chrome language, so a resume re-read would only add a way for a
+     * stale store value to fight the driver's live toggle.
+     */
+    private var chromeLanguage: ChromeLanguage by mutableStateOf(ChromeLanguage.DEFAULT)
+
+    /**
+     * P2 (ADR-049): where the chrome language is remembered. A `SharedPreferences`-backed store —
+     * deliberately not a §20 consent scope, whose stores default to REVOKED and would reset the
+     * interface on every launch (see [ChromeLanguageStore]).
+     */
+    private var chromeLanguageStore: ChromeLanguageStore? = null
+
+    /**
+     * P1 (ADR-048): the microphone's runtime-permission state, re-derived on every render rather
+     * than latched. Derived state is the honest shape here: the driver can revoke the permission
+     * from system settings while this activity is alive, and a latched "granted" would keep
+     * offering a capture the platform will refuse.
+     */
+    private var micPermission: MicPermissionState by mutableStateOf(MicPermissionState.NOT_YET_ASKED)
+
+    /**
+     * P1 (ADR-048): whether THIS install has already launched a permission request.
+     *
+     * It is the ONLY thing that separates [MicPermissionState.NOT_YET_ASKED] from
+     * [MicPermissionState.PERMANENTLY_DENIED], because the platform answers `false` to
+     * `shouldShowRequestPermissionRationale` in both cases. It is therefore saved across
+     * recreation: without that, a process death would relabel a permanently blocked microphone
+     * as "never asked", the next press would launch a request that can never show a dialog, and
+     * the driver would be left with a button that silently does nothing — the exact dead-control
+     * shape this rung exists to remove.
+     */
+    private var hasRequestedMicPermission: Boolean = false
+
+    /**
+     * P1 (ADR-048): the runtime permission request. Registered as a property initializer, which
+     * is the one place `registerForActivityResult` is legal — it must happen before `onCreate`
+     * returns, and a lazily-created launcher would throw at the first press instead.
+     *
+     * The result callback does NOT need to branch on `granted`: it re-derives the state and
+     * dispatches the press only on a grant, so the denial path states its label through the same
+     * closed-set mapping every other render uses, with no second source of truth.
+     */
+    private val micPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasRequestedMicPermission = true
+        refreshMicPermission()
+        if (granted) beginPushToTalk()
+    }
+
+    /**
+     * P1 (ADR-048) instrumented-proof seam — the ADR-038 D4 pattern, applied to the permission
+     * gate. Non-null ONLY while an instrumented test is driving this activity.
+     *
+     * The device proof has a real problem the JVM one does not: the not-granted paths LAUNCH
+     * platform UI. A `RequestPermission` launch on an image where the rule did not pre-grant
+     * opens a system dialog, and an `ACTION_APPLICATION_DETAILS_SETTINGS` launch pushes the
+     * settings app over this one — both turn an assertion into a hang or a lost surface. So the
+     * seam does not weaken the gate; it records the DECISION the gate made (which action the
+     * state selected) while suppressing the platform launch, which is exactly the fact under
+     * test. A seam that instead faked the STATE would prove nothing.
+     */
+    private var micActionRecorder: MicActionRecorder? = null
+
+    /**
+     * P1 (ADR-048) device-proof seam: forces the derived state and records the gate's decisions.
+     *
+     * [hasRequestedMicPermission] is set alongside so the forced state is one the derivation
+     * could actually have produced — a `NOT_YET_ASKED` that claims a prior request would be a
+     * state the platform cannot report, and a test built on one would prove nothing.
+     */
+    internal fun installMicTestSeam(state: MicPermissionState, recorder: MicActionRecorder) {
+        micActionRecorder = recorder
+        hasRequestedMicPermission = state != MicPermissionState.NOT_YET_ASKED
+        micPermission = state
+    }
+
+    /**
+     * P2 (ADR-049): flips the chrome between its two languages and PERSISTS the choice.
+     *
+     * Two members, so the toggle is a flip rather than a picker — with exactly two options a
+     * picker is a menu that can only ever hold the other one. The write happens on every flip,
+     * including the flip back to the default: a store that only recorded the non-default value
+     * would silently keep a driver's earlier Urdu choice after they deliberately returned to
+     * English.
+     */
+    internal fun toggleChromeLanguage() {
+        val next = if (chromeLanguage == ChromeLanguage.EN) ChromeLanguage.UR else ChromeLanguage.EN
+        chromeLanguage = next
+        chromeLanguageStore?.write(next)
+    }
+
+    /**
+     * P2 (ADR-049) device-proof seam: installs a store and applies its value, so an instrumented
+     * test can render a specific locale deterministically.
+     *
+     * It takes a STORE rather than setting the field directly, and that is the whole point: the
+     * proof then exercises the same read path production uses, so a store that failed to persist
+     * (or a read that ignored what was written) fails the test instead of being bypassed by it.
+     */
+    internal fun installChromeLanguageStore(store: ChromeLanguageStore) {
+        chromeLanguageStore = store
+        chromeLanguage = store.read()
+    }
+
+    /**
+     * P1 (ADR-048): re-derives the microphone's runtime-permission state from the platform.
+     *
+     * Deliberately called on every resume, not once: the driver can grant or revoke RECORD_AUDIO
+     * from system settings while this activity is backgrounded, and a latched state would keep
+     * offering a capture the platform is about to refuse — or hide an affordance for a
+     * permission that is now missing.
+     */
+    internal fun refreshMicPermission() {
+        micPermission = micPermissionState(
+            granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED,
+            showRationale = shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO),
+            hasRequested = hasRequestedMicPermission,
+        )
+    }
+
+    /**
+     * P1 (ADR-048): the Mic control's press, and the gate this whole rung exists for.
+     *
+     * The decision is [micPressAction] — the same tested pure function the label mapping is
+     * built from, so there is one source of truth for "what can a press do here". The three
+     * outcomes are three different facts:
+     *
+     *  - CAPTURE → the press IS a capture; the existing path runs unchanged.
+     *  - REQUEST → ASK. Nothing is captured this press: a capture attempted before the grant is
+     *    the fail-closed refusal the driver has no way to fix.
+     *  - OPEN_SETTINGS → the platform will show no dialog, so the press goes to the only screen
+     *    that can change the answer.
+     */
+    internal fun onMicPressed() {
+        when (micPressAction(micPermission)) {
+            MicPressAction.CAPTURE -> beginPushToTalk()
+            MicPressAction.REQUEST -> requestMicPermission()
+            MicPressAction.OPEN_SETTINGS -> openAppSettings()
+        }
+    }
+
+    /**
+     * P1 (ADR-048): the affordance the screen renders beside the permission label. Same two
+     * actions as a press in the same states — a control that offered a re-request where a press
+     * opened settings (or the reverse) would be two sources of truth for one decision.
+     */
+    internal fun onMicPermissionAction() {
+        when (micPressAction(micPermission)) {
+            MicPressAction.REQUEST -> requestMicPermission()
+            MicPressAction.OPEN_SETTINGS -> openAppSettings()
+            // The affordance renders in neither of these states (see [micActionLabel]), so
+            // reaching here would mean a stale control outlived its state. Stated, not asserted
+            // away: there is nothing to do and doing nothing is the correct behaviour.
+            MicPressAction.CAPTURE -> Unit
+        }
+    }
+
+    /**
+     * Launches the platform request — the action that CAN show a dialog.
+     *
+     * `hasRequestedMicPermission` flips BEFORE the launch, because it is the flag that
+     * distinguishes "never asked" from "asked and blocked" after the fact, and the result
+     * callback is not guaranteed to be the only path out (a process death mid-dialog would
+     * otherwise forget that a request ever happened).
+     */
+    private fun requestMicPermission() {
+        hasRequestedMicPermission = true
+        val recorder = micActionRecorder
+        if (recorder != null) {
+            recorder.requestLaunches++
+            return
+        }
+        micPermissionRequest.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    /**
+     * Opens this package's system settings page — the ONLY route that can move a permanently
+     * denied permission. Re-requesting there shows no dialog at all, so offering one would be
+     * the dead control this rung removes.
+     */
+    private fun openAppSettings() {
+        val recorder = micActionRecorder
+        if (recorder != null) {
+            recorder.settingsLaunches++
+            return
+        }
+        startActivity(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null),
+            ),
+        )
+    }
 
     /**
      * Rung 27 (ADR-045 D4 discharge): the push-to-talk capture window the graph's
@@ -120,6 +334,18 @@ class AuroCopilotActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // P1 (ADR-048): a prior process already asked for the microphone — see
+        // [hasRequestedMicPermission] for why this cannot be re-derived from the platform.
+        hasRequestedMicPermission = savedInstanceState?.getBoolean(KEY_MIC_REQUESTED) ?: false
+        refreshMicPermission()
+
+        // P2 (ADR-049): the chrome language is a driver PREFERENCE, not a consent scope, so it is
+        // read once at bind time from its own store. The test seam wins when one is installed, so
+        // the instrumented proofs can render both locales on demand.
+        val languageStore = chromeLanguageStore ?: SharedPreferencesChromeLanguageStore(this)
+            .also { chromeLanguageStore = it }
+        chromeLanguage = languageStore.read()
+
         // The frozen graph on the REAL CarService rung. The adapter resolves the
         // CarService connection lazily per operation (no cached stale handle); the
         // android.car-free factory keeps every android.car type inside
@@ -139,18 +365,28 @@ class AuroCopilotActivity : ComponentActivity() {
         refreshScreen(lastResult = null)
 
         setContent {
-            AuroCopilotTheme {
-                AuroCopilotScreen(
-                    state = screenState,
-                    onSend = { text -> submitUtterance(text) },
-                    onPushToTalk = { beginPushToTalk() },
-                    pushToTalkStatusLabel = pushToTalkStatusLabel,
-                    onTogglePersistence = { store, allowed -> setPersistence(store, allowed) },
-                    onClearConversation = { clearConversation() },
-                    onConfirm = { answerConfirmation(CONFIRM_ANSWER) },
-                    onDeny = { answerConfirmation(DENY_ANSWER) },
-                    onResetMemory = { resetStoredMemory() },
-                )
+            // P2 (ADR-049): the chrome language wraps the theme, so `stringResource` resolves
+            // through a locale-adjusted Context everywhere below — including inside Material3's
+            // own composition — and the chrome's layout direction follows the same value.
+            ChromeLanguageProvider(chromeLanguage) {
+                AuroCopilotTheme {
+                    AuroCopilotScreen(
+                        state = screenState,
+                        chromeLanguage = chromeLanguage,
+                        onToggleChromeLanguage = { toggleChromeLanguage() },
+                        onSend = { text -> submitUtterance(text) },
+                        onPushToTalk = { onMicPressed() },
+                        pushToTalkStatusLabel = pushToTalkStatusLabel,
+                        micStatusLabel = micStatusLabel(micPermission),
+                        micActionLabel = micActionLabel(micPermission),
+                        onMicPermissionAction = { onMicPermissionAction() },
+                        onTogglePersistence = { store, allowed -> setPersistence(store, allowed) },
+                        onClearConversation = { clearConversation() },
+                        onConfirm = { answerConfirmation(CONFIRM_ANSWER) },
+                        onDeny = { answerConfirmation(DENY_ANSWER) },
+                        onResetMemory = { resetStoredMemory() },
+                    )
+                }
             }
         }
     }
@@ -377,12 +613,35 @@ class AuroCopilotActivity : ComponentActivity() {
         const val MEMORY_DIRECTORY_NAME = "l4-memory"
 
         /**
+         * P1 (ADR-048): the saved-instance key carrying [hasRequestedMicPermission]. It is a
+         * SAVED key rather than a durable preference on purpose — the flag only has to outlive a
+         * configuration change or a process death within one task, and persisting it forever
+         * would make the permission state impossible to reset.
+         */
+        const val KEY_MIC_REQUESTED = "aurocopilot.mic.requested"
+
+        /**
          * The words the accept/deny controls submit. Canonical English because they are the
          * classifier's inputs, not prose: `classifyConfirmation` accepts the closed set in every
          * register, and the REPLY register comes from the turn that asked (pendingLanguage).
          */
         const val CONFIRM_ANSWER = "yes"
         const val DENY_ANSWER = "no"
+    }
+
+    /**
+     * P1 (ADR-048): the state is re-derived on every resume — see [refreshMicPermission] for why
+     * a latched value would be wrong. This is also the return path from the system settings
+     * screen, which is the only action that can change a permanently denied permission.
+     */
+    override fun onResume() {
+        super.onResume()
+        refreshMicPermission()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_MIC_REQUESTED, hasRequestedMicPermission)
     }
 
     override fun onDestroy() {
@@ -394,23 +653,35 @@ class AuroCopilotActivity : ComponentActivity() {
 }
 
 /**
+ * P1 (ADR-048): the record of which action the microphone gate chose, for the instrumented
+ * proofs. See [AuroCopilotActivity.installMicTestSeam] — the seam suppresses the platform
+ * launch and counts the decision, so the test asserts the GATE, not a dialog's side effects.
+ */
+internal class MicActionRecorder {
+    var requestLaunches: Int = 0
+    var settingsLaunches: Int = 0
+}
+
+/**
  * On-device permission truth for the emulator dev rung (ADR-029 D4). Deliberately honest:
  *
  *  - DANGEROUS capabilities report granted — the manifest declares the car permissions and
- *    CarService re-enforces every property call regardless (defense in depth; a real
- *    runtime-grant flow is later-run polish).
+ *    CarService re-enforces every property call regardless (defense in depth).
  *  - SIGNATURE_PRIVILEGED reports UNKNOWN, which the frozen fail-closed rule resolves to
  *    NOT grantable — a stock Play-store image does not allowlist this dev shell for
  *    privileged writes (AaosCarConnection's KDoc), so any such denial must surface
  *    honestly through the chain, never be assumed away.
+ *
+ * P1 (ADR-048) — the scope of this stand-in is now stated, and it is NARROWER than it was:
+ * `granted()` returning `true` unconditionally covers the CAR-CAPABILITY gate only, and that
+ * remains sound because CarService is the real enforcement point for every one of those calls.
+ * It was never sound for RECORD_AUDIO, which no platform layer re-enforces: that gate is now
+ * REAL and lives in the shell ([MicPermissionState], [AuroCopilotActivity.onMicPressed]) rather
+ * than being assumed away here. The two questions are different and are answered in different
+ * places — collapsing them into one "permissions" idea is what let the microphone ship with no
+ * runtime request at all.
  */
 private object ShellPermissionState : PermissionState {
     override fun granted(capabilityId: String): Boolean = true
     override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = null
-}
-
-/** Minimal Automotive-styled theme placeholder (full shell polish is a later rung). */
-@Composable
-private fun AuroCopilotTheme(content: @Composable () -> Unit) {
-    MaterialTheme(content = content)
 }

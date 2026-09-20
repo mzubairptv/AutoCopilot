@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +25,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import com.aurocopilot.aaos.ui.theme.ChromeLanguage
+import com.aurocopilot.aaos.ui.theme.layoutDirectionFor
+import com.aurocopilot.aaos.ui.theme.textDirectionFor
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.VerificationState
 import com.aurocopilot.memory.MemoryStoreId
@@ -33,6 +38,7 @@ import com.aurocopilot.ui.UiConfirmationPrompt
 import com.aurocopilot.ui.UiMemoryError
 import com.aurocopilot.ui.UiMemoryScope
 import com.aurocopilot.ui.UiMemoryWriteFailure
+import com.aurocopilot.ui.UiReply
 import com.aurocopilot.ui.UiScreenState
 import com.aurocopilot.ui.UiPushToTalkOutcome
 
@@ -41,13 +47,22 @@ import com.aurocopilot.ui.UiPushToTalkOutcome
  * constraints honored: glanceable cards, large touch target (~76dp button height),
  * minimal text, and the driver-facing content is the conversation plus the verification
  * result of the last command — nothing else (voice-first agent, not a chatbot).
+ *
+ * P2 (ADR-049): every driver-facing string is now a resource, the surface is bilingual with a
+ * runtime toggle, and each turn's text carries its OWN reading direction (an Urdu-script reply
+ * renders right-to-left even under English chrome).
  */
 @Composable
-fun AuroCopilotScreen(
+internal fun AuroCopilotScreen(
     state: UiScreenState?,
+    chromeLanguage: ChromeLanguage,
+    onToggleChromeLanguage: () -> Unit,
     onSend: (String) -> Unit,
     onPushToTalk: () -> Unit,
-    pushToTalkStatusLabel: String?,
+    pushToTalkStatusLabel: LabelSpec?,
+    micStatusLabel: LabelSpec?,
+    micActionLabel: LabelSpec?,
+    onMicPermissionAction: () -> Unit,
     onTogglePersistence: (MemoryStoreId, Boolean) -> Unit,
     onClearConversation: () -> Unit,
     onConfirm: () -> Unit,
@@ -64,7 +79,7 @@ fun AuroCopilotScreen(
         // Response-language indicator: which register the car is answering in, derived from the
         // last reply because the pipeline picks the register per turn.
         Text(
-            languageIndicatorLabel(state),
+            labelText(languageIndicatorLabel(state)),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.outline,
             modifier = Modifier.padding(bottom = 8.dp),
@@ -92,6 +107,11 @@ fun AuroCopilotScreen(
         // compact (see [MemoryControlSection]) and the list now anchors on the NEWEST turn,
         // because a driver looking for a fraction of a second must see the reply that just
         // happened, not the top of the oldest card.
+        //
+        // P2 (ADR-049): the chrome-language toggle was added to the INPUT ROW rather than as a
+        // new row of its own, precisely because of that measurement — a control with a 76dp
+        // touch target costs 76dp wherever it goes, and this row already pays that. P3's layout
+        // guard is what turns "the list is still visible" from a hope into an assertion.
         val listState = rememberLazyListState()
         LaunchedEffect(state?.conversation?.size) {
             val newest = (state?.conversation?.size ?: 0) - 1
@@ -108,12 +128,45 @@ fun AuroCopilotScreen(
             items(state?.conversation ?: emptyList()) { turn ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text("» " + turn.utterance, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            turn.reply.text,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(top = 4.dp),
+                            labelText(LabelSpec(R.string.shell_utterance_prefix)) + turn.utterance,
+                            style = MaterialTheme.typography.titleMedium,
                         )
+                        TurnReply(turn.reply)
+                    }
+                }
+            }
+        }
+
+        // P1 (ADR-048): the microphone's RUNTIME permission, stated whenever it is a problem,
+        // with the one action that can change it. Both the label and the action are null in the
+        // common path (granted, or not yet asked), so a working microphone costs no chrome at
+        // all — which matters, because rung 27 MEASURED what extra fixed chrome does to the
+        // conversation list above it. A permission the driver cannot see is a permission the
+        // driver cannot fix; that is the whole failure this rung removes.
+        micStatusLabel?.let { status ->
+            Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        labelText(status),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    // The action is rendered only when one exists, and it is the action the
+                    // STATE selected — a re-request where the platform will still show a
+                    // dialog, a settings route where it never will.
+                    micActionLabel?.let { action ->
+                        Button(
+                            onClick = onMicPermissionAction,
+                            modifier = Modifier.heightIn(min = 76.dp),
+                        ) {
+                            Text(labelText(action))
+                        }
                     }
                 }
             }
@@ -124,7 +177,7 @@ fun AuroCopilotScreen(
         // different driver-facing facts and must not collapse into silence.
         pushToTalkStatusLabel?.let { label ->
             Text(
-                label,
+                labelText(label),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.padding(bottom = 4.dp),
@@ -140,13 +193,13 @@ fun AuroCopilotScreen(
                 onClick = onPushToTalk,
                 modifier = Modifier.heightIn(min = 76.dp),
             ) {
-                Text("Mic")
+                Text(labelText(LabelSpec(R.string.shell_mic)))
             }
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
-                label = { Text("Ask the car…") },
+                label = { Text(labelText(LabelSpec(R.string.shell_input_hint))) },
                 singleLine = true,
             )
             Button(
@@ -158,7 +211,24 @@ fun AuroCopilotScreen(
                 },
                 modifier = Modifier.padding(top = 4.dp).heightIn(min = 76.dp),
             ) {
-                Text("Send")
+                Text(labelText(LabelSpec(R.string.shell_send)))
+            }
+            // P2 (ADR-049): the chrome-language toggle. It names the language it switches TO,
+            // in that language's own script — the one convention that works when the driver
+            // cannot read the language they are currently in.
+            Button(
+                onClick = onToggleChromeLanguage,
+                modifier = Modifier.heightIn(min = 76.dp),
+            ) {
+                Text(
+                    labelText(
+                        if (chromeLanguage == ChromeLanguage.EN) {
+                            LabelSpec(R.string.shell_language_switch_to_ur)
+                        } else {
+                            LabelSpec(R.string.shell_language_switch_to_en)
+                        },
+                    ),
+                )
             }
         }
 
@@ -169,6 +239,32 @@ fun AuroCopilotScreen(
             onToggle = onTogglePersistence,
             onClear = onClearConversation,
         )
+    }
+}
+
+/**
+ * P2 (ADR-049): one turn's reply, in the direction ITS OWN register requires.
+ *
+ * The independence is the point: [ChromeLanguage] decides the direction of the interface, and the
+ * reply's [Language] decides the direction of the reply. An Urdu-script answer renders RTL under
+ * English chrome, because RTL is a property of the text. `MIXED` resolves to no override at all
+ * ([layoutDirectionFor] returns null), letting the text declare its own direction rather than
+ * guessing at content this layer has not inspected.
+ */
+@Composable
+private fun TurnReply(reply: UiReply) {
+    val direction = layoutDirectionFor(textDirectionFor(reply.language))
+    val text: @Composable () -> Unit = {
+        Text(
+            reply.text,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+    if (direction == null) {
+        text()
+    } else {
+        CompositionLocalProvider(LocalLayoutDirection provides direction) { text() }
     }
 }
 
@@ -202,7 +298,7 @@ private fun MemoryControlSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Memory persistence — what this car may record",
+                    labelText(LabelSpec(R.string.shell_memory_title)),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                 )
@@ -210,11 +306,11 @@ private fun MemoryControlSection(
                     onClick = onClear,
                     modifier = Modifier.heightIn(min = 76.dp),
                 ) {
-                    Text("Clear stored memory")
+                    Text(labelText(LabelSpec(R.string.shell_memory_clear)))
                 }
             }
             Text(
-                "Stored turns: " + storedTurns,
+                labelText(LabelSpec(R.string.shell_memory_stored_turns, listOf(storedTurns.toString()))),
                 style = MaterialTheme.typography.bodySmall,
             )
             // A failed store write does not fail the turn (the command already ran and its
@@ -222,7 +318,12 @@ private fun MemoryControlSection(
             // otherwise "the count stopped going up" is the only hint that recording broke.
             writeFailure?.let { failure ->
                 Text(
-                    "Last turn was not stored (" + failure.speaker + ", " + failure.cause + ").",
+                    labelText(
+                        LabelSpec(
+                            R.string.shell_memory_write_failed,
+                            listOf(failure.speaker, failure.cause),
+                        ),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -233,7 +334,10 @@ private fun MemoryControlSection(
             ) {
                 scopes.forEach { scope ->
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(scope.label, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            labelText(scopeLabel(scope.store)),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                         Switch(
                             checked = scope.allowed,
                             onCheckedChange = { allowed -> onToggle(scope.store, allowed) },
@@ -261,7 +365,7 @@ private fun MemoryErrorSurface(
         Column(modifier = Modifier.padding(12.dp)) {
             error?.let { failure ->
                 Text(
-                    memoryErrorLabel(failure),
+                    labelText(memoryErrorLabel(failure)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -270,13 +374,18 @@ private fun MemoryErrorSurface(
                         onClick = onResetMemory,
                         modifier = Modifier.padding(top = 8.dp).heightIn(min = 76.dp),
                     ) {
-                        Text("Erase stored memory and restart")
+                        Text(labelText(LabelSpec(R.string.shell_memory_reset)))
                     }
                 }
             }
             writeFailure?.let { failure ->
                 Text(
-                    "Not saved: " + failure.speaker.lowercase() + " turn (" + failure.cause + ")",
+                    labelText(
+                        LabelSpec(
+                            R.string.shell_memory_not_saved,
+                            listOf(failure.speaker.lowercase(), failure.cause),
+                        ),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -302,7 +411,7 @@ private fun ConfirmationControls(
     Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                confirmationPromptLabel(prompt),
+                labelText(confirmationPromptLabel(prompt)),
                 style = MaterialTheme.typography.titleSmall,
             )
             Row(
@@ -313,17 +422,33 @@ private fun ConfirmationControls(
                     onClick = onConfirm,
                     modifier = Modifier.weight(1f).heightIn(min = 76.dp),
                 ) {
-                    Text("Yes")
+                    Text(labelText(LabelSpec(R.string.shell_confirm_yes)))
                 }
                 Button(
                     onClick = onDeny,
                     modifier = Modifier.weight(1f).heightIn(min = 76.dp),
                 ) {
-                    Text("No")
+                    Text(labelText(LabelSpec(R.string.shell_confirm_no)))
                 }
             }
         }
     }
+}
+
+/**
+ * P2 (ADR-049): the §20 scope's driver-facing name, from a resource.
+ *
+ * The shell deliberately does NOT render `UiMemoryScope.label`. That field is `:ui`'s own English
+ * string, correct for the JVM demo host that also implements [com.aurocopilot.ui.UiHost] — but if
+ * the shell displayed it, this surface would have exactly one string that bypassed the resource
+ * path and stayed English under Urdu chrome. The closed [MemoryStoreId] is what both sides agree
+ * on; each renders its own name from it.
+ */
+internal fun scopeLabel(store: MemoryStoreId): LabelSpec = when (store) {
+    MemoryStoreId.CONVERSATION -> LabelSpec(R.string.shell_scope_conversation)
+    MemoryStoreId.PREFERENCE -> LabelSpec(R.string.shell_scope_preference)
+    MemoryStoreId.VEHICLE_MEMORY -> LabelSpec(R.string.shell_scope_vehicle)
+    MemoryStoreId.AGENTIC_CHECKPOINT -> LabelSpec(R.string.shell_scope_agentic)
 }
 
 /**
@@ -333,16 +458,23 @@ private fun ConfirmationControls(
  * Before the first turn there is nothing to report, and it says exactly that instead of naming a
  * register the pipeline has not chosen yet (§29: the request's register first, then the
  * conversation's, then the fallback).
+ *
+ * P2 (ADR-049): five concrete resources rather than one resource with a language-name argument.
+ * A [LabelSpec]'s arguments are plain strings, so "the name of the language" could not itself be
+ * a resource — and a name that cannot be translated is the exact defect this rung removes. The
+ * `when` is exhaustive, so a new register cannot be added without a name for it.
  */
-internal fun languageIndicatorLabel(state: UiScreenState?): String {
+internal fun languageIndicatorLabel(state: UiScreenState?): LabelSpec {
     val language = state?.conversation?.lastOrNull()?.reply?.language
-        ?: return "LANGUAGE — auto (no turn yet)"
-    return "LANGUAGE — " + when (language) {
-        Language.EN -> "English"
-        Language.ROMAN_UR -> "Roman Urdu"
-        Language.UR_SCRIPT -> "Urdu"
-        Language.MIXED -> "Mixed"
-    }
+        ?: return LabelSpec(R.string.shell_language_auto)
+    return LabelSpec(
+        when (language) {
+            Language.EN -> R.string.shell_language_en
+            Language.ROMAN_UR -> R.string.shell_language_roman_ur
+            Language.UR_SCRIPT -> R.string.shell_language_ur
+            Language.MIXED -> R.string.shell_language_mixed
+        },
+    )
 }
 
 /**
@@ -353,20 +485,29 @@ internal fun languageIndicatorLabel(state: UiScreenState?): String {
  * (not an error), and a voiced reply renders NO status line — the reply itself is the visible
  * outcome, and a stale failure must never outlive the success that followed it.
  */
-internal fun pushToTalkStatusLabel(outcome: UiPushToTalkOutcome?): String? = when {
-    outcome == null -> null
-    outcome.errorLabel != null -> "MIC — " + outcome.errorLabel
-    outcome.reply != null -> null
-    else -> "MIC — no speech detected"
+internal fun pushToTalkStatusLabel(outcome: UiPushToTalkOutcome?): LabelSpec? {
+    if (outcome == null) return null
+    // Bound to a local: `errorLabel` is a property of a `:ui` type, and a cross-module property
+    // is not smart-castable inside a `when` condition, so `listOf(outcome.errorLabel)` would
+    // carry a `String?` into a `List<String>` slot.
+    val error = outcome.errorLabel
+    return when {
+        error != null -> LabelSpec(R.string.shell_mic_error, listOf(error))
+        outcome.reply != null -> null
+        else -> LabelSpec(R.string.shell_mic_no_speech)
+    }
 }
 
 /** What the driver is being asked to confirm — the tool and its arguments, never the token. */
-internal fun confirmationPromptLabel(prompt: UiConfirmationPrompt): String =
-    "Confirm: " + prompt.toolName + " (" + prompt.argumentsSummary + ")"
+internal fun confirmationPromptLabel(prompt: UiConfirmationPrompt): LabelSpec =
+    LabelSpec(
+        R.string.shell_confirm_prompt,
+        listOf(prompt.toolName, prompt.argumentsSummary),
+    )
 
 /** The read-failure wording. The cause is an exception CLASS name, never a message (§22). */
-internal fun memoryErrorLabel(error: UiMemoryError): String =
-    "Stored memory could not be read (" + error.cause + ") — persistence is off"
+internal fun memoryErrorLabel(error: UiMemoryError): LabelSpec =
+    LabelSpec(R.string.shell_memory_read_failed, listOf(error.cause))
 
 /**
  * The verification badge's LABEL, as a pure function — deliberately outside Compose so the
@@ -379,32 +520,36 @@ internal fun memoryErrorLabel(error: UiMemoryError): String =
  * therefore a footgun — it rendered a close match as plain "VERIFIED" on this very surface
  * before the Sprint 16 guardian audit caught it. Only `MATCHED` may wear unqualified success
  * wording; `CLOSE_MATCH` carries the Phase 0.3 §15.5 caveat.
+ *
+ * P2 (ADR-049): the with/without-observed forms are SEPARATE resources rather than one resource
+ * with a conditional suffix, because the suffix (" · observed …") is itself driver-facing text
+ * that has to translate as a unit. `args` stays positional — `listOfNotNull(target, observed)`
+ * always puts the target first, so the two-argument forms are only ever reached when there are
+ * two arguments.
  */
-internal fun verificationBadgeLabel(outcome: UiCommandOutcome?): String = when (outcome) {
-    null -> "no command yet"
+internal fun verificationBadgeLabel(outcome: UiCommandOutcome?): LabelSpec = when (outcome) {
+    null -> LabelSpec(R.string.shell_verify_none)
     is UiCommandOutcome.VerifiedOutcome -> when (outcome.state) {
         // ADR-017 / spec §8: only MATCHED licenses unqualified success wording.
-        VerificationState.MATCHED ->
-            "VERIFIED — target " + outcome.target +
-                (outcome.observed?.let { " · observed " + it } ?: "")
+        VerificationState.MATCHED -> outcome.observed?.let {
+            LabelSpec(R.string.shell_verify_matched_observed, listOf(outcome.target, it))
+        } ?: LabelSpec(R.string.shell_verify_matched, listOf(outcome.target))
         // Phase 0.3 §15.5: CLOSE_MATCH licenses a claim but MUST be worded as a caveat.
         // The badge is the label the driver actually reads, so the caveat lives here too.
-        VerificationState.CLOSE_MATCH ->
-            "CLOSE MATCH — requested " + outcome.target +
-                (outcome.observed?.let { " · observed " + it } ?: "") +
-                " (close, not exact)"
-        else -> "MISMATCH/FAILED — " + outcome.state
+        VerificationState.CLOSE_MATCH -> outcome.observed?.let {
+            LabelSpec(R.string.shell_verify_close_observed, listOf(outcome.target, it))
+        } ?: LabelSpec(R.string.shell_verify_close, listOf(outcome.target))
+        else -> LabelSpec(R.string.shell_verify_failed, listOf(outcome.state.name))
     }
-    UiCommandOutcome.UnverifiedOutcome -> "UNVERIFIED"
-    UiCommandOutcome.DeniedOutcome -> "DENIED"
-    UiCommandOutcome.ConfirmationOutcome -> "CONFIRMATION REQUIRED"
-    UiCommandOutcome.RefusedOutcome -> "REFUSED"
-    is UiCommandOutcome.ReadOutcome -> "READ — " + outcome.observed
+    UiCommandOutcome.UnverifiedOutcome -> LabelSpec(R.string.shell_verify_unverified)
+    UiCommandOutcome.DeniedOutcome -> LabelSpec(R.string.shell_verify_denied)
+    UiCommandOutcome.ConfirmationOutcome -> LabelSpec(R.string.shell_verify_confirmation)
+    UiCommandOutcome.RefusedOutcome -> LabelSpec(R.string.shell_verify_refused)
+    is UiCommandOutcome.ReadOutcome -> LabelSpec(R.string.shell_verify_read, listOf(outcome.observed))
 }
 
 @Composable
 private fun VerificationBadge(outcome: UiCommandOutcome?) {
-    val label = verificationBadgeLabel(outcome)
     val color = when {
         outcome == null -> MaterialTheme.colorScheme.outline
         // A caveat is not a failure, but it must not wear the success colour either.
@@ -414,7 +559,7 @@ private fun VerificationBadge(outcome: UiCommandOutcome?) {
         else -> MaterialTheme.colorScheme.error
     }
     Text(
-        label,
+        labelText(verificationBadgeLabel(outcome)),
         style = MaterialTheme.typography.labelLarge,
         color = color,
         modifier = Modifier.padding(bottom = 8.dp),

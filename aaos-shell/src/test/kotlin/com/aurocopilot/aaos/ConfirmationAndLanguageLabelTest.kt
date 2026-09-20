@@ -9,9 +9,10 @@ import com.aurocopilot.ui.UiReply
 import com.aurocopilot.ui.UiScreenState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 
 /**
- * Rung 21's remaining half (ADR-037): the LABELS the driver reads.
+ * Rung 21's remaining half (ADR-037), P2 (ADR-049): the LABELS the driver reads.
  *
  * These live outside Compose on purpose — the same reason [verificationBadgeLabel] does — so the
  * wording rules are testable without a UI harness. What they pin:
@@ -23,6 +24,10 @@ import kotlin.test.assertEquals
  *    token: [UiConfirmationPrompt] has no field for one, which is what makes the accept/deny
  *    buttons an affordance rather than an approval channel (ADR-027's one §13.2 authority).
  *  - The memory error names an exception CLASS, never a message.
+ *
+ * P2 moved the assertions from prose to `(id, args)`, which is what lets the same rules hold under
+ * Urdu chrome — and let the language indicator drop its nested "the name of the language" string
+ * argument, which could never have been translated.
  */
 class ConfirmationAndLanguageLabelTest {
 
@@ -40,32 +45,69 @@ class ConfirmationAndLanguageLabelTest {
 
     @Test
     fun `before any turn the indicator says so instead of naming a register`() {
-        assertEquals("LANGUAGE — auto (no turn yet)", languageIndicatorLabel(null))
-        assertEquals("LANGUAGE — auto (no turn yet)", languageIndicatorLabel(state(language = null)))
+        assertEquals(LabelSpec(R.string.shell_language_auto), languageIndicatorLabel(null))
+        assertEquals(
+            LabelSpec(R.string.shell_language_auto),
+            languageIndicatorLabel(state(language = null)),
+        )
     }
 
     @Test
     fun `the indicator reports the register the last reply was rendered in`() {
-        assertEquals("LANGUAGE — English", languageIndicatorLabel(state(Language.EN)))
-        assertEquals("LANGUAGE — Roman Urdu", languageIndicatorLabel(state(Language.ROMAN_UR)))
-        assertEquals("LANGUAGE — Urdu", languageIndicatorLabel(state(Language.UR_SCRIPT)))
-        assertEquals("LANGUAGE — Mixed", languageIndicatorLabel(state(Language.MIXED)))
+        assertEquals(R.string.shell_language_en, languageIndicatorLabel(state(Language.EN)).id)
+        assertEquals(R.string.shell_language_roman_ur, languageIndicatorLabel(state(Language.ROMAN_UR)).id)
+        assertEquals(R.string.shell_language_ur, languageIndicatorLabel(state(Language.UR_SCRIPT)).id)
+        assertEquals(R.string.shell_language_mixed, languageIndicatorLabel(state(Language.MIXED)).id)
+    }
+
+    /**
+     * P2 (ADR-049): the four registers resolve from four DISTINCT resources, and that is the
+     * assertion the old prose version could not make. Roman Urdu and Urdu script used to be two
+     * strings that happened to differ; a copy-pasted branch pointing both at one resource would
+     * now be a test failure rather than a translation someone notices later.
+     */
+    @Test
+    fun `every register resolves from its own resource`() {
+        val ids = listOf(Language.EN, Language.ROMAN_UR, Language.UR_SCRIPT, Language.MIXED)
+            .map { languageIndicatorLabel(state(it)).id }
+        assertEquals(ids.size, ids.distinct().size, "each register needs its own name: $ids")
     }
 
     @Test
     fun `the confirmation prompt names the tool and its arguments`() {
-        val label = confirmationPromptLabel(
+        val spec = confirmationPromptLabel(
             UiConfirmationPrompt(toolName = "set_hvac_temperature", argumentsSummary = "temperature=24.0"),
         )
-        assertEquals("Confirm: set_hvac_temperature (temperature=24.0)", label)
+        assertEquals(R.string.shell_confirm_prompt, spec.id)
+        assertEquals(listOf("set_hvac_temperature", "temperature=24.0"), spec.args)
+    }
+
+    /**
+     * The prompt carries no token: `UiConfirmationPrompt` has no field for one, and this pins the
+     * consequence — whatever the prompt renders is exactly the tool name and the argument summary,
+     * so a correlation id could not reach the surface even by accident.
+     */
+    @Test
+    fun `the prompt interpolates nothing beyond the tool and its arguments`() {
+        val spec = confirmationPromptLabel(
+            UiConfirmationPrompt(toolName = "set_hvac_power", argumentsSummary = "on=true"),
+        )
+        assertEquals(2, spec.args.size)
+        assertNotEquals(
+            R.string.shell_confirm_yes,
+            spec.id,
+            "the prompt is display-only and is not the approval itself",
+        )
     }
 
     @Test
     fun `the memory read failure names the class and states that persistence is off`() {
-        val label = memoryErrorLabel(UiMemoryError(cause = "MemorySnapshotFormatException", recoverable = true))
-        assertEquals(
-            "Stored memory could not be read (MemorySnapshotFormatException) — persistence is off",
-            label,
+        val spec = memoryErrorLabel(
+            UiMemoryError(cause = "MemorySnapshotFormatException", recoverable = true),
         )
+        assertEquals(R.string.shell_memory_read_failed, spec.id)
+        // The cause is the exception CLASS name (§22) — never a message, which could carry
+        // stored user content.
+        assertEquals(listOf("MemorySnapshotFormatException"), spec.args)
     }
 }

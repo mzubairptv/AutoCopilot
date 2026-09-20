@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  P2 (ADR-049): the Urdu chrome.
+
+  Key-complete with values/strings.xml — `ShellStringResourceGuardTest` asserts the two name sets
+  are identical, so adding a driver-facing string in one locale and forgetting the other is a
+  test failure rather than a silent English fallback on a Urdu surface.
+
+  Register note: the chrome uses standard Urdu script (not Roman Urdu). Roman Urdu is a
+  first-class REGISTER for what the driver SAYS and what the car ANSWERS (spec §29), and those
+  replies are produced by the pipeline, not by this file. The chrome is written text a driver
+  reads at a glance, which is the case Urdu script serves.
+-->
+<resources>
+
+    <!-- ================================================================== chrome -->
+
+    <string name="shell_app_name">AuroCopilot</string>
+    <string name="shell_mic">مائیک</string>
+    <string name="shell_input_hint">گاڑی سے پوچھیں…</string>
+    <string name="shell_send">بھیجیں</string>
+    <string name="shell_utterance_prefix">» </string>
+    <!-- Both locales carry the same two values on purpose — see the note in values/strings.xml:
+         the toggle names the target language in its own script. -->
+    <string name="shell_language_switch_to_en">English</string>
+    <string name="shell_language_switch_to_ur">اردو</string>
+
+    <!-- ================================================================== conversation -->
+
+    <string name="shell_language_auto">زبان — خودکار (ابھی کوئی ٹرن نہیں)</string>
+    <string name="shell_language_en">زبان — انگریزی</string>
+    <string name="shell_language_roman_ur">زبان — رومن اردو</string>
+    <string name="shell_language_ur">زبان — اردو</string>
+    <string name="shell_language_mixed">زبان — مخلوط</string>
+
+    <!-- ================================================================== verification badge -->
+
+    <string name="shell_verify_none">ابھی کوئی کمانڈ نہیں</string>
+    <string name="shell_verify_matched">تصدیق شدہ — ہدف %1$s</string>
+    <string name="shell_verify_matched_observed">تصدیق شدہ — ہدف %1$s · مشاہدہ %2$s</string>
+    <string name="shell_verify_close">قریبی مماثلت — مطلوب %1$s (قریب، عین مطابق نہیں)</string>
+    <string name="shell_verify_close_observed">قریبی مماثلت — مطلوب %1$s · مشاہدہ %2$s (قریب، عین مطابق نہیں)</string>
+    <string name="shell_verify_failed">عدم مطابقت/ناکام — %1$s</string>
+    <string name="shell_verify_unverified">غیر تصدیق شدہ</string>
+    <string name="shell_verify_denied">مسترد</string>
+    <string name="shell_verify_confirmation">تصدیق درکار</string>
+    <string name="shell_verify_refused">انکار</string>
+    <string name="shell_verify_read">پڑھا گیا — %1$s</string>
+
+    <!-- ================================================================== microphone -->
+    <string name="shell_mic_error">مائیک — %1$s</string>
+    <string name="shell_mic_no_speech">مائیک — کوئی آواز نہیں ملی</string>
+    <string name="shell_mic_permission_denied">مائیک — مائیکروفون کی اجازت نہیں دی گئی</string>
+    <string name="shell_mic_permission_blocked">مائیک — مائیکروفون سسٹم سیٹنگز میں بلاک ہے</string>
+    <string name="shell_mic_action_allow">مائیکروفون کی اجازت دیں</string>
+    <string name="shell_mic_action_settings">سسٹم سیٹنگز کھولیں</string>
+
+    <!-- ================================================================== §13.2 confirmation -->
+    <string name="shell_confirm_prompt">تصدیق کریں: %1$s (%2$s)</string>
+    <string name="shell_confirm_yes">ہاں</string>
+    <string name="shell_confirm_no">نہیں</string>
+
+    <!-- ================================================================== §20 memory control -->
+    <string name="shell_memory_title">میموری محفوظ کرنا — یہ گاڑی کیا یاد رکھ سکتی ہے</string>
+    <string name="shell_memory_clear">محفوظ میموری مٹائیں</string>
+    <string name="shell_memory_stored_turns">محفوظ ٹرنز: %1$s</string>
+    <string name="shell_memory_write_failed">پچھلا ٹرن محفوظ نہیں ہوا (%1$s، %2$s)۔</string>
+    <string name="shell_memory_not_saved">محفوظ نہیں: %1$s ٹرن (%2$s)</string>
+    <string name="shell_memory_reset">محفوظ میموری مٹا کر دوبارہ شروع کریں</string>
+    <string name="shell_memory_read_failed">محفوظ میموری پڑھی نہیں جا سکی (%1$s) — محفوظ کرنا بند ہے</string>
+
+    <string name="shell_scope_conversation">گفتگو کی میموری</string>
+    <string name="shell_scope_preference">ترجیحات کی میموری</string>
+    <string name="shell_scope_vehicle">گاڑی کی میموری</string>
+    <string name="shell_scope_agentic">ایجنٹ چیک پوائنٹس</string>
+
+</resources>

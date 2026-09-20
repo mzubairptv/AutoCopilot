@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  P2 (ADR-049): the palette.
+
+  Dark-first, because glare is the DEFAULT condition in a car rather than an edge case — a light
+  surface at noon is a mirror. The colours are duplicated as Compose Color constants in
+  `ui/theme/Color.kt`, which is what the Material3 scheme actually consumes; this file exists so
+  the Android WINDOW (the frame before the first composition, and the system bars) matches the
+  surface it is about to show, instead of flashing white on launch.
+-->
+<resources>
+    <!-- Near-black rather than pure black: pure black on an OLED panel makes the chrome edges
+         disappear and costs the driver the card boundaries. -->
+    <color name="shell_background">#FF101418</color>
+    <color name="shell_surface">#FF1A1F24</color>
+    <color name="shell_on_surface">#FFE6E9EC</color>
+    <color name="shell_outline">#FF8A949E</color>
+</resources>
