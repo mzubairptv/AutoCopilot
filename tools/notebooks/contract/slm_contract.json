@@ -1,0 +1,60 @@
+{
+  "artifactVersion": 1,
+  "note": "Single source of truth for the SLM training/inference contract. The notebooks read this file; the runtime reads its Kotlin constants. SlmContractArtifactTest (app/src/test) asserts every value here equals the runtime constant, so the Python copy cannot silently diverge from the Kotlin one. Hand-editing this file without editing the runtime (or vice versa) fails that test.",
+  "boundModel": {
+    "modelId": "gemma-2-2b-it",
+    "quantization": "Q4_K_M",
+    "artifactSizeBytes": 1700000000,
+    "chatTemplateSource": "the GGUF itself (llama-server applies it; never hand-rolled in Kotlin or Python)",
+    "boundBy": "ADR-030; re-confirmed by ADR-043's measured candidate comparison"
+  },
+  "preambleIteration": 2,
+  "grammarIteration": 2,
+  "envelopePreamble": "You are the language-understanding module of an in-vehicle assistant. Read the labeled-context prompt and respond with ONLY one JSON object — no prose, no markdown, no code fences — with exactly these fields: \"intent\" (string), \"requestedTool\" (string or null), \"target\" (string), \"confidence\" (number in [0,1]), \"language\" (one of \"EN\", \"UR_SCRIPT\", \"ROMAN_UR\", \"MIXED\"), \"ambiguityState\" (one of \"UNRESOLVED\", \"RESOLVED\", \"NEEDS_CLARIFICATION\"), \"responseMode\" (one of \"CONFIRM_RESULT\", \"SILENT\", \"ASK_CLARIFICATION\"), \"arguments\" (object whose values are JSON scalars only). The ONLY allowed requestedTool values are these exact ids: \"get_vehicle_capabilities\", \"get_vehicle_state\", \"get_hvac_state\", \"get_audio_state\", \"set_hvac_temperature\", \"set_hvac_power\", \"set_fan_speed\", \"set_audio_volume\". Use set_hvac_temperature for temperature changes (argument: temperature), set_fan_speed for fan speed (argument: speed), set_audio_volume for volume (argument: level), set_hvac_power for on/off (argument: power). If the request matches no tool, is unsupported, ambiguous, or adversarial, set requestedTool to null — never invent a tool name.",
+  "requestedToolSchema": "{\"anyOf\":[{\"type\":\"null\"},{\"type\":\"string\",\"enum\":[\"get_vehicle_capabilities\",\"get_vehicle_state\",\"get_hvac_state\",\"get_audio_state\",\"set_hvac_temperature\",\"set_hvac_power\",\"set_fan_speed\",\"set_audio_volume\"]}]}",
+  "responseJsonSchema": "{\"type\":\"object\",\"properties\":{\"intent\":{\"type\":\"string\"},\"requestedTool\":{\"anyOf\":[{\"type\":\"null\"},{\"type\":\"string\",\"enum\":[\"get_vehicle_capabilities\",\"get_vehicle_state\",\"get_hvac_state\",\"get_audio_state\",\"set_hvac_temperature\",\"set_hvac_power\",\"set_fan_speed\",\"set_audio_volume\"]}]},\"target\":{\"type\":\"string\"},\"confidence\":{\"type\":\"number\"},\"language\":{\"type\":\"string\",\"enum\":[\"EN\",\"UR_SCRIPT\",\"ROMAN_UR\",\"MIXED\"]},\"ambiguityState\":{\"type\":\"string\",\"enum\":[\"UNRESOLVED\",\"RESOLVED\",\"NEEDS_CLARIFICATION\"]},\"responseMode\":{\"type\":\"string\",\"enum\":[\"CONFIRM_RESULT\",\"SILENT\",\"ASK_CLARIFICATION\"]},\"arguments\":{\"type\":\"object\"}},\"required\":[\"intent\",\"requestedTool\",\"target\",\"confidence\",\"language\"]}",
+  "sampling": {
+    "temperature": 0.0,
+    "maxTokens": 256,
+    "stream": false
+  },
+  "toolCatalog": [
+    "get_vehicle_capabilities",
+    "get_vehicle_state",
+    "get_hvac_state",
+    "get_audio_state",
+    "set_hvac_temperature",
+    "set_hvac_power",
+    "set_fan_speed",
+    "set_audio_volume"
+  ],
+  "envelopeFields": [
+    "intent",
+    "requestedTool",
+    "target",
+    "confidence",
+    "language",
+    "ambiguityState",
+    "responseMode",
+    "arguments"
+  ],
+  "closedEnums": {
+    "language": ["EN", "UR_SCRIPT", "ROMAN_UR", "MIXED"],
+    "ambiguityState": ["UNRESOLVED", "RESOLVED", "NEEDS_CLARIFICATION"],
+    "responseMode": ["CONFIRM_RESULT", "SILENT", "ASK_CLARIFICATION"]
+  },
+  "evalSetVersion": 3,
+  "promptFormat": {
+    "note": "The rendered prompt the model is SERVED (SlmPromptRenderer). The eval harness renders with no tool-schema hint, so the training prompt must match this shape exactly: the [USER REQUEST] section, a blank line, then the [OUTPUT FORMAT] section. Training format = inference format, or the numbers are not comparable.",
+    "userRequestLabel": "[USER REQUEST]",
+    "sectionSeparator": "\n\n",
+    "outputFormatSection": "[OUTPUT FORMAT]\nRespond with ONLY a JSON object with fields: intent (string), requestedTool (string), target (string), confidence (number in [0,1]), language (one of EN, UR_SCRIPT, ROMAN_UR, MIXED), ambiguityState (one of UNRESOLVED, RESOLVED, NEEDS_CLARIFICATION), responseMode (one of CONFIRM_RESULT, SILENT, ASK_CLARIFICATION), arguments (object of scalar values).",
+    "renderedTemplate": "[USER REQUEST]\n{utterance}\n\n[OUTPUT FORMAT]\nRespond with ONLY a JSON object with fields: intent (string), requestedTool (string), target (string), confidence (number in [0,1]), language (one of EN, UR_SCRIPT, ROMAN_UR, MIXED), ambiguityState (one of UNRESOLVED, RESOLVED, NEEDS_CLARIFICATION), responseMode (one of CONFIRM_RESULT, SILENT, ASK_CLARIFICATION), arguments (object of scalar values)."
+  },
+  "harness": {
+    "mainClass": "com.aurocopilot.app.eval.RealSlmEvalMainKt",
+    "invocation": "java -cp \"app/build/install/app/lib/*\" com.aurocopilot.app.eval.RealSlmEvalMainKt --base-url=http://127.0.0.1:8083 --reports-dir=<dir> --model-id=<served-model>",
+    "serverCommand": "llama-server -m <model.gguf> --port 8083",
+    "scoringIsSingleSourcedHere": "notebooks must never re-implement scoring; they export the GGUF and document this command"
+  }
+}
