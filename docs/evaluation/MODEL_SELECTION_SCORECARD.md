@@ -25,7 +25,7 @@
 
 | Family | Candidates on record | Engine-independent evidence today | Benchmark rows |
 |---|---|---|---|
-| SLM | compact local LLMs (llama.cpp-class / LiteRT-LM / ONNX-class) | port: `LocalModelProvider` (spec §12); structured-envelope contract pinned; Sprint 15: real binding exists (ADR-028); ADR-030: the bound artifact is `gemma-2-2b-it` Q4_K_M | `gemma-2-2b-it` (base, Q4_K_M) **MEASURED — Sprint 17, env C** (section below); `LFM2.5-1.2B-Instruct` (base, Q4_K_M) **MEASURED 2026-09-19 — not selected, binding unchanged** (section below). Production selection stays **OPEN — MODEL BENCHMARK**: candidates measured are evidence, not a selection |
+| SLM | compact local LLMs (llama.cpp-class / LiteRT-LM / ONNX-class) | port: `LocalModelProvider` (spec §12); structured-envelope contract pinned; Sprint 15: real binding exists (ADR-028); ADR-030: the bound artifact is `gemma-2-2b-it` Q4_K_M | `gemma-2-2b-it` (base, Q4_K_M) **MEASURED — Sprint 17, env C** (section below); `LFM2.5-1.2B-Instruct` (base, Q4_K_M) **MEASURED 2026-09-19 — not selected, binding unchanged** (section below); SFT-on-the-bound-base **PREPARED 2026-09-20 — NOT MEASURED** (section below: rule frozen first, data track delivered, measurement deferred — no GPU on the dev host). Production selection stays **OPEN — MODEL BENCHMARK**: candidates measured are evidence, not a selection |
 | Embeddings | on-device embedding models; `gemma-2-2b-it` (base, Q4_K_M) used as an embedding candidate | port: `EmbeddingProvider` (`:rag`); `HashingEmbeddingProvider` = fixture only; production binding is the model-free fitted `TermVectorEmbeddingProvider` (ADR-039) | **`gemma-2-2b-it` (base, Q4_K_M) MEASURED as a candidate — Sprint 23 / rung 23, env C, llama.cpp embeddings mode.** Selection stays **OPEN — MODEL BENCHMARK**: measured on two FIXTURE datasets (6 queries each), against *lexical* baselines rather than against another retrieval model. It scored best where headroom exists (MRR 0.472–0.556 vs 0.056 lexical, Recall@3 0.833 vs 0.333) — see `EVALUATION_INDEX.md` §8 and ADR-039 D3 |
 | Reranker | deterministic coverage/proximity reranker (model-free) | port: `Reranker` (`:rag`) — **now with a production consumer** (ADR-039 D6; it previously had neither an implementation nor a consumer) | OPEN — MODEL BENCHMARK. A cross-encoder scoring query and passage JOINTLY is what this cell means, and no lexical signal substitutes for it; the shipped reranker is a measured baseline, not a candidate |
 | ASR | sherpa-onnx-class streaming ASR; MMS flagged **CC-BY-NC — license constraint recorded** | port: `StreamingAsrProvider` (`:voice`, spec §12) | OPEN — MODEL BENCHMARK (env B/C) |
@@ -490,3 +490,25 @@ cell stays **OPEN — MODEL BENCHMARK**.
   (`--load-mode mlock`) and a 1024-token context; the difference is host conditions, not a code
   path — the candidate measurement runs on this same host, so the comparison stays internally
   fair. Not a device figure, not a regression claim.
+
+## SFT candidate (2026-09-20, ADR-047 D3): **PREPARED — NOT MEASURED**
+
+The fourth lever against the standing 0/8 refusal floor, and the first one aimed at the *model*
+rather than at the prompt or the deterministic layer (both of those are now measured: the
+behavioural clause did nothing — ADR-034; the wrong-write guard converts executions into
+fail-closed rejections but cannot make the model decline — the section above).
+
+| Item | State |
+|---|---|
+| Ship rule | **FROZEN BEFORE ANY RESULT** (`7d242c4`, ADR-047 D1) — `refusalScored.met ≥ 6/8` AND `toolSelection.correct ≥ 12/12` AND `totals.parsed ≥ 19/20` AND zero `SUBSTITUTED_WRITE`, on the identical harness |
+| Base | the bound `gemma-2-2b-it` Q4_K_M (ADR-036 D11) — never the deleted Gemma 3n artifacts (ADR-031) |
+| Data track | `tools/notebooks/{01-dataset-prep,02-train,03-eval}.ipynb` + `README.md` — the user's three sources mapped onto the 8-tool catalog, the envelope grammar and the runtime preamble |
+| Binding contract | `tools/notebooks/contract/slm_contract.json`, asserted equal to the runtime's constants by `SlmContractArtifactTest` (9 tests) — training format = inference format, mechanically |
+| Contamination rule | no eval row, text, or paraphrase enters training; action-disjointness over a shared vehicle-noun vocabulary (the measured `seat` overlap 0.40 is stated, not hidden) |
+| Scoring | single-sourced in the Kotlin harness — the notebooks print the command and score nothing |
+| **Measurement** | **DEFERRED — no GPU on this host.** The numbers arrive from the user's Colab run, applied against the frozen rule |
+
+**What this does NOT mean:** not a candidate row, not a selection, not an SFT quality claim. The
+SLM selection cell stays **OPEN — MODEL BENCHMARK**; nothing is registered as measured until a
+report exists at the named `(model, prompt, grammar, set)` configuration. A candidate that misses
+any of the four conditions leaves the binding unchanged, recorded — that outcome is a result too.
