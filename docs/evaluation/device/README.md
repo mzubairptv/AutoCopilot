@@ -65,14 +65,16 @@ SLM_ATTEMPT|SKIPPED|reason=realSlmAttempt=1 not set — deterministic suite stay
 | Barge-in cut on the real speaker | ADR-041 D4 / ADR-042 | **DISCHARGED** — cut measured mid-flight, speaker usable after |
 | Keystore custody on device | ADR-040 D6 | **DISCHARGED** — custody round-trip + tamper + erase proven |
 | §28 transcript with everything bound | ADR-036 rung 27 | **DISCHARGED** — 16/16 on-device, Keystore-custodied durable memory |
-| RAM-gated real-SLM device attempt | ADR-036 rung 27 | **STILL OPEN** — not run with `realSlmAttempt=1`; its default-run row is the stated skip, not evidence |
-| RECORD_AUDIO runtime request flow | ADR-046 D5 | **STILL OPEN** — harness grants it; the shell's driver-facing flow is unimplemented |
+| RAM-gated real-SLM device attempt | ADR-036 rung 27 | **DISCHARGED (ran, failed honestly)** — the opt-in run is recorded below: `NoClassDefFoundError: java.net.http.HttpClient` at graph construction; the device-capable transport binding the finding names is written, JVM-verified, and parked to land with the device-SLM rung |
+| RECORD_AUDIO runtime request flow | ADR-046 D5 | **STILL OPEN — named next** — the harness grants it; the shell's driver-facing flow is the next record after rung 28 |
 
-**Rung 27 verdict: NOT YET CLOSED.** Every deferred device proof except the real-SLM attempt is
-now discharged with committed evidence, but the rung's own row requires the RAM-gated
-real-SLM device attempt recorded **whether it runs or fails**. Until that opt-in run happens
-(llama-server reachable from the emulator at `10.0.2.2:8083`), the rung remains open — stated
-here rather than papered over.
+**Rung 27 verdict: CLOSED.** Every deferred device proof is discharged with committed evidence
+(above), and the rung's own requirement — the RAM-gated real-SLM device attempt recorded
+**whether it runs or fails** — is met by the attempt below: it ran, and it failed structurally.
+The two remaining items are re-deferred with reasons rather than left vague: the device-capable
+transport binding (→ the device-SLM rung) and the RECORD_AUDIO runtime request flow (D5, named
+as the next record after rung 28). Nothing here claims device-level SLM success: the model never
+served a turn on device.
 
 ## The RAM-gated real-SLM device attempt — RAN, and FAILED HONESTLY (2026-09-19, later the same day)
 
@@ -131,7 +133,7 @@ sampling, SSE parsing) is reusable; only the transport class is JVM-only.
 | RAM gate: can the host run the model beside the emulator? | **YES — measured** (model loaded, /health ok, inference ~20 s/turn CPU at ~0.95 GB free) |
 | Emulator → host loopback reachability? | **YES — measured** (10.0.2.2:8083 → 200) |
 | One turn through the graph with the real model? | **FAILED — measured** (`NoClassDefFoundError: java.net.http.HttpClient` at graph construction; audit would have recorded MODEL_PROVIDER had the turn completed — it did not reach the turn) |
-| Rung 27 closed? | **The attempt is now RECORDED — the rung's own 'whether it runs or fails' requirement is met for this attempt.** The remaining open items are the device-capable transport binding (a future scored rung) and the RECORD_AUDIO runtime request flow (ADR-046 D5) |
+| Rung 27 closed? | **CLOSED — the rung's own 'whether it runs or fails' requirement is met by this attempt.** The remaining open items are re-deferred with reasons: the device-capable transport binding (written + JVM-verified, parked by user direction to land with the device-SLM rung) and the RECORD_AUDIO runtime request flow (ADR-046 D5, named as the next record after rung 28) |
 
 Per ADR-036 D13, this is recorded honestly: no SLM viability claim follows from this run —
 the model never served a turn ON DEVICE, and the emulator-loopback serving arrangement is a

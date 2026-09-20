@@ -1,10 +1,13 @@
 # ADR-046: Rung 27 — device-proof closure: the harness hardened by its first full run, the deterministic wrong-write guard, and the local-only release shell
 
-- **Status:** Accepted (2026-09-19). **Rung 27 is NOT closed by this record.** Rung 27's
+- **Status:** Accepted (2026-09-19). **Rung 27 is NOT closed by this record** — the evidence it
+  was waiting on landed afterwards; the closing amendment at the end of this header records the
+  closure. Rung 27's
   deliverable is the committed §28 emulator transcript with everything bound and the RAM-gated
   real-SLM device attempt recorded whether it runs or fails (ADR-036 D1's rung definition).
   This record captures the rung's harness hardening, its deterministic-core addition, and the
-  honest state of the device evidence — the transcript does not exist yet.
+  honest state of the device evidence **at the time of writing** — the transcript did not exist
+  yet.
 - **Introduced by:** the ladder's own rung 27 (ADR-036 D1) plus the first full run of the
   instrumented suite, which produced findings no JVM run could have (ADR-038 D4's lesson,
   repeated at a larger scale).
@@ -16,6 +19,21 @@
 - **Source:** this record. The working tree it describes was preserved in commit `1b25b6d`
   ("wip(sprint27) — NOT yet ADR'd, NOT yet verified on device") before this ADR existed; that
   commit message's "NEXT" section is discharged by this record except for the transcript.
+- **Amended 2026-09-20 (rung 27 CLOSED):** the rung's own deliverable is now on the record. The
+  full instrumented suite ran **28/28** on the API-35 automotive AVD and the §28 transcript
+  **16/16** (Keystore-custodied durable memory) was committed to `docs/evaluation/device/`
+  (`2d18b25`), discharging every inherited deferral — accept/deny press, platform audio, the
+  barge-in cut, Keystore custody, the demo transcript. The RAM-gated real-SLM device attempt was
+  then **run and recorded whether it runs or fails**: it failed, structurally —
+  `NoClassDefFoundError: java.net.http.HttpClient` at graph construction, a Java 11 API the
+  Android runtime does not ship and desugaring cannot provide (`d62e369`; the device README's
+  second half records the attempt and its prerequisites). The device-capable transport binding
+  that finding names was written and JVM-verified, then **parked in a stash by user direction**
+  to land with the device-SLM rung — recorded here rather than left unaccounted in the tree. The
+  two remaining open items are re-deferred with reasons: the transport binding (→ the
+  device-SLM rung) and the RECORD_AUDIO runtime request flow (D5 — named as the next record
+  after rung 28). **No decision in this record is reversed by this amendment**; it records
+  evidence, not a change of plan.
 
 ## Background — what the first full device run measured
 

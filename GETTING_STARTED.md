@@ -77,7 +77,7 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **24** | — (extension, ADR-040) | **At-rest encryption (LANDED).** A real AES-256-GCM cipher now sits behind the Sprint-8 `AtRestEncryptionProvider` seam, sealed onto Sprint 20's durable path at the **medium** — so every logical store is covered rather than the ones someone remembered to wrap — with a pure-JVM key source and **no flag to switch it off**. The fail-open `PlaintextPlaceholderEncryptionProvider` has stopped being a production binding and a build-time guard keeps it that way. Two things it deliberately does *not* claim: Keystore custody is still deferred, and the key sits beside the data — so what this protects is written down in ADR-040 D6 rather than implied. | no (Keystore binding deferrable) | no (fakes) | `./gradlew test` **923** (+35) incl. a round-trip **under encryption**, fail-closed tamper / wrong-key / truncation tests, the store-conformance suite re-run with a codec in the path, and a byte-level proof that the app's on-disk payloads are ciphertext rather than the driver's words |
 | **25** | — (extension, ADR-041) | **Real audio I/O (LANDED, both halves).** Push-to-talk capture and speaker playback are real: `AudioRecord` and `AudioTrack`, bound in `:app` behind a build-time-only stub source set — and the `:voice` `AudioCaptureProvider` finally has **the consumer it never had**, which turned out to be this rung's real work. Platform TTS is now bound too, through the route the rung's record named: `synthesizeToFile` + a defensive WAVE parser + PCM chunks played through **our own `Speaker`** — chosen so rung 26's barge-in can cancel it — with every refusal fail-closed through the session's existing `ttsFailed` path. Still **platform APIs, not a model selection**, so the ASR/TTS-engine/VAD models stay benchmark-gated. | **yes — AVD** (deferred) | no | `./gradlew test` **958** (+16 for TTS on top of the capture half's 942), incl. every capture stop condition, the bound, the error paths, playback resume/reuse, the `stop()` barge-in hook, and 16 TTS tests through the `TtsEngine` seam — all on the JVM through seam doubles — plus tests proving the default rung loads **no Android class at all**, and `:app:jar` inspected for **no `android/` entry**; the instrumented audio test is a **recorded deferral to rung 27**, which this rung's own row already sanctions |
 | **26** | — (extension, **ADR-042**) | **Streaming decode & barge-in (LANDED).** `streamGenerate` no longer throws: the `OnDeviceStreamingInference` seam mirrors the ADR-028 engine seam (`:agent` declares, `:app` binds `LlamaServerStreamingInference` against the same llama-server, same preamble/grammar, `"stream": true` as SSE), `PartialToken.decoded` rides ONLY on the final token (the stream is a transport, never a decision mechanism), the turn spine's optional `decodeProgress` mirrors partials to the L1 surface, and the composition root refuses a streaming transport bound without the engine it mirrors (the draft's inverted guard broke three ADR-028 wiring tests — caught, fixed, recorded). Barge-in cuts the speaker SINK first (`CancellableSpeaker` over the ADR-041 `stop()` hook) before `cancelAndJoin`, because a blocking platform write cannot observe coroutine cancellation, and the streaming leg's `runBlocking` bridge checks the thread-interrupt flag per token — an interrupted turn closes its lifecycle and rethrows instead of speaking a reply over the driver. The streaming leg has **no production caller yet** (`decodeProgress` unbound; the shell's voice/streaming UI is the next wiring) — stated, not hidden | no (next wiring rung) | yes (opt-in via `streamingOverride`) | `./gradlew test` (streaming seam, fail-closed unbound, mid-stream MODEL_FAILURE, final-token-only decode, sink-cut-before-join, and the interrupt-bridge test proving upstream stops + lifecycle closes + rethrow); a cancelled turn licenses no success claim |
-| **27** *(in flight — ADR-046)* | — (extension, ADR-036) | **Device proof closure:** every deferred device proof discharged or re-deferred with a reason, the full §28 emulator transcript with everything bound, and the RAM-gated real-SLM device attempt recorded **whether it runs or fails**. The harness is hardened and the deterministic guards are landed (ADR-046: per-test timeouts, permission grants, stub-signature corrections, newest-turn UI anchor, the `IntentValidator` wrong-write guard, the local-only release-shell guard); **the committed transcript and the recorded real-SLM attempt are still owed** | **yes — AVD** | yes (opt-in) | the committed transcript, and the host's memory verdict stated honestly rather than left as "unrun" a third time |
+| **27** | — (extension, **ADR-046**) | **Device proof closure (LANDED).** Every deferred device proof is discharged or re-deferred with a reason: the full §28 emulator transcript with everything bound is committed, and the RAM-gated real-SLM device attempt is recorded **whether it runs or fails** — it ran, and it failed structurally: `NoClassDefFoundError: java.net.http.HttpClient` at graph construction, a Java 11 API the Android runtime does not ship and desugaring cannot provide, so the ADR-028 adapter needs a **device-capable transport binding** (written, JVM-verified, parked by user direction to land with the device-SLM rung). The harness was hardened by its first full run (per-test timeouts, permission grants, stub-signature corrections, newest-turn UI anchor) and the rung added the deterministic wrong-write guard (`IntentValidator` checks the RAW UTTERANCE before tool resolution) plus the local-only release-shell guard | **yes — AVD** | yes (opt-in) | `connectedDebugAndroidTest` **28/28** + the committed §28 transcript **16/16** with Keystore-custodied durable memory (`docs/evaluation/device/`); the attempt's verdict and the host's memory boundary stated honestly; the RECORD_AUDIO runtime request flow named as owed |
 | **28** *(planned)* | — (extension, ADR-036) | **Refusal determinism:** the model lever for the standing 0/8 refusal result (ADR-034 D6 — prompt text is a **refuted** mechanism, so preamble iteration 6 is out of scope); any SFT/data track re-aimed at the bound `gemma-2-2b-it` base, never the deleted Gemma 3n artifacts | no | yes (opt-in) | a **pre-stated** ship rule measured against; a committed eval report at a named `(model, prompt, grammar, set)` — **or a recorded "not converged"** |
 
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
@@ -85,8 +85,7 @@ build and self-verify with `./gradlew test` and never touch the emulator. You ge
 tested, deterministic core before you ever have to think about AAOS internals. The emulator only
 enters at Sprint 3; the first real in-car model only at Sprint 4.
 
-**Sprints 10–26 are the landed post-roadmap extension ladder** (27 is in flight per ADR-046; 28 is
-planned — see the
+**Sprints 10–27 are the landed post-roadmap extension ladder** (28 is the current push; see the
 paragraph after the table). Two user-directed extension records — ADR-044 (corrective
 retrieval, measured and held OFF) and ADR-045 (the shell push-to-talk seam) — landed between
 planned rungs 26 and 27 without claiming their numbers. The roadmap's own sprint list
@@ -121,7 +120,8 @@ per-candidate, and one measured candidate is evidence, not a selection — so is
 not a *selection*, and so is a *dataset version*.
 
 **Sprints 21–28 are the extension ladder's remaining rungs, and their order is recorded**
-(ADR-036) — **21 through 25 have landed** (ADR-037, ADR-038, ADR-039, ADR-040, ADR-041). The ladder had been drafted in
+(ADR-036) — **21 through 27 have landed** (ADR-037, ADR-038, ADR-039, ADR-040, ADR-041,
+ADR-042, ADR-046). The ladder had been drafted in
 working notes marked *"awaiting user sign-off"*, so "what is next" was not answerable from the
 repository; it is now. Eight rungs: an **interactive shell** — the accept/deny control that makes the
 §13.2 confirmation loop finishable (21; **LANDED**, together with the memory write path and the §20
@@ -134,7 +134,9 @@ wiring, with the key beside the data and that limit written down rather than lef
 JVM-proved through seam doubles, with the device audio proof deferred to rung 27 and the model
 cells still benchmark-gated),
 **streaming decode
-& barge-in** (26), **device proof closure** (27) and **refusal determinism** (28). Two ordering rules decide the
+& barge-in** (26; **LANDED** in ADR-042), **device proof closure** (27; **LANDED** in ADR-046 —
+the §28 device transcript is committed and the real-SLM attempt is recorded whether it runs or
+fails) and **refusal determinism** (28; the current push). Two ordering rules decide the
 sequence. **Dependency order** is hard: retrieval precedes encryption, because encrypting a surface
 that is about to grow would rebuild the work, and real audio precedes real barge-in. **Evidence
 first** is the other: the pure-JVM rungs come before the rungs this host's ~1 GB of free RAM may
@@ -149,15 +151,18 @@ deliberately **select no model** (the embedding, reranker, ASR and TTS-engine ce
 MODEL BENCHMARK`), and 28 is allowed to end *"not converged"* if its pre-stated ship rule is not
 met. This ladder makes the app **complete and provable**, not finished.
 
-The **AAOS shell rung landed in Sprint 16** (`:aaos-shell` builds and the JVM gate is green), and its
-first **on-device proof landed in rung 22** (ADR-038): `connectedDebugAndroidTest` runs **14
-instrumented tests on the API-35 automotive image, 0 failures** — so an earlier version of this
-paragraph, which said the on-device proof had *not* been run, no longer holds. What is still unrun is
-the **§28 demo transcript on the emulator**, and anything at the SLM rung. The *device-local* SLM
-binding remains on hold: this dev host has **7.5 GB of RAM (~1.2 GB free)**, and a multi-gigabyte
-model plus an AAOS emulator plus Android does not fit — but the emulator **alone** does fit (it ran
-a full instrumented suite here), which is exactly why the mock rung is provable on this host and the
-model rung is not. Device-rung work needs either a smaller model or more memory.
+The **AAOS shell rung landed in Sprint 16** (`:aaos-shell` builds and the JVM gate is green), its
+first **on-device proof landed in rung 22** (ADR-038), and rung 27 then ran the full instrumented
+suite — **28 tests on the API-35 automotive image, 0 failures** — plus the **§28 transcript
+16/16 on-device** with Keystore-custodied durable memory. What remains unrun is the
+*device-local* SLM rung: the real-SLM device attempt **ran and failed honestly** (the Android
+runtime ships no `java.net.http`, so the ADR-028 adapter needs a device-capable transport
+binding — written, JVM-verified, parked to land with the device-SLM rung), and the
+*device-local* SLM binding itself remains on hold: this dev host has **7.5 GB of RAM (~1.2 GB
+free)**, and a multi-gigabyte model plus an AAOS emulator plus Android does not fit — but the
+emulator **alone** does fit (it ran the full suite here), which is exactly why the mock rung is
+provable on this host and the model rung is not. Device-rung work needs either a smaller model
+or more memory.
 
 One former architecture debt is already settled: the ADR-025 D5 ACR was accepted and the
 group-read L3 read-out shape (`GroupReadOutcome`) is pinned in
