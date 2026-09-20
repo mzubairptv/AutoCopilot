@@ -93,6 +93,24 @@ class SlmContractArtifactTest {
     }
 
     @Test
+    fun `the artifact's sampling is greedy, as the ship rule pre-states (ADR-047 D3)`() {
+        // ADR-047 D1's comparison pre-states greedy sampling. The runtime now reads a named
+        // constant in its request body rather than a literal, so this asserts the two sides
+        // cannot silently disagree about the one axis the rule depends on (tester finding, rung 28).
+        val sampling = contract["sampling"]!!.jsonObject
+        assertEquals(LlamaServerInference.SAMPLING_TEMPERATURE, sampling["temperature"]!!.jsonPrimitive.content.toDouble())
+        assertEquals(LlamaServerInference.DEFAULT_MAX_TOKENS, sampling.int("maxTokens"))
+    }
+
+    @Test
+    fun `the artifact's harness main class names the real harness class (ADR-047 D3)`() {
+        // 03-eval.ipynb prints this command for the user to run. If the harness moves, the
+        // notebook's printed command would be wrong while everything else stayed green.
+        val expected = RealSlmEvalMain::class.qualifiedName + "Kt" // top-level main -> <Class>Kt
+        assertEquals(expected, contract["harness"]!!.jsonObject.string("mainClass"))
+    }
+
+    @Test
     fun `the artifact's eval-set version matches the harness (ADR-047 D3)`() {
         assertEquals(RealSlmEvalMain.EVAL_SET_VERSION, contract.int("evalSetVersion"))
     }

@@ -9,30 +9,43 @@ was never a shortcut).
 
 | File | What it is |
 |---|---|
-| `contract/slm_contract.json` | **The single source of truth** for the training/inference contract: model id, envelope preamble, decode schemas, prompt template, tool catalog, sampling. The runtime reads its Kotlin constants; the notebooks read this file; `app/src/test/.../SlmContractArtifactTest.kt` asserts every value is **equal** — the pin that makes a Python-side drift a red test instead of a silent train/serve mismatch. |
-| `01-dataset-prep.ipynb` | Ingests the three sources (`Senthi1Kumar/nova-iva-toolcalls-v0.2`, `autoharness/CarTool-Instruct`, `johanneskirmayr/car-bench-dataset`), inspects their schemas (never assumes), maps onto the 8-tool catalog + envelope, dedupes, deconflicts, synthesizes refusal coverage over domains **disjoint** from the eval rows, runs the contamination guard, exports `train.jsonl`/`val.jsonl` + `stats.json`. |
-| `02-train.ipynb` | QLoRA SFT of `gemma-2-2b-it` on Colab/T4. The system message is the contract's preamble, the user message is the contract's rendered prompt, the assistant message is the envelope — training format = inference format, asserted in-notebook. |
+| `contract/slm_contract.json` | **The single source of truth** for the training/inference contract: model id, envelope preamble, decode schemas, prompt template, tool catalog, sampling. The runtime reads its Kotlin constants; the notebooks read this file; `app/src/test/.../SlmContractArtifactTest.kt` asserts every value is **equal** — the pin that makes a Python-side drift a red test instead of a silent train/serve mismatch. **The artifact lives outside the Gradle build** and the test reaches it by a repo-root walk (`user.dir` → `settings.gradle.kts` sentinel, the repo's established convention). Moving or deleting `tools/` therefore breaks `:app:test` **by design** — the failure is the pin doing its job, not a build defect. |
+| `01-dataset-prep.ipynb` | Ingests all three sources (`Senthi1Kumar/nova-iva-toolcalls-v0.2`, `autoharness/CarTool-Instruct`, `johanneskirmayr/car-bench-dataset`), inspects their schemas (never assumes), maps onto the 8-tool catalog + envelope, dedupes, **asserts** on label conflicts, synthesizes refusal coverage, runs the contamination guard, exports `train.jsonl`/`val.jsonl` + `stats.json`. |
+| `02-train.ipynb` | QLoRA SFT of `gemma-2-2b-it` on Colab/T4. The system message is the contract's preamble, the user message is the contract's rendered prompt, the assistant message is the envelope — training format = inference format, asserted across a sample of examples. |
 | `03-eval.ipynb` | Merges the adapter, converts to GGUF (f16 → Q4_K_M), and prints the **host** harness command. It scores nothing. |
+| `verify_notebook_guards.py` | **Dev-host check (no GPU, no network, stdlib only):** `py verify_notebook_guards.py` executes notebook 01's pure-logic cells with the loader/Colab cells stubbed and asserts the guards behave as documented — the contamination threshold (including the `turn on the wipers` 0.75 case), both refusal shapes (18 `HONEST_NULL` / 8 `CLARIFY_GATED`), that no ambiguous row answers with `SILENT`, and the `0.40` seat-overlap claim the notebook's own comment makes. Self-cleaning: it restores the contract copy and removes the `sft_data/` it writes. Run it after editing notebook 01 — it is the only executable check on the notebook's guards on this host. |
 
 ## The rules the notebooks encode
 
 1. **Contamination:** no eval row, no eval-row text, no paraphrase may enter training. The
    20 eval utterances are a blocklist in notebook 01; the guard asserts zero overlap and zero
-   ≥80%-token near-duplicates, and fails the run, not just a warning.
-2. **Scoring is single-sourced in the Kotlin harness** (`RealSlmEvalMain`). A notebook-side score
+   ≥80%-token near-duplicates (symmetric ratio — `max(|A∩B|/|A|, |A∩B|/|B|)`), and fails the run.
+2. **Refusal coverage is synthesized in both shapes, and they are not collapsed:** unsupported →
+   `null` tool + `UNRESOLVED`/`SILENT` (the `HONEST_NULL` shape); ambiguous →
+   `null` tool + `NEEDS_CLARIFICATION`/`ASK_CLARIFICATION` (the `CLARIFY_GATED` shape — the
+   harness classifies on `NEEDS_CLARIFICATION`). Teaching an ambiguous request to answer with
+   silence would train *against* the primary ship-rule gate.
+3. **The synthesizer's disjointness claim is action-disjointness, not vocabulary-disjointness:**
+   the unsupported domains are sunroof / wipers / door locks / mirrors / trunk / seat *position*;
+   the eval set names interior lights / windows / seat *heating*. `seat position` shares the noun
+   with the eval row's `seat heating` — different requests, and the near-duplicate guard scores it
+   0.40, well under threshold. Stated plainly so a reviewer re-checks rather than trusts the word
+   "disjoint".
+4. **Scoring is single-sourced in the Kotlin harness** (`RealSlmEvalMain`). A notebook-side score
    would be a second opinion; a divergence is a defect in the notebook by definition.
-3. **The ship rule is ADR-047 D1** — `refusalScored.met ≥ 6/8` AND `toolSelection.correct ≥ 11/12`
-   AND `totals.parsed ≥ 19/20` AND zero `SUBSTITUTED_WRITE`, all on the identical harness
-   configuration. Any miss = stay bound, recorded. The candidate is measured against the baseline
-   **re-run at the current code state** (ADR-047 D2), never against an old report.
-4. **The candidate is measured under its own name** (`--model-id=`), or the run is not committed
+5. **The ship rule is ADR-047 D1** — `refusalScored.met ≥ 6/8` AND `toolSelection.correct ≥ 11/12`
+   (re-measured baseline 12 — read the stricter value, ADR-047 D2) AND `totals.parsed ≥ 19/20` AND
+   zero `SUBSTITUTED_WRITE` (re-measured baseline 1), all on the identical harness configuration.
+   Any miss = stay bound, recorded.
+6. **The candidate is measured under its own name** (`--model-id=`), or the run is not committed
    (ADR-034 D2 / ADR-043).
 
 ## Colab runbook
 
 1. Upload `contract/slm_contract.json` (or clone the repo) → run `01-dataset-prep.ipynb`
-   (CPU runtime is fine). **Read the schema printout** in cell 4 and confirm the two extractor
-   functions in cell 5 match the sources' actual fields before trusting the export.
+   (CPU runtime is fine). **Read the schema printout** in cell 4 and the drop counters in cell 5:
+   the extractors try known field names, and every unmappable tool name or tool-less row is
+   dropped **and counted** rather than guessed. Confirm the counts before trusting the export.
 2. Switch to a **T4 GPU** runtime; accept the `google/gemma-2-2b-it` license on HF; run
    `02-train.ipynb`. Watch the format-equality assert — if it fires, stop; the template changed.
 3. Run `03-eval.ipynb` on the GPU runtime; download `gemma-2-2b-it-sft-Q4_K_M.gguf`.
@@ -41,15 +54,26 @@ was never a shortcut).
    to `docs/evaluation/` on the next run axis (delete-then-copy), then apply the ADR-047 D1 rule
    and amend ADR-047 with the verdict — swap or stay bound, either way recorded.
 
+## Reproducibility
+
+- The split seed is fixed (`20260920`), and `02-train.ipynb` calls `set_seed` so LoRA init and
+  dropout draws are seeded too — two runs of the same notebook produce the same adapter.
+- **The source datasets are not yet pinned to commit SHAs**: `NOVA_REVISION` / `CARBENCH_REVISION`
+  default to `'main'` and are recorded as such in `stats.json`. A frozen training set needs a
+  frozen source — set both to the SHAs you pick (cell 4 prints the resolved revision) before a run
+  whose result you intend to commit.
+- `CarTool-Instruct` is cloned at `--depth 1` from `main`; pin the clone commit the same way.
+
 ## Honest limits
 
 - These notebooks were **not executed on the dev host** (no GPU; the SFT run is a Colab job by
-  design). Their correctness rests on the in-notebook asserts and the drift pin, not on a run
-  that has happened here. The first real execution will find whatever that finds — and the asserts
-  are written to fail loudly rather than silently produce a mis-shaped dataset.
-- The three sources' schemas are inspected at run time; the default extractors cover common
-  field shapes, and the mapping table is deliberately explicit (an unmappable foreign tool name is
-  **dropped and counted**, never guessed into the catalog).
-- The synthesized refusal examples are **generated, not measured**: they teach the refusal shape
-  on domains the eval set never names. Whether they move `refusalScored.met` is exactly what the
+  design). Their correctness rests on the in-notebook asserts and the drift pin (8 JVM tests,
+  green), not on a run that has happened here. The first real execution will find whatever that
+  finds — and the asserts are written to fail loudly rather than silently produce a mis-shaped
+  dataset.
+- The three sources' schemas are inspected at run time; the extractors cover common field shapes
+  and count every drop. The mapping table is deliberately explicit: an unmappable foreign tool
+  name is dropped, never guessed into the catalog.
+- The synthesized refusal examples are **generated, not measured**: they teach the refusal shapes
+  on requests the eval set never names. Whether they move `refusalScored.met` is exactly what the
   candidate measurement decides — no claim is made here.

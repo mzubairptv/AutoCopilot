@@ -69,7 +69,7 @@ class LlamaServerInference(
             append("{\"role\":\"system\",\"content\":").append(jsonString(systemPreamble)).append("},")
             append("{\"role\":\"user\",\"content\":").append(jsonString(prompt)).append("}")
             append("]")
-            append(",\"temperature\":0.0")
+            append(",\"temperature\":").append(SAMPLING_TEMPERATURE)
             append(",\"max_tokens\":").append(maxTokens)
             append(",\"json_schema\":")
             append(RESPONSE_JSON_SCHEMA)
@@ -193,6 +193,16 @@ class LlamaServerInference(
 
         /** Small: the envelope is a compact JSON object. */
         const val DEFAULT_MAX_TOKENS: Int = 256
+
+        /**
+         * Greedy sampling, and a NAMED constant rather than a literal in the request body for
+         * one reason: the SFT/eval contract artifact (`tools/notebooks/contract/slm_contract.json`)
+         * declares the sampling temperature, and ADR-047 D1's ship rule is pre-stated on
+         * "greedy sampling" being a precondition of the comparison. As a literal it was a value
+         * two sides could silently disagree about with every test still green; named, the drift
+         * pin in `SlmContractArtifactTest` asserts the artifact equals it (tester finding, rung 28).
+         */
+        const val SAMPLING_TEMPERATURE: Double = 0.0
 
         const val CONNECT_TIMEOUT_SECONDS: Long = 5
         const val REQUEST_TIMEOUT_SECONDS: Long = 120
