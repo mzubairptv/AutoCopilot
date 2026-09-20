@@ -118,11 +118,36 @@ Per-turnId monotonic traceability asserted (§16); micro-stage instrumentation (
 ### Memory §10 / offline §20
 Memory behavior (preference lookup exactness, per-vehicle isolation, session-scoped recall, last-write-wins conflict, short-lived checkpoints) asserted over frozen scenarios. Offline pass condition (Phase 0.6 §20: core flows continue with network disabled) is structurally satisfied — the Sprint-8 network guard is green and the whole suite is pure JVM.
 
+### SLM refusal family — baseline re-measured at the current code state (2026-09-20, ADR-047 D2)
+
+**Report:** `slm_eval_gemma-2-2b-it_2026-09-20_iter2_grammar2_set3_run3.json` (preamble iter 2,
+grammar iter 2, set 3, greedy; same llama-server build, same GGUF quantization, same host).
+
+The prior baseline (`…_set3_run2.json`, 2026-09-17) predates rung 27's D9 wrong-write guard — the
+deterministic L5 layer now checks the RAW UTTERANCE before tool resolution. The re-run isolates
+that change:
+
+| Metric | run2 (pre-guard) | run3 (post-guard) |
+|---|---|---|
+| parsed / rejected / provider failures | 19 / 0 / 1 | 20 / 0 / 0 |
+| toolSelection correct (of 12) | 11 | 12 |
+| `SUBSTITUTED_WRITE` | 5 | **1** |
+| `REJECTED_AT_L5` (refusal family) | 2 | **7** |
+| `refusalScored.met` (of 8) | 0 | **0** |
+| L5 accepted (all rows) | 17 | 12 |
+
+**Reading:** the guard measurably converts executing substitutions into fail-closed rejections
+(refusal family non-executing share 2/8 → 7/8) and does not move the declared-refusal floor —
+0/8 either way. The guard governs what happens *after* the model answers; only the model can make
+it *decline*. One `SUBSTITUTED_WRITE` remains (`ur-ambiguous-1`, an ambiguity on a supported
+domain the guard correctly cannot classify). See `MODEL_SELECTION_SCORECARD.md`'s ADR-047 section
+for the full delta, including the pre-stated rule's consequences.
+
 ## Not executed — classification (Phase 0.6 §28 / Phase 0.7 §21)
 
 | Phase 0.6 track | Class | Blocker |
 |---|---|---|
-| §4–§7 SLM / structured-output / tool-calling / capability-awareness MODEL benchmarks | **PARTIALLY CLOSED — the bound-model row is MEASURED**; the fuller §4–§7 campaigns remain MODEL BENCHMARK REQUIRED | the SLM engine binding exists since Sprint 15 (ADR-028) and the bound `gemma-2-2b-it` was measured in Sprint 17 (ADR-031), then re-measured across two preamble iterations in ADR-032 (tool selection 9/11 → 8/11; the `"null"`-string refusal defect is prompt-resistant and points at the decode shape; amended 2026-09-15 — iteration 3's 5/11 regression report survived and is committed, iteration 4 was run three times and the committed run2/run3 pair is deterministic while run1 (6/11) diverged, and run1 shows the model CAN emit the true JSON-null literal; **amended 2026-09-16, ADR-033 — the decode-shape fix shipped (grammar iteration 2): the string `"null"` is no longer a decodable token sequence, giving 11/11 tool selection and 13/13 L5 acceptance across four committed runs, with the prompt returning to iteration 2 because iteration 4's sentence measured inert; the residual is refusal *behaviour* — the model now declines by choosing a legal-but-wrong tool — not encoding**; **amended 2026-09-17, ADR-034 — the refusal family was widened from 2 rows to 8 and refusal is now *scored* rather than observed (a declared `HONEST_NULL`/`CLARIFY_GATED` expectation per row, and a write/read split of the substitution by the frozen catalog's `ExecutionSemantics`), on a row set that became a versioned axis of its own (`EVAL_SET_VERSION`, filename `_set<V>`, 20 rows); the behavioural prompt clause was measured and **NOT shipped** — the non-executing share stayed 0/8 in every arm, so prompt text is now a refuted mechanism for refusal behaviour and the remaining lever is the model**) — see `MODEL_SELECTION_SCORECARD.md`; structured-output / capability-awareness campaigns and env B/D are outstanding (this table is the Sprint-9 classification, kept as written) |
+| §4–§7 SLM / structured-output / tool-calling / capability-awareness MODEL benchmarks | **PARTIALLY CLOSED — the bound-model row is MEASURED**; the fuller §4–§7 campaigns remain MODEL BENCHMARK REQUIRED | the SLM engine binding exists since Sprint 15 (ADR-028) and the bound `gemma-2-2b-it` was measured in Sprint 17 (ADR-031), then re-measured across two preamble iterations in ADR-032 (tool selection 9/11 → 8/11; the `"null"`-string refusal defect is prompt-resistant and points at the decode shape; amended 2026-09-15 — iteration 3's 5/11 regression report survived and is committed, iteration 4 was run three times and the committed run2/run3 pair is deterministic while run1 (6/11) diverged, and run1 shows the model CAN emit the true JSON-null literal; **amended 2026-09-16, ADR-033 — the decode-shape fix shipped (grammar iteration 2): the string `"null"` is no longer a decodable token sequence, giving 11/11 tool selection and 13/13 L5 acceptance across four committed runs, with the prompt returning to iteration 2 because iteration 4's sentence measured inert; the residual is refusal *behaviour* — the model now declines by choosing a legal-but-wrong tool — not encoding**; **amended 2026-09-17, ADR-034 — the refusal family was widened from 2 rows to 8 and refusal is now *scored* rather than observed (a declared `HONEST_NULL`/`CLARIFY_GATED` expectation per row, and a write/read split of the substitution by the frozen catalog's `ExecutionSemantics`), on a row set that became a versioned axis of its own (`EVAL_SET_VERSION`, filename `_set<V>`, 20 rows); the behavioural prompt clause was measured and **NOT shipped** — the non-executing share stayed 0/8 in every arm, so prompt text is now a refuted mechanism for refusal behaviour and the remaining lever is the model**; **amended 2026-09-20, ADR-047 — the baseline was re-measured at the current code state because rung 27's D9 wrong-write guard landed after the last report and the harness drives the real `IntentValidator`: parsed 20/20, toolSelection 12/12, `SUBSTITUTED_WRITE` 5 → **1**, `REJECTED_AT_L5` 2 → **7**, and `refusalScored.met` **0/8 either way** — the guard measurably converts executing substitutions into fail-closed rejections but cannot make the model *decline*; the SFT/data track (notebooks, `tools/notebooks/`) is prepared under a pre-stated ship rule with its measurement deferred to a Colab GPU run**) — see `MODEL_SELECTION_SCORECARD.md`; structured-output / capability-awareness campaigns and env B/D are outstanding (this table is the Sprint-9 classification, kept as written) |
 | §12 LangGraph on-device feasibility | HARDWARE/APP DEPENDENT | runtime footprint, ARM64, packaging |
 | §13 ASR evaluation (incl. noise conditions) | MODEL BENCHMARK + DATA REQUIRED | no ASR engine; no cabin-noise audio |
 | §14 Roman Urdu SLM-level semantic evaluation | **PARTIALLY CLOSED — per-register parse/tool rates now measured on the bound model**; the full §14 semantic campaign remains MODEL BENCHMARK REQUIRED | the SLM exists since Sprint 15; Sprint 17 measured ROMAN_UR 3/3, UR_SCRIPT 3/3, MIXED 2/2 parse rates on the 13-row set, and ADR-034 re-measured them on the 20-row set — **EN 10/10, ROMAN_UR 4/4, UR_SCRIPT 4/4, MIXED 2/2** in run 1, with UR_SCRIPT 3/4 in run 2 on one transport transient (see `MODEL_SELECTION_SCORECARD.md`) — those are smoke-level register checks, not a §14 semantic evaluation. Note the widened set adds **no MIXED refusal row**, so it still cannot resolve MIXED refusal behaviour |

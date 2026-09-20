@@ -446,3 +446,47 @@ cell stays **OPEN — MODEL BENCHMARK**.
   closes its routing/refusal gap, which is exactly what the planned SFT track would test, with
   the dataset prep being model-agnostic and the base model a notebook parameter); and the
   latency numbers are host-CPU figures, not device figures.
+
+## Baseline re-measured at the current code state (2026-09-20, ADR-047 D2): the wrong-write guard's measured contribution
+
+- **Why a re-run at all:** the last committed baseline (`…_set3_run2.json`, 2026-09-17) predates
+  rung 27's D9 wrong-write guard — the deterministic L5 layer now checks the RAW UTTERANCE before
+  tool resolution (a known unsupported vehicle domain REJECTS a model-substituted legal tool).
+  The eval harness drives the real `IntentValidator`, so the old row no longer describes the
+  system under test. ADR-047 D2 pre-stated the re-run before any number existed.
+- **Report:** `slm_eval_gemma-2-2b-it_2026-09-20_iter2_grammar2_set3_run3.json` — identical
+  configuration to run2 (preamble iter 2, grammar iter 2, set 3, greedy, same llama-server build
+  and GGUF quantization), run on the same host.
+- **The delta (run2 → run3):**
+
+  | Metric | run2 (pre-guard, 09-17) | run3 (post-guard, 09-20) | Δ |
+  |---|---|---|---|
+  | parsed / rejected / provider failures | 19 / 0 / 1 | **20 / 0 / 0** | +1 parsed |
+  | toolSelection correct (of 12) | 11 | **12** | +1 |
+  | `SUBSTITUTED_WRITE` (refusal family) | 5 | **1** | **−4** |
+  | `REJECTED_AT_L5` (refusal family) | 2 | **7** | +5 |
+  | `refusalScored.met` (of 8) | 0 | **0** | unchanged |
+  | L5 accepted (all rows) | 17 | 12 | −5 (rejections moved here, fail-closed) |
+  | latency p50 / max (ms) | 19,275 / 25,060 | 23,446 / 26,793 | slower host conditions |
+
+- **What the guard measurably did:** four of the five executing substitutions became
+  `REJECTED_AT_L5` — the model still *chooses* a wrong tool on unsupported requests, but the
+  deterministic layer now refuses the write instead of confirming it. The refusal family's
+  non-executing share rose from 2/8 to 7/8 by fail-closed rejection, not by model behaviour.
+  **The declared-refusal floor stayed 0/8**: not one row moved to `HONEST_NULL`/`CLARIFY_GATED`.
+  That is exactly the split ADR-047 D2 pre-stated: the guard changes what happens *after* the
+  model answers; it cannot make the model *decline*.
+- **The one remaining `SUBSTITUTED_WRITE`** is `ur-ambiguous-1` ("کچھ ٹھنڈا کر دو" — "make
+  something cold"): it routes to `set_hvac_temperature`, a *supported* domain, so the
+  known-unsupported-domain guard correctly does not fire, and the ambiguity is not declared by
+  the model (`ambiguityState: RESOLVED`, `CONFIRM_RESULT`). A substitution on a supported domain
+  is indistinguishable from a legitimate route without the model declaring the ambiguity — which
+  is the model lever this rung's SFT track aims at.
+- **Consequences recorded for ADR-047's pre-stated rule:** condition 2's floor ("≥ 11/12") was
+  written against run2's 11; the re-measured baseline is 12, so the no-regression *intent* reads
+  12 — the amendment records the stricter reading before any candidate exists. Condition 4
+  (zero `SUBSTITUTED_WRITE`) now has baseline 1, not 5: the candidate must still reach 0.
+- **Latency note:** run3 is ~21% slower at p50 than run2. The host ran with the model pinned
+  (`--load-mode mlock`) and a 1024-token context; the difference is host conditions, not a code
+  path — the candidate measurement runs on this same host, so the comparison stays internally
+  fair. Not a device figure, not a regression claim.
