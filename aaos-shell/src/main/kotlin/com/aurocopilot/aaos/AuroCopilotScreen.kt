@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,8 +33,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.aaos.ui.theme.ChromeLanguage
+import com.aurocopilot.aaos.ui.theme.TurnDirection
 import com.aurocopilot.aaos.ui.theme.layoutDirectionFor
 import com.aurocopilot.aaos.ui.theme.textDirectionFor
 import com.aurocopilot.domain.Language
@@ -112,6 +119,18 @@ internal fun AuroCopilotScreen(
     onDismissTurnFailure: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
+
+    // P5 (ADR-055): one submit path for the button AND the IME action, and the controls
+    // are disabled while a turn is in flight — a second press during a 20-second model
+    // leg is not a faster answer, it is a queued turn the driver cannot see (P4's phase
+    // is what makes this state knowable).
+    val submitEnabled = submitEnabledFor(turnPhase)
+    fun sendInput() {
+        if (input.isNotBlank()) {
+            onSend(input.trim())
+            input = ""
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
 
@@ -264,6 +283,7 @@ internal fun AuroCopilotScreen(
             val micDescription = labelText(LabelSpec(R.string.shell_a11y_mic))
             Button(
                 onClick = onPushToTalk,
+                enabled = submitEnabled,
                 modifier = Modifier
                     .heightIn(min = 76.dp)
                     .semantics { contentDescription = micDescription },
@@ -276,15 +296,16 @@ internal fun AuroCopilotScreen(
                 modifier = Modifier.weight(1f),
                 label = { Text(labelText(LabelSpec(R.string.shell_input_hint))) },
                 singleLine = true,
+                // P5 (ADR-055): Enter SUBMITS, matching the button — a keyboard whose
+                // action did nothing was a dead control the mic row did not explain.
+                enabled = submitEnabled,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { sendInput() }),
             )
             val sendDescription = labelText(LabelSpec(R.string.shell_a11y_send))
             Button(
-                onClick = {
-                    if (input.isNotBlank()) {
-                        onSend(input.trim())
-                        input = ""
-                    }
-                },
+                onClick = { sendInput() },
+                enabled = submitEnabled,
                 modifier = Modifier
                     .padding(top = 4.dp)
                     .heightIn(min = 76.dp)
@@ -364,7 +385,13 @@ private fun TurnReply(reply: UiReply) {
     val text: @Composable () -> Unit = {
         Text(
             reply.text,
-            style = MaterialTheme.typography.bodyLarge,
+            // P5 (ADR-055): the AUTO path (a MIXED reply) declares TextDirection.Content —
+            // the paragraph's own first strong character resolves the base direction, and
+            // opposite-script runs take the Unicode bidi algorithm. This IMPLEMENTS the
+            // decision ADR-049 D4 recorded ("let the text declare its own direction"); the
+            // override-to-LTR alternative was its recorded rejection, not its implementation.
+            style = MaterialTheme.typography.bodyLarge
+                .merge(replyTextStyle(textDirectionFor(reply.language))),
             // P3 (ADR-050): a test tag, because the direction proof needs a handle on the REPLY
             // node that does not depend on the reply's WORDING. The wording is a function of the
             // outcome family, and that family is a property of the image's CarService grants — so
@@ -712,6 +739,28 @@ internal fun confirmationPromptLabel(prompt: UiConfirmationPrompt): LabelSpec =
 /** The read-failure wording. The cause is an exception CLASS name, never a message (§22). */
 internal fun memoryErrorLabel(error: UiMemoryError): LabelSpec =
     LabelSpec(R.string.shell_memory_read_failed, listOf(error.cause))
+
+/**
+ * P5 (ADR-055): the reply text style for a turn's direction. Only the AUTO path (MIXED)
+ * overrides anything — `TextDirection.Content` lets each paragraph resolve from its own
+ * first strong character. LTR and RTL already carry an explicit CompositionLocal direction
+ * from [TurnReply]'s provider, so their style stays unspecified rather than double-stating
+ * the direction (two sources of truth for one property).
+ */
+internal fun replyTextStyle(direction: TurnDirection?): TextStyle {
+    val base = TextStyle(textDirection = TextDirection.Unspecified)
+    return when (direction) {
+        null -> base.copy(textDirection = TextDirection.Content)
+        else -> base
+    }
+}
+
+/**
+ * P5 (ADR-055): whether the submit controls accept input. Pure so the JVM can pin the
+ * rule: a turn in flight disables submit — not as decoration, but because the executor's
+ * single-flight discipline means a second press queues behind work the driver cannot see.
+ */
+internal fun submitEnabledFor(phase: UiTurnPhase): Boolean = phase != UiTurnPhase.IN_FLIGHT
 
 /**
  * P4 (ADR-051): the turn-phase surface — progress while work runs, a stated failure when
