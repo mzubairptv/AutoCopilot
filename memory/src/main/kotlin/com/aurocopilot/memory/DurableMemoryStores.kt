@@ -136,6 +136,9 @@ class DurableConversationMemoryStore(
         return removed
     }
 
+    /** P12 (ADR-059): O(1) on the in-memory list — no payload read, no decode. */
+    override fun countAll(): Int = records.size
+
     override fun clear() {
         // Erasure, not a write (class KDoc): a gated write could refuse this and leave the
         // cleared history on disk for the next restart to resurrect.

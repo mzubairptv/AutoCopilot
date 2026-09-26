@@ -136,6 +136,7 @@ class ConversationRecorderTest {
         override fun deleteByTurn(turnId: UUID): Boolean = false
         override fun deleteBySession(sessionId: UUID): Int = 0
         override fun purgeOlderThan(cutoff: Instant): Int = 0
+        override fun countAll(): Int = 0
         override fun clear() = Unit
     }
 }

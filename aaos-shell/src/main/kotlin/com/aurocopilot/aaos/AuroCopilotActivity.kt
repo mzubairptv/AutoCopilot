@@ -836,7 +836,10 @@ class AuroCopilotActivity : ComponentActivity() {
             turns = visibleTurns.toList(),
             lastResult = lastResult,
             persistence = memoryPersistence.snapshot().filterKeys { it in WIRED_SCOPES },
-            storedTurns = g.conversationStore.recentTurns(STORED_TURN_VIEW_LIMIT).size,
+            // P12 (ADR-059): the count comes from the recorder's own accounting instead of
+            // decrypting up to 500 durable payloads on every render — the read was the count's
+            // only consumer, and the decryption cost scaled with history.
+            storedTurns = g.conversationStore.countAll(),
             // §23's audit vocabulary is closed, so a non-fatal memory write failure has no audit
             // class to go to — the recorder exposes it and this surface is where it is disclosed.
             writeFailure = g.conversationRecorder.lastWriteFailure,
@@ -867,14 +870,18 @@ class AuroCopilotActivity : ComponentActivity() {
             MemoryStoreId.VEHICLE_MEMORY,
         )
 
-        /** Cap on the §20 "stored turns" read — the surface shows a count, not an export. */
-        const val STORED_TURN_VIEW_LIMIT = 500
-
         /** The durable-memory directory under the app's private files area (ADR-035 D6). */
         const val MEMORY_DIRECTORY_NAME = "l4-memory"
 
         /** P6 (ADR-056): how much stored history a launch restores — bounded for glanceability. */
         const val HISTORY_RESTORE_LIMIT = 40
+
+        /**
+         * P12 (ADR-059): the restore cap for the recentTurns read at bind — kept for the
+         * restore path; the §20 count no longer reads records at all (see countAll). The old
+         * STORED_TURN_VIEW_LIMIT = 500 is retired with the read that needed it.
+         */
+        const val STORED_TURN_VIEW_LIMIT = 500
 
         /**
          * P7 (ADR-052): the shell's SLM transport. FAKE while the deterministic proofs run;

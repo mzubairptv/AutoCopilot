@@ -82,6 +82,13 @@ interface ConversationMemoryStore {
     /** Deletes turns strictly older than [cutoff] (age-based retention). Returns the count. */
     fun purgeOlderThan(cutoff: Instant): Int
 
+    /**
+     * The number of turns stored, across all sessions. P12 (ADR-059): the §20 "stored turns"
+     * view consumed this as a size-of-recentTurns read, which decrypted the durable payloads
+     * to count them; a count that reads no payloads makes the view O(1) instead of O(history).
+     */
+    fun countAll(): Int
+
     /** Deletes everything (full-scope deletion, Phase 0.4 §20). */
     fun clear()
 }
@@ -116,6 +123,8 @@ class InMemoryConversationMemoryStore : ConversationMemoryStore {
         turns.removeIf { it.timestamp.isBefore(cutoff) }
         return before - turns.size
     }
+
+    override fun countAll(): Int = turns.size
 
     override fun clear() = turns.clear()
 }
