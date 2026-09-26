@@ -77,6 +77,13 @@
 
     <!-- ================================================================== §20 memory control -->
     <string name="shell_memory_title">Memory persistence — what this car may record</string>
+    <!--
+      P3 (ADR-050): the card this opens is COLLAPSED by default. The visible word is a constant
+      noun (the surface it names); the ACTION is spoken instead, via the two a11y resources
+      below, because a contentDescription is the only place "show"/"hide" can be said without
+      the visible label changing under the driver's finger.
+    -->
+    <string name="shell_memory_toggle">Memory</string>
     <string name="shell_memory_clear">Clear stored memory</string>
     <string name="shell_memory_stored_turns">Stored turns: %1$s</string>
     <string name="shell_memory_write_failed">Last turn was not stored (%1$s, %2$s).</string>
@@ -94,5 +101,65 @@
     <string name="shell_scope_preference">Preference memory</string>
     <string name="shell_scope_vehicle">Vehicle memory</string>
     <string name="shell_scope_agentic">Agent checkpoints</string>
+
+    <!-- ================================================================== first run -->
+
+    <!--
+      P3 (ADR-050): the launch surface, naming ONLY what the frozen catalog can actually do.
+
+      Eight tools across three domains (spec §3.1): HVAC read/set-temperature/set-power/set-fan,
+      audio read/set-volume, vehicle read-capabilities/read-state. The eval found that lighting,
+      windows and doors are deliberately ABSENT from the catalog, so a first-run card that promised
+      them would be a promise the tool catalog cannot honour — the driver would ask, get a refusal,
+      and have no way to tell a refusal from a failure. So the absent domains are not named at all,
+      not even as "coming soon": a boundary stated by omission is still a boundary.
+    -->
+    <string name="shell_first_run_title">What this car can do</string>
+    <string name="shell_first_run_climate">Climate — read the setting, set temperature, turn it on or off, set fan speed</string>
+    <string name="shell_first_run_audio">Audio — read the setting, set volume</string>
+    <string name="shell_first_run_vehicle">Vehicle — read capabilities and current state</string>
+
+    <!-- ================================================================== accessibility -->
+
+    <!--
+      P3 (ADR-050): the labels a screen reader speaks. They are separate resources from the visible
+      text on purpose: the visible text is written to be read at a glance (a single word on a
+      button), and what a non-sighted driver needs is the ACTION that button performs.
+    -->
+    <string name="shell_a11y_mic">Start voice input</string>
+    <string name="shell_a11y_send">Send the request</string>
+    <string name="shell_a11y_confirm">Confirm and run the command</string>
+    <string name="shell_a11y_deny">Deny the command</string>
+    <string name="shell_a11y_language_toggle">Switch the interface language</string>
+    <string name="shell_a11y_memory_show">Show memory settings</string>
+    <string name="shell_a11y_memory_hide">Hide memory settings</string>
+
+    <string name="shell_a11y_scope_conversation">Allow recording conversation memory</string>
+    <string name="shell_a11y_scope_preference">Allow recording preference memory</string>
+    <string name="shell_a11y_scope_vehicle">Allow recording vehicle memory</string>
+    <string name="shell_a11y_scope_agentic">Allow recording agent checkpoints</string>
+
+    <!--
+      The verification badge's STATE, as a short stable phrase. The badge's visible text already
+      carries the target and the observed value; what a screen reader needs announced alongside it
+      is the verdict, because "target 22.0, observed 21.5" is not a verdict on its own. These are
+      deliberately NOT the visible strings: a state description is spoken, so it stays short.
+    -->
+    <!--
+      A verdict, like every other entry in this block — NOT a repeat of the visible wording.
+      `shell_verify_none` already reads "no command yet" on screen; a screen reader that then
+      announces "no command yet" has said it twice and added nothing. The spoken channel states
+      the fact the listener actually needs.
+    -->
+    <string name="shell_a11y_state_none">no result to report</string>
+    <string name="shell_a11y_state_verified">verified</string>
+    <string name="shell_a11y_state_caveat">close match, not exact</string>
+    <string name="shell_a11y_state_pending">verification not settled yet</string>
+    <string name="shell_a11y_state_failed">verification failed</string>
+    <string name="shell_a11y_state_unverified">unverified</string>
+    <string name="shell_a11y_state_denied">denied by policy</string>
+    <string name="shell_a11y_state_confirmation">waiting for confirmation</string>
+    <string name="shell_a11y_state_refused">refused</string>
+    <string name="shell_a11y_state_read">value read, no command</string>
 
 </resources>

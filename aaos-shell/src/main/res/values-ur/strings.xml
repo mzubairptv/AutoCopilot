@@ -62,6 +62,7 @@
 
     <!-- ================================================================== §20 memory control -->
     <string name="shell_memory_title">میموری محفوظ کرنا — یہ گاڑی کیا یاد رکھ سکتی ہے</string>
+    <string name="shell_memory_toggle">میموری</string>
     <string name="shell_memory_clear">محفوظ میموری مٹائیں</string>
     <string name="shell_memory_stored_turns">محفوظ ٹرنز: %1$s</string>
     <string name="shell_memory_write_failed">پچھلا ٹرن محفوظ نہیں ہوا (%1$s، %2$s)۔</string>
@@ -73,5 +74,39 @@
     <string name="shell_scope_preference">ترجیحات کی میموری</string>
     <string name="shell_scope_vehicle">گاڑی کی میموری</string>
     <string name="shell_scope_agentic">ایجنٹ چیک پوائنٹس</string>
+
+    <!-- ================================================================== first run -->
+
+    <string name="shell_first_run_title">یہ گاڑی کیا کر سکتی ہے</string>
+    <string name="shell_first_run_climate">کلائمیٹ — موجودہ سیٹنگ پڑھیں، درجہ حرارت مقرر کریں، آن یا آف کریں، پنکھے کی رفتار مقرر کریں</string>
+    <string name="shell_first_run_audio">آڈیو — موجودہ سیٹنگ پڑھیں، آواز مقرر کریں</string>
+    <string name="shell_first_run_vehicle">گاڑی — صلاحیتیں اور موجودہ حالت پڑھیں</string>
+
+    <!-- ================================================================== accessibility -->
+
+    <string name="shell_a11y_mic">آواز کی ان پٹ شروع کریں</string>
+    <string name="shell_a11y_send">درخواست بھیجیں</string>
+    <string name="shell_a11y_confirm">تصدیق کریں اور کمانڈ چلائیں</string>
+    <string name="shell_a11y_deny">کمانڈ مسترد کریں</string>
+    <string name="shell_a11y_language_toggle">انٹرفیس کی زبان تبدیل کریں</string>
+    <string name="shell_a11y_memory_show">میموری کی سیٹنگز دکھائیں</string>
+    <string name="shell_a11y_memory_hide">میموری کی سیٹنگز چھپائیں</string>
+
+    <string name="shell_a11y_scope_conversation">گفتگو کی میموری محفوظ کرنے کی اجازت دیں</string>
+    <string name="shell_a11y_scope_preference">ترجیحات کی میموری محفوظ کرنے کی اجازت دیں</string>
+    <string name="shell_a11y_scope_vehicle">گاڑی کی میموری محفوظ کرنے کی اجازت دیں</string>
+    <string name="shell_a11y_scope_agentic">ایجنٹ چیک پوائنٹس محفوظ کرنے کی اجازت دیں</string>
+
+    <!-- A verdict, not a repeat of the visible wording — see values/strings.xml. -->
+    <string name="shell_a11y_state_none">کوئی نتیجہ نہیں</string>
+    <string name="shell_a11y_state_verified">تصدیق شدہ</string>
+    <string name="shell_a11y_state_caveat">قریبی مماثلت، عین مطابق نہیں</string>
+    <string name="shell_a11y_state_pending">تصدیق ابھی طے نہیں ہوئی</string>
+    <string name="shell_a11y_state_failed">تصدیق ناکام</string>
+    <string name="shell_a11y_state_unverified">غیر تصدیق شدہ</string>
+    <string name="shell_a11y_state_denied">پالیسی کی طرف سے مسترد</string>
+    <string name="shell_a11y_state_confirmation">تصدیق کا انتظار</string>
+    <string name="shell_a11y_state_refused">انکار</string>
+    <string name="shell_a11y_state_read">قدر پڑھی گئی، کوئی کمانڈ نہیں</string>
 
 </resources>

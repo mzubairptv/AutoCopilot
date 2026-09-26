@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  P3 (ADR-050): the adaptive icon's background layer.
+
+  A vector, not a bitmap: the audit found the app declared NO icon at all, and the honest fix for
+  a missing icon is not to commit a PNG someone has to regenerate at six densities. Vector-only
+  also means the launcher icon cannot drift from the palette (ui/theme/Color.kt) without someone
+  editing this file on purpose.
+
+  Fills the full 108x108 viewport on purpose: an adaptive icon's background is masked by the
+  launcher's shape, so it must have no transparent margin of its own.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#101418"
+        android:pathData="M0,0 h108 v108 h-108 z" />
+
+</vector>

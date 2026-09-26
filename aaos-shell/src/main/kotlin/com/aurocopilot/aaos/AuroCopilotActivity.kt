@@ -91,6 +91,22 @@ class AuroCopilotActivity : ComponentActivity() {
     private var chromeLanguage: ChromeLanguage by mutableStateOf(ChromeLanguage.DEFAULT)
 
     /**
+     * P3 (ADR-050): whether the §20 memory-control card is open.
+     *
+     * It lives here rather than inside the composition for the same reason [micPermission] does:
+     * it is surface state the device proofs drive through an entry the control itself calls, so a
+     * proof can assert the layout in BOTH states without pressing a button (the rung-22
+     * discipline). Its default is CLOSED, and that is a measured decision, not a taste one — with
+     * the card always rendered the conversation list was left 40dp of a 620dp window
+     * (ADR-046 D2's defect, re-measured by this rung's layout guard).
+     *
+     * A display state, not a §20 consent scope: opening the card grants nothing, and every switch
+     * inside it still starts REVOKED. It is deliberately NOT persisted across launches — a card
+     * that remembered being open would restore the very layout the driver dismissed.
+     */
+    private var memoryExpanded: Boolean by mutableStateOf(false)
+
+    /**
      * P2 (ADR-049): where the chrome language is remembered. A `SharedPreferences`-backed store —
      * deliberately not a §20 consent scope, whose stores default to REVOKED and would reset the
      * interface on every launch (see [ChromeLanguageStore]).
@@ -188,6 +204,16 @@ class AuroCopilotActivity : ComponentActivity() {
     internal fun installChromeLanguageStore(store: ChromeLanguageStore) {
         chromeLanguageStore = store
         chromeLanguage = store.read()
+    }
+
+    /**
+     * P3 (ADR-050): opens or closes the §20 memory-control card.
+     *
+     * `internal` for the device proofs, which assert the conversation list's height in both
+     * states through the same entry the control calls.
+     */
+    internal fun toggleMemoryExpanded() {
+        memoryExpanded = !memoryExpanded
     }
 
     /**
@@ -374,6 +400,8 @@ class AuroCopilotActivity : ComponentActivity() {
                         state = screenState,
                         chromeLanguage = chromeLanguage,
                         onToggleChromeLanguage = { toggleChromeLanguage() },
+                        memoryExpanded = memoryExpanded,
+                        onToggleMemoryExpanded = { toggleMemoryExpanded() },
                         onSend = { text -> submitUtterance(text) },
                         onPushToTalk = { onMicPressed() },
                         pushToTalkStatusLabel = pushToTalkStatusLabel,

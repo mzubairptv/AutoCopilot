@@ -293,7 +293,24 @@ class CommandTurnProcessor(
                 model.generate(pack)
             }
             conversationManager.attachIntent(turn.turnId, intent.intentId)
-            route(intent, language, turn.turnId)
+            // Register resolution, second arm (ADR-020 D1; spec §10 `utteranceLanguage`):
+            // the caller's register wins when it supplied one (voice LangID), and otherwise the
+            // register the MODEL itself decoded rides the reply. The frozen text is explicit that
+            // null is "never coerced to EN" — before this arm existed the shell's text path passed
+            // no language at all, so `Intent.language` (already decoded and validated at
+            // domain Intent.kt:141) was dropped on the floor and every typed turn was answered in
+            // English however it was typed.
+            //
+            // Deliberately NOT read from a REJECTED/UNPARSED intent: see TurnResponder.registerOf
+            // — a rejected intent's language is filler and stays untrusted. Only a VALIDATED
+            // decode's register is adopted here, which is the distinction the responder's KDoc
+            // names and this arm now actually enforces.
+            val replyLanguage = language ?: intent.language.takeIf {
+                intent.state != IntentState.REJECTED &&
+                    intent.state != IntentState.INVALID &&
+                    intent.state != IntentState.UNPARSED
+            }
+            route(intent, replyLanguage, turn.turnId)
         } catch (e: SlmProviderException) {
             // §23 MODEL_FAILURE (ADR-021 D2): the provider's closed error type is the
             // event's errorType; the turn completes so the lifecycle never leaks an open

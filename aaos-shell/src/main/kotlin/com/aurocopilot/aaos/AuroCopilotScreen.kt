@@ -26,6 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.aaos.ui.theme.ChromeLanguage
 import com.aurocopilot.aaos.ui.theme.layoutDirectionFor
@@ -43,6 +47,36 @@ import com.aurocopilot.ui.UiScreenState
 import com.aurocopilot.ui.UiPushToTalkOutcome
 
 /**
+ * P3 (ADR-050): the conversation list's test tag.
+ *
+ * The layout regression guard asserts this list's rendered HEIGHT, and it must be able to do that
+ * when the list is EMPTY — which is the launch state, and the state rung 27 measured at zero
+ * height. Matching on text would make the guard unable to measure the very case it exists for.
+ */
+internal const val CONVERSATION_LIST_TEST_TAG = "conversation-list"
+
+/**
+ * P3 (ADR-050): the turn REPLY's test tag.
+ *
+ * The direction proof asserts a reply node's `layoutDirection`, and matching that node by its TEXT
+ * ties the assertion to the reply's wording — which is a function of the outcome family, which is a
+ * property of the image's CarService grants. A tag keeps the assertion about how text LAYS OUT,
+ * which is what the rung is actually about.
+ */
+internal const val TURN_REPLY_TEST_TAG = "turn-reply"
+
+/**
+ * P3 (ADR-050): the turn UTTERANCE's test tag.
+ *
+ * Paired with [TURN_REPLY_TEST_TAG]: the utterance node is what a proof asserts when it needs to
+ * know "this turn composed", and the reply node is what it asserts when it needs to know "how the
+ * answer laid out". Matching either by text is unsafe on this surface — the `» ` prefix resource
+ * loses its trailing space to the resource parser, and a substring like "yes" collides with prompt
+ * prose. A tag names the node, not its current wording.
+ */
+internal const val TURN_UTTERANCE_TEST_TAG = "turn-utterance"
+
+/**
  * Sprint 16 (ADR-029 D4): the Compose-for-Automotive shell — deliberately THIN. AAOS
  * constraints honored: glanceable cards, large touch target (~76dp button height),
  * minimal text, and the driver-facing content is the conversation plus the verification
@@ -57,6 +91,8 @@ internal fun AuroCopilotScreen(
     state: UiScreenState?,
     chromeLanguage: ChromeLanguage,
     onToggleChromeLanguage: () -> Unit,
+    memoryExpanded: Boolean,
+    onToggleMemoryExpanded: () -> Unit,
     onSend: (String) -> Unit,
     onPushToTalk: () -> Unit,
     pushToTalkStatusLabel: LabelSpec?,
@@ -122,15 +158,31 @@ internal fun AuroCopilotScreen(
         }
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            // P3 (ADR-050): a test tag, because the layout regression guard asserts this list's
+            // HEIGHT — and there is no text to match on when the list is empty, which is exactly
+            // the state the guard has to be able to measure.
+            modifier = Modifier.weight(1f).fillMaxWidth().testTag(CONVERSATION_LIST_TEST_TAG),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // P3 (ADR-050): the launch surface lives in the conversation slot — see [FirstRunCard]
+            // for why it is here rather than below the input row.
+            if (state?.conversation.isNullOrEmpty()) {
+                item { FirstRunCard() }
+            }
             items(state?.conversation ?: emptyList()) { turn ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp)) {
+                        // P3 (ADR-050): the utterance node carries a tag so a device proof can
+                        // assert "this turn's card is on the surface, and it is displayed" without
+                        // matching on the utterance's TEXT. Text matching was the source of two
+                        // false markers on this rung: the `» ` prefix resource loses its trailing
+                        // space to the resource parser (so `»yes` renders, not `» yes`), and a
+                        // bare substring like "yes" also matches prompt prose in a reply. A tag
+                        // identifies the node the assertion is about, and nothing else.
                         Text(
                             labelText(LabelSpec(R.string.shell_utterance_prefix)) + turn.utterance,
                             style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.testTag(TURN_UTTERANCE_TEST_TAG),
                         )
                         TurnReply(turn.reply)
                     }
@@ -189,9 +241,14 @@ internal fun AuroCopilotScreen(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // P3 (ADR-050): the spoken label is the ACTION, not the visible word — "Mic" tells a
+            // screen-reader user what the button is called, not what pressing it does.
+            val micDescription = labelText(LabelSpec(R.string.shell_a11y_mic))
             Button(
                 onClick = onPushToTalk,
-                modifier = Modifier.heightIn(min = 76.dp),
+                modifier = Modifier
+                    .heightIn(min = 76.dp)
+                    .semantics { contentDescription = micDescription },
             ) {
                 Text(labelText(LabelSpec(R.string.shell_mic)))
             }
@@ -202,6 +259,7 @@ internal fun AuroCopilotScreen(
                 label = { Text(labelText(LabelSpec(R.string.shell_input_hint))) },
                 singleLine = true,
             )
+            val sendDescription = labelText(LabelSpec(R.string.shell_a11y_send))
             Button(
                 onClick = {
                     if (input.isNotBlank()) {
@@ -209,16 +267,22 @@ internal fun AuroCopilotScreen(
                         input = ""
                     }
                 },
-                modifier = Modifier.padding(top = 4.dp).heightIn(min = 76.dp),
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .heightIn(min = 76.dp)
+                    .semantics { contentDescription = sendDescription },
             ) {
                 Text(labelText(LabelSpec(R.string.shell_send)))
             }
             // P2 (ADR-049): the chrome-language toggle. It names the language it switches TO,
             // in that language's own script — the one convention that works when the driver
             // cannot read the language they are currently in.
+            val languageDescription = labelText(LabelSpec(R.string.shell_a11y_language_toggle))
             Button(
                 onClick = onToggleChromeLanguage,
-                modifier = Modifier.heightIn(min = 76.dp),
+                modifier = Modifier
+                    .heightIn(min = 76.dp)
+                    .semantics { contentDescription = languageDescription },
             ) {
                 Text(
                     labelText(
@@ -230,15 +294,40 @@ internal fun AuroCopilotScreen(
                     ),
                 )
             }
+            // P3 (ADR-050): the memory surface's OPEN control.
+            //
+            // It lives in this row, and the card it opens is COLLAPSED by default, because the
+            // device proof MEASURED what the alternative costs: with the card always on screen
+            // the conversation list was left 40dp of a 620dp window (ADR-046 D2's defect, still
+            // live when this rung measured it). The card is a control surface the driver opens
+            // deliberately, not a dashboard that is always present, so it trades list height for
+            // itself only when asked for — and the row already pays the 76dp this control needs.
+            val memoryDescription = labelText(memoryToggleA11yLabel(memoryExpanded))
+            Button(
+                onClick = onToggleMemoryExpanded,
+                modifier = Modifier
+                    .heightIn(min = 76.dp)
+                    .semantics { contentDescription = memoryDescription },
+            ) {
+                Text(labelText(LabelSpec(R.string.shell_memory_toggle)))
+            }
         }
 
-        MemoryControlSection(
-            scopes = state?.memoryPersistence ?: emptyList(),
-            storedTurns = state?.storedTurns ?: 0,
-            writeFailure = state?.memoryWriteFailure,
-            onToggle = onTogglePersistence,
-            onClear = onClearConversation,
-        )
+        // P3 (ADR-050): rendered only when the driver opened it — see the toggle above.
+        //
+        // The write-failure disclosure does NOT live only here: [MemoryErrorSurface] renders the
+        // "last turn was not stored" line whenever a write failed, and it is never collapsed. So
+        // collapsing this card cannot hide a broken store from the driver, which is the one thing
+        // ADR-037 requires this surface to guarantee.
+        if (memoryExpanded) {
+            MemoryControlSection(
+                scopes = state?.memoryPersistence ?: emptyList(),
+                storedTurns = state?.storedTurns ?: 0,
+                writeFailure = state?.memoryWriteFailure,
+                onToggle = onTogglePersistence,
+                onClear = onClearConversation,
+            )
+        }
     }
 }
 
@@ -258,7 +347,12 @@ private fun TurnReply(reply: UiReply) {
         Text(
             reply.text,
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(top = 4.dp),
+            // P3 (ADR-050): a test tag, because the direction proof needs a handle on the REPLY
+            // node that does not depend on the reply's WORDING. The wording is a function of the
+            // outcome family, and that family is a property of the image's CarService grants — so
+            // matching on text made the direction assertion depend on which replies this AVD can
+            // produce rather than on how the text lays out. The tag makes it independent.
+            modifier = Modifier.padding(top = 4.dp).testTag(TURN_REPLY_TEST_TAG),
         )
     }
     if (direction == null) {
@@ -338,9 +432,14 @@ private fun MemoryControlSection(
                             labelText(scopeLabel(scope.store)),
                             style = MaterialTheme.typography.bodyMedium,
                         )
+                        // P3 (ADR-050): a bare `Switch` has no label, so a screen reader announces
+                        // an unlabelled toggle and the driver cannot tell which scope they are
+                        // about to grant. The description names the ACTION for that store.
+                        val scopeDescription = labelText(scopeA11yLabel(scope.store))
                         Switch(
                             checked = scope.allowed,
                             onCheckedChange = { allowed -> onToggle(scope.store, allowed) },
+                            modifier = Modifier.semantics { contentDescription = scopeDescription },
                         )
                     }
                 }
@@ -414,19 +513,31 @@ private fun ConfirmationControls(
                 labelText(confirmationPromptLabel(prompt)),
                 style = MaterialTheme.typography.titleSmall,
             )
+            // P3 (ADR-050): "Yes"/"No" read in isolation say nothing about what is being answered,
+            // so the spoken labels name the consequence — and they are the SAME consequence the
+            // visible prompt states, never a stronger one: these buttons still only submit the
+            // answer word through the one §13.2 authority.
+            val confirmDescription = labelText(LabelSpec(R.string.shell_a11y_confirm))
+            val denyDescription = labelText(LabelSpec(R.string.shell_a11y_deny))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Button(
                     onClick = onConfirm,
-                    modifier = Modifier.weight(1f).heightIn(min = 76.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 76.dp)
+                        .semantics { contentDescription = confirmDescription },
                 ) {
                     Text(labelText(LabelSpec(R.string.shell_confirm_yes)))
                 }
                 Button(
                     onClick = onDeny,
-                    modifier = Modifier.weight(1f).heightIn(min = 76.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 76.dp)
+                        .semantics { contentDescription = denyDescription },
                 ) {
                     Text(labelText(LabelSpec(R.string.shell_confirm_no)))
                 }
@@ -449,6 +560,81 @@ internal fun scopeLabel(store: MemoryStoreId): LabelSpec = when (store) {
     MemoryStoreId.PREFERENCE -> LabelSpec(R.string.shell_scope_preference)
     MemoryStoreId.VEHICLE_MEMORY -> LabelSpec(R.string.shell_scope_vehicle)
     MemoryStoreId.AGENTIC_CHECKPOINT -> LabelSpec(R.string.shell_scope_agentic)
+}
+
+/**
+ * P3 (ADR-050): the memory surface's open/close control, as a SPOKEN label.
+ *
+ * The visible word on the control is a constant noun ("Memory") while this changes with the state,
+ * and the split is deliberate: the noun names the surface, which is what a driver scanning the row
+ * needs; the action ("show"/"hide") is what a listener needs, and a `contentDescription` is the
+ * only place it can be said without the visible label changing under the driver's finger.
+ *
+ * It is a pure function of the boolean for the usual reason — the JVM can assert both states
+ * without a UI harness, and a missing state would be a compile error rather than a silent one.
+ */
+internal fun memoryToggleA11yLabel(expanded: Boolean): LabelSpec =
+    LabelSpec(
+        if (expanded) R.string.shell_a11y_memory_hide else R.string.shell_a11y_memory_show,
+    )
+
+/**
+ * P3 (ADR-050): the §20 switch's spoken label.
+ *
+ * The switch has a visible name beside it, but nothing ASSOCIATES the two — Compose's `Switch` is
+ * a bare toggle, so a screen reader announces an unlabelled switch and the driver has to guess
+ * which scope they are about to grant. The spoken text names the ACTION ("allow recording …")
+ * rather than repeating the visible noun, because that is what the control does.
+ */
+internal fun scopeA11yLabel(store: MemoryStoreId): LabelSpec = when (store) {
+    MemoryStoreId.CONVERSATION -> LabelSpec(R.string.shell_a11y_scope_conversation)
+    MemoryStoreId.PREFERENCE -> LabelSpec(R.string.shell_a11y_scope_preference)
+    MemoryStoreId.VEHICLE_MEMORY -> LabelSpec(R.string.shell_a11y_scope_vehicle)
+    MemoryStoreId.AGENTIC_CHECKPOINT -> LabelSpec(R.string.shell_a11y_scope_agentic)
+}
+
+/**
+ * P3 (ADR-050): the verification badge's spoken STATE.
+ *
+ * A `stateDescription` is announced alongside the visible text, and it exists here because the
+ * visible badge is not a verdict on its own: "VERIFIED — target 22.0 · observed 21.5" states two
+ * numbers and leaves the listener to work out what they mean. The state description says the
+ * verdict in one short phrase.
+ *
+ * It is deliberately NOT the visible string. The visible label carries the values a driver reads
+ * at a glance; this carries only the classification, because a screen reader reading the whole
+ * badge twice is worse than reading it once with a verdict attached.
+ *
+ * The mapping is exhaustive over the same closed outcome vocabulary as [verificationBadgeLabel],
+ * and it keeps the ADR-017 distinction in a form a listener can act on: `MATCHED` is "verified",
+ * `CLOSE_MATCH` is "close match, not exact" — never the unqualified success phrase.
+ */
+internal fun verificationStateDescription(outcome: UiCommandOutcome?): LabelSpec = when (outcome) {
+    null -> LabelSpec(R.string.shell_a11y_state_none)
+    is UiCommandOutcome.VerifiedOutcome -> when (outcome.state) {
+        VerificationState.MATCHED -> LabelSpec(R.string.shell_a11y_state_verified)
+        VerificationState.CLOSE_MATCH -> LabelSpec(R.string.shell_a11y_state_caveat)
+        // The closed enum is spelled out rather than folded into an `else`, because `else` here
+        // would tell two different lies at once. A listener told "verification failed" for a
+        // PENDING/OBSERVING record is told the outcome is settled when it is not, and TIMEOUT /
+        // MISMATCH / STALE are genuinely distinct causes. Naming every value also means a future
+        // VerificationState is a compile error here rather than a silent reclassification.
+        VerificationState.PENDING,
+        VerificationState.OBSERVING,
+        -> LabelSpec(R.string.shell_a11y_state_pending)
+        VerificationState.TIMEOUT,
+        VerificationState.MISMATCH,
+        VerificationState.STALE,
+        -> LabelSpec(R.string.shell_a11y_state_failed)
+        // UNKNOWN is the closed-enum parse's own escape value (spec §0): it is not a result, it
+        // is the absence of one, so it must not wear the failure wording either.
+        VerificationState.UNKNOWN -> LabelSpec(R.string.shell_a11y_state_unverified)
+    }
+    UiCommandOutcome.UnverifiedOutcome -> LabelSpec(R.string.shell_a11y_state_unverified)
+    UiCommandOutcome.DeniedOutcome -> LabelSpec(R.string.shell_a11y_state_denied)
+    UiCommandOutcome.ConfirmationOutcome -> LabelSpec(R.string.shell_a11y_state_confirmation)
+    UiCommandOutcome.RefusedOutcome -> LabelSpec(R.string.shell_a11y_state_refused)
+    is UiCommandOutcome.ReadOutcome -> LabelSpec(R.string.shell_a11y_state_read)
 }
 
 /**
@@ -558,10 +744,54 @@ private fun VerificationBadge(outcome: UiCommandOutcome?) {
         outcome.verified -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.error
     }
+    // P3 (ADR-050): the verdict, spoken alongside the visible text — see
+    // [verificationStateDescription] for why the two are different strings.
+    val stateDescription = labelText(verificationStateDescription(outcome))
     Text(
         labelText(verificationBadgeLabel(outcome)),
         style = MaterialTheme.typography.labelLarge,
         color = color,
-        modifier = Modifier.padding(bottom = 8.dp),
+        modifier = Modifier
+            .padding(bottom = 8.dp)
+            .semantics { this.stateDescription = stateDescription },
     )
+}
+
+/**
+ * P3 (ADR-050): the launch surface.
+ *
+ * Before this rung the conversation list was simply blank at launch: a driver saw an empty screen,
+ * an input box, and no indication of what the car could do — so the first thing they would try was
+ * whatever came to mind, and the tool catalog's boundaries were discovered by being refused.
+ *
+ * The card names ONLY the eight frozen catalog tools, grouped by domain. It deliberately does not
+ * list the domains the catalog lacks (lighting, windows, doors, sunroof, wipers, seat climate):
+ * naming them even as "not available" would put a promise on screen that the catalog cannot
+ * honour, and the eval already measured that a refusal is what those requests produce.
+ *
+ * It renders INSIDE the conversation slot rather than as new fixed chrome. That is not a detail —
+ * rung 27 measured this list at zero height under fixed chrome (ADR-046 D2), and a launch card
+ * added below the input row would have re-created exactly that defect the moment it was needed.
+ */
+@Composable
+private fun FirstRunCard() {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                labelText(LabelSpec(R.string.shell_first_run_title)),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            listOf(
+                R.string.shell_first_run_climate,
+                R.string.shell_first_run_audio,
+                R.string.shell_first_run_vehicle,
+            ).forEach { id ->
+                Text(
+                    labelText(LabelSpec(id)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+    }
 }

@@ -257,9 +257,21 @@ class TurnResponder(
         TurnResponse(text = pick(templates.getValue(register)), language = register, mode = mode)
 
     /**
-     * §29 register resolution, first arm of the priority chain: the request's own detected
-     * register wins; null (text input without voice metadata) resolves to EN — never coerced
-     * from a REJECTED intent's filler language (see [respondTo]).
+     * §29 register resolution, first arm of the priority chain: the request's own register wins;
+     * `null` falls back to EN.
+     *
+     * WHAT THIS FALLBACK IS AND IS NOT. The frozen rule (ADR-020 D1 / spec §10) is that a
+     * *detected* language is never coerced to EN — a `null` here is not a detected language, it is
+     * the absence of one, so defaulting it is not a coercion of the kind the spec forbids. The
+     * spec's own answer to that absence is the SECOND arm, and it lives one layer up:
+     * `CommandTurnProcessor.runTurn` defaults the register from the decoded `Intent.language`
+     * before calling any responder, so by the time a responder is reached a VALIDATED decode's
+     * register is already in hand and `null` means only "nothing was inferable".
+     *
+     * This method stays a pure default and deliberately does NOT reach for an intent of its own:
+     * a REJECTED/UNPARSED intent's language is filler, and trusting it here would be exactly the
+     * coercion the spec forbids. That is why the second arm is applied at the call site, gated on
+     * the intent's terminal state — not folded into this function.
      */
     private fun registerOf(requestLanguage: Language?): Language {
         if (requestLanguage != null) return requestedRegister(requestLanguage)

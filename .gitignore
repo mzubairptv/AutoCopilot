@@ -32,6 +32,9 @@ build/
 .env.*
 !.env.example
 
+# Agent-host tooling state (Codebuff/Freebuff) — tooling directory, never project evidence
+.freebuff/
+
 # IDE files
 .vscode/
 .idea/

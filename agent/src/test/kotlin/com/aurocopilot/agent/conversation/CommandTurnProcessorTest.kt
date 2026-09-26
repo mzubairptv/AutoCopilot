@@ -7,15 +7,19 @@ import com.aurocopilot.agent.slm.FakeSlmProvider
 import com.aurocopilot.agent.slm.LocalModelProvider
 import com.aurocopilot.agent.slm.PartialToken
 import com.aurocopilot.agent.slm.StructuredGenerationParser
+import com.aurocopilot.domain.AmbiguityState
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
 import com.aurocopilot.domain.CapabilityDataType
 import com.aurocopilot.domain.CapabilityRegistry
 import com.aurocopilot.domain.CapabilitySource
 import com.aurocopilot.domain.CommandOutcome
 import com.aurocopilot.domain.ErrorType
+import com.aurocopilot.domain.Intent
+import com.aurocopilot.domain.IntentState
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.ProtectionLevel
+import com.aurocopilot.domain.ResponseMode
 import com.aurocopilot.domain.SafetyLevel
 import com.aurocopilot.domain.StateStatus
 import com.aurocopilot.domain.Value
@@ -194,6 +198,102 @@ class CommandTurnProcessorTest {
         assertEquals(Language.ROMAN_UR, outcome.response.language)
         assertTrue(outcome.response.text.startsWith("Ho gaya — "))
     }
+
+    // ------------------------------ register resolution, second arm (ADR-050 D8)
+
+    @Test
+    fun `a typed turn with no caller language is answered in the register the model decoded`() {
+        val h = harness(script)
+        val session = h.processor.openSession()
+
+        // EXACTLY the shell's text call: `process(sessionId, text)`, no language argument at
+        // all. Before ADR-050 D8 this answered in EN however the turn was typed, because the
+        // signal the decoder had already produced (`Intent.language`) was dropped between the
+        // decode and the first responder that needed it. This is that defect's pin.
+        val outcome = h.processor.process(session, "temperature 22 pe set kar do")
+
+        assertIs<CommandResult.Verified>(outcome.result)
+        assertEquals(
+            Language.ROMAN_UR,
+            outcome.response.language,
+            "the decoded Intent.language must ride the reply when the caller supplied none",
+        )
+        assertTrue(outcome.response.text.startsWith("Ho gaya — "), outcome.response.text)
+    }
+
+    @Test
+    fun `the caller's register still wins over the decoded one`() {
+        val h = harness(script)
+        val session = h.processor.openSession()
+
+        // The second arm is a FALLBACK, not a new precedence: the envelope below decodes to
+        // ROMAN_UR, and a caller that says EN (a voice turn's LangID) must still get EN. This
+        // is the half a `intent.language ?: language` implementation would get wrong.
+        val outcome = h.processor.process(session, "temperature 22 pe set kar do", Language.EN)
+
+        assertEquals(
+            Language.EN,
+            outcome.response.language,
+            "the caller's register must not be overridden by the decoded intent's",
+        )
+    }
+
+    @Test
+    fun `a rejected decode's language is NOT adopted - the reply falls back to english`() {
+        val h = harness(script, model = languageBearingRejectedModel(Language.ROMAN_UR))
+        val session = h.processor.openSession()
+
+        val outcome = h.processor.process(session, "temperature 22 pe set kar do")
+
+        assertNull(outcome.result, "a rejected intent never executes")
+        assertEquals(
+            Language.EN,
+            outcome.response.language,
+            "a REJECTED decode's language is filler and must never ride the reply (ADR-020 D1)",
+        )
+        assertEquals("That isn't something I can do yet.", outcome.response.text)
+    }
+
+    /**
+     * The shape ADR-050 D8's gate defends against: a decode whose state is one the register
+     * must NOT be read from, carrying a NON-English [language].
+     *
+     * **The current decoder cannot emit this shape, and that is why it needs pinning.**
+     * `SlmOutputDecoder.rejectedIntent` hardcodes `language = Language.EN` as the "inert filler
+     * on a terminal REJECTED intent", so today a rejected decode's language is EN and dropping
+     * the gate would change nothing observable — a defence that would arrive silently. But the
+     * port's own contract ([LocalModelProvider.generate]: "PARSED … or REJECTED") says nothing
+     * about the filler's VALUE, so a provider whose filler is a real register, or a future
+     * decoder that stops filling at all, would hand a rejected utterance an Urdu reply with no
+     * test to notice. The port is the boundary the gate is written against, so the port is where
+     * the assertion is made.
+     */
+    private fun languageBearingRejectedModel(language: Language): LocalModelProvider =
+        object : LocalModelProvider by FakeSlmProvider(
+            script = emptyMap(),
+            idGenerator = ::nextId,
+            clock = clock,
+        ) {
+            override fun generate(prompt: ContextPack): Intent = Intent(
+                schemaVersion = CURRENT_SCHEMA_VERSION,
+                intentId = nextId(),
+                turnId = prompt.turnId,
+                userRequestId = nextId(),
+                intent = "set_hvac_temperature",
+                target = "HVAC",
+                entities = emptyMap(),
+                arguments = emptyMap(),
+                contextRequirements = emptyList(),
+                requestedTool = null,
+                confidence = 0.0f,
+                ambiguityState = AmbiguityState.RESOLVED,
+                responseMode = ResponseMode.CONFIRM_RESULT,
+                rawUtterance = "temperature 22 pe set kar do",
+                language = language,
+                state = IntentState.REJECTED,
+                timestamp = clock(),
+            )
+        }
 
     @Test
     fun `read request binds through the group executor and never mints a command`() {

@@ -1,5 +1,6 @@
 package com.aurocopilot.aaos
 
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -72,6 +73,15 @@ class ChromeLanguageDeviceTest {
      * The turn is driven through `submitUtterance` — the exact entry the Send control calls (the
      * rung-22 discipline: no test presses a button) — with the utterance the demo script maps to a
      * `UR_SCRIPT` reply.
+     *
+     * **P3 (ADR-050) changed what this waits on, and the reason is the same one the layout guard
+     * records.** The original wait was on `"ہو گیا"` — the UR_SCRIPT success prefix — but a success
+     * prefix requires a VERIFIED outcome, and this image's real CarService does not grant this dev
+     * shell the access a `SET` needs. So the wait could never be satisfied here, whatever the
+     * layout did. It now waits on the UTTERANCE (always rendered) and resolves the reply through
+     * [TURN_REPLY_TEST_TAG], which makes the assertion about how text LAYS OUT rather than about
+     * which reply family the image happens to produce. The direction claim is unchanged; only the
+     * handle is.
      */
     @Test(timeout = 90_000)
     fun `an urdu script reply renders right to left under english chrome`() {
@@ -87,12 +97,16 @@ class ChromeLanguageDeviceTest {
         }
 
         composeTestRule.waitUntil(timeoutMillis = 60_000) {
-            composeTestRule.onAllNodesWithText(UR_SCRIPT_REPLY_MARKER, substring = true)
+            composeTestRule.onAllNodesWithText(UR_SCRIPT_UTTERANCE, substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 60_000) {
+            composeTestRule.onAllNodesWithTag(TURN_REPLY_TEST_TAG)
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
         val reply = composeTestRule
-            .onAllNodesWithText(UR_SCRIPT_REPLY_MARKER, substring = true)
+            .onAllNodesWithTag(TURN_REPLY_TEST_TAG)
             .fetchSemanticsNodes()
             .first()
 
@@ -119,8 +133,5 @@ class ChromeLanguageDeviceTest {
 
         /** A `UR_SCRIPT` command the demo script maps to a `UR_SCRIPT` reply (DemoSlmScripts). */
         const val UR_SCRIPT_UTTERANCE = "درجہ حرارت 22 ڈگری کر دو"
-
-        /** The register-adaptive reply's Urdu prefix — enough to identify the reply node. */
-        const val UR_SCRIPT_REPLY_MARKER = "ہو گیا"
     }
 }

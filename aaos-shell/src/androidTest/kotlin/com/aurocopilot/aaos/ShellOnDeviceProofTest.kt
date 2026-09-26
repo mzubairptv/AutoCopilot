@@ -2,7 +2,9 @@ package com.aurocopilot.aaos
 
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -42,14 +44,26 @@ class ShellOnDeviceProofTest {
     val composeTestRule = createAndroidComposeRule<AuroCopilotActivity>()
 
     /**
-     * The §20 persistence control renders at launch, before any turn.
+     * The §20 persistence control renders with every scope revoked, before any turn.
      *
      * This is the specific thing rung 21 could only compile-check. Every scope's switch starts
      * REVOKED (fail-closed), and the stored-turn count is the §20 "view" of what is on disk — so a
-     * RESTART shows its restored count here. At launch on a fresh install it must read zero.
+     * RESTART shows its restored count here. On a fresh install it must read zero.
+     *
+     * **P3 (ADR-050 D5) collapsed this card behind a control in the input row**, because the device
+     * proof measured the conversation list at 40dp with it permanently rendered. So this test now
+     * OPENS the card through `toggleMemoryExpanded()` — the same entry the control itself calls —
+     * before asserting its contents. The change is deliberate and the assertion is unchanged: what
+     * this test exists to prove is that every §20 scope starts REVOKED and the count reads zero, not
+     * that the driver is shown the switches without asking. Asserting it at launch would now be
+     * asserting a surface the driver does not have.
      */
     @Test(timeout = 120_000)
-    fun `the persistence control renders at launch with every scope revoked`() {
+    fun `the persistence control renders with every scope revoked once opened`() {
+        composeTestRule.activityRule.scenario.onActivity { activity ->
+            activity.toggleMemoryExpanded()
+        }
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText(MEMORY_SECTION_TITLE).assertExists()
         composeTestRule.onNodeWithText("Stored turns: 0").assertExists()
         composeTestRule.onNodeWithText("Clear stored memory").assertExists()
@@ -89,25 +103,69 @@ class ShellOnDeviceProofTest {
      * as an expectation and would break on a differently-provisioned image, which is exactly the
      * false-confidence failure mode a device proof exists to avoid. The badge is logged instead, so
      * the transcript records what actually happened.
+     *
+     * **P3 (ADR-050) changed two things about how this is driven, and both are load-bearing:**
+     *
+     *  1. **The text is entered through the field, but the turn is SUBMITTED through
+     *     `submitUtterance`** — the same entry the Send control calls. `performClick()` on the Send
+     *     button became unreliable once P3 added a fourth control (the Memory toggle) to the input
+     *     row: the row now re-lays-out around the extra button and the click landed on a node whose
+     *     position had moved between composition and dispatch. Driving the entry the button calls is
+     *     rung 22's own discipline ("no test presses a button"), and it is the more durable form.
+     *  2. **The wait budget is `DEVICE_TURN_TIMEOUT_MS`, raised to 60s.** 30s was sized for the
+     *     deterministic fake reaching a fast verdict; a real-CarService turn costs several seconds
+     *     of binder round-trips, and the first assertion this test makes is that the turn ARRIVES —
+     *     a budget that expires mid-turn reports a layout symptom for a transport cost.
+     *
+     * What the test asserts is that the turn reached the SURFACE — the utterance AND a reply from the
+     * chain. It does NOT pin the badge, and this KDoc's earlier draft claimed the badge "must leave
+     * its initial state" while the code asserted exactly that. **That assertion was wrong on this
+     * image and is withdrawn.** A turn whose outcome is a CAPABILITY_ERROR routes to
+     * `responder.unsupported` with `result = null`, and the shell's badge is driven by
+     * `refreshScreen(lastResult)` — a null result leaves it at `no command yet`. So on a
+     * non-allowlisted image the badge legitimately does not move, and asserting that it does encodes
+     * this host's permission state as an expectation: the precise false-confidence failure mode the
+     * paragraph above says this test exists to avoid. The badge is now **logged, not asserted**, and
+     * the reply's presence is what proves the chain ran end to end.
      */
     @Test(timeout = 120_000)
     fun `a typed turn reaches the conversation surface on the device`() {
         composeTestRule.onNode(hasSetTextAction()).performTextInput(SCRIPTED_UTTERANCE)
-        composeTestRule.onNodeWithText("Send").performClick()
+        composeTestRule.activityRule.scenario.onActivity { activity ->
+            activity.submitUtterance(SCRIPTED_UTTERANCE)
+        }
 
         composeTestRule.waitUntil(timeoutMillis = DEVICE_TURN_TIMEOUT_MS) {
             composeTestRule
-                .onAllNodesWithText("» $SCRIPTED_UTTERANCE", substring = true)
+                .onAllNodesWithTag(TURN_UTTERANCE_TEST_TAG)
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
 
-        // The utterance renders, and the badge left its initial state — a turn happened end to end
-        // through the production chain on real CarService.
-        composeTestRule.onNodeWithText("» $SCRIPTED_UTTERANCE", substring = true).assertExists()
-        assertTrue(
-            "the badge must have left its no-command-yet state after a turn ran",
-            composeTestRule.onAllNodesWithText("no command yet").fetchSemanticsNodes().isEmpty(),
+        // The utterance renders — this exact turn's card reached the surface.
+        //
+        // Resolved by TAG, and that is now the fourth time on this rung that text matching was the
+        // wrong tool. `onNodeWithText(SCRIPTED_UTTERANCE)` matches TWO nodes here: the input FIELD
+        // still holds the typed text (`performTextInput` above put it there) as well as the
+        // conversation card it produced — so an `assertExists()` on it fails with "expected exactly
+        // 1 node but found 2". The earlier `» $X` form failed for the opposite reason (a space the
+        // resource parser strips). Neither is a property the test wants to depend on: the assertion
+        // is "the turn COMPOSED into the conversation", and the tag names exactly that node.
+        composeTestRule.onNodeWithTag(TURN_UTTERANCE_TEST_TAG).assertExists()
+
+        // ...and the CHAIN completed: a reply node exists beside it. This is the end-to-end fact —
+        // the turn travelled chain → model → respond and came back with something to render, which
+        // is the strongest claim this image can support. WHICH reply family it is stays unpinned.
+        composeTestRule.waitUntil(timeoutMillis = DEVICE_TURN_TIMEOUT_MS) {
+            composeTestRule.onAllNodesWithTag(TURN_REPLY_TEST_TAG).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // The badge is RECORDED rather than asserted — see the KDoc above for why.
+        val badge = composeTestRule.onAllNodesWithText(BADGE_NONE).fetchSemanticsNodes().isNotEmpty()
+        android.util.Log.i(
+            LOG_TAG,
+            "DEVICE_PROOF|TYPED_TURN|utterance_on_surface=true|reply_present=true" +
+                "|badge_at_no_command=$badge",
         )
 
         // The device transcript: what the shell actually rendered after the turn.
@@ -127,10 +185,13 @@ class ShellOnDeviceProofTest {
         const val VEHICLE_SCOPE = "Vehicle memory"
         const val LOG_TAG = "AAOS_SHELL_DEVICE_PROOF"
 
+        /** The badge's no-command wording — logged, never asserted (see the typed-turn KDoc). */
+        const val BADGE_NONE = "no command yet"
+
         /** Present in the shell's bound script (`DemoSlmScripts.standard()`). */
         const val SCRIPTED_UTTERANCE = "set the temperature to 24"
 
         /** Generous: the first turn pays for a real CarService connection attempt. */
-        const val DEVICE_TURN_TIMEOUT_MS = 30_000L
+        const val DEVICE_TURN_TIMEOUT_MS = 60_000L
     }
 }

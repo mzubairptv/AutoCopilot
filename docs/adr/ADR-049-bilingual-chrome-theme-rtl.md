@@ -1,6 +1,12 @@
 # ADR-049: Production-readiness pass P2 — the chrome becomes resources, the theme becomes real, and reading direction becomes two independent questions
 
 - **Status:** Accepted (2026-09-20). **Rung P2 of the production-readiness pass** (ADR-048 … ADR-054).
+- **Amended 2026-09-23 — two count corrections, no decision changed.** The Files section said
+  *"45 keys each"*; the files declare **43** each at `28851ca` (identical key sets — which is what
+  this rung's own guard, rule 2, asserts). D2 said *"the six label functions"* while enumerating
+  **seven** names and omitting `scopeLabel`, which is also a spec-returning function of this commit —
+  **eight** in all. Both errors were arithmetic in the prose, not in the code; every decision below
+  stands as written.
 - **Introduced by:** three findings from the pass's audit, all verified in the tree:
   1. **No `res/` directory at all.** `:aaos-shell/src/main` held only `AndroidManifest.xml` and
      `kotlin/` — no `strings.xml`, so every driver-facing string was a Kotlin literal, and no theme
@@ -53,10 +59,13 @@ to extend the list, not a reason to trust the guard less.
 
 ### D2 — Labels are resource-backed `LabelSpec(id, args)`, and the tests got STRONGER
 
-The six label functions (`verificationBadgeLabel`, `pushToTalkStatusLabel`,
-`confirmationPromptLabel`, `memoryErrorLabel`, `languageIndicatorLabel`, and P1's
-`micStatusLabel`/`micActionLabel`) were tested pure functions returning **English prose**, and their
-tests asserted that prose character for character.
+The label functions (`verificationBadgeLabel`, `pushToTalkStatusLabel`,
+`confirmationPromptLabel`, `memoryErrorLabel`, `languageIndicatorLabel`, `scopeLabel`, and P1's
+`micStatusLabel`/`micActionLabel` — **eight** in all) are this rung's extraction surface.
+**Seven of the eight** were tested pure functions returning **English prose**, and their
+tests asserted that prose character for character; `scopeLabel` was born in this commit already
+returning a spec (it did not exist before it), so it had no prose to migrate and carried no test of
+its own at this commit.
 
 That looked strong and was weak: it pinned wording, which is precisely what a bilingual surface has
 to change, so every one of those tests would have had to be rewritten to notice that a translation
@@ -81,9 +90,10 @@ Two consequences worth naming:
   name of the language" as an argument. A spec's arguments are plain strings, so a name passed as an
   argument could not itself be translated — which is the exact defect this rung removes.
 
-The shell also renders its OWN resource-backed name for each §20 scope rather than displaying
-`UiMemoryScope.label` (`:ui`'s English field, correct for the JVM demo host that also implements
-`UiHost`). Otherwise the surface would have had exactly one string that bypassed the resource path.
+The eighth function, `scopeLabel`, renders its OWN resource-backed name for each §20 scope rather
+than displaying `UiMemoryScope.label` (`:ui`'s English field, correct for the JVM demo host that
+also implements `UiHost`). Otherwise the surface would have had exactly one string that bypassed
+the resource path.
 
 ### D3 — `ChromeLanguage` is a closed two-member set with its own store, and the default is EN
 
@@ -162,12 +172,13 @@ assertion.
 
 ## Files
 
-**`:aaos-shell/src/main/res`** — `values/strings.xml`, `values-ur/strings.xml` (new, 45 keys each),
+**`:aaos-shell/src/main/res`** — `values/strings.xml`, `values-ur/strings.xml` (new, 43 keys each),
 `values/colors.xml`, `values/themes.xml` (new).
 
 **`:aaos-shell/src/main/kotlin`** — `LabelSpec.kt` (new: the spec + the Compose resolver);
 `ui/theme/Color.kt`, `ui/theme/Type.kt`, `ui/theme/Theme.kt`, `ui/theme/ChromeLanguage.kt` (new);
-`AuroCopilotScreen.kt` (every literal replaced; six label functions now return specs; per-turn
+`AuroCopilotScreen.kt` (every literal replaced; the seven prose label functions migrated to specs,
+plus `scopeLabel` born as one — eight returning specs in all; per-turn
 direction; the toggle); `AuroCopilotActivity.kt` (the theme swap, the language state and store, the
 provider, `toggleChromeLanguage`, the store seam); `MicPermission.kt` (P1's labels moved to specs);
 `AndroidManifest.xml` (`@style/Theme.AuroCopilot`, `@string/shell_app_name`).

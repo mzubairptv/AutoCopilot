@@ -1,6 +1,7 @@
 package com.aurocopilot.aaos
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -103,10 +104,18 @@ class ConfirmationPressDeviceTest {
         // ZERO height under the fixed chrome, so the card was never composed. The fix is on the
         // surface (ADR-046 D2); the proof is now the stronger pair — the turn must compose AND
         // be displayed on the driver-facing screen.
+        //
+        // Resolved by TAG, with the count waited on to pin the turn it is about. The previous form
+        // waited on `"yes"` as a substring, which is satisfied by the utterance card, by the
+        // confirmation prose, and by the reply — so it could go green while the card it meant to
+        // prove was absent. The answer is the SECOND turn, so the assertion is on the second
+        // utterance node — and it is made through the matcher API (`assertIsDisplayed`) rather
+        // than by indexing a node list, because a `LazyColumn` composes only what it needs and the
+        // list's node order is not a contract this test should depend on.
         composeTestRule.waitUntil(timeoutMillis = 30_000) {
-            composeTestRule.onAllNodesWithText("» $YES", substring = true).fetchSemanticsNodes().isNotEmpty()
+            composeTestRule.onAllNodesWithTag(TURN_UTTERANCE_TEST_TAG).fetchSemanticsNodes().size >= 2
         }
-        composeTestRule.onNodeWithText("» $YES", substring = true).assertIsDisplayed()
+        composeTestRule.onAllNodesWithTag(TURN_UTTERANCE_TEST_TAG)[1].assertIsDisplayed()
         composeTestRule.onRoot().printToLog(LOG_TAG)
         android.util.Log.i(TAG, "DEVICE_PROOF|CONFIRM_PRESS|accept|badge=$BADGE_VERIFIED_PREFIX")
     }

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  P3 (ADR-050): the adaptive icon's foreground layer.
+
+  The mark is three bars of increasing length — a control/level motif, which is what this product
+  is (an agent that drives vehicle functions and verifies the result), and legible at launcher
+  size where a glyph with interior detail would not be.
+
+  Everything sits inside the central 72x72 of the 108x108 viewport (x/y from 18 to 90) because the
+  launcher may crop the outer ring to ANY shape — a mark that used the full canvas would lose its
+  ends to a circle mask and its corners to a squircle.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#7FC4A8"
+        android:pathData="M30,40 h28 v7 h-28 z" />
+    <path
+        android:fillColor="#7FC4A8"
+        android:pathData="M30,51 h40 v7 h-40 z" />
+    <path
+        android:fillColor="#E0B25C"
+        android:pathData="M30,62 h52 v7 h-52 z" />
+
+</vector>
