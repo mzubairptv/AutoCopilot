@@ -23,6 +23,7 @@ import com.aurocopilot.app.demo.DemoSlmScripts
 import com.aurocopilot.app.engine.AndroidKeystoreKeySource
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.PermissionState
+import com.aurocopilot.domain.ResponseMode
 import com.aurocopilot.memory.MemoryPersistenceSettings
 import com.aurocopilot.memory.MemoryStoreId
 import com.aurocopilot.tooling.CommandResult
@@ -193,6 +194,15 @@ class AuroCopilotActivity : ComponentActivity() {
         val next = if (chromeLanguage == ChromeLanguage.EN) ChromeLanguage.UR else ChromeLanguage.EN
         chromeLanguage = next
         chromeLanguageStore?.write(next)
+        // P6 (ADR-056): the driver's register choice is recorded as an EXPLICIT user
+        // statement — the preference store's provenance enum exists for exactly this, and
+        // this is the store's first production writer. Behind the §20 preference gate at
+        // the byte seam; a refused write is counted by the gate, never fatal here.
+        try {
+            graph?.preferenceMemoryWriter?.recordResponseRegister(next.name)
+        } catch (e: Exception) {
+            // A failed preference record must not break the language toggle itself.
+        }
     }
 
     /**
@@ -398,6 +408,24 @@ class AuroCopilotActivity : ComponentActivity() {
         // module's compile classpath and naming its port here would widen the dependency
         // graph for no benefit. The composition root picks the engine (freeze principle 10).
         bindGraph()
+
+        // P6 (ADR-056): the durable conversation store is the record of past turns — read it
+        // back so a restart does not present as a fresh install. Reads are deliberately NOT
+        // consent-gated (ADR-037 D3: gating reads would cause silent data loss), so the
+        // restored history appears regardless of the current persistence toggles; the
+        // toggles govern WRITES.
+        restoreVisibleHistory()
+        // P6 (ADR-056): the vehicle-memory writer gets its first production observation —
+        // the capability snapshot the graph's registry already consumed at construction.
+        // Behind the §20 gate: a revoked scope refuses the write at the byte seam (counted,
+        // never silent).
+        try {
+            graph?.vehicleMemoryWriter?.recordCapabilitySnapshot(graph?.capabilityRegistry?.all ?: emptyList())
+        } catch (e: Exception) {
+            // A failed observation must not brick the bind — the surface states store failures
+            // through [MemoryErrorSurface], and this writer's failures are the same class.
+            memoryError = UiMemoryError(cause = e.javaClass.simpleName, recoverable = false)
+        }
 
         // Render the control surface BEFORE the first turn, so what the app may record — and
         // how much it already holds — is visible at launch. That launch render is also where
@@ -672,6 +700,53 @@ class AuroCopilotActivity : ComponentActivity() {
         refreshScreen(lastResult = null)
     }
 
+    /**
+     * P6 (ADR-056): seeds the conversation surface from the durable store at bind.
+     *
+     * The store records BOTH speakers per turn (ADR-037 D4), so the pairs the surface wants
+     * (utterance + reply) are recovered by walking the records in order and pairing each
+     * USER record with the ASSISTANT record that follows it — the recorder writes them
+     * adjacently. An unpaired trailing USER record (a crash mid-turn) is dropped: half a
+     * conversation is not a conversation to render.
+     *
+     * Reads are NOT consent-gated (ADR-037 D3), so this restores whatever was stored while
+     * scopes were granted, even if they are revoked now; the toggles govern writes.
+     */
+    private fun restoreVisibleHistory() {
+        val store = graph?.conversationStore ?: return
+        val records = try {
+            store.recentTurns(HISTORY_RESTORE_LIMIT)
+        } catch (e: Exception) {
+            // An unreadable store fails closed at construction (ADR-035 D5), so this catch is
+            // for a failure DURING the read — stated through the same surface, never swallowed.
+            memoryError = UiMemoryError(cause = e.javaClass.simpleName, recoverable = false)
+            return
+        }
+        if (records.isEmpty()) return
+        val pairs = ArrayList<Pair<String, com.aurocopilot.agent.respond.TurnResponse>>()
+        var i = 0
+        while (i < records.size) {
+            val record = records[i]
+            val reply = records.getOrNull(i + 1)
+            if (record.speaker.name == "USER" && reply != null && reply.speaker.name == "ASSISTANT") {
+                val language = runCatching { Language.valueOf(reply.language) }.getOrDefault(Language.EN)
+                pairs += record.text to com.aurocopilot.agent.respond.TurnResponse(
+                    text = reply.text,
+                    language = language,
+                    mode = ResponseMode.CONFIRM_RESULT,
+                )
+                i += 2
+            } else {
+                // An unpaired or unexpected record: skip it rather than render a broken pair.
+                i += 1
+            }
+        }
+        if (pairs.isNotEmpty()) {
+            visibleTurns.clear()
+            visibleTurns.addAll(pairs)
+        }
+    }
+
     /** Re-maps the L1 state from the visible turns + the live §20 control surface. */
     private fun refreshScreen(lastResult: CommandResult?) {
         val g = graph ?: return
@@ -705,6 +780,9 @@ class AuroCopilotActivity : ComponentActivity() {
 
         /** The durable-memory directory under the app's private files area (ADR-035 D6). */
         const val MEMORY_DIRECTORY_NAME = "l4-memory"
+
+        /** P6 (ADR-056): how much stored history a launch restores — bounded for glanceability. */
+        const val HISTORY_RESTORE_LIMIT = 40
 
         /**
          * P1 (ADR-048): the saved-instance key carrying [hasRequestedMicPermission]. It is a

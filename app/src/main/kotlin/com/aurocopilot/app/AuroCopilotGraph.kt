@@ -27,6 +27,8 @@ import com.aurocopilot.app.engine.SafetyBackedMemoryPayloadCodec
 import com.aurocopilot.domain.CapabilityRegistry
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.VehicleAdapter
+import com.aurocopilot.app.memory.PreferenceMemoryWriter
+import com.aurocopilot.app.memory.VehicleMemoryWriter
 import com.aurocopilot.memory.ConsentGatedMemoryStorage
 import com.aurocopilot.memory.ConversationMemoryStore
 import com.aurocopilot.memory.DurableConversationMemoryStore
@@ -306,6 +308,25 @@ class AuroCopilotGraph(
         ids = ids,
     )
 
+    /**
+     * P6 (ADR-056): the production memory writers — the callers ADR-035 D7 recorded as
+     * absent. They are graph METHODS, not exposed ports: the shell may RECORD an observation
+     * or a driver statement through them, but it can never hand the raw stores to a surface
+     * (a §20 scope's mutator stays inside the composition root). Both are consent-gated at
+     * the byte seam by the same [ConsentGatedMemoryStorage] the recorder flows through, so a
+     * revoked scope simply refuses the write (counted, never silent).
+     */
+    val vehicleMemoryWriter = VehicleMemoryWriter(
+        store = vehicleMemoryStore,
+        vehicleScope = VEHICLE_MEMORY_SCOPE,
+        clock = clock,
+    )
+
+    val preferenceMemoryWriter = PreferenceMemoryWriter(
+        store = preferenceStore,
+        clock = clock,
+    )
+
     // ---- L4 knowledge half: corpus + hybrid retrieval (rung 23, ADR-039) ----
     //
     // The embedding provider is FITTED from the corpus text rather than hashed. The previous
@@ -492,6 +513,14 @@ class AuroCopilotGraph(
     )
 
     companion object {
+
+        /**
+         * P6 (ADR-056): the vehicle-memory scope the graph reads and writes. Same literal as
+         * [com.aurocopilot.agent.graph.MultiSourceAgentGraph.DEFAULT_VEHICLE_SCOPE], spelled
+         * here because `:app` should not depend on the graph module's constant for a name its
+         * own writer needs; the two MUST agree and the wiring test pins that.
+         */
+        const val VEHICLE_MEMORY_SCOPE = "default_vehicle"
 
         /**
          * Sprint 21 (ADR-037): erases every stored payload in a durable-memory [directory] — the

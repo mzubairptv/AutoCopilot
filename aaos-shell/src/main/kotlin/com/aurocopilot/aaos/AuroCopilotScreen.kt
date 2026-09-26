@@ -203,6 +203,8 @@ internal fun AuroCopilotScreen(
         ) {
             // P3 (ADR-050): the launch surface lives in the conversation slot — see [FirstRunCard]
             // for why it is here rather than below the input row.
+            // P6 (ADR-056): with restored history this condition is simply false — a returning
+            // driver sees their conversation, not the capability card they have outgrown.
             if (state?.conversation.isNullOrEmpty()) {
                 item { FirstRunCard() }
             }
