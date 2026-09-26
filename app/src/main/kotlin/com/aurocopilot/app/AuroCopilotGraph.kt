@@ -564,6 +564,14 @@ class AuroCopilotGraph(
     fun pushToTalkController(): com.aurocopilot.ui.PushToTalkController =
         com.aurocopilot.app.voice.PushToTalkControllerFactory.controller(voiceSession)
 
+    /**
+     * P8 (ADR-057): the session-backed §13.2 answer path — the shell submits the WORD for a
+     * confirmation raised by a SPOKEN turn; the real pending stays inside the session.
+     */
+    fun voiceAnswerConfirmation(answer: String, language: com.aurocopilot.domain.Language?): com.aurocopilot.ui.UiAnswerOutcome =
+        com.aurocopilot.app.voice.PushToTalkControllerFactory.confirmationAnswerer(voiceSession)
+            .answer(answer, language)
+
     /** The multi-source context graph (scenario 16): vehicle + memory + knowledge. */
     val agentGraph = MultiSourceAgentGraph(
         adapter = adapter,

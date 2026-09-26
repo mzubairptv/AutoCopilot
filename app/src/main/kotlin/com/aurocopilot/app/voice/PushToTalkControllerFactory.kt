@@ -29,7 +29,18 @@ object PushToTalkControllerFactory {
      */
     fun controller(session: VoiceSession): PushToTalkController = PushToTalkController {
         try {
-            kotlinx.coroutines.runBlocking { session.pushToTalk() }.let(::mapOutcome)
+            kotlinx.coroutines.runBlocking { session.pushToTalk() }.let { result ->
+                // P8 (ADR-057): the session's §13.2 pending state rides the outcome so the
+                // shell can render the answerable Yes/No controls for a SPOKEN command —
+                // display-only facts; the token itself never crosses the `:ui` seam.
+                val pending = session.lastPendingConfirmation
+                val pendingLanguage = session.lastPendingLanguage
+                mapOutcome(result).copy(
+                    pendingToolName = pending?.toolName,
+                    pendingArgumentsSummary = pending?.argumentsSummary,
+                    pendingLanguage = pendingLanguage,
+                )
+            }
         } catch (e: VoiceSessionException) {
             // No capture provider bound — the fail-closed ADR-041 D2 posture, surfaced as the
             // seam's fixed-vocabulary label rather than an exception crossing into the shell.
@@ -46,6 +57,18 @@ object PushToTalkControllerFactory {
             UiPushToTalkOutcome(reply = null, utteranceText = null, noSpeech = false, errorLabel = e.javaClass.simpleName)
         }
     }
+
+    /**
+     * P8 (ADR-057): the session-backed §13.2 answer path. The WORD goes through the session's
+     * own pending via `VoiceSession.answerPendingConfirmation` — the real correlation token
+     * and target value never leave the layer the registry put them in.
+     */
+    fun confirmationAnswerer(session: VoiceSession): com.aurocopilot.ui.PushToTalkConfirmationAnswerer =
+        com.aurocopilot.ui.PushToTalkConfirmationAnswerer { answer, language ->
+            kotlinx.coroutines.runBlocking { session.answerPendingConfirmation(answer, language) }.let { outcome ->
+                com.aurocopilot.ui.UiAnswerOutcome(reply = outcome.response)
+            }
+        }
 
     /** Pure mapping from the `:voice` outcome to the `:ui` seam's primitive shape. */
     internal fun mapOutcome(result: InteractionResult): UiPushToTalkOutcome = when (result) {

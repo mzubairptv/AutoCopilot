@@ -365,6 +365,17 @@ class AuroCopilotActivity : ComponentActivity() {
     private var pendingLanguage: Language? = null
 
     /**
+     * P8 (ADR-057): the DISPLAY-ONLY prompt facts of a §13.2 pending raised by a SPOKEN turn.
+     * Deliberately NOT a `PendingConfirmation` — the real token and target value stay inside
+     * the voice session where the registry put them, and the shell's answer path forwards the
+     * WORD through the session-backed authority. The shell can only ASK; it can never submit
+     * an answer for a token it invented (ADR-027's out-of-band rule, held by construction).
+     */
+    private var voicePendingToolName: String? = null
+    private var voicePendingArgumentsSummary: String? = null
+    private var voicePendingLanguage: Language? = null
+
+    /**
      * P4 (ADR-051): the turn-phase state the surface renders — IN_FLIGHT from dispatch to
      * settle, FAILED only for an UNEXPECTED throw outside the chain's closed failure
      * vocabulary (the chain completes its own failures as deterministic replies; those are
@@ -612,6 +623,19 @@ class AuroCopilotActivity : ComponentActivity() {
                 outcome.reply?.let { reply ->
                     visibleTurns += (outcome.utteranceText ?: "(spoken)") to reply
                 }
+                // P8 (ADR-057): a SPOKEN command that asked for confirmation is ANSWERABLE — the
+                // DISPLAY-ONLY prompt facts cross the `:ui` seam (tool + argument summary + the
+                // register), the SAME Yes/No controls render, and the answer travels the SAME
+                // §13.2 authority. Critically, the shell does NOT fabricate a token: the real
+                // correlation id and target value stay in the voice session, and the answer is
+                // submitted through the session-backed answer path below, which forwards the
+                // WORD to `processConfirmation` against the REAL pending the registry holds.
+                // A synthesized PendingConfirmation with a shell-invented token would be an
+                // out-of-band approval route — the exact class of thing §13.2 correlation
+                // exists to prevent (ADR-027).
+                voicePendingToolName = outcome.pendingToolName
+                voicePendingArgumentsSummary = outcome.pendingArgumentsSummary
+                voicePendingLanguage = outcome.pendingLanguage
                 pushToTalkStatusLabel = pushToTalkStatusLabel(outcome)
                 refreshScreen(lastResult = null)
                 turnPhase = UiTurnPhase.IDLE
@@ -664,7 +688,35 @@ class AuroCopilotActivity : ComponentActivity() {
     internal fun answerConfirmation(answer: String) {
         val g = graph ?: return
         val s = session ?: return
-        val awaiting = pending ?: return
+        val awaiting = pending
+        // P8 (ADR-057): a pending raised by a SPOKEN turn has no shell-held token — its
+        // authority lives in the voice session. The answer is forwarded through the session's
+        // OWN processConfirmation against the REAL pending the registry holds; the shell
+        // submits only the WORD. (A text-path pending takes the pre-existing path below.)
+        if (awaiting == null) {
+            if (voicePendingToolName == null) return
+            uiScope.launch {
+                turnPhase = UiTurnPhase.IN_FLIGHT
+                try {
+                    val outcome = withContext(Dispatchers.Default) {
+                        g.voiceAnswerConfirmation(answer, voicePendingLanguage)
+                    }
+                    visibleTurns += answer to outcome.reply
+                    voicePendingToolName = null
+                    voicePendingArgumentsSummary = null
+                    voicePendingLanguage = null
+                    refreshScreen(lastResult = null)
+                    turnPhase = UiTurnPhase.IDLE
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    turnPhase = UiTurnPhase.IDLE
+                    turnFailure = UiTurnFailure(cause = e.javaClass.simpleName)
+                    refreshScreen(lastResult = null)
+                }
+            }
+            return
+        }
         uiScope.launch {
             turnPhase = UiTurnPhase.IN_FLIGHT
             partialTokenCount = 0
@@ -773,7 +825,17 @@ class AuroCopilotActivity : ComponentActivity() {
             // §23's audit vocabulary is closed, so a non-fatal memory write failure has no audit
             // class to go to — the recorder exposes it and this surface is where it is disclosed.
             writeFailure = g.conversationRecorder.lastWriteFailure,
-            pendingConfirmation = pending,
+            pendingConfirmation = pending
+                // P8 (ADR-057): a voice-raised pending renders the SAME display prompt from its
+                // display-only facts — the mapper's prompt carries no correlation id either way.
+                ?: voicePendingToolName?.let { toolName ->
+                    com.aurocopilot.agent.conversation.PendingConfirmation(
+                        correlationId = java.util.UUID(0, 0),
+                        toolName = toolName,
+                        argumentsSummary = voicePendingArgumentsSummary ?: "",
+                        targetValue = com.aurocopilot.domain.Value.StringValue(""),
+                    )
+                },
             memoryError = memoryError,
         )
     }

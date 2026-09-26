@@ -100,6 +100,19 @@ class VoiceSession(
     /** Current lifecycle state (Phase 0.3 §22). */
     val currentState: VoiceSessionState get() = state
 
+    /**
+     * P8 (ADR-057): the §13.2 pending state the LAST voice turn raised, and the register the
+     * turn that asked replied in — read by the push-to-talk seam so a spoken command that
+     * needs confirmation is ANSWERABLE through the one §13.2 authority (the shell submits
+     * the WORD through `processConfirmation`; the token never enters presentation state).
+     * Both are null after a turn that raised none — and the registry's consume-once rule is
+     * what actually retires a consumed token, not these mirrors.
+     */
+    var lastPendingConfirmation: com.aurocopilot.agent.conversation.PendingConfirmation? = null
+        private set
+    var lastPendingLanguage: com.aurocopilot.domain.Language? = null
+        private set
+
     // Active speech bookkeeping (only one speech at a time — the §22 model).
     private var activePlayback: Job? = null
     private var activeSpeech: SpeechOutput? = null
@@ -154,6 +167,42 @@ class VoiceSession(
                 "at the composition root (ADR-041)",
         )
         return interaction(audio = provider.capture(), trigger = trigger)
+    }
+
+    /**
+     * P8 (ADR-057): the §13.2 answer path for a pending raised by a SPOKEN turn. The caller
+     * submits the ANSWER WORD only; the REAL pending — token, target value, correlation id —
+     * stays here, where the registry put it, and the answer drives the delegate's
+     * `processConfirmation` against it. Fail-closed: no pending is held → the answer is
+     * refused (a yes submitted with nothing pending must never execute anything).
+     *
+     * The reply is returned (not spoken): the shell renders it as a conversation turn, which
+     * keeps the confirmation's reply in the SAME surface as every other turn.
+     */
+    suspend fun answerPendingConfirmation(
+        answer: String,
+        language: com.aurocopilot.domain.Language? = lastPendingLanguage,
+    ): VoiceTurnOutcome {
+        val awaiting = lastPendingConfirmation ?: throw VoiceSessionException(
+            "answerPendingConfirmation: no pending confirmation is held — an answer without a " +
+                "pending is refused, never executed (fail closed)",
+        )
+        val outcome = processor.processConfirmation(
+            sessionId = conversationSessionId,
+            text = answer,
+            // The answer is a BUTTON press, not a misheard utterance: confidence 1.0 is the
+            // honest value — the ASR-confidence gate exists to filter misrecognized SPEECH,
+            // and this text never passed through ASR (same reasoning as the text path).
+            confidence = 1.0f,
+            pending = awaiting,
+            language = language,
+        )
+        // The registry's consume-once rule has retired the token (CONFIRM/DENY) or the turn
+        // went down the full-pipeline path (NOT_A_CONFIRMATION) — either way the mirror is
+        // refreshed from the outcome, exactly as `speak` does for a spoken turn.
+        lastPendingConfirmation = outcome.pendingConfirmation
+        lastPendingLanguage = if (outcome.pendingConfirmation != null) outcome.response.language else null
+        return outcome
     }
 
     /**
@@ -276,6 +325,13 @@ class VoiceSession(
         activeTranscript = transcription
         activeReply = outcome.response
         activeTurnId = outcome.turnId
+        // P8 (ADR-057): the §13.2 pending state a voice turn raised — exposed for the shell's
+        // Yes/No controls through the `:ui` seam (the token itself NEVER crosses; the L1
+        // surface can only ask, exactly as the text path's display-only prompt guarantees).
+        // A turn that resolved its own pending (answered, expired, not-a-confirmation) clears
+        // it; the token's consume-once registry stays the one authority.
+        lastPendingConfirmation = outcome.pendingConfirmation
+        lastPendingLanguage = if (outcome.pendingConfirmation != null) outcome.response.language else null
         startPlayback(speech)
         return InteractionResult.Speaking(
             transcript = transcription,

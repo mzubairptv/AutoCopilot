@@ -1,6 +1,7 @@
 package com.aurocopilot.ui
 
 import com.aurocopilot.agent.respond.TurnResponse
+import com.aurocopilot.domain.Language
 
 /**
  * ADR-045: the push-to-talk seam the shell can name.
@@ -31,6 +32,22 @@ fun interface PushToTalkController {
 }
 
 /**
+ * P8 (ADR-057): the §13.2 answer path for a confirmation raised by a SPOKEN turn. The shell
+ * submits the ANSWER WORD only; the implementation drives the session's own REAL pending
+ * through the one `processConfirmation` authority — the shell never holds (and can never
+ * fabricate) the correlation token. Same blocking contract as [beginPushToTalk].
+ */
+fun interface PushToTalkConfirmationAnswerer {
+    fun answer(answer: String, language: Language?): UiAnswerOutcome
+}
+
+/** The outcome of a submitted spoken-confirmation answer: the reply and, when a command ran, its result. */
+data class UiAnswerOutcome(
+    val reply: TurnResponse,
+    val commandResultJson: String? = null,
+)
+
+/**
  * The primitive-shaped outcome of one push-to-talk press.
  *
  * [reply] carries the turn's `TurnResponse` (an `:agent` type `:ui` already exposes) so the
@@ -45,6 +62,16 @@ data class UiPushToTalkOutcome(
     val utteranceText: String?,
     val noSpeech: Boolean,
     val errorLabel: String?,
+    /**
+     * P8 (ADR-057): the §13.2 pending state the turn raised, as the DISPLAY-ONLY prompt facts
+     * (tool + argument summary + the register the asking turn replied in) — never the token.
+     * The shell holds these beside its text-path pending and renders the SAME Yes/No
+     * controls, whose answer still travels the one `processConfirmation` authority. Null
+     * when the turn raised no confirmation.
+     */
+    val pendingToolName: String? = null,
+    val pendingArgumentsSummary: String? = null,
+    val pendingLanguage: Language? = null,
 ) {
     companion object {
         /** The stated failure for a session with no capture provider bound (ADR-041 D2). */
