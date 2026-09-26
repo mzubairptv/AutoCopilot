@@ -24,9 +24,12 @@ import com.aurocopilot.app.engine.AudioTrackPcmFactory
 import com.aurocopilot.app.engine.FanOutSpeaker
 import com.aurocopilot.app.engine.PlatformTtsBinding
 import com.aurocopilot.app.engine.SafetyBackedMemoryPayloadCodec
+import com.aurocopilot.agent.context.DrivingContextSource
 import com.aurocopilot.domain.CapabilityRegistry
 import com.aurocopilot.domain.PermissionState
+import com.aurocopilot.domain.Value
 import com.aurocopilot.domain.VehicleAdapter
+import com.aurocopilot.domain.VehicleAdapterException
 import com.aurocopilot.app.memory.PreferenceMemoryWriter
 import com.aurocopilot.app.memory.VehicleMemoryWriter
 import com.aurocopilot.app.engine.LlamaServerInference
@@ -235,6 +238,12 @@ class AuroCopilotGraph(
      * always had.
      */
     slmBinding: SlmBinding = SlmBinding.FAKE,
+    /**
+     * P10 (ADR-054): an explicit driving-context source override (tests inject their own);
+     * null binds the adapter-speed production source when the vehicle reports the speed
+     * capability, and no source at all otherwise.
+     */
+    drivingContextSource: com.aurocopilot.agent.context.DrivingContextSource? = null,
     /**
      * P7 (ADR-052): the work directory for a factory-only platform-TTS binding (synthesized
      * WAV files are transient and must not land in an arbitrary cwd). Ignored when a full
@@ -466,8 +475,33 @@ class AuroCopilotGraph(
         conversationManager = conversationManager,
         knowledgeSource = RagKnowledgeSourceAdapter(ragOrchestrator),
         preferenceSource = PreferenceUserSourceAdapter(preferenceStore),
+        // P10 (ADR-054): the driving-context seam gains its production source — the speed
+        // read through the adapter's OWN port (no new vehicle surface), fail-closed: any
+        // read failure means NO driving context, never a guessed value.
+        drivingContextSource = drivingContextSource ?: adapterDrivingContext(),
         clock = clock,
     )
+
+    /**
+     * P10 (ADR-054): the production [DrivingContextSource] — one speed read per assemble,
+     * mapped into the spec §9 shape only when the read succeeds. A failure (no such
+     * property on this rung, CarService refusing the read) yields null: context is
+     * ABSENT, never guessed, which is the fail-closed posture the spec requires.
+     */
+    private fun adapterDrivingContext(): com.aurocopilot.agent.context.DrivingContextSource {
+        val capability = capabilityRegistry.find("VEHICLE_SPEED")
+        if (capability == null || !capability.supported || !capability.readable) return DrivingContextSource { null }
+        return DrivingContextSource {
+            try {
+                when (val speed = adapter.getProperty("VEHICLE_SPEED")) {
+                    is Value.NumberValue -> com.aurocopilot.agent.context.DrivingContext(speed = speed, gear = null)
+                    else -> null
+                }
+            } catch (e: VehicleAdapterException) {
+                null
+            }
+        }
+    }
 
     /**
      * Sprint 14 (ADR-027): the §13.2 confirmation closure — the single pending registry

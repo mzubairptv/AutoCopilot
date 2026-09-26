@@ -397,6 +397,21 @@ class AuroCopilotActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // P10 (ADR-054): the crash surface — an uncaught exception is LOGGED (class name +
+        // stack trace; the §22 rule governs what reaches the DRIVER, and logcat is not the
+        // driver) before the platform's own handler runs, so a crash leaves evidence instead
+        // of a silent process death. The default handler still terminates: swallowing
+        // uncaught throws would trade a diagnosable crash for a corrupted half-state.
+        val platformHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            android.util.Log.e(
+                "AAOS_CRASH",
+                "uncaught on ${thread.name}: ${throwable.javaClass.name}",
+                throwable,
+            )
+            platformHandler?.uncaughtException(thread, throwable)
+        }
+
         // P1 (ADR-048): a prior process already asked for the microphone — see
         // [hasRequestedMicPermission] for why this cannot be re-derived from the platform.
         hasRequestedMicPermission = savedInstanceState?.getBoolean(KEY_MIC_REQUESTED) ?: false
