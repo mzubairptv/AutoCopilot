@@ -29,6 +29,9 @@ import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.VehicleAdapter
 import com.aurocopilot.app.memory.PreferenceMemoryWriter
 import com.aurocopilot.app.memory.VehicleMemoryWriter
+import com.aurocopilot.app.engine.LlamaServerInference
+import com.aurocopilot.app.engine.LlamaServerInferenceDeviceCapable
+import com.aurocopilot.app.engine.SlmBinding
 import com.aurocopilot.memory.ConsentGatedMemoryStorage
 import com.aurocopilot.memory.ConversationMemoryStore
 import com.aurocopilot.memory.DurableConversationMemoryStore
@@ -215,6 +218,31 @@ class AuroCopilotGraph(
      */
     platformTts: PlatformTtsBinding? = null,
     /**
+     * P7 (ADR-052): the platform TTS ENGINE factory, when the caller owns an Android Context
+     * but the binding must be constructed here (`PlatformTtsBinding` needs both a factory and
+     * a work directory). The shell passes [com.aurocopilot.app.engine.PlatformTtsBinding] built
+     * from its own Context and cacheDir; JVM rungs pass nothing and keep the fixture.
+     */
+    platformTtsFactory: com.aurocopilot.app.engine.TtsEngineFactory? = null,
+    /**
+     * P7 (ADR-052): which SLM binding the graph runs — the config seam rung 27's failure
+     * demanded. `FAKE` (the default) keeps every deterministic rung exactly as they were;
+     * `LLAMA_SERVER_DEVICE` binds the device-capable transport (no `java.net.http`), which is
+     * the rung-27 finding's fix landing; `LLAMA_SERVER_JVM` is the JVM-host rung's original
+     * transport, kept for the host-run eval harness. A selection WITHOUT the model running is
+     * not an error here — the provider fails closed at the first turn with the structured
+     * AI_ERROR, which is the same posture an opted-in engine that was never started has
+     * always had.
+     */
+    slmBinding: SlmBinding = SlmBinding.FAKE,
+    /**
+     * P7 (ADR-052): the work directory for a factory-only platform-TTS binding (synthesized
+     * WAV files are transient and must not land in an arbitrary cwd). Ignored when a full
+     * [platformTts] binding is supplied. Required-with-factory by the init require below —
+     * a half-specified binding fails at construction, not at the first voiced reply.
+     */
+    platformTtsWorkDirectory: java.nio.file.Path = java.nio.file.Path.of("."),
+    /**
      * Rung 27 (ADR-040 D2/D3 closure): the custody override for the at-rest key — the one half
      * of the at-rest design that was built to be replaceable. Non-null seals the durable
      * directory's payloads under THIS key source instead of [FileKeySource]; the cipher, the
@@ -327,6 +355,12 @@ class AuroCopilotGraph(
         clock = clock,
     )
 
+    // P7 (ADR-052): the resolved platform-TTS binding — the explicit binding wins; when only
+    // a factory is supplied, the work directory comes with it (a caller that owns the Context
+    // owns the directory choice — the graph never invents a path). Null keeps the fixture.
+    private val resolvedPlatformTts: PlatformTtsBinding? = platformTts
+        ?: platformTtsFactory?.let { factory -> PlatformTtsBinding(factory, platformTtsWorkDirectory) }
+
     // ---- L4 knowledge half: corpus + hybrid retrieval (rung 23, ADR-039) ----
     //
     // The embedding provider is FITTED from the corpus text rather than hashed. The previous
@@ -372,6 +406,11 @@ class AuroCopilotGraph(
             "streamingOverride without slmOverride: a streaming transport has no model behind it — " +
                 "bind the engine it mirrors (ADR-042 D2)"
         }
+        // P7 (ADR-052): a factory without a stated work directory is a half-specified binding.
+        require(platformTtsFactory == null || platformTtsWorkDirectory != DEFAULT_TTS_WORK_DIR) {
+            "platformTtsFactory without platformTtsWorkDirectory: synthesized WAV files need a " +
+                "caller-owned transient directory — pass one explicitly (ADR-052)"
+        }
     }
 
     val model: LocalModelProvider = slmOverride
@@ -384,7 +423,29 @@ class AuroCopilotGraph(
                 audit = auditLog,
             )
         }
-        ?: FakeSlmProvider(script = modelScript, idGenerator = ids, clock = clock, audit = auditLog)
+        // P7 (ADR-052): the config seam — an explicit transport selection, then the fake.
+        // The explicit slmOverride still wins over the enum: a caller that named a transport
+        // object named its engine precisely.
+        ?: when (slmBinding) {
+            SlmBinding.FAKE ->
+                FakeSlmProvider(script = modelScript, idGenerator = ids, clock = clock, audit = auditLog)
+            SlmBinding.LLAMA_SERVER_DEVICE ->
+                OnDeviceSlmProvider(
+                    modelHandle = LlamaServerInferenceDeviceCapable(),
+                    streamingHandle = streamingOverride,
+                    idGenerator = ids,
+                    clock = clock,
+                    audit = auditLog,
+                )
+            SlmBinding.LLAMA_SERVER_JVM ->
+                OnDeviceSlmProvider(
+                    modelHandle = LlamaServerInference(),
+                    streamingHandle = streamingOverride,
+                    idGenerator = ids,
+                    clock = clock,
+                    audit = auditLog,
+                )
+        }
 
     // ---- L3 components ----
     val responder = TurnResponder()
@@ -481,7 +542,9 @@ class AuroCopilotGraph(
         // Rung 25 (ADR-041 D5): platform TTS when opted in, the fixture otherwise. A synthesis
         // failure lands on the session's existing §30 path, so a car with no voice for a reply's
         // language shows that reply as TEXT instead of reading Urdu words with an English voice.
-        tts = platformTts?.let { AndroidPlatformTts(it.engineFactory, it.workDirectory) } ?: FakeTtsProvider(),
+        // P7 (ADR-052): the resolved binding, not the raw parameter — the factory-only path
+        // reaches the session through the same ternary.
+        tts = resolvedPlatformTts?.let { AndroidPlatformTts(it.engineFactory, it.workDirectory) } ?: FakeTtsProvider(),
         languageIdentifier = LanguageIdentifier(),
         processor = voiceTurns,
         // A FAN-OUT, not a substitution: the recording sink stays in the chain, so every
@@ -521,6 +584,9 @@ class AuroCopilotGraph(
          * own writer needs; the two MUST agree and the wiring test pins that.
          */
         const val VEHICLE_MEMORY_SCOPE = "default_vehicle"
+
+        /** P7 (ADR-052): the sentinel the init require compares against — never a real cwd. */
+        val DEFAULT_TTS_WORK_DIR: java.nio.file.Path = java.nio.file.Path.of(".")
 
         /**
          * Sprint 21 (ADR-037): erases every stored payload in a durable-memory [directory] — the

@@ -21,6 +21,8 @@ import com.aurocopilot.agent.conversation.PendingConfirmation
 import com.aurocopilot.app.AuroCopilotGraph
 import com.aurocopilot.app.demo.DemoSlmScripts
 import com.aurocopilot.app.engine.AndroidKeystoreKeySource
+import com.aurocopilot.app.engine.SlmBinding
+import com.aurocopilot.app.engine.TextToSpeechEngineFactory
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.ResponseMode
@@ -476,7 +478,12 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     private fun bindGraph() {
         val directory = filesDir.resolve(MEMORY_DIRECTORY_NAME).toPath()
-        val adapter = aaosVehicleAdapterFromContext(this, ShellPermissionState)
+        val adapter = aaosVehicleAdapterFromContext(this, PlatformShellPermissionState(this))
+        // P7 (ADR-052): the device-capable rung — the SLM transport that survives Android
+        // (no java.net.http) and platform TTS built over THIS context. Both are opt-in
+        // seams on the graph; a device without a started llama-server fails closed at the
+        // first turn exactly as the JVM eval rung always has.
+        val ttsFactory = TextToSpeechEngineFactory(this)
         // Rung 27 test seam first (ADR-038 D4): an injected graph IS the graph — no fallback,
         // no custody override of the factory's own choices.
         graphFactoryOverride?.let { injected ->
@@ -489,7 +496,7 @@ class AuroCopilotActivity : ComponentActivity() {
         graph = try {
             AuroCopilotGraph(
                 adapter = adapter,
-                permissions = ShellPermissionState,
+                permissions = PlatformShellPermissionState(this),
                 modelScript = DemoSlmScripts.standard(),
                 memoryDirectory = directory,
                 memoryPersistence = memoryPersistence,
@@ -509,19 +516,27 @@ class AuroCopilotActivity : ComponentActivity() {
                 decodeProgress = { _, partial ->
                     if (!partial.isFinal) partialTokenCount = partial.index + 1
                 },
+                // P7 (ADR-052): platform TTS + the device-capable SLM transport.
+                platformTtsFactory = ttsFactory,
+                platformTtsWorkDirectory = cacheDir.resolve("tts").toPath(),
+                slmBinding = SLM_BINDING,
             )
         } catch (e: Exception) {
             // The class name only: an exception message could carry stored content (Phase 0.5 §22).
             memoryError = UiMemoryError(cause = e.javaClass.simpleName, recoverable = true)
             AuroCopilotGraph(
                 adapter = adapter,
-                permissions = ShellPermissionState,
+                permissions = PlatformShellPermissionState(this),
                 modelScript = DemoSlmScripts.standard(),
                 memoryDirectory = null,
-                memoryPersistence = memoryPersistence,
-                // The capture window survives the memory fallback: a shell that lost its durable
-                // store must not also lose its microphone.
-                pushToTalkHeld = { pushToTalkPressHeld },
+                memoryPersistence = memoryPersistence,            // The capture window survives the memory fallback: a shell that lost its durable
+            // store must not also lose its microphone.
+            pushToTalkHeld = { pushToTalkPressHeld },
+            // P7 (ADR-052): the fallback graph binds the same config seams — a shell that
+            // lost its durable store must not silently lose TTS or the model either.
+            platformTtsFactory = ttsFactory,
+            platformTtsWorkDirectory = cacheDir.resolve("tts").toPath(),
+            slmBinding = SLM_BINDING,
             )
         }
         session = graph?.textTurns?.openSession()
@@ -785,6 +800,13 @@ class AuroCopilotActivity : ComponentActivity() {
         const val HISTORY_RESTORE_LIMIT = 40
 
         /**
+         * P7 (ADR-052): the shell's SLM transport. FAKE while the deterministic proofs run;
+         * the device-capable transport is the production value — a device without the server
+         * fails closed at the turn (stated MODEL_FAILURE), never silently.
+         */
+        val SLM_BINDING = SlmBinding.FAKE
+
+        /**
          * P1 (ADR-048): the saved-instance key carrying [hasRequestedMicPermission]. It is a
          * SAVED key rather than a durable preference on purpose — the flag only has to outlive a
          * configuration change or a process death within one task, and persisting it forever
@@ -835,25 +857,36 @@ internal class MicActionRecorder {
 }
 
 /**
- * On-device permission truth for the emulator dev rung (ADR-029 D4). Deliberately honest:
+ * On-device permission truth. P1 (ADR-048) split the two permission questions apart; P7
+ * (ADR-052) makes the CAR-CAPABILITY half derive from the PLATFORM instead of assuming:
  *
- *  - DANGEROUS capabilities report granted — the manifest declares the car permissions and
- *    CarService re-enforces every property call regardless (defense in depth).
- *  - SIGNATURE_PRIVILEGED reports UNKNOWN, which the frozen fail-closed rule resolves to
- *    NOT grantable — a stock Play-store image does not allowlist this dev shell for
- *    privileged writes (AaosCarConnection's KDoc), so any such denial must surface
- *    honestly through the chain, never be assumed away.
+ *  - a DANGEROUS car permission is granted iff the package actually holds it
+ *    (`checkPermission` on the platform — the same derivation shape the RECORD_AUDIO gate
+ *    uses, because it is the same kind of fact);
+ *  - a NORMAL permission is held by construction (install-time, auto-granted);
+ *  - SIGNATURE_PRIVILEGED reports UNKNOWN (null), which the frozen fail-closed rule resolves
+ *    to NOT grantable — allowlisting is a provisioning fact no runtime query can answer, and
+ *    AaosCarConnection's KDoc records why a stock image answers "no".
  *
- * P1 (ADR-048) — the scope of this stand-in is now stated, and it is NARROWER than it was:
- * `granted()` returning `true` unconditionally covers the CAR-CAPABILITY gate only, and that
- * remains sound because CarService is the real enforcement point for every one of those calls.
- * It was never sound for RECORD_AUDIO, which no platform layer re-enforces: that gate is now
- * REAL and lives in the shell ([MicPermissionState], [AuroCopilotActivity.onMicPressed]) rather
- * than being assumed away here. The two questions are different and are answered in different
- * places — collapsing them into one "permissions" idea is what let the microphone ship with no
- * runtime request at all.
+ * CarService remains the real enforcement point for every property call (defense in depth);
+ * what changed is that the chain's OWN gate no longer asserts a grant the package may not
+ * hold — a denial now surfaces as policy DENIED with a REASON instead of an access error from
+ * CarService the driver cannot distinguish from a broken car.
  */
-private object ShellPermissionState : PermissionState {
-    override fun granted(capabilityId: String): Boolean = true
+private class PlatformShellPermissionState(private val context: android.content.Context) : PermissionState {
+    override fun granted(capabilityId: String): Boolean {
+        val protection = CarPermissionProtection.of(capabilityId) ?: return true
+        return when (protection) {
+            // Install-time: granted by construction on every image this app installs on.
+            CarPermissionProtection.NORMAL -> true
+            // Runtime: derive from the package's actual grant — the honest derivation.
+            CarPermissionProtection.DANGEROUS ->
+                context.checkPermission(capabilityId, android.os.Process.myPid(), android.os.Process.myUid()) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+            // Not runtime-derivable: fail closed to UNKNOWN and let the chain resolve it.
+            CarPermissionProtection.SIGNATURE_PRIVILEGED -> false
+        }
+    }
+
     override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = null
 }
