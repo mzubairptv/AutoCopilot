@@ -162,4 +162,16 @@
     <string name="shell_a11y_state_refused">refused</string>
     <string name="shell_a11y_state_read">value read, no command</string>
 
+    <!-- ================================================================== turn progress -->
+
+    <!--
+      P4 (ADR-051): the turn-phase surface. A turn in flight states WHAT is happening and
+      never a duration promise; a failure outside the chain's closed vocabulary is STATED
+      (class name only, §22) instead of crashing the process — the surface keeps its last
+      state, and the driver keeps a car that still answers the next press.
+    -->
+    <string name="shell_turn_in_flight">Working on your request… %1$s</string>
+    <string name="shell_turn_failed">The request failed unexpectedly (%1$s). Try again.</string>
+    <string name="shell_turn_dismiss">Dismiss the failure notice</string>
+
 </resources>

@@ -70,7 +70,25 @@ class FakeSlmProvider(
         val rawText = scriptedRawText(prompt)
         val tokens = rawText.split(WHITESPACE).filter { it.isNotBlank() }
         tokens.forEachIndexed { index, token ->
-            emit(PartialToken(token = token, index = index, isFinal = index == tokens.lastIndex))
+            if (index == tokens.lastIndex) {
+                // P4 (ADR-051): the FINAL token carries the decoded envelope — the same
+                // provider contract the production twin honours (OnDeviceSlmProvider emits
+                // `decoded` on its final token, ADR-042 D3). Before this fix the fake's
+                // last token carried no envelope, so binding the runTurn decodeProgress
+                // listener (whose streamed leg requires a non-null final envelope) turned
+                // every streamed turn into a provider-defect failure: the mirror seam was
+                // only ever exercised by test doubles that DID honour the contract.
+                emit(
+                    PartialToken(
+                        token = token,
+                        index = index,
+                        isFinal = true,
+                        decoded = decoder.decode(rawText, prompt).intent,
+                    ),
+                )
+            } else {
+                emit(PartialToken(token = token, index = index, isFinal = false))
+            }
         }
     }
 

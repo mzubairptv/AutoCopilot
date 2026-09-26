@@ -44,6 +44,8 @@ import com.aurocopilot.ui.UiMemoryScope
 import com.aurocopilot.ui.UiMemoryWriteFailure
 import com.aurocopilot.ui.UiReply
 import com.aurocopilot.ui.UiScreenState
+import com.aurocopilot.ui.UiTurnFailure
+import com.aurocopilot.ui.UiTurnPhase
 import com.aurocopilot.ui.UiPushToTalkOutcome
 
 /**
@@ -89,6 +91,9 @@ internal const val TURN_UTTERANCE_TEST_TAG = "turn-utterance"
 @Composable
 internal fun AuroCopilotScreen(
     state: UiScreenState?,
+    turnPhase: UiTurnPhase,
+    partialTokenCount: Int,
+    turnFailure: UiTurnFailure?,
     chromeLanguage: ChromeLanguage,
     onToggleChromeLanguage: () -> Unit,
     memoryExpanded: Boolean,
@@ -104,6 +109,7 @@ internal fun AuroCopilotScreen(
     onConfirm: () -> Unit,
     onDeny: () -> Unit,
     onResetMemory: () -> Unit,
+    onDismissTurnFailure: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
 
@@ -126,6 +132,18 @@ internal fun AuroCopilotScreen(
             error = state?.memoryError,
             writeFailure = state?.memoryWriteFailure,
             onResetMemory = onResetMemory,
+        )
+
+        // P4 (ADR-051): the turn-phase surface, from LIVE activity state — the mapped
+        // `state` only changes at settle points, while the phase changes mid-turn. Visible
+        // ONLY while a turn is genuinely in flight or a failure is standing: a settled turn
+        // shows its reply, its verification badge and its confirmation affordance, never a
+        // spinner over settled work.
+        TurnProgressSurface(
+            phase = turnPhase,
+            partialTokenCount = partialTokenCount,
+            failure = turnFailure,
+            onDismissFailure = onDismissTurnFailure,
         )
 
         // §13.2 affordance (ADR-037): present only while a confirmation is actually pending, so a
@@ -694,6 +712,102 @@ internal fun confirmationPromptLabel(prompt: UiConfirmationPrompt): LabelSpec =
 /** The read-failure wording. The cause is an exception CLASS name, never a message (§22). */
 internal fun memoryErrorLabel(error: UiMemoryError): LabelSpec =
     LabelSpec(R.string.shell_memory_read_failed, listOf(error.cause))
+
+/**
+ * P4 (ADR-051): the turn-phase surface — progress while work runs, a stated failure when
+ * the turn throws outside the chain's closed vocabulary.
+ *
+ * The DISMISS control exists on the failure state for a measured reason: the failure line
+ * is deliberately NOT auto-cleared by the next successful turn, because P3's own rule (a
+ * stale failure must never outlive the success that followed it) cuts the other way here —
+ * this is not a per-control status like [pushToTalkStatusLabel], it is a standing notice
+ * about an UNEXPECTED break in the chain, and the driver (not the next turn) decides when
+ * it stops being relevant. A notice that vanishes the moment the next command succeeds is
+ * how "the last one failed" becomes "everything is fine".
+ */
+@Composable
+private fun TurnProgressSurface(
+    phase: UiTurnPhase,
+    partialTokenCount: Int,
+    failure: UiTurnFailure?,
+    onDismissFailure: () -> Unit,
+) {
+    if (phase == UiTurnPhase.IDLE && failure == null) return
+    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            if (phase == UiTurnPhase.IN_FLIGHT) {
+                val label = turnPhaseLabel(phase, partialTokenCount)
+                if (label != null) {
+                    // P4 (ADR-051): the state description is RESOLVED ONCE, outside the
+                    // semantics block — `labelText` is a composable read and cannot run
+                    // inside `semantics {}`.
+                    val spokenState = labelText(turnPhaseStateDescription(phase))
+                    Text(
+                        labelText(label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.semantics {
+                            stateDescription = spokenState
+                        },
+                    )
+                }
+            }
+            failure?.let { f ->
+                Text(
+                    labelText(turnFailureLabel(f)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Button(
+                    onClick = onDismissFailure,
+                    modifier = Modifier.padding(top = 8.dp).heightIn(min = 76.dp),
+                ) {
+                    Text(labelText(LabelSpec(R.string.shell_turn_dismiss)))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * P4 (ADR-051): the in-flight label, as a pure function — outside Compose so the phase
+ * rules are unit-testable without a UI harness (the rung-22 discipline).
+ *
+ * The label never promises a duration: "working" is the only claim the shell can honestly
+ * make while the model leg runs. The token count is rendered as a tick (`···` progress
+ * dots per partial seen) rather than a number, because a raw count would imply the driver
+ * should be able to read progress INTO it — it is liveness, not a percentage.
+ */
+internal fun turnPhaseLabel(phase: UiTurnPhase, partialTokenCount: Int): LabelSpec? =
+    when (phase) {
+        UiTurnPhase.IN_FLIGHT -> LabelSpec(
+            R.string.shell_turn_in_flight,
+            listOf("·".repeat((partialTokenCount / 4).coerceAtMost(8))),
+        )
+        // A settled or failed turn shows NO progress line: the reply / the failure notice
+        // are the visible outcomes, and a stale "working" over settled work is exactly the
+        // stale-failure shape this rung exists to remove.
+        UiTurnPhase.IDLE -> null
+        UiTurnPhase.FAILED -> null
+    }
+
+/**
+ * P4 (ADR-051): the spoken STATE of the in-flight surface — the visible label names the
+ * work, the state description says what a listener needs ("in progress" vs nothing to do).
+ */
+internal fun turnPhaseStateDescription(phase: UiTurnPhase): LabelSpec =
+    when (phase) {
+        UiTurnPhase.IN_FLIGHT -> LabelSpec(R.string.shell_a11y_state_pending)
+        UiTurnPhase.IDLE -> LabelSpec(R.string.shell_a11y_state_none)
+        UiTurnPhase.FAILED -> LabelSpec(R.string.shell_a11y_state_none)
+    }
+
+/**
+ * P4 (ADR-051): the unexpected-failure wording. The cause is an exception CLASS name,
+ * never a message (§22 — a message could carry utterance content).
+ */
+internal fun turnFailureLabel(failure: UiTurnFailure): LabelSpec =
+    LabelSpec(R.string.shell_turn_failed, listOf(failure.cause))
 
 /**
  * The verification badge's LABEL, as a pure function — deliberately outside Compose so the

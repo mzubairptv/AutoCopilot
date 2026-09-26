@@ -28,6 +28,8 @@ import com.aurocopilot.memory.MemoryStoreId
 import com.aurocopilot.tooling.CommandResult
 import com.aurocopilot.ui.UiMemoryError
 import com.aurocopilot.ui.UiStateMapper
+import com.aurocopilot.ui.UiTurnFailure
+import com.aurocopilot.ui.UiTurnPhase
 import com.aurocopilot.vehicleintegration.aaos.aaosVehicleAdapterFromContext
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -351,6 +353,18 @@ class AuroCopilotActivity : ComponentActivity() {
     private var pendingLanguage: Language? = null
 
     /**
+     * P4 (ADR-051): the turn-phase state the surface renders — IN_FLIGHT from dispatch to
+     * settle, FAILED only for an UNEXPECTED throw outside the chain's closed failure
+     * vocabulary (the chain completes its own failures as deterministic replies; those are
+     * not failures OF the shell). The failure notice is deliberately NOT auto-cleared: the
+     * driver dismisses it, because a notice that vanishes on the next success is how "the
+     * last one failed" becomes "everything is fine".
+     */
+    private var turnPhase by mutableStateOf(UiTurnPhase.IDLE)
+    private var partialTokenCount by mutableStateOf(0)
+    private var turnFailure by mutableStateOf<UiTurnFailure?>(null)
+
+    /**
      * Sprint 21 (ADR-037): non-null when the durable store could not be READ and the graph fell
      * back to the in-memory rung. The failure is stated to the driver rather than swallowed, and
      * carries the recovery action (see [resetStoredMemory]).
@@ -398,6 +412,9 @@ class AuroCopilotActivity : ComponentActivity() {
                 AuroCopilotTheme {
                     AuroCopilotScreen(
                         state = screenState,
+                        turnPhase = turnPhase,
+                        partialTokenCount = partialTokenCount,
+                        turnFailure = turnFailure,
                         chromeLanguage = chromeLanguage,
                         onToggleChromeLanguage = { toggleChromeLanguage() },
                         memoryExpanded = memoryExpanded,
@@ -413,6 +430,7 @@ class AuroCopilotActivity : ComponentActivity() {
                         onConfirm = { answerConfirmation(CONFIRM_ANSWER) },
                         onDeny = { answerConfirmation(DENY_ANSWER) },
                         onResetMemory = { resetStoredMemory() },
+                        onDismissTurnFailure = { turnFailure = null },
                     )
                 }
             }
@@ -456,6 +474,13 @@ class AuroCopilotActivity : ComponentActivity() {
                 // Rung 27 (ADR-045 D4 discharge): the capture window the mic press drives —
                 // see [pushToTalkPressHeld] for the click-modelled-as-held consequence.
                 pushToTalkHeld = { pushToTalkPressHeld },
+                // P4 (ADR-051): the decode-progress mirror — the production caller the
+                // streaming seam never had. It ticks the in-flight counter only; the FINAL
+                // token's envelope feeds the identical chain, so this can never alter a
+                // turn's outcome (ADR-042 D4). Streaming TRANSPORT stays unbound.
+                decodeProgress = { _, partial ->
+                    if (!partial.isFinal) partialTokenCount = partial.index + 1
+                },
             )
         } catch (e: Exception) {
             // The class name only: an exception message could carry stored content (Phase 0.5 §22).
@@ -487,13 +512,32 @@ class AuroCopilotActivity : ComponentActivity() {
         val g = graph ?: return
         val s = session ?: return
         uiScope.launch {
-            val outcome = withContext(Dispatchers.Default) { g.textTurns.process(s, text) }
-            visibleTurns += text to outcome.response
-            // A turn that did not ask for a confirmation clears any pending token, which mirrors
-            // the §13.2 registry's own consume-once state instead of tracking it separately.
-            pending = outcome.pendingConfirmation
-            pendingLanguage = outcome.response.language
-            refreshScreen(outcome.result)
+            // P4 (ADR-051): the turn is visible as in-flight for its WHOLE span, before the
+            // first coroutine suspension — the 23-second screen gap this rung closes began
+            // before the first await, not after it.
+            turnPhase = UiTurnPhase.IN_FLIGHT
+            partialTokenCount = 0
+            try {
+                val outcome = withContext(Dispatchers.Default) { g.textTurns.process(s, text) }
+                visibleTurns += text to outcome.response
+                // A turn that did not ask for a confirmation clears any pending token, which
+                // mirrors the §13.2 registry's own consume-once state instead of tracking it
+                // separately.
+                pending = outcome.pendingConfirmation
+                pendingLanguage = outcome.response.language
+                refreshScreen(outcome.result)
+                turnPhase = UiTurnPhase.IDLE
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // P4 (ADR-051): an UNEXPECTED throw is stated, never a dead process. The
+                // class name only — an exception message could carry utterance content (§22).
+                // The phase returns to IDLE so the next press runs; the notice stays until
+                // the driver dismisses it.
+                turnPhase = UiTurnPhase.IDLE
+                turnFailure = UiTurnFailure(cause = e.javaClass.simpleName)
+                refreshScreen(lastResult = null)
+            }
         }
     }
 
@@ -517,6 +561,8 @@ class AuroCopilotActivity : ComponentActivity() {
     internal fun beginPushToTalk() {
         val g = graph ?: return
         uiScope.launch {
+            turnPhase = UiTurnPhase.IN_FLIGHT
+            partialTokenCount = 0
             pushToTalkPressHeld = true
             try {
                 val outcome = withContext(Dispatchers.Default) { g.pushToTalkController().beginPushToTalk() }
@@ -524,6 +570,15 @@ class AuroCopilotActivity : ComponentActivity() {
                     visibleTurns += (outcome.utteranceText ?: "(spoken)") to reply
                 }
                 pushToTalkStatusLabel = pushToTalkStatusLabel(outcome)
+                refreshScreen(lastResult = null)
+                turnPhase = UiTurnPhase.IDLE
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // P4 (ADR-051): stated, not crashed — same rule as the text path, and the
+                // capture window is released by the finally below.
+                turnPhase = UiTurnPhase.IDLE
+                turnFailure = UiTurnFailure(cause = e.javaClass.simpleName)
                 refreshScreen(lastResult = null)
             } finally {
                 // The press ends when the interaction does — including the failure paths: a
@@ -568,13 +623,24 @@ class AuroCopilotActivity : ComponentActivity() {
         val s = session ?: return
         val awaiting = pending ?: return
         uiScope.launch {
-            val outcome = withContext(Dispatchers.Default) {
-                g.textTurns.processConfirmation(s, answer, awaiting, pendingLanguage)
+            turnPhase = UiTurnPhase.IN_FLIGHT
+            partialTokenCount = 0
+            try {
+                val outcome = withContext(Dispatchers.Default) {
+                    g.textTurns.processConfirmation(s, answer, awaiting, pendingLanguage)
+                }
+                visibleTurns += answer to outcome.response
+                pending = null
+                pendingLanguage = null
+                refreshScreen(outcome.result)
+                turnPhase = UiTurnPhase.IDLE
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                turnPhase = UiTurnPhase.IDLE
+                turnFailure = UiTurnFailure(cause = e.javaClass.simpleName)
+                refreshScreen(lastResult = null)
             }
-            visibleTurns += answer to outcome.response
-            pending = null
-            pendingLanguage = null
-            refreshScreen(outcome.result)
         }
     }
 

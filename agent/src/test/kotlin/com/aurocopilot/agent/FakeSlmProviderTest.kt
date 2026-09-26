@@ -29,6 +29,26 @@ class FakeSlmProviderTest {
         FakeSlmProvider(script = script, idGenerator = { ids.next() }, clock = { clock.tick() })
 
     @Test
+    fun `streamGenerate final token carries the decoded envelope`() = runBlocking {
+        // P4 (ADR-051): the provider contract runTurn's streamed leg depends on — a final
+        // token with `decoded == null` is a provider defect (ADR-042 D3), and the fake
+        // honours the same contract the production twin does. Breaking this half (emitting
+        // a final token without the envelope) makes exactly this test fail.
+        val pack = packFor(ids, "set the temperature to 22")
+
+        val partials = provider().streamGenerate(pack).toList()
+
+        assertTrue(partials.isNotEmpty(), "the stream must terminate with at least the final token")
+        val final = partials.last()
+        assertTrue(final.isFinal)
+        val decoded = final.decoded
+        assertEquals(IntentState.PARSED, decoded?.state, "the final token must carry the decoded envelope")
+        assertEquals("set_hvac_temperature", decoded?.intent)
+        // Intermediate tokens stay envelope-free: partial text can never masquerade as a decision.
+        assertTrue(partials.dropLast(1).all { it.decoded == null })
+    }
+
+    @Test
     fun `generate returns the decoded PARSED intent for a scripted utterance`() {
         val provider = provider()
         val pack = packFor(ids, "temperature 22 pe set kar do")

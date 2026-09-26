@@ -1,6 +1,8 @@
 package com.aurocopilot.aaos
 
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -63,7 +65,10 @@ class AccessibilityDeviceTest {
      */
     @Test(timeout = 60_000)
     fun `the mic control is announced by its action and not by its visible word`() {
-        composeTestRule.waitForIdle()
+        // P4 (ADR-051): the cold-first-boot race — on a fresh emulator this class runs first
+        // and `waitForIdle` has returned before the first composition has attached its
+        // semantics. Poll like the waitUntil-based siblings instead of asserting directly.
+        waitUntilFirstComposition()
 
         composeTestRule.onNodeWithContentDescription(A11Y_MIC).assertExists()
         composeTestRule.onNodeWithContentDescription(VISIBLE_MIC).assertDoesNotExist()
@@ -87,7 +92,7 @@ class AccessibilityDeviceTest {
      */
     @Test(timeout = 60_000)
     fun `every wired memory scope switch is announced by its action`() {
-        composeTestRule.waitForIdle()
+        waitUntilFirstComposition()
         // Collapsed at launch: the switches must NOT be reachable yet.
         composeTestRule.onNodeWithContentDescription(A11Y_SCOPE_CONVERSATION).assertDoesNotExist()
         // ...and the control that opens them says so.
@@ -96,8 +101,12 @@ class AccessibilityDeviceTest {
         composeTestRule.activityRule.scenario.onActivity { activity ->
             activity.toggleMemoryExpanded()
         }
-        composeTestRule.waitForIdle()
-        // The control now offers the opposite action, which is the state it is in.
+        // The re-composition must be observed, not assumed: poll until the control's
+        // announcement flips (the same cold-boot discipline as the launch state).
+        composeTestRule.waitUntil(60_000) {
+            composeTestRule.onAllNodesWithContentDescription(A11Y_MEMORY_HIDE)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithContentDescription(A11Y_MEMORY_HIDE).assertExists()
         composeTestRule.onNodeWithContentDescription(A11Y_MEMORY_SHOW).assertDoesNotExist()
 
@@ -108,6 +117,19 @@ class AccessibilityDeviceTest {
         composeTestRule.onNodeWithContentDescription(A11Y_SCOPE_AGENTIC).assertDoesNotExist()
 
         android.util.Log.i(TAG, "DEVICE_PROOF|A11Y|memory_scopes|announced=3/3")
+    }
+
+    /**
+     * P4 (ADR-051): the cold-first-boot poll — the first composition's semantics may not be
+     * attached when `waitForIdle` returns on a freshly booted emulator, which is exactly the
+     * one recorded flake. A bounded poll of ANY node makes the launch state deterministic
+     * without changing what the tests assert.
+     */
+    private fun waitUntilFirstComposition() {
+        composeTestRule.waitUntil(timeoutMillis = 60_000) {
+            composeTestRule.onAllNodesWithContentDescription(A11Y_MIC)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private companion object {

@@ -228,6 +228,18 @@ class AuroCopilotGraph(
      * attach custody to (there is deliberately no flag to disable sealing — ADR-040 D4).
      */
     atRestKeySourceOverride: AtRestKeySource? = null,
+    /**
+     * P4 (ADR-051): the L1 decode-progress mirror — the production caller rung 26 left
+     * unbound. Non-null routes the text-turn spine through [LocalModelProvider.streamGenerate]
+     * with every partial forwarded here (turnId-keyed); the FINAL token's decoded envelope
+     * feeds the identical chain, so the mirror can never alter an outcome (ADR-042 D4).
+     *
+     * It is a DECODE listener only, deliberately not a streaming-engine binding: streaming
+     * transport (streamingOverride) stays unbound and the mirror works on whichever model
+     * is behind the seam (the fake streams its script; the real engine streams its decode).
+     * Null (the default) keeps every deterministic rung exactly as rungs 12–28 left them.
+     */
+    decodeProgress: ((turnId: java.util.UUID, com.aurocopilot.agent.slm.PartialToken) -> Unit)? = null,
 ) {
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
@@ -408,6 +420,7 @@ class AuroCopilotGraph(
         confirmations = confirmationExecutor,
         audit = auditLog,
         recorder = conversationRecorder,
+        decodeProgress = decodeProgress,
     )
 
     /**

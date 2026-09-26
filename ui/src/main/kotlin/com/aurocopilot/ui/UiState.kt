@@ -61,6 +61,38 @@ data class UiScreenState(
 )
 
 /**
+ * P4 (ADR-051): the closed turn-phase vocabulary the shell renders.
+ *
+ * The set is deliberately three members, not five: the chain's execute→observe→verify leg
+ * runs atomically inside [CommandTurnProcessor.route], so no seam between the shell and the
+ * reply can distinguish "executing" from "verifying" — emitting such phases would state a
+ * distinction nobody can see. What IS observable is the model leg (whose decode partials
+ * tick the token count) and the whole-turn span, so:
+ *
+ *  - IDLE: no turn in flight (a settled turn is IDLE with its result on the surface);
+ *  - IN_FLIGHT: a turn has been submitted and has not settled — liveness comes from the
+ *    partial-token tick when the decode-progress mirror is bound;
+ *  - FAILED: the turn threw outside the chain's closed failure vocabulary (the chain
+ *    completes its own failures as deterministic replies; this is the crash the shell
+ *    would otherwise die by), stated per §22 as a class name.
+ *
+ * The phase is LIVE activity state, deliberately NOT a [UiScreenState] field: the mapped
+ * screen state is produced by [UiStateMapper.map] at settle points, while the phase changes
+ * mid-turn from a background thread — carrying it through the mapper would either re-map the
+ * whole state per token or show a stale phase for the whole turn.
+ */
+enum class UiTurnPhase {
+    IDLE,
+    IN_FLIGHT,
+    FAILED,
+}
+
+/** P4 (ADR-051): an unexpected turn failure, as the L1 surface states it (§22 class name). */
+data class UiTurnFailure(
+    val cause: String,
+)
+
+/**
  * A memory write failure as the L1 surface renders it. Carries the two facts the recorder
  * exposes and nothing else — never an exception message, which could contain user text (§22:
  * no free text crosses into presentation).
