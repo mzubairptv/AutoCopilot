@@ -1,7 +1,8 @@
 # AAOS AI Platform — Agent Setup
 
-A complete agent setup for the AAOS AI platform: three specialized subagents, three knowledge
-skills, a `/sprint` command, and the frozen architecture docs they all work from. Installed for
+A complete agent setup for the AAOS AI platform: eight subagents (three core + five sibling-app
+port agents), eight knowledge skills, a `/sprint` command, and the frozen architecture docs they
+all work from. Installed for
 **four hosts** — Claude Code (`.claude/`), Cursor (`.cursor/`), ZCode (`.zcode/`), and Verdent
 (`.verdent/`).
 
@@ -12,9 +13,10 @@ skills, a `/sprint` command, and the frozen architecture docs they all work from
 | `aaos-implementer` | `.claude/agents/` | Writes Kotlin inside the frozen architecture, sprint by sprint, against the pinned contract spec. Escalates boundary tensions instead of improvising. |
 | `aaos-tester` | `.claude/agents/` | Fills the frozen test architecture; keeps deterministic-correctness tests and SLM-quality evaluation strictly separate. |
 | `aaos-architecture-guardian` | `.claude/agents/` | Read-only audit of code/diffs against the freeze doc, contract spec, and smell list, with runnable greps. Verdict: `CLEAR TO PROCEED` or `ARCHITECTURE BLOCKER(S) FOUND`. |
+| `aaos-property-bridge`, `aaos-driving-state`, `aaos-permission-tiers`, `aaos-vehicle-telemetry`, `aaos-shell-screens` | `.claude/agents/` | The five port agents: each decides what a sibling reference app in `../other apps/` contributes, what must never be ported, and where it lands. Their companion skills (same names) carry the how. |
 | `aaos-architecture` | `.claude/skills/` | Condensed frozen-architecture map: L1–L9 spine, all 11 modules' dependency rules, the 10 Final Frozen Principles, blocker smells, fail-closed invariants, ACR process. Auto-triggers on architecture questions. |
 | `aaos-contract-spec` | `.claude/skills/` | Pinned wire-contract cheat sheet: §0 conventions, `schemaVersion`, the 8 MVP tools (§3.1), `verify()`/`VerificationRecord` (§8), the command-lifecycle and verification state machines (§13). Auto-triggers on schema/fixture/field-name work. |
-| `aaos-sprint` | `.claude/skills/` | The implement → test → audit orchestration loop across the three subagents. |
+| `aaos-sprint` | `.claude/skills/` | The implement → test → audit orchestration loop across the core subagents (and the matching port pair when a rung is a port). |
 | `/sprint [N]` | `.claude/commands/` | Kicks off the sprint loop; with no argument it infers the current sprint from roadmap + codebase state. |
 | `settings.json` | `.claude/` | Writes to `docs/architecture/**` prompt for approval (that's the ACR requirement in permission form); the stale archive is denied outright. |
 | `CLAUDE.md` | repo root | Loaded every session by Claude Code: doc map, agent pipeline, hard rules. |
@@ -47,7 +49,7 @@ a separate turn. Nothing is "finished" without a `CLEAR TO PROCEED`.
 
 ## Four hosts
 
-The same 3 agents and 3 skills exist in all four hosts, in each host's native format, because
+The same 8 agents and 8 skills exist in all four hosts, in each host's native format, because
 none of them can read another's config:
 
 | | Claude Code | Cursor | ZCode | Verdent |

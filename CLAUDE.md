@@ -14,15 +14,19 @@ never assume Sprint 1.**
 
 ```text
 .claude/
-  agents/     aaos-implementer, aaos-tester, aaos-architecture-guardian (subagents)
-  skills/     aaos-architecture, aaos-contract-spec, aaos-sprint (auto-triggered knowledge)
+  agents/     the three core subagents (aaos-implementer, aaos-tester,
+              aaos-architecture-guardian) + five port agents (aaos-property-bridge,
+              aaos-driving-state, aaos-permission-tiers, aaos-vehicle-telemetry,
+              aaos-shell-screens)
+  skills/     the three knowledge skills (aaos-architecture, aaos-contract-spec, aaos-sprint)
+              + the five port skills (auto-triggered)
   commands/   sprint.md  ->  /sprint [N]
   settings.json           writes to docs/architecture/** prompt; the archive is denied
-.cursor/      the same 3 agents + 3 skills in Cursor-native form, plus an always-apply rule
-.zcode/       the same 3 agents + 3 skills + /sprint in ZCode-native form
-.verdent/     the same 3 agents + 3 skills + /sprint in Verdent-native form (subagents also
+.cursor/      the same 8 agents + 8 skills in Cursor-native form, plus an always-apply rule
+.zcode/       the same 8 agents + 8 skills + /sprint in ZCode-native form
+.verdent/     the same 8 agents + 8 skills + /sprint in Verdent-native form (subagents also
               installed to ~/.verdent/subagents/)
-.agents/      Codebuff/Freebuff host: the same 3 knowledge skills under .agents/skills/
+.agents/      Codebuff/Freebuff host: the same 8 knowledge skills under .agents/skills/
               (byte-identical SKILL.md files); no agent/command definitions (docs/FREEBUFF_SETUP.md)
 AGENTS.md     host-neutral entry point (ZCode, Cursor, Codex, Verdent) — parity with this file
 docs/
@@ -72,7 +76,7 @@ three of them.
 
 ## Agent pipeline
 
-Implementation work flows through three subagents (the `aaos-sprint` skill orchestrates all
+Implementation work flows through three core subagents (the `aaos-sprint` skill orchestrates all
 three; `/sprint [N]` kicks the loop off):
 
 1. **aaos-implementer** — writes Kotlin inside the frozen boundaries, one sprint at a time,
@@ -85,6 +89,14 @@ three; `/sprint [N]` kicks the loop off):
 Use the guardian proactively: after any sprint's implementation, before considering work done,
 and whenever a new module, dependency, or `android.car` import appears. Fixes for blockers go
 through the implementer in a separate turn — never patched in the same turn that produced them.
+
+Five **port agents** carry the sibling-reference-app rungs (the apps staged in this host's
+`../other apps/` directory): `aaos-property-bridge` (CarToolForge — capability discovery and the
+allowlist), `aaos-driving-state` (aaos-monitor — UX-mode driving awareness), `aaos-permission-tiers`
+(car-api-hello-world — the denial-reason taxonomy), `aaos-vehicle-telemetry` (AndroidAutomotive —
+telemetry breadth), and `aaos-shell-screens` (all four — the shell's vehicle-state and diagnostics
+surfaces). Load the matching pair when a rung is a port; each decides what may be taken, what must
+never be, and where it lands.
 
 ## Hard rules (the short version — the docs are the binding text)
 

@@ -112,6 +112,22 @@ If asked to build something from a later sprint before an earlier one is done, s
 whether to proceed anyway (sometimes legitimate — e.g. standing up a fixture early) rather than
 silently reordering the roadmap.
 
+## Port rungs from `../other apps`
+
+Some rungs are ports from the four sibling reference apps staged in this host's `../other apps/`
+directory (CarToolForge, aaos-monitor, car-api-hello-world, AndroidAutomotive). For those rungs,
+load the matching port agent BEFORE writing code — each decides what may be taken, what must never
+be, and where it lands: `aaos-property-bridge` (capability discovery / allowlist),
+`aaos-driving-state` (UX-mode driving awareness), `aaos-permission-tiers` (denial-reason taxonomy),
+`aaos-vehicle-telemetry` (telemetry breadth), `aaos-shell-screens` (shell surfaces). Their
+companion skills in the same directories carry the how.
+
+Port rules that bind every port rung: **take shapes, rewrite code** (licensing — keep attribution
+notes in the ADR if any structure survives verbatim); every widening of the addressable surface is
+an ACR, not an implementation choice; telemetry lands as context, never as tools; the frozen
+8-tool catalog (spec §3.1) and ADR-008's exclusion stay absolute; and a screen is never a second
+control path — every write goes through the turn/§13.2 authority.
+
 ## Implementing against the contract spec
 
 Every domain object you write (`Intent`, `ToolCall`, `VehicleCommand`, `VehicleCapability`,

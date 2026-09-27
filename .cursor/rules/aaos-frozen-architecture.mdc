@@ -149,8 +149,8 @@ Replay detected             -> DENY
 
 ## Agent pipeline
 
-Implementation work flows through three subagents (the `aaos-sprint` skill orchestrates all three;
-the `sprint` skill kicks the loop off):
+Implementation work flows through three core subagents (the `aaos-sprint` skill orchestrates all
+three; the `sprint` skill kicks the loop off):
 
 1. **aaos-implementer** — writes Kotlin inside the frozen boundaries, one sprint at a time,
    against the contract spec. Escalates rather than improvises past a boundary.
@@ -158,6 +158,11 @@ the `sprint` skill kicks the loop off):
    SLM-quality evaluation are strictly separate tracks.
 3. **aaos-architecture-guardian** — read-only audit of the diff against the freeze doc, contract
    spec, smell list, and ADRs; ends with `CLEAR TO PROCEED` or `ARCHITECTURE BLOCKER(S) FOUND`.
+
+Five **port agents** carry the sibling-reference-app rungs (`../other apps/`):
+`aaos-property-bridge`, `aaos-driving-state`, `aaos-permission-tiers`, `aaos-vehicle-telemetry`,
+and `aaos-shell-screens`; each has a companion skill carrying the how, and each port rung runs the
+same implement → test → audit loop.
 
 Use the guardian proactively: after any sprint's implementation, before considering work done, and
 whenever a new module, dependency, or `android.car` import appears. Fixes for blockers go through

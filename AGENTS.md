@@ -22,7 +22,7 @@ never assume Sprint 1.**
 .cursor/      Cursor host: agents/, skills/, rules/aaos-frozen-architecture.mdc
 .zcode/       ZCode host: agents/, skills/, commands/
 .verdent/     Verdent host: agents/ (installed to ~/.verdent/subagents/), skills/, commands/
-.agents/      Codebuff/Freebuff host: the same 3 knowledge skills under .agents/skills/
+.agents/      Codebuff/Freebuff host: the same 8 knowledge skills under .agents/skills/
               (byte-identical SKILL.md files); no agent/command definitions — the three-role
               workflow below and the aaos-* skills cover that host (docs/FREEBUFF_SETUP.md)
 CLAUDE.md     Claude Code's entry point; this file is its host-neutral twin
@@ -75,7 +75,7 @@ consolidates three of them.
 
 ## Agent pipeline
 
-Implementation work flows through three subagents (the `aaos-sprint` skill orchestrates all
+Implementation work flows through three core subagents (the `aaos-sprint` skill orchestrates all
 three; `/sprint [N]` kicks the loop off):
 
 1. **aaos-implementer** — writes Kotlin inside the frozen boundaries, one sprint at a time,
@@ -89,11 +89,20 @@ Use the guardian proactively: after any sprint's implementation, before consider
 and whenever a new module, dependency, or `android.car` import appears. Fixes for blockers go
 through the implementer in a separate turn — never patched in the same turn that produced them.
 
-If this host has no subagent mechanism, run the three roles yourself in three separate,
-clearly-labelled passes. The separation is the point, not the tooling. Codebuff/Freebuff is
+Five **port agents** carry the sibling-reference-app rungs (the apps staged in this host's
+`../other apps/` directory): `aaos-property-bridge` (CarToolForge — capability discovery and the
+allowlist), `aaos-driving-state` (aaos-monitor — UX-mode driving awareness), `aaos-permission-tiers`
+(car-api-hello-world — the denial-reason taxonomy), `aaos-vehicle-telemetry` (AndroidAutomotive —
+telemetry breadth), and `aaos-shell-screens` (all four — the shell's vehicle-state and diagnostics
+surfaces). Load the matching pair when a rung is a port; each decides what may be taken, what must
+never be, and where it lands.
+
+If this host has no subagent mechanism, run the roles yourself in separate, clearly-labelled
+passes. The separation is the point, not the tooling. Codebuff/Freebuff is
 such a host: load the `aaos-sprint` skill (`.agents/skills/`) to run the implement → test →
 audit loop yourself, and the `aaos-architecture` / `aaos-contract-spec` skills for the map
-and contract knowledge behind each pass.
+and contract knowledge behind each pass — plus the matching port skill when the rung is one of
+the `../other apps` ports.
 
 ## Hard rules (the short version — the docs are the binding text)
 

@@ -101,6 +101,25 @@ the train/dev/test split and data-leakage rules from Phase 0.3 §35.3/§36 rathe
 tests — don't wire it into the same CI gate as correctness tests, since a benchmark score
 regressing slightly is a different kind of signal than a deterministic test failing.
 
+## Port rungs (the `../other apps` feature/screen ports)
+
+The port ladder's proofs have recipes worth reusing instead of reinventing:
+
+- **VHAL injection harness** (from aaos-monitor's `test_properties.sh`): `adb shell cmd
+  car_service inject-vhal-event <PROPERTY> <areaId> <value>` + `get-property-value` is how a
+  driving-state / subscription / telemetry feature gets a deterministic device stimulus — port it
+  as our device fixture rather than inventing one.
+- **Permission reachability** (from car-api-hello-world): a passing suite that only ever runs the
+  granted path is evidence of nothing (P1/ADR-048). Prove the request path is reachable WITHOUT an
+  auto-granting helper, and assert the DECISION the gate made rather than the dialog it opened.
+- **Conversion determinism**: unit normalisation (m/s→km/h, kPa→bar, mL→%) gets its own tests with
+  the source unit in the test name; a conversion bug is invisible until verification fails
+  mysteriously.
+- **Decoder reconciliation**: one gear/door/seat/port decoder, validated against its bitmask set;
+  unknown values rejected, never coerced.
+- **Layout floors**: new screen chrome is measured on device (`LayoutRegressionDeviceTest`
+  pattern — `height > 0` is not a guard; P3 measured a 40dp list under it).
+
 ## Workflow
 
 1. Read the architecture docs and confirm what was just implemented (ask, or check recent

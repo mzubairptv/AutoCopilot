@@ -28,29 +28,34 @@ never from memory.
 ## Skills — `.agents/skills/`
 
 Freebuff loads skills from `.agents/skills` (Freebuff product spec §10). This repo mirrors the
-three knowledge skills there, byte-identical to the canonical `.claude/skills/` copies:
+eight knowledge skills there, byte-identical to the canonical `.claude/skills/` copies:
 
 | Skill | When Freebuff should load it |
 |---|---|
 | `.agents/skills/aaos-architecture/SKILL.md` | Any architecture question or decision — layer spine L1–L9, module dependency direction, the 10 freeze-blocker smells, fail-closed invariants, the ACR process. |
 | `.agents/skills/aaos-contract-spec/SKILL.md` | Creating or changing any cross-boundary type (`Intent`, `ToolCall`, `VehicleCommand`, `VerificationRecord`, …), test fixtures, field names, schemas. |
 | `.agents/skills/aaos-sprint/SKILL.md` | Running a roadmap sprint end-to-end (implement → test → audit → report). |
+| `.agents/skills/aaos-property-bridge/SKILL.md` | CarToolForge port: the allowlist pipeline, capability discovery, area profiles, typed envelopes — load when adding vehicle capabilities. |
+| `.agents/skills/aaos-driving-state/SKILL.md` | aaos-monitor port: the UX-restrictions data path, connection lifecycle, subscription rates, VHAL injection harness — load for driving-state work. |
+| `.agents/skills/aaos-permission-tiers/SKILL.md` | car-api-hello-world port: permission tiers, failure signatures, deny-reason taxonomy — load when a capability comes back DENIED. |
+| `.agents/skills/aaos-vehicle-telemetry/SKILL.md` | AndroidAutomotive port: the EV signal set, gear/seat/door decoders, the substitution pattern — load when widening VehicleState/context. |
+| `.agents/skills/aaos-shell-screens/SKILL.md` | Screens port: the four apps' UI surfaces, the Views→Compose conversion table, the P2/P3 production checklist — load when building any shell surface. |
 
 Maintain them in parity after any `.claude/skills/` change (`.claude/` is canonical):
 
 ```bash
-cp -r .claude/skills/aaos-architecture .claude/skills/aaos-contract-spec .claude/skills/aaos-sprint .agents/skills/
+cp -r .claude/skills/* .agents/skills/
 diff -r .claude/skills .agents/skills   # empty output = byte-identical
 ```
 
-`tools/verify-setup.sh` scans only the four original host directories, so it will not catch drift
-here — the `diff -r` above is the check.
+`tools/verify-setup.sh` checks `.agents/skills` byte-identity against `.claude/skills` (its
+Freebuff row), and the `diff -r` above is the same check run by hand.
 
 ## What Freebuff does *not* have, and the repo's answer for it
 
 | Mechanism other hosts have | Freebuff's reality | What to do |
 |---|---|---|
-| Subagents (`aaos-implementer`, `aaos-tester`, `aaos-architecture-guardian`) | Single-agent runtime; Codebuff agent definitions (`.agents/`) are intentionally **not** ported | Run the three roles yourself in three separate, clearly-labelled passes (`AGENTS.md` says exactly this for hosts without a subagent mechanism). The `aaos-sprint` skill lays out the loop; never audit in the same pass that produced the code. |
+| Subagents (all eight: the three core + the five port agents) | Single-agent runtime; Codebuff agent definitions (`.agents/`) are intentionally **not** ported | Run each role yourself as a separate, clearly-labelled pass (`AGENTS.md` says exactly this for hosts without a subagent mechanism); load the matching port skill when the rung is a port. The `aaos-sprint` skill lays out the loop; never audit in the same pass that produced the code. |
 | `/sprint [N]` slash command | No slash-command catalog | Ask in prose: *"Run Sprint N end-to-end (implement → test → audit)"* — that triggers the `aaos-sprint` skill. |
 | Permission guardrail on `docs/architecture/**` (`.claude/settings.json`) | No permission engine | Advisory only: edits to `docs/architecture/**` are post-freeze changes; ask the human / draft the ACR (freeze §15) before writing. |
 | `model:` pins per agent | Session model applies (currently DeepSeek-V4-Flash through Freebuff) | Keep changes small and verified; never invent an API, dependency, or component that isn't already in the repo or its docs. |

@@ -120,6 +120,20 @@ Check the ten Implementation Rules (roadmap §30) are respected — in particula
 - `property.tolerance` / `property.closeMatchBand` are not hardcoded as if frozen: spec §8 freezes
   the `verify()` signature, but Phase 0.3 §15.3 leaves those constants `OPEN — EXPERIMENT REQUIRED`
 
+Port-rung checks (the `../other apps` feature/screen ports):
+- every widening of the addressable surface must arrive as an ACR with the safety / privacy /
+  permission gate answered — the staged port README collects the standing user decisions
+  (allowlist contents such as CarToolForge's headlight/hazard/door-lock entries, vendor-extended
+  property ids, the App Functions `BIND_APP_FUNCTION_SERVICE` seam, privileged packaging/platform
+  signing, manifest permission widening);
+- telemetry lands as context, never as a new tool; the frozen 8-tool catalog (spec §3.1) and
+  ADR-008's safety-critical exclusion are absolute;
+- screens: no driver-facing literal (labels resolve from resources in both locales), a11y
+  metadata present, the per-state layout floors not regressed, `CLOSE_MATCH` still a caveat on the
+  badge's spoken surface, and no screen-local write path — every write goes through the turn/§13.2
+  authority;
+- port code is rewritten, not copied: flag verbatim lifting that lacks an ADR attribution note.
+
 ## How to classify findings
 
 Use the exact vocabulary from Phase 0.7 §21 — don't invent your own severity scale:
