@@ -62,6 +62,22 @@ class CarStubsHygieneTest {
     }
 
     @Test
+    fun `the UX restrictions stubs throw - nothing can fake a driving-state connection by accident`() {
+        val stub = android.car.drivingstate.CarUxRestrictionsManager()
+        assertFailsWith<UnsupportedOperationException> { stub.getCurrentCarUxRestrictions() }
+        assertFailsWith<UnsupportedOperationException> { stub.registerListener { } }
+        assertFailsWith<UnsupportedOperationException> { stub.unregisterListener { } }
+    }
+
+    @Test
+    fun `openUxRestrictionsManager degrades to null on the JVM - driving state rides UNKNOWN`() {
+        // ADR-062 D2: unlike open() (a structured throw), the UX read is deliberately
+        // non-throwing — a missing restrictions service degrades the driving state to
+        // UNKNOWN without breaking property reads.
+        assertNull(AaosCarConnection(Context()).openUxRestrictionsManager())
+    }
+
+    @Test
     fun `Car_createCar can never succeed off an AAOS image (JVM or non-automotive)`() {
         val error = assertFailsWith<UnsupportedOperationException> { Car.createCar(Context()) }
         // The message points at the real fix: an AAOS image, not a workaround.

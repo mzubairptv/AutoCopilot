@@ -10,6 +10,7 @@ import com.aurocopilot.domain.ErrorType
 import com.aurocopilot.domain.ProtectionLevel
 import com.aurocopilot.domain.SafetyLevel
 import com.aurocopilot.domain.StateStatus
+import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.VehicleAdapter
 import com.aurocopilot.domain.VehicleAdapterException
 import com.aurocopilot.domain.VehicleCapability
@@ -50,9 +51,10 @@ import kotlinx.coroutines.flow.StateFlow
  *    command lifecycle (roadmap §20, Sprint 2), not by this mock.
  *
  * Mock-only harness surface (not part of the pinned VehicleAdapter contract, spec §12):
- * [events], [recentErrorsSnapshot], and [injectSubscriptionError] (ADR-019 D1 scripting)
- * exist so fixtures can observe emitted events, the structured errors behind `errorRef`
- * values, and subscription-error scenarios.
+ * [events], [recentErrorsSnapshot], [injectSubscriptionError] (ADR-019 D1 scripting), and
+ * [scriptDrivingState] (ADR-062 scripting: DRIVING/PARKED/UNKNOWN) exist so fixtures can
+ * observe emitted events, the structured errors behind `errorRef` values,
+ * subscription-error scenarios, and driving-state scenarios.
  *
  * @param clock injectable time source for deterministic tests
  * @param idGenerator injectable UUID source for deterministic tests
@@ -107,6 +109,13 @@ class MockVehicleAdapter(
 
     private val recentErrors: MutableList<VehicleError> = mutableListOf()
 
+    /**
+     * ADR-062: the scripted driving state. Default [UxMode.UNKNOWN] — the mock models an
+     * adapter with no driving-state source until a test scripts one, and UNKNOWN is the
+     * fail-closed member (absence is not a parked car). Guarded by [lock].
+     */
+    private var drivingStateMode: UxMode = UxMode.UNKNOWN
+
     /** Mock-only: successful property changes emitted as [VehicleEvent]s (correlationId null: unsolicited). */
     val events: Flow<VehicleEvent> get() = _events
 
@@ -132,6 +141,16 @@ class MockVehicleAdapter(
 
     override val subscriptionErrors: SharedFlow<VehicleError>
         get() = _subscriptionErrors
+
+    override fun drivingState(): UxMode = synchronized(lock) { drivingStateMode }
+
+    /**
+     * Mock-only harness surface (ADR-062 test scripting): sets the value [drivingState]
+     * answers — DRIVING, PARKED, or UNKNOWN. Never throws, exactly like the port contract.
+     */
+    fun scriptDrivingState(mode: UxMode) {
+        synchronized(lock) { drivingStateMode = mode }
+    }
 
     /**
      * Mock-only harness surface (ADR-019 D1 test scripting): emits a subscription error for

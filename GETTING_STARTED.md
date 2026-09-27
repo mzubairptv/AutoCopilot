@@ -86,14 +86,28 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 
 | **P3** | — (extension, **ADR-050**) | **Icon, first-run surface, accessibility metadata, a layout guard, and a reply-register fix its own audit found (LANDED).** No icon, a blank launch screen, and no `contentDescription`/`stateDescription` anywhere — a screen reader announced four identical unlabelled §20 switches and the Mic button by its visible word. Now: a **vector-only adaptive icon** (`mipmap-anydpi-v26` alone — `minSdk` 35 means the qualifier always matches, so PNG density buckets this app cannot install on would be files that can never be loaded); a **first-run card naming ONLY the eight frozen catalog tools**, with lighting/windows/doors omitted **even as "coming soon"** so the surface never promises what the catalog cannot honour; a11y metadata as **separate resources from the visible text**, with the badge's `stateDescription` keeping ADR-017's caveat rule on the spoken surface (`CLOSE_MATCH` must not resolve from the resource `MATCHED` resolves from). **The layout guard is the load-bearing part:** it asserts a **usability floor in dp, not `height > 0`** — its first device run measured the list at **40dp**, which a `> 0` guard would have passed — and when the single 200dp floor was refuted by the same run it became **per state, derived from a measured 111dp card** — launch 235.46dp (floor 200), mic-card+turn 127.86dp (floor 127), pending-confirmation 99.21dp (floor 99), the two heavy floors sitting just under the measured value as regression tripwires rather than usability claims. The fix it produced: **the §20 memory card is collapsed behind a control in the input row**, taking launch from 40dp to **235.46dp**; opening it grants nothing and collapsing it cannot hide a broken store. The rung's guardian audit then found a defect that was not in the UI at all — **a typed turn was always answered in English**, because `Intent.language` was decoded and then dropped — so the diff reaches **`:agent`** too: `runTurn` gains the **second arm of register resolution** (D8), gated on the intent's terminal state because a REJECTED intent's language is hardcoded EN filler (`SlmOutputDecoder:186`); the post-verdict re-audit of the fixed diff returned **`CLEAR TO PROCEED`**, and the gap it flagged — the arm's gate had no assertion — was closed in its own pass by three `CommandTurnProcessorTest` cases (no caller language → the decoded register; the caller still wins; a REJECTED decode's language is NOT adopted), **each verified by breaking the half it pins and watching exactly that test fail**; the device suite was re-run on the post-D8 tree (12 classes, one boot): 11/12 first-pass green — one cold-boot composition race in `AccessibilityDeviceTest`, green on re-run, recorded rather than retried away — with the layout floors reproduced exactly (235.46/127.86/99.21/27.95dp) and the P1/P2 device deferrals discharged | no | no | `./gradlew test` (**1044**; baseline 1001 → P1 1014 → P2 1032 → P3 1044); `:aaos-shell:assembleDebugAndroidTest` GREEN; device suite 38 tests (one cold-boot flake, green on re-run); `verify-setup.sh` PASS. **Not claimed:** the mic-card wait marker was wrong twice before it was right "— neither a success prefix nor the capability name reaches the surface here, because the real adapter answers `unsupported`/CAPABILITY_ERROR, so the wait is now on the **utterance**" — and the **pending-confirmation state measures 99.21dp against its own 99dp floor and shows MOST of one turn with its last few dp clipped**, recorded as an OPEN limitation rather than fixed |
 
+| **P4** | — (extension, **ADR-051**) | Decode-progress caller for `decodeProgress`, an honest three-state turn-phase machine, and a stated failure notice instead of a dead turn | no | no | JVM gate (1050 at the time) + androidTest compile |
+| **P5** | — (extension, **ADR-055**) | MIXED direction resolves from its content; Enter submits through the same path as Send; in-flight input disabled | no | no | JVM +2 (`SubmitAndDirectionTest`) |
+| **P6** | — (extension, **ADR-056**) | History restored on launch (paired, bounded, not consent-gated on read); production memory writers behind graph methods; L2 graph reachability decided | no | no | JVM +2 (`MemoryWritersTest`) |
+| **P7** | — (extension, **ADR-052**) | `SlmBinding` transport enum, the device-capable transport, factory-only platform TTS, and a real car-permission derivation | no | opt-in | JVM +5 (`SlmBindingWiringTest`) |
+| **P8** | — (extension, **ADR-057**) | A spoken §13.2 confirmation becomes answerable: display facts cross the `:ui` seam, the token never does; the session answers against its OWN pending | no | no | JVM +4 in `:app` |
+| **P9** | — (extension, **ADR-058**) | The ASR benchmark: gates pre-stated before any candidate exists, a real bench over the production port, no candidate run | no | no | JVM +4 (`AsrBenchmarkScaffoldTest`) |
+| **P10** | — (extension, **ADR-054**) | A crash logs class + stack while the platform handler still terminates; the driving-context production source binds an adapter speed read (gear stays null) | no | no | JVM +2 (`DrivingContextWiringTest`) |
+| **P11** | — (working record) | Not a code rung: `docs/adr/MERGE_DAY_ACR_BLOCKERS.md` records what merge-day orders 2–4 are blocked on and on which user ACR | no | no | n/a — a record, by design |
+| **P12** | — (extension, **ADR-059**) | Hardening/hygiene: `countAll()` replaces a full decrypt-per-render for the §20 stored-turn count; the remaining OPEN items stated | no | no | JVM gate + androidTest compile |
+| **P13** | — (extension, **ADR-060**) | The model transport becomes a **build fact** (Gradle property → `BuildConfig`, build-time validated, runtime closed-enum parse, `FAKE` default); `slmBaseUrl` additive on the composition root; `RealSlmAttemptDeviceTest` binds the **device-capable** transport through the seam a configured build uses — and the long-red release-shell guard is fixed | no | opt-in | `./gradlew test --rerun-tasks` **1095/0/0** + `assembleDebug` + `assembleDebugAndroidTest` + `verify-setup.sh` |
+| **P14** | — (extension, **ADR-061**) | The ASR port gets its **first real implementation**: `OnDeviceAsrInference` in `:voice` → `OnDeviceAsrProvider` → `LocalAsrServerInference` in `:app` (loopback HTTP, no native dependency); a dead engine is a **stated failure** on the session and ends the turn back at IDLE, never a fixture fallback | no | opt-in | the same **1095/0/0** gate + the wiring test proving an unreachable engine cannot read the script |
+| **Port 1** | — (port ladder, **ADR-062**) | **Driving-state awareness (LANDED) — the first sibling-app port rung (merge-day order 1).** A closed three-valued `UxMode { DRIVING, PARKED, UNKNOWN }` through the **accepted additive ACR** (spec §9/§12): the AAOS binding reads `CarUxRestrictionsManager` — never inferred from gear/speed, because the platform's own driving-state service owns that derivation — and every absence/failure (no manager, a throwing read, a null answer) yields UNKNOWN, because **absence is not a parked car** (the source app's `uxm?.let {}` defect is the port's reason); PARKED requires an explicit `isRequiresDistractionOptimization == false`, and a guard test asserts every failure path ≠ PARKED. `VehicleAdapter.drivingState()` carries a **default body** (UNKNOWN) so every pre-rung implementer and test double keeps compiling; the graph sources the mode **independently of the speed capability**, and the renderer shows it without upgrading `unknown` to parked | no | no | `./gradlew test --rerun-tasks` **1111/0/0** (+16); **on-device read proven** — the stationary AVD answers PARKED through the port, and the proof's first run **caught a wrong service constant** (`car_ux_restriction_service` → `uxrestriction`, verified against the image's own `android.car.jar`); **owed and named**: the gear-transition stimulus needs a non-user-build image (this AVD is `ro.build.type=user` — `inject-vhal-event` is SecurityException-gated, measured), the persistent listener binding (read-then-register/teardown — the screen rung's prerequisite), and any UxMode gating (the shell neither renders nor restricts by it yet) |
+
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
 build and self-verify with `./gradlew test` and never touch the emulator. You get a working,
 tested, deterministic core before you ever have to think about AAOS internals. The emulator only
 enters at Sprint 3; the first real in-car model only at Sprint 4.
 
-**Sprints 10–28 are the landed post-roadmap extension ladder** (28 closed; the current push is the
-**production-readiness pass**, rungs **P1–P7**, ADR-048 … ADR-054 — see the paragraph after this
-one). Two user-directed extension records — ADR-044 (corrective
+**Sprints 10–28 are the landed post-roadmap extension ladder** (28 closed; the
+**production-readiness pass** P1–P14, ADR-048 … ADR-061, has since closed too — see the paragraph
+after this one — and the **sibling-app port ladder** has opened: its first rung, driving-state
+awareness, landed as **ADR-062**). Two user-directed extension records — ADR-044 (corrective
 retrieval, measured and held OFF) and ADR-045 (the shell push-to-talk seam) — landed between
 planned rungs 26 and 27 without claiming their numbers. The roadmap's own sprint list
 ends at Sprint 9 (§19–§27); each extension sprint exists because it closed a seam the previous
@@ -158,24 +172,57 @@ deliberately **select no model** (the embedding, reranker, ASR and TTS-engine ce
 MODEL BENCHMARK`), and 28 is allowed to end *"not converged"* if its pre-stated ship rule is not
 met. This ladder makes the app **complete and provable**, not finished.
 
-**The production-readiness pass (P1–P7, ADR-048 … ADR-054) is the current work, and it is the
+**The production-readiness pass (P1–P14, ADR-048 … ADR-061) is the current work, and it is the
 other half of that sentence.** Rung 28 closed the ladder's *scope*; the pass closes the distance
 between "the rungs are done" and "this is a shippable AAOS app", with the code as the deliverable.
-It is **seven rungs, not one push**, because each carries its own ADR, its own tester and guardian
+It is **many rungs, not one push**, because each carries its own ADR, its own tester and guardian
 pass, and its own gate — and skipping that to go faster is the wrong trade for this repository.
-The gaps it closes were found by an audit of the tree rather than assumed: a microphone whose
-runtime permission production code never requested (**P1**, ADR-048 — LANDED); no `res/` directory
-at all, so every driver-facing string is hardcoded English and the theme is an empty
-`MaterialTheme` wrapper (**P2**, ADR-049 — LANDED); no app icon, a blank first-run screen, no
-accessibility metadata, and the rung-27 zero-height conversation list unguarded (**P3**, ADR-050 —
-LANDED, and its layout guard immediately proved rung 27's fix was not sufficient: the list measured
-40dp before P3's collapse of the §20 memory card and 235.46dp after); a 23-second
-frozen screen because `decodeProgress` has no production caller (**P4**, ADR-051); no way to point
-the shell at a real model (**P5**, ADR-052); vehicle memory, the L2 agent graph and the RAG corpus
-all reaching production through nothing (**P6**, ADR-053); and no logging, no crash surface and no
-driving-state awareness anywhere (**P7**, ADR-054). Every phase is additive and
-optional-by-construction, the deterministic core and the frozen boundaries do not move, and
-**nothing in the pass is a model selection** — the scorecard's cells stay `OPEN`.
+Every phase is additive and optional-by-construction, the deterministic core and the frozen
+boundaries do not move, and **nothing in the pass is a model selection** — the scorecard's cells
+stay `OPEN`.
+
+The rung→ADR mapping, corrected: **P1** ADR-048 (the mic's runtime permission — LANDED), **P2**
+ADR-049 (bilingual chrome, real theme, RTL — LANDED), **P3** ADR-050 (icon, first-run surface, a11y
+metadata, layout guard — LANDED; the guard proved rung 27's fix insufficient: the list measured
+40dp before the §20 card was collapsed and 235.46dp after), **P4** ADR-051 (decode-progress caller,
+honest turn-phase machine, stated failure), **P5** ADR-055 (MIXED resolves from content, IME send,
+in-flight disable), **P6** ADR-056 (history restore, production memory writers, L2 reachability
+decided), **P7** ADR-052 (model config seam, device-capable transport, platform TTS, real permission
+derivation), **P8** ADR-057 (voice-confirmation closure), **P9** ADR-058 (the ASR benchmark with
+pre-stated gates — no candidate yet), **P10** ADR-054 (crash surface + the driving-context
+production source), **P11** a working record rather than a code rung (`MERGE_DAY_ACR_BLOCKERS.md` —
+orders 2–4 parked on five user ACRs), **P12** ADR-059 (hardening sweep), **P13** ADR-060 (the model
+transport config seam + the device-capable binding's first caller), **P14** ADR-061 (the real ASR
+engine seam). The pass then yielded to the **sibling-app port ladder**: **Port 1** ADR-062
+(driving-state awareness — merge-day order 1, the first port rung).
+
+**Staged next: the sibling-app port ladder.** Five port agents + five companion skills are now
+installed for the four reference apps in this host's `../other apps/` directory —
+`aaos-property-bridge` (CarToolForge: capability discovery / allowlist), `aaos-driving-state`
+(aaos-monitor: UX-mode driving awareness — the P10 driving-context source is its prerequisite,
+already landed), `aaos-permission-tiers` (car-api-hello-world: denial-reason taxonomy),
+`aaos-vehicle-telemetry` (AndroidAutomotive: EV / telemetry breadth), and `aaos-shell-screens`
+(all four: the shell's vehicle-state / diagnostics surfaces, held to the P2/P3 production bar).
+The agents are here; **merge-day order 1 (driving-state awareness) has since landed as
+ADR-062** — each rung lands as its own ADR through the normal loop, and the screen surfaces
+come after the feature rungs that supply their state. Orders 2–4 stay parked on the five ACR
+decisions, now drafted for sign-off in `docs/adr/PORT_ACR_DRAFTS.md`; the first screen rung's
+plan (a driving-mode surface lock on ADR-062's state, gated on the listener binding its D3
+names owed) is in `docs/adr/PORT_SCREEN_RUNG_PLAN.md`.
+
+**An earlier version of this paragraph listed the wrong ADR numbers for P5–P7** (it named
+ADR-052/053/054 for P5/P6/P7, which is not what the registry says) and said "seven rungs" while the
+pass had already reached twelve. That is corrected above. **ADR-053 is a deliberate numeric gap** —
+no such ADR was ever written, and `ADR_INDEX.md` states why it stays a gap rather than being
+renumbered.
+
+**P13 also found, and fixed, a gate that had been RED under a cached green.** The
+`SlmEngineBoundaryTest` release-shell guard (ADR-046 D8) was failing on a `llama-server` mention a
+P7 comment had left in `:aaos-shell`'s production sources; Gradle's up-to-date check then served a
+cached pass, so P7–P12 each recorded a clean gate over a tree that was not clean. The pre-change
+count was real (**1069**) but carried **one failure**. It is now fixed and the gate is
+**1095 / 0 failures / 0 errors** from a `--rerun-tasks` run. **Run the full gate with
+`--rerun-tasks` at a rung close** — a cached green is not a gate.
 
 The **AAOS shell rung landed in Sprint 16** (`:aaos-shell` builds and the JVM gate is green), its
 first **on-device proof landed in rung 22** (ADR-038), and rung 27 then ran the full instrumented
@@ -257,8 +304,8 @@ You do this part yourself once. GLM can't install software or click through the 
    how you'll set HVAC temperature, speed, gear, etc. from **Sprint 3 onward**. (Install it now;
    you won't actually use it until Sprint 3.)
 4. **Point ZCode at this repo.** Open the `aaos_claude_code_setup/` folder (the one with `docs/`,
-   `.zcode/`, and `AGENTS.md`) in ZCode. Confirm `/sprint` appears in the `/` menu and the three
-   agents / three skills show up in ZCode's settings. *This folder is the project root* — all agent
+   `.zcode/`, and `AGENTS.md`) in ZCode. Confirm `/sprint` appears in the `/` menu and the eight
+   agents / eight skills show up in ZCode's settings. *This folder is the project root* — all agent
    and skill paths are relative to it, so the Kotlin code must live here too (see next step).
 5. **Let GLM scaffold the Gradle project here** (Prompt A in §4) — don't use Android Studio's "New
    Project" wizard for the real project. The wizard insists on making its *own* new folder, and the

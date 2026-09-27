@@ -69,7 +69,12 @@ class SlmPromptRenderer {
         }
 
         prompt.drivingContext?.let { driving ->
-            sections += "[DRIVING]\nspeed=${driving.speed ?: "unknown"} gear=${driving.gear ?: "unknown"}"
+            // ADR-062: uxMode rides the section when the source answered; "unknown" for both
+            // null (no source consulted) and UxMode.UNKNOWN (source did not answer) — the
+            // renderer never upgrades an absent answer into "parked".
+            sections += "[DRIVING]\nspeed=${driving.speed ?: "unknown"} " +
+                "gear=${driving.gear ?: "unknown"} " +
+                "uxMode=${driving.uxMode?.name?.lowercase() ?: "unknown"}"
         }
 
         sections += outputFormatSection(outputSchemaHint)

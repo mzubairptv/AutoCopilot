@@ -2,6 +2,7 @@ package com.aurocopilot.agent.context
 
 import com.aurocopilot.agent.conversation.ConversationTurnSummary
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
+import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.Value
 import com.aurocopilot.domain.VehicleCapability
 import com.aurocopilot.domain.VehicleState
@@ -73,10 +74,20 @@ data class TemporalContext(
     val dayOfWeek: String,
 )
 
-/** spec §9: `DrivingContext { speed, gear }` — present only when safety-relevant (Part 11). */
+/**
+ * spec §9: `DrivingContext { speed, gear, uxMode }` — present only when safety-relevant
+ * (Part 11).
+ *
+ * [uxMode] is ADDITIVE (ADR-062, ACR accepted 2026-09-27): the platform's driving-state
+ * answer, carried verbatim from [com.aurocopilot.domain.VehicleAdapter.drivingState]. `null`
+ * means no restrictions source was consulted; [UxMode.UNKNOWN] means the source was consulted
+ * and did not answer — a consumer gating on either treats it as the restrictive member, never
+ * as PARKED. Absence is not a parked car.
+ */
 data class DrivingContext(
     val speed: Value?,
     val gear: Value?,
+    val uxMode: UxMode? = null,
 )
 
 /**

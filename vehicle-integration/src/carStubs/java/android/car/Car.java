@@ -37,6 +37,24 @@ public class Car {
      */
     public static final String PROPERTY_SERVICE = "property";
 
+    /**
+     * Service lookup key used with {@link #getCarManager} for the UX restrictions manager
+     * (driving-state awareness, ADR-062). Same load-bearing rule as PROPERTY_SERVICE:
+     * Kotlin inlines {@code static final} Strings at call sites, so this must equal the
+     * real class's value — AOSP {@code android.car.Car} declares {@code "uxrestriction"}.
+     *
+     * VERIFIED AGAINST THE IMAGE (2026-09-27), by the rung's own device proof: the FIRST
+     * on-device run of this binding came back UNKNOWN for every observation, and the string
+     * table of {@code /system/framework/android.car.jar} pulled from the API-35 automotive
+     * emulator answers why — it contains {@code "uxrestriction"} and does NOT contain the
+     * {@code "car_ux_restriction_service"} this stub originally carried. The original value
+     * was an AOSP-recollection error whose provenance comment claimed it was verified; it
+     * was not, and no JVM test could have found it (an inlined wrong constant resolves to a
+     * null manager, which every path maps to UNKNOWN — the correct fail-closed answer and
+     * the exact symptom). This is why ADR-062 names the on-image proof as the gate.
+     */
+    public static final String CAR_UX_RESTRICTION_SERVICE = "uxrestriction";
+
     private Car() {
         // The real class is instantiated only by createCar; match that surface.
     }

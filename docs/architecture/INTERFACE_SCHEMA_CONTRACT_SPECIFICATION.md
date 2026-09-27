@@ -415,7 +415,7 @@ VehicleContext      { properties: Map<String, VehicleState>, capabilities: List<
 UserContext          { preferences: Map<String, PreferenceRecord> }
 KnowledgeContext      { chunks: List<RetrievedChunk> }
 TemporalContext        { timeOfDay: String, dayOfWeek: String }
-DrivingContext          { speed: Value?, gear: Value? }
+DrivingContext          { speed: Value?, gear: Value?, uxMode: UxMode? }   // uxMode ADDITIVE (ADR-062, ACR accepted 2026-09-27): null = no restrictions source was consulted; UNKNOWN = source consulted, no answer — the RESTRICTIVE member (a consumer gating on it treats UNKNOWN like DRIVING, never collapses it to PARKED)
 
 PreferenceRecord { key: String, value: Value, confidence: Float, source: "explicit" | "inferred" }
 RetrievedChunk    { chunkId: UUID, text: String, sourceDocId: String, score: Float }
@@ -513,7 +513,10 @@ interface VehicleAdapter {                              // pinned verbatim from 
   subscriptionErrors : SharedFlow<VehicleError>        // ADR-019 D1: subscription-lifecycle and delivery errors ride a dedicated error stream; an error NEVER fabricates a Value (last-known-good retained)
   executeCommand(cmd: VehicleCommand) : VehicleCommandResult
   getVehicleState() : VehicleStateSnapshot             // ADR-019 D2: whole-snapshot fail-closed — any per-property read failure fails the entire call, never a partial snapshot
+  drivingState() : UxMode                              // ADR-062 (ACR accepted 2026-09-27): additive driving-state read — CarUxRestrictionsManager-backed on the AAOS rung, never inferred from gear/speed; implementations that bind no source report UNKNOWN (fail-closed)
 }
+
+UxMode { DRIVING | PARKED | UNKNOWN }                    // ADR-062: closed set (spec §0 — an unrecognized value is REJECTED, never coerced); UNKNOWN = source absent/failed and is the RESTRICTIVE member — never collapsed to PARKED
 
 interface AgentGraphPort {                               // Phase 0.8 §4–5's frozen LangGraph boundary
   route(pack: ContextPack) : RouteDecision

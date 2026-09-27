@@ -58,6 +58,25 @@ interface VehicleAdapter {
 
     /** Freshness-tagged per-property snapshot (spec §5): keyed by propertyId. */
     fun getVehicleState(): VehicleStateSnapshot
+
+    /**
+     * Driving-state awareness (ADR-062; ACR accepted 2026-09-27): the platform's current
+     * distraction-optimization answer, three-valued and fail-closed.
+     *
+     * ADDITIVE: the default body is [UxMode.UNKNOWN], so implementers and test doubles that
+     * predate the rung keep compiling — and keep the fail-closed reading (absence is not a
+     * parked car). Adapters with a real source override it: the AAOS rung reads
+     * `CarUxRestrictionsManager`, the mock is scriptable.
+     *
+     * Contract:
+     *  - NEVER throws: a missing source, a refusing read, or a not-yet-answered service
+     *    yields [UxMode.UNKNOWN], never [UxMode.PARKED];
+     *  - NEVER inferred from gear or speed: the platform's own driving-state service owns
+     *    that derivation, and a second source of truth would silently disagree with it;
+     *  - a consumer gating behaviour treats [UxMode.UNKNOWN] like [UxMode.DRIVING]
+     *    (the restrictive member).
+     */
+    fun drivingState(): UxMode = UxMode.UNKNOWN
 }
 
 /**

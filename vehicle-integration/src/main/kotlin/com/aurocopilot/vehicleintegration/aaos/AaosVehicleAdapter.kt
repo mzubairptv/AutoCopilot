@@ -1,5 +1,6 @@
 package com.aurocopilot.vehicleintegration.aaos
 
+import android.car.drivingstate.CarUxRestrictionsManager
 import android.car.hardware.CarPropertyValue
 import android.car.hardware.property.CarInternalErrorException
 import android.car.hardware.property.CarPropertyManager.CarPropertyEventCallback
@@ -15,6 +16,7 @@ import com.aurocopilot.domain.ErrorLayer
 import com.aurocopilot.domain.ErrorType
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.StateStatus
+import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.VehicleAdapter
 import com.aurocopilot.domain.VehicleAdapterException
 import com.aurocopilot.domain.VehicleCapability
@@ -78,6 +80,11 @@ import kotlinx.coroutines.flow.SharedFlow
  *   testing): replaces the real `tryEmit` against the subscription-error SharedFlow so the
  *   buffer-exhaustion (false-return) path is reachable deterministically in tests. Production
  *   callers use the default.
+ * @param uxManagerProvider ADR-062: obtains the `CarUxRestrictionsManager` for
+ *   [drivingState]. Called per read (same per-operation resolution as [managerProvider]);
+ *   `null` is a legal answer and means [UxMode.UNKNOWN] — fail-closed. On-device this is
+ *   [AaosCarConnection.openUxRestrictionsManager]; JVM tests pass a fake or the default.
+ *   Appended with a default to keep every pre-rung positional call site compiling.
  */
 class AaosVehicleAdapter(
     private val managerProvider: () -> CarPropertyManager,
@@ -86,7 +93,14 @@ class AaosVehicleAdapter(
     private val clock: () -> Instant = { Instant.now() },
     private val idGenerator: () -> UUID = { UUID.randomUUID() },
     private val tryEmitSubscriptionErrorOverride: ((VehicleError) -> Boolean)? = null,
+    uxManagerProvider: () -> CarUxRestrictionsManager? = { null },
 ) : VehicleAdapter {
+
+    /**
+     * ADR-062: the driving-state binding. Per-call read, never throws; every absence or
+     * failure maps to [UxMode.UNKNOWN] — never PARKED (see [AaosUxModeBinding]).
+     */
+    private val uxModeBinding = AaosUxModeBinding(uxManagerProvider)
 
     private val lock = Any()
 
@@ -488,6 +502,16 @@ class AaosVehicleAdapter(
         }
         return snapshot
     }
+
+    // ---- driving state ----
+
+    /**
+     * ADR-062: the platform's distraction-optimization answer through [AaosUxModeBinding] —
+     * a per-call read of `CarUxRestrictionsManager`, never throwing, UNKNOWN on any absence
+     * or failure. Never inferred from gear or speed (the platform's own service owns that
+     * derivation).
+     */
+    override fun drivingState(): UxMode = uxModeBinding.current()
 
     // ---- internals: access checks ----
 

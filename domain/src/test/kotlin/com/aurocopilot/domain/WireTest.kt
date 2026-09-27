@@ -164,6 +164,20 @@ class WireTest {
     }
 
     @Test
+    fun uxModeRejectsUnknown() {
+        // ADR-062 (ACR accepted 2026-09-27): three-valued closed set. Coercing an
+        // unrecognized driving state onto PARKED would silently relax a restriction, so
+        // every non-member — including the source app's PARKING spelling — must throw.
+        assertEquals(UxMode.DRIVING, UxMode.fromWire("DRIVING"))
+        assertEquals(UxMode.PARKED, UxMode.fromWire("PARKED"))
+        assertEquals(UxMode.UNKNOWN, UxMode.fromWire("UNKNOWN"))
+        assertFailsWith<IllegalArgumentException> { UxMode.fromWire("PARKING") }
+        assertFailsWith<IllegalArgumentException> { UxMode.fromWire("parked") }
+        assertFailsWith<IllegalArgumentException> { UxMode.fromWire("MOVING") }
+        assertFailsWith<IllegalArgumentException> { UxMode.fromWire("") }
+    }
+
+    @Test
     fun stateStatusEnumSpellingsArePinned() {
         // spec §5: status : "FRESH" | "STALE" | "UNKNOWN" — the closed set, by exact spelling.
         assertEquals(setOf("FRESH", "STALE", "UNKNOWN"), StateStatus.entries.map { it.name }.toSet())

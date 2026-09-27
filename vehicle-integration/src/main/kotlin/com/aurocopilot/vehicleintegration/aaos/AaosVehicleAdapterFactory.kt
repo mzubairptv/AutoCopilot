@@ -36,4 +36,8 @@ fun aaosVehicleAdapterFromContext(
     // connection surfaces as a per-operation error, never as a cached stale handle).
     managerProvider = { AaosCarConnection(context).open() },
     permissionState = permissionState,
+    // ADR-062: driving-state awareness comes from the same per-operation connection — a
+    // UX-restrictions read that cannot resolve (JVM, missing service, refused service)
+    // answers UxMode.UNKNOWN, never PARKED.
+    uxManagerProvider = { AaosCarConnection(context).openUxRestrictionsManager() },
 )

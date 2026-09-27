@@ -1,6 +1,7 @@
 package com.aurocopilot.vehicleintegration.aaos
 
 import android.car.Car
+import android.car.drivingstate.CarUxRestrictionsManager
 import android.car.hardware.property.CarPropertyManager
 import android.content.Context
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
@@ -67,6 +68,21 @@ class AaosCarConnection(private val context: Context) {
                     correlationId = null,
                 ),
             )
+    }
+
+    /**
+     * ADR-062: the CarService UX-restrictions manager for the driving-state binding.
+     *
+     * Deliberately NON-throwing and nullable: an absent manager maps to
+     * [com.aurocopilot.domain.UxMode.UNKNOWN] upstream — fail-closed, because driving-state
+     * awareness degrades to the restrictive member and must never break a read. On the JVM
+     * both calls hit the build-time-only stubs and this returns null.
+     */
+    fun openUxRestrictionsManager(): CarUxRestrictionsManager? = try {
+        val car = Car.createCar(context)
+        car.getCarManager(Car.CAR_UX_RESTRICTION_SERVICE) as? CarUxRestrictionsManager
+    } catch (error: Exception) {
+        null
     }
 
     private fun errorAtL8(detail: String, correlationId: UUID?): VehicleError = VehicleError(

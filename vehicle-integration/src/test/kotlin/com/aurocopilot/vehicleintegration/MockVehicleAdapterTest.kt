@@ -11,6 +11,7 @@ import com.aurocopilot.domain.ProtectionLevel
 import com.aurocopilot.domain.SafetyClassification
 import com.aurocopilot.domain.SafetyLevel
 import com.aurocopilot.domain.StateStatus
+import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.VehicleAdapterException
 import com.aurocopilot.domain.VehicleCapability
 import com.aurocopilot.domain.VehicleCommand
@@ -80,6 +81,24 @@ class MockVehicleAdapterTest {
         unit = null,
         source = CapabilitySource.SYSTEM,
     )
+
+    @Test
+    fun `driving state defaults to UNKNOWN and is scriptable - absence is not a parked car`() {
+        // ADR-062: an unscripted mock models an adapter with no driving-state source, and
+        // the fail-closed member is UNKNOWN — never PARKED (a test that wants a parked car
+        // must say so).
+        val adapter = adapter()
+        assertEquals(UxMode.UNKNOWN, adapter.drivingState())
+
+        adapter.scriptDrivingState(UxMode.PARKED)
+        assertEquals(UxMode.PARKED, adapter.drivingState())
+
+        adapter.scriptDrivingState(UxMode.DRIVING)
+        assertEquals(UxMode.DRIVING, adapter.drivingState())
+
+        adapter.scriptDrivingState(UxMode.UNKNOWN)
+        assertEquals(UxMode.UNKNOWN, adapter.drivingState())
+    }
 
     private fun command(
         capabilityId: String,

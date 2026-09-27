@@ -27,13 +27,16 @@ import com.aurocopilot.app.engine.SafetyBackedMemoryPayloadCodec
 import com.aurocopilot.agent.context.DrivingContextSource
 import com.aurocopilot.domain.CapabilityRegistry
 import com.aurocopilot.domain.PermissionState
+import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.Value
 import com.aurocopilot.domain.VehicleAdapter
 import com.aurocopilot.domain.VehicleAdapterException
 import com.aurocopilot.app.memory.PreferenceMemoryWriter
 import com.aurocopilot.app.memory.VehicleMemoryWriter
+import com.aurocopilot.app.engine.AsrBinding
 import com.aurocopilot.app.engine.LlamaServerInference
 import com.aurocopilot.app.engine.LlamaServerInferenceDeviceCapable
+import com.aurocopilot.app.engine.LocalAsrServerInference
 import com.aurocopilot.app.engine.SlmBinding
 import com.aurocopilot.memory.ConsentGatedMemoryStorage
 import com.aurocopilot.memory.ConversationMemoryStore
@@ -70,6 +73,7 @@ import com.aurocopilot.voice.AudioCaptureProvider
 import com.aurocopilot.voice.AudioChunk
 import com.aurocopilot.voice.EnergyVoiceActivityDetector
 import com.aurocopilot.voice.LanguageIdentifier
+import com.aurocopilot.voice.OnDeviceAsrProvider
 import com.aurocopilot.voice.Speaker
 import com.aurocopilot.voice.VoiceSession
 import com.aurocopilot.voice.fixture.FakeStreamingAsrProvider
@@ -101,7 +105,9 @@ private const val AT_REST_KEY_FILE_NAME = "at_rest_key"
  * |----------------------------|--------------------------------------------|
  * | `LocalModelProvider`       | `FakeSlmProvider` (scripted; raises on     |
  * |                            | unseen utterances — never guesses)         |
- * | `StreamingAsrProvider`     | `FakeStreamingAsrProvider`                 |
+ * | `StreamingAsrProvider`     | `FakeStreamingAsrProvider` — or        |
+ * |                            | `OnDeviceAsrProvider` over `LocalAsrServerInference` |
+ * |                            | when `asrBinding = LOCAL_SERVER` (P14, ADR-061) |
  * | `TtsProvider`              | `FakeTtsProvider`                          |
  * | `EmbeddingProvider` (RAG)  | `TermVectorEmbeddingProvider` (fitted,     |
  * |                            | model-free — rung 23, ADR-039)              |
@@ -279,6 +285,37 @@ class AuroCopilotGraph(
      * Null (the default) keeps every deterministic rung exactly as rungs 12–28 left them.
      */
     decodeProgress: ((turnId: java.util.UUID, com.aurocopilot.agent.slm.PartialToken) -> Unit)? = null,
+    /**
+     * P13 (ADR-060): the loopback endpoint for an `LLAMA_SERVER_*` [slmBinding]. Null keeps
+     * each transport's own default, which is what every JVM rung and every existing test
+     * does — so this is additive and behaviour-preserving. The shell supplies it from its
+     * build configuration instead of naming a literal in `:aaos-shell` `src/main`, which the
+     * release-shell boundary guard forbids (ADR-046 D8); the fact travels as a string and the
+     * composition root decides what to do with it (freeze principle 10).
+     *
+     * A URL with nothing to connect to is not an error here: the provider fails closed at the
+     * first turn with the structured AI_ERROR, exactly as an opted-in engine that was never
+     * started always has.
+     */
+    slmBaseUrl: String? = null,
+    /**
+     * P14 (ADR-061): the ASR transport the graph binds at the `StreamingAsrProvider` port.
+     * `FAKE` (the default) keeps every CI, demo and device rung byte-identical to Sprints
+     * 12–28; `LOCAL_SERVER` binds [OnDeviceAsrProvider] over [LocalAsrServerInference], which
+     * is the first time a real ASR engine has been REACHABLE from production code — the port
+     * existed since Sprint 6 with only the fixture behind it.
+     *
+     * An enum rather than an `OnDeviceAsrInference` object for the same reason [slmBinding] is
+     * one: the caller that must opt in cannot name a `:voice` type, so the shell states a
+     * transport and the composition root chooses the provider.
+     */
+    asrBinding: AsrBinding = AsrBinding.FAKE,
+    /**
+     * P14 (ADR-061): the loopback endpoint for an `LOCAL_SERVER` [asrBinding]. Null keeps
+     * [LocalAsrServerInference.DEFAULT_BASE_URL]. Same string-not-literal reasoning as
+     * [slmBaseUrl]; an unreachable engine fails CLOSED (stated failure, no fixture fallback).
+     */
+    asrServerBaseUrl: String? = null,
 ) {
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
@@ -440,7 +477,10 @@ class AuroCopilotGraph(
                 FakeSlmProvider(script = modelScript, idGenerator = ids, clock = clock, audit = auditLog)
             SlmBinding.LLAMA_SERVER_DEVICE ->
                 OnDeviceSlmProvider(
-                    modelHandle = LlamaServerInferenceDeviceCapable(),
+                    // P13 (ADR-060): the endpoint is a caller-supplied fact, not a literal.
+                    modelHandle = LlamaServerInferenceDeviceCapable(
+                        baseUrl = slmBaseUrl ?: LlamaServerInference.DEFAULT_BASE_URL,
+                    ),
                     streamingHandle = streamingOverride,
                     idGenerator = ids,
                     clock = clock,
@@ -448,7 +488,9 @@ class AuroCopilotGraph(
                 )
             SlmBinding.LLAMA_SERVER_JVM ->
                 OnDeviceSlmProvider(
-                    modelHandle = LlamaServerInference(),
+                    modelHandle = LlamaServerInference(
+                        baseUrl = slmBaseUrl ?: LlamaServerInference.DEFAULT_BASE_URL,
+                    ),
                     streamingHandle = streamingOverride,
                     idGenerator = ids,
                     clock = clock,
@@ -483,22 +525,47 @@ class AuroCopilotGraph(
     )
 
     /**
-     * P10 (ADR-054): the production [DrivingContextSource] — one speed read per assemble,
-     * mapped into the spec §9 shape only when the read succeeds. A failure (no such
-     * property on this rung, CarService refusing the read) yields null: context is
-     * ABSENT, never guessed, which is the fail-closed posture the spec requires.
+     * P10 (ADR-054) + ADR-062: the production [DrivingContextSource] — two independent reads
+     * per assemble.
+     *
+     *  - The SPEED read keeps P10's rule: it binds only when discovery reports VEHICLE_SPEED
+     *    present and readable (§14) — a vehicle that does not report speed gets no speed read,
+     *    and a refused/failed read yields no speed, never a guessed value.
+     *  - The DRIVING-STATE read asks the adapter's own [VehicleAdapter.drivingState] port
+     *    unconditionally: UX restrictions come from CarService's driving-state service and
+     *    exist whether or not the speed property is exposed, so a known mode must flow even
+     *    when speed is absent (ADR-062).
+     *
+     * Fail-closed mapping into spec §9: each read's failure erases only that read. A context
+     * is produced when it has something to say — a real speed, or a driving state other than
+     * [UxMode.UNKNOWN]. UNKNOWN with no speed yields ABSENT context (the P10 "no source work"
+     * answer), never a guessed value; when a context does exist its `uxMode` carries the
+     * adapter's answer verbatim, UNKNOWN included — a consumer gating on it treats UNKNOWN as
+     * the restrictive member.
      */
-    private fun adapterDrivingContext(): com.aurocopilot.agent.context.DrivingContextSource {
+    private fun adapterDrivingContext(): DrivingContextSource {
         val capability = capabilityRegistry.find("VEHICLE_SPEED")
-        if (capability == null || !capability.supported || !capability.readable) return DrivingContextSource { null }
+        val speedReadable =
+            capability != null && capability.supported && capability.readable
         return DrivingContextSource {
-            try {
-                when (val speed = adapter.getProperty("VEHICLE_SPEED")) {
-                    is Value.NumberValue -> com.aurocopilot.agent.context.DrivingContext(speed = speed, gear = null)
-                    else -> null
+            val speed = if (speedReadable) {
+                try {
+                    adapter.getProperty("VEHICLE_SPEED") as? Value.NumberValue
+                } catch (e: VehicleAdapterException) {
+                    null
                 }
-            } catch (e: VehicleAdapterException) {
+            } else {
                 null
+            }
+            val uxMode = adapter.drivingState()
+            if (speed == null && uxMode == UxMode.UNKNOWN) {
+                null
+            } else {
+                com.aurocopilot.agent.context.DrivingContext(
+                    speed = speed,
+                    gear = null,
+                    uxMode = uxMode,
+                )
             }
         }
     }
@@ -569,10 +636,25 @@ class AuroCopilotGraph(
         AndroidAudioTrackSpeaker(pcm = AudioTrackPcmFactory())
     }
 
+    /**
+     * P14 (ADR-061): the ASR provider the voice session runs. `FAKE` is the fixture, exactly
+     * as every rung before this one; `LOCAL_SERVER` binds the real engine transport. The two
+     * are mutually exclusive by construction — a real binding never composes with the fixture,
+     * so there is no path on which a broken engine silently reads a script instead.
+     */
+    private val resolvedAsr: com.aurocopilot.voice.StreamingAsrProvider = when (asrBinding) {
+        AsrBinding.FAKE -> FakeStreamingAsrProvider()
+        AsrBinding.LOCAL_SERVER -> OnDeviceAsrProvider(
+            inference = LocalAsrServerInference(
+                baseUrl = asrServerBaseUrl ?: LocalAsrServerInference.DEFAULT_BASE_URL,
+            ),
+        )
+    }
+
     /** L2 voice session with the deterministic fixture providers (D2). */
     val voiceSession = VoiceSession(
         vad = EnergyVoiceActivityDetector(),
-        asr = FakeStreamingAsrProvider(),
+        asr = resolvedAsr,
         // Rung 25 (ADR-041 D5): platform TTS when opted in, the fixture otherwise. A synthesis
         // failure lands on the session's existing §30 path, so a car with no voice for a reply's
         // language shows that reply as TEXT instead of reading Urdu words with an English voice.

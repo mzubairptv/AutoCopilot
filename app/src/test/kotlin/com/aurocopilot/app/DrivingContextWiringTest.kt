@@ -25,21 +25,30 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * P10 (ADR-054): the driving-context seam's production source — fail-closed by construction.
+ * P10 (ADR-054) + ADR-062: the driving-context seam's production source — fail-closed by
+ * construction.
  *
  * The rules pinned here:
  *  1. **Speed capability present and readable → the context carries the real speed** (spec
- *     §9's `DrivingContext { speed, gear }`; gear stays null — nothing in the frozen catalog
- *     exposes a gear property, and a guessed gear would be worse than none).
+ *     §9's `DrivingContext { speed, gear, uxMode }`; gear stays null — nothing in the frozen
+ *     catalog exposes a gear property, and a guessed gear would be worse than none).
  *  2. **A read failure → context ABSENT, never a guessed value** — a null is the honest
  *     "not safety-relevant / not readable" answer; the assembler treats it as absent.
- *  3. **No speed capability → no source work at all** — the capability registry's discovery
- *     wins (§14), and a vehicle that does not report speed gets no context reads.
+ *  3. **No speed capability → no speed read at all** — the capability registry's discovery
+ *     wins (§14), and a vehicle that does not report speed gets no speed reads.
+ *  4. **The driving state flows independently (ADR-062):** a known uxMode produces a
+ *     context even when the speed capability is absent, and a failed speed read does not
+ *     erase it; UNKNOWN with no speed yields ABSENT context (no source answered), never a
+ *     guessed value. When a context exists its uxMode rides verbatim, UNKNOWN included.
  */
 class DrivingContextWiringTest {
 
-    private class SpeedAdapter(private val behaviour: () -> Value) : VehicleAdapter {
-        override fun getCapabilities(): List<VehicleCapability> = listOf(
+    private class SpeedAdapter(
+        private val mode: () -> com.aurocopilot.domain.UxMode = { com.aurocopilot.domain.UxMode.UNKNOWN },
+        private val speedCapabilityPresent: Boolean = true,
+        private val behaviour: () -> Value = { Value.NumberValue(0.0) },
+    ) : VehicleAdapter {
+        override fun getCapabilities(): List<VehicleCapability> = if (!speedCapabilityPresent) emptyList() else listOf(
             VehicleCapability(
                 schemaVersion = CURRENT_SCHEMA_VERSION,
                 id = "VEHICLE_SPEED",
@@ -65,6 +74,8 @@ class DrivingContextWiringTest {
             throw UnsupportedOperationException("reads only in this test")
 
         override fun getVehicleState(): VehicleStateSnapshot = emptyMap()
+
+        override fun drivingState(): com.aurocopilot.domain.UxMode = mode()
     }
 
     private fun graphWith(adapter: VehicleAdapter): AuroCopilotGraph =
@@ -101,6 +112,73 @@ class DrivingContextWiringTest {
         g.conversationManager.completeTurn(turn.turnId)
 
         assertNull(pack.drivingContext, "a failed read must leave the context absent")
+    }
+
+    @Test
+    fun `a known driving state flows even when the speed capability is absent`() {
+        val g = graphWith(
+            SpeedAdapter(
+                mode = { com.aurocopilot.domain.UxMode.PARKED },
+                speedCapabilityPresent = false,
+            ),
+        )
+        val session = g.textTurns.openSession()
+        val turn = g.conversationManager.startTurn(session, "what is the hvac state", com.aurocopilot.domain.Language.EN)
+
+        val pack = g.assembler.assemble(session, turn.turnId, "what is the hvac state")
+        g.conversationManager.completeTurn(turn.turnId)
+        val context = pack.drivingContext
+
+        assertTrue(context is DrivingContext, "a known uxMode is safety-relevant on its own")
+        assertNull(context.speed, "no speed capability: no speed was read")
+        assertEquals(com.aurocopilot.domain.UxMode.PARKED, context.uxMode)
+    }
+
+    @Test
+    fun `UNKNOWN with no speed keeps the context absent - never a guessed value`() {
+        val g = graphWith(SpeedAdapter(speedCapabilityPresent = false))
+        val session = g.textTurns.openSession()
+        val turn = g.conversationManager.startTurn(session, "what is the hvac state", com.aurocopilot.domain.Language.EN)
+
+        val pack = g.assembler.assemble(session, turn.turnId, "what is the hvac state")
+        g.conversationManager.completeTurn(turn.turnId)
+
+        assertNull(pack.drivingContext, "no answer and no speed is not a driving context")
+    }
+
+    @Test
+    fun `a failed speed read does not erase a known driving state`() {
+        val g = graphWith(
+            SpeedAdapter(
+                mode = { com.aurocopilot.domain.UxMode.DRIVING },
+                behaviour = { throw VehicleAdapterException("read refused") },
+            ),
+        )
+        val session = g.textTurns.openSession()
+        val turn = g.conversationManager.startTurn(session, "what is the hvac state", com.aurocopilot.domain.Language.EN)
+
+        val pack = g.assembler.assemble(session, turn.turnId, "what is the hvac state")
+        g.conversationManager.completeTurn(turn.turnId)
+        val context = pack.drivingContext
+
+        assertTrue(context is DrivingContext, "the state read is independent of the speed read")
+        assertNull(context.speed, "the failed speed read yields no value")
+        assertEquals(com.aurocopilot.domain.UxMode.DRIVING, context.uxMode)
+    }
+
+    @Test
+    fun `a context with speed carries the adapter's UNKNOWN verbatim - never PARKED`() {
+        val g = graphWith(SpeedAdapter { Value.NumberValue(8.0) })
+        val session = g.textTurns.openSession()
+        val turn = g.conversationManager.startTurn(session, "what is the hvac state", com.aurocopilot.domain.Language.EN)
+
+        val pack = g.assembler.assemble(session, turn.turnId, "what is the hvac state")
+        g.conversationManager.completeTurn(turn.turnId)
+        val context = pack.drivingContext
+
+        assertTrue(context is DrivingContext)
+        assertEquals(com.aurocopilot.domain.UxMode.UNKNOWN, context.uxMode)
+        kotlin.test.assertNotEquals(com.aurocopilot.domain.UxMode.PARKED, context.uxMode)
     }
 
     private fun VehicleAdapterException(message: String) =
