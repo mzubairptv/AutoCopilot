@@ -306,6 +306,20 @@ in the demo, whose `ContextPack` carries a richer session and conversation conte
 family's behaviour is context-sensitive rather than uniformly broken — worth a dedicated
 multiset of read rows before drawing conclusions from single-row results.
 
+### Amendment (2026-09-26, ADR-060): the demo count depends on the measured configuration
+
+ADR-060 re-ran the §28 demo live on the same bound artifact (sha256-pinned `gemma-2-2b-it`
+Q4_K_M, 1,708,582,752 bytes) and got **15/16**, against the **13/16** above. The two are **not**
+like-for-like and neither number supersedes the other: the row above was measured under preamble
+iteration 2 × **grammar 1**, the 2026-09-26 run under preamble iteration 2 × **grammar 2**
+(ADR-033). Quote either with its configuration named.
+
+The single failure is a MODEL result rather than a wiring one, and it is recorded here because it
+is the kind of result this scorecard exists to keep: **scenario 5 (relative/contextual command)** —
+`set the temperature to 22` verified at 22.0, then the follow-up `make it 24` **re-applied 22.0**,
+i.e. the model did not resolve the contextual update. The demo exits non-zero on any failure by
+design. This is a measurement, not a candidate verdict, and **no selection cell moves**.
+
 ### Provenance of this row, and where the earlier row went
 
 Until ADR-031 this file carried a MEASURED row for base `gemma-3n-E2B-it` (Sprint 15,

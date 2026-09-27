@@ -21,6 +21,7 @@ import com.aurocopilot.agent.conversation.PendingConfirmation
 import com.aurocopilot.app.AuroCopilotGraph
 import com.aurocopilot.app.demo.DemoSlmScripts
 import com.aurocopilot.app.engine.AndroidKeystoreKeySource
+import com.aurocopilot.app.engine.AsrBinding
 import com.aurocopilot.app.engine.SlmBinding
 import com.aurocopilot.app.engine.TextToSpeechEngineFactory
 import com.aurocopilot.domain.Language
@@ -505,10 +506,17 @@ class AuroCopilotActivity : ComponentActivity() {
     private fun bindGraph() {
         val directory = filesDir.resolve(MEMORY_DIRECTORY_NAME).toPath()
         val adapter = aaosVehicleAdapterFromContext(this, PlatformShellPermissionState(this))
-        // P7 (ADR-052): the device-capable rung — the SLM transport that survives Android
+        // P7 (ADR-052): the device-capable rung — the model transport that survives Android
         // (no java.net.http) and platform TTS built over THIS context. Both are opt-in
-        // seams on the graph; a device without a started llama-server fails closed at the
+        // seams on the graph; a device with no engine process running fails closed at the
         // first turn exactly as the JVM eval rung always has.
+        //
+        // P13 (ADR-060) NOTE: this comment is where the release-shell guard (ADR-046 D8)
+        // bit. It scans source TEXT, comments included, and it is right to: the endpoint's
+        // name has no business in the installed artifact's sources even as prose, and this
+        // one slipped past because Gradle's up-to-date check served a cached green after
+        // P7 edited the line. The transport is now selected by name through the config seam
+        // and its endpoint arrives as a build fact — see SLM_BINDING/SLM_BASE_URL below.
         val ttsFactory = TextToSpeechEngineFactory(this)
         // Rung 27 test seam first (ADR-038 D4): an injected graph IS the graph — no fallback,
         // no custody override of the factory's own choices.
@@ -546,6 +554,11 @@ class AuroCopilotActivity : ComponentActivity() {
                 platformTtsFactory = ttsFactory,
                 platformTtsWorkDirectory = cacheDir.resolve("tts").toPath(),
                 slmBinding = SLM_BINDING,
+                // P13/P14 (ADR-060, ADR-061): the transport endpoints + the ASR half, all
+                // resolved from the build seam above.
+                slmBaseUrl = SLM_BASE_URL,
+                asrBinding = ASR_BINDING,
+                asrServerBaseUrl = ASR_BASE_URL,
             )
         } catch (e: Exception) {
             // The class name only: an exception message could carry stored content (Phase 0.5 §22).
@@ -563,6 +576,9 @@ class AuroCopilotActivity : ComponentActivity() {
             platformTtsFactory = ttsFactory,
             platformTtsWorkDirectory = cacheDir.resolve("tts").toPath(),
             slmBinding = SLM_BINDING,
+            slmBaseUrl = SLM_BASE_URL,
+            asrBinding = ASR_BINDING,
+            asrServerBaseUrl = ASR_BASE_URL,
             )
         }
         session = graph?.textTurns?.openSession()
@@ -884,11 +900,35 @@ class AuroCopilotActivity : ComponentActivity() {
         const val STORED_TURN_VIEW_LIMIT = 500
 
         /**
-         * P7 (ADR-052): the shell's SLM transport. FAKE while the deterministic proofs run;
-         * the device-capable transport is the production value — a device without the server
-         * fails closed at the turn (stated MODEL_FAILURE), never silently.
+         * P7 (ADR-052) / P13 (ADR-060): the shell's SLM transport, now RESOLVED from the
+         * build's config seam (`aaos.slmBinding` → `BuildConfig.SLM_BINDING`) instead of
+         * being pinned to the fake. A build that names no property keeps `FAKE`, so the
+         * deterministic rung and the device proofs are unchanged; a build that names the
+         * device transport binds it, and a device without a reachable server fails closed at
+         * the turn (stated MODEL_FAILURE), never silently.
+         *
+         * Parsed through the CLOSED enum (spec §0): the Gradle side validated the name at
+         * build time, so an unknown value cannot ship — and if one ever did, this throws
+         * rather than coercing to a working transport.
          */
-        val SLM_BINDING = SlmBinding.FAKE
+        val SLM_BINDING: SlmBinding = SlmBinding.parseWire(BuildConfig.SLM_BINDING)
+
+        /**
+         * P14 (ADR-061): the same seam for the ASR half — the first time a real speech engine
+         * has been selectable from the installed artifact. `FAKE` (the default) is the
+         * fixture; `LOCAL_SERVER` binds the real transport, which needs an engine the user
+         * started (the repo ships none).
+         */
+        val ASR_BINDING: AsrBinding = AsrBinding.parseWire(BuildConfig.ASR_BINDING)
+
+        /**
+         * The loopback endpoints, when the build names them. Blank means "use the transport's
+         * own default". These are the ONLY place the shell touches an endpoint, and they are
+         * build facts rather than source literals — `SlmEngineBoundaryTest` (ADR-046 D8)
+         * forbids the latter in this module's production sources.
+         */
+        val SLM_BASE_URL: String? = BuildConfig.SLM_BASE_URL.ifBlank { null }
+        val ASR_BASE_URL: String? = BuildConfig.ASR_BASE_URL.ifBlank { null }
 
         /**
          * P1 (ADR-048): the saved-instance key carrying [hasRequestedMicPermission]. It is a

@@ -1,0 +1,46 @@
+package com.aurocopilot.aaos
+
+import com.aurocopilot.app.engine.AsrBinding
+import com.aurocopilot.app.engine.SlmBinding
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/**
+ * P13/P14 (ADR-060, ADR-061): the shell's transport config seam.
+ *
+ * The shell is where the fact lives (`BuildConfig`, from a Gradle property) and the
+ * composition root is where it is interpreted. This pins the two halves that can silently
+ * drift apart:
+ *
+ *  1. **The default build names no transport and no endpoint** — so a build that configures
+ *     nothing is byte-for-byte the deterministic artifact, and `SLM_BASE_URL`/`ASR_BASE_URL`
+ *     stay blank for the shell to turn into "use the transport's default".
+ *  2. **Every name the build can accept is a member of the closed enum** — the Gradle side
+ *     validates the same set at configuration time; if the two lists ever disagree, a build
+ *     would succeed and the runtime would throw (or, worse, a future coercion would quietly
+ *     pick a default). Asserted rather than assumed.
+ */
+class ShellTransportConfigTest {
+
+    @Test
+    fun `the default build resolves to the deterministic fake on both transports`() {
+        assertEquals("FAKE", BuildConfig.SLM_BINDING)
+        assertEquals("FAKE", BuildConfig.ASR_BINDING)
+        assertEquals(SlmBinding.FAKE, SlmBinding.parseWire(BuildConfig.SLM_BINDING))
+        assertEquals(AsrBinding.FAKE, AsrBinding.parseWire(BuildConfig.ASR_BINDING))
+    }
+
+    @Test
+    fun `the default build names no endpoint`() {
+        assertEquals("", BuildConfig.SLM_BASE_URL)
+        assertEquals("", BuildConfig.ASR_BASE_URL)
+    }
+
+    @Test
+    fun `every buildable transport name is a member of the closed enum`() {
+        // Must stay equal to the `slmBindingNames` / `asrBindingNames` sets in
+        // build.gradle.kts: those are what the build validates against.
+        setOf("FAKE", "LLAMA_SERVER_DEVICE", "LLAMA_SERVER_JVM").forEach { SlmBinding.parseWire(it) }
+        setOf("FAKE", "LOCAL_SERVER").forEach { AsrBinding.parseWire(it) }
+    }
+}

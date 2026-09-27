@@ -4,7 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aurocopilot.app.AuroCopilotGraph
 import com.aurocopilot.app.demo.DemoSlmScripts
-import com.aurocopilot.app.engine.LlamaServerInference
+import com.aurocopilot.app.engine.SlmBinding
 import com.aurocopilot.domain.Language
 import com.aurocopilot.safety.SecurityEventType
 import com.aurocopilot.tooling.CommandResult
@@ -71,8 +71,14 @@ class RealSlmAttemptDeviceTest {
             adapter = MockVehicleAdapter(),
             modelScript = DemoSlmScripts.standard(),
             clock = { Instant.parse("2026-09-22T00:00:00Z") },
-            // The real engine at the frozen port — everything else exactly as the mock rung.
-            slmOverride = LlamaServerInference(baseUrl = HOST),
+            // P13 (ADR-060): the DEVICE-CAPABLE transport, through the config seam the shell
+            // itself now uses — NOT the `java.net.http` JVM transport this test bound before.
+            // That is precisely why rung 27's attempt died with `NoClassDefFoundError` before
+            // it could reach the model: the seam was fixed in ADR-052 and then left unwired.
+            // Binding the real transport here means the opt-in attempt exercises the same code
+            // path a configured device build does, rather than a path only this test took.
+            slmBinding = SlmBinding.LLAMA_SERVER_DEVICE,
+            slmBaseUrl = HOST,
         )
         val session = graph.textTurns.openSession()
 

@@ -93,6 +93,21 @@ class VoiceSession(
     /** §13.4/§11 barge-in event surface (also returned inline in [InteractionResult.BargeIn]). */
     var bargeInEventListener: ((BargeInEvent) -> Unit)? = null
 
+    /**
+     * P14 (ADR-061): the most recent STATED ASR-engine failure, or null when the last turn
+     * had none. A dead engine is not "the driver said nothing", and the difference has to
+     * exist somewhere observable — this is that somewhere. It carries the exception CLASS
+     * name only (§22: no driver content reaches a surface), it is cleared by the next turn
+     * that reaches ASR, and it is deliberately NOT an [InteractionResult] variant: adding
+     * one would move a `:voice` shape across the `:ui` presentation seam for a case the
+     * shell does not yet render, which is a boundary change this rung does not need.
+     *
+     * The turn still ends as [InteractionResult.NoSpeech] and the session still returns to
+     * IDLE, so a dead engine leaves a usable session rather than a wedged LISTENING state.
+     */
+    var lastAsrFailure: String? = null
+        private set
+
     private val conversationSessionId: UUID by lazy { processor.openSession() }
 
     private var state: VoiceSessionState = VoiceSessionState.IDLE
@@ -296,7 +311,18 @@ class VoiceSession(
     private suspend fun runAsrTurn(segment: SpeechSegment): Pair<Transcription, VoiceTurnOutcome>? {
         val handle = asr.startSession()
         segment.chunks.forEach { asr.pushAudio(handle, it) }
-        asr.endSession(handle)
+        // P14 (ADR-061): a real engine that cannot be reached fails CLOSED here. The failure
+        // is STATED on the session and the turn ends as no-speech — never as a fixture
+        // fallback (which would fabricate a transcript) and never as a thrown exception out
+        // of `interaction()` (which would leave the state machine in LISTENING and wedge the
+        // session). The next turn clears the slot.
+        lastAsrFailure = null
+        try {
+            asr.endSession(handle)
+        } catch (failure: AsrProviderException) {
+            lastAsrFailure = failure.javaClass.simpleName
+            return null
+        }
         val events = asr.transcriptions(handle).toList()
         val final = events.lastOrNull() ?: return null
         events.dropLast(1).forEach { partial -> partialListener?.invoke(partial.text) }

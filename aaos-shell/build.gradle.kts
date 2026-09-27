@@ -10,6 +10,41 @@ plugins {
 // logger in its receiver chain, and that fallback must be LOUD (ADR-038 D5).
 val buildLogger = logger
 
+/**
+ * P13/P14 (ADR-060, ADR-061): the SLM/ASR transport config seam, resolved from Gradle
+ * properties and validated HERE, at configuration time.
+ *
+ * Why a Gradle property rather than a source literal: `SlmEngineBoundaryTest` (ADR-046 D8)
+ * forbids the shell's `src/main` from naming a model endpoint or engine, and two of the
+ * transport names contain exactly the banned token. A property keeps the shell's production
+ * sources free of both, and the generated `BuildConfig` is not part of `src/main`, so the
+ * release guard's scope is unchanged.
+ *
+ * Validation is fail-closed in the same shape the runtime enum uses: an unknown value fails
+ * the BUILD. A property that silently fell back to the deterministic fake would let a
+ * misconfigured release artifact look like a working one — the fail-open shape this platform
+ * bans (spec §0; the closed-enum rule).
+ */
+val slmBindingNames = setOf("FAKE", "LLAMA_SERVER_DEVICE", "LLAMA_SERVER_JVM")
+val asrBindingNames = setOf("FAKE", "LOCAL_SERVER")
+fun transportProperty(name: String, allowed: Set<String>, default: String): String {
+    val raw = (findProperty(name) as String?) ?: default
+    // A value may be supplied as either the bare member name or the fully-qualified form a
+    // caller copies from the docs (`SlmBinding.FAKE`) — normalised here so both spellings
+    // reach BuildConfig as the member name the runtime parser expects.
+    val value = raw.substringAfterLast('.').trim()
+    if (value !in allowed) {
+        throw GradleException(
+            "$name='$raw' is not a valid transport — expected one of ${allowed.joinToString(", ")}. " +
+                "An unknown transport is rejected at build time rather than coerced to a default.",
+        )
+    }
+    return value
+}
+
+val resolvedSlmBinding = transportProperty("aaos.slmBinding", slmBindingNames, "FAKE")
+val resolvedAsrBinding = transportProperty("aaos.asrBinding", asrBindingNames, "FAKE")
+
 android {
     namespace = "com.aurocopilot.aaos"
     // compileSdk 37: Compose BOM 2026.09 artifacts (runtime 1.12.x) require APIs 37+ at
@@ -32,6 +67,16 @@ android {
         versionCode = 27
         versionName = "0.1.0-sprint27"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // P13/P14 (ADR-060, ADR-061): the transport facts the shell passes to the composition
+        // root. Defaults keep the deterministic fake — a build that names nothing is
+        // byte-identical to the artifact rungs 12–28 shipped.
+        buildConfigField("String", "SLM_BINDING", "\"$resolvedSlmBinding\"")
+        buildConfigField("String", "ASR_BINDING", "\"$resolvedAsrBinding\"")
+        // Empty means "use the transport's own default"; a non-empty value is the loopback
+        // endpoint the caller started. Never a source literal (ADR-046 D8).
+        buildConfigField("String", "SLM_BASE_URL", "\"${findProperty("aaos.slmBaseUrl") ?: ""}\"")
+        buildConfigField("String", "ASR_BASE_URL", "\"${findProperty("aaos.asrBaseUrl") ?: ""}\"")
     }
 
     /**
@@ -127,7 +172,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures { compose = true }
+    // P13 (ADR-060): buildConfig supplies the transport seam above; it is new to this module
+    // and changes no dependency, no source set and no module edge.
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     packaging {
         resources.excludes += "META-INF/{AL2.0,LGPL2.1}"

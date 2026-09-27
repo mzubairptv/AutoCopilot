@@ -143,7 +143,16 @@ object AsrBenchmarkScaffold {
     private fun transcribe(provider: StreamingAsrProvider, chunks: List<AudioChunk>): String {
         val handle = provider.startSession()
         chunks.forEach { provider.pushAudio(handle, it) }
-        provider.endSession(handle)
+        try {
+            provider.endSession(handle)
+        } catch (failure: com.aurocopilot.voice.AsrProviderException) {
+            // P14 (ADR-061): a candidate whose engine cannot be reached recognised NOTHING.
+            // It scores WER 1.0 against the reference rather than crashing the harness — and
+            // it can never be reported BINDABLE, which is exactly the honest outcome. Without
+            // this catch the first real candidate run would die on the first fixture and
+            // report nothing at all, which is the least useful of the possible results.
+            return ""
+        }
         return kotlinx.coroutines.runBlocking {
             provider.transcriptions(handle).toList().lastOrNull()?.text ?: ""
         }

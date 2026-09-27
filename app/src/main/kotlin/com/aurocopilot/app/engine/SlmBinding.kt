@@ -17,4 +17,25 @@ enum class SlmBinding {
 
     /** llama-server over `java.net.http` — the JVM-host eval transport, unchanged. */
     LLAMA_SERVER_JVM,
+    ;
+
+    companion object {
+        /**
+         * P13 (ADR-060): the wire name → transport mapping the shell's config seam needs.
+         *
+         * The shell cannot name the members directly — two of them contain a token the
+         * release-shell boundary guard forbids in `:aaos-shell` `src/main` (ADR-046 D8) — so
+         * the shell passes the *string* its build produced and this closed enum decides what
+         * it means. Closed, not coercing: an unrecognised name is REJECTED (spec §0), never
+         * silently aliased to [FAKE]. The Gradle side validates the same name at build time,
+         * so the throw is unreachable in a shipped artifact; it exists so a future third
+         * entry point cannot invent a value this enum does not carry.
+         */
+        fun parseWire(value: String): SlmBinding =
+            entries.firstOrNull { it.name == value }
+                ?: throw IllegalArgumentException(
+                    "SlmBinding.parseWire: unknown transport '$value' — expected one of " +
+                        entries.joinToString(", ") { it.name },
+                )
+    }
 }
