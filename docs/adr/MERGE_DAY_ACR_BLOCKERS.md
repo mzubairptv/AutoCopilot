@@ -1,9 +1,11 @@
 # Merge-day orders 2–4 — BLOCKED on ACR decisions (recorded 2026-09-26)
 
 **Status:** Working record, not an ADR. Orders 2–4 of the port-agents merge-day plan are
-blocked on the five parked ACR decisions; this file states exactly what is blocked, on which
-decision, and what unblocks it. P11's deliverable is this record — the work itself cannot
-proceed without a human ACR, and starting it would be the architecture doing the user's job.
+blocked on **four** parked ACR decisions (ACR-C was **resolved 2026-09-29** — see Order 3; choosing
+its option (b) means the denial-reason taxonomy needs no contract change at all). This file states
+exactly what is blocked, on which decision, and what unblocks it. P11's deliverable is this record —
+the work itself cannot proceed without a human ACR, and starting it would be the architecture doing
+the user's job.
 
 ## The gate
 
@@ -25,11 +27,17 @@ its UX-mode/contract work proceeds when merge day starts.
 
 | Blocked on | Question for the user |
 |---|---|
-| ACR-C | New `PolicyDecision` reason kinds are **contract-spec changes first** (§7's closed vocabulary). Accept widening the spec, or keep the taxonomy internal to `:domain` with a mapping? |
+| ~~ACR-C~~ | **RESOLVED 2026-09-29 — the internal-mapping arm.** The taxonomy stays
+`:domain`-internal (a closed enum behind the existing fail-closed parse) and maps exhaustively onto
+§7's frozen reasons at every boundary, so **spec §7 is not widened and no ACR is needed** for this
+item. The driver-facing diagnosis rides a stated channel (the ADR-051 D2 / ADR-064 D1
+live-activity-state shape), which is a constraint on the surface rung, not a contract change. The
+full reasoning and the evidence that would reverse it are in `PORT_ACR_DRAFTS.md` |
 | ACR-D | The runtime permission audit needs the request path proven reachable **without auto-granted test helpers** — accept the audit's cost (a device pass per permission)?
 
-**Unblock:** ACR-C accepted → taxonomy lands in `:domain` behind the existing fail-closed
-parse; ACR-D accepted → the audit schedule joins the device-pass ladder.
+**Unblock:** the taxonomy is UNBLOCKED as of 2026-09-29 (ACR-C resolved to the internal-mapping
+arm — it lands in `:domain` behind the existing fail-closed parse with an exhaustive mapping);
+ACR-D accepted → the audit schedule joins the device-pass ladder.
 
 ## Order 4 — Telemetry breadth (EV set, gear table, decoders)
 

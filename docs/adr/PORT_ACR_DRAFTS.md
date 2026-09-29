@@ -78,7 +78,40 @@ risk / validation. A **Decision needed** line states the one question for the us
   the id scheme: platform-literal in the binding table (recommended) or generated-artifact
   resolution?*
 
-## ACR-C — Denial-reason taxonomy: spec widening or internal mapping
+## ACR-C — Denial-reason taxonomy: spec widening or internal mapping — **RESOLVED 2026-09-29: option (b)**
+
+**Decision (user-directed, 2026-09-29): keep the taxonomy internal to `:domain` as a closed enum
+behind the existing fail-closed parse, with an exhaustive mapping onto §7's frozen reason set at
+every boundary. Spec §7 is NOT widened, so no contract change and no ACR.**
+
+The reasoning, so the next reader can re-open it with an argument rather than a preference:
+
+1. **The distinction is an environment fact, not a domain semantic.** "never declared" vs
+   "declared-but-denied" is a property of the image/package (marketing name, build, OEM grants),
+   which is precisely the detail the adapter layer exists to absorb. §7 is the platform's own closed
+   vocabulary; putting deployment specifics in it buys wire visibility for something the core does
+   not reason about.
+2. **Promotion stays cheap; retraction does not.** If a later rung demonstrates the shell genuinely
+   needs the distinction *on the wire*, promoting one member from the internal enum into §7 is a
+   small additive ACR with evidence in hand. The reverse — shipping closed-enum members nothing
+   consumes — is the shape ADR-035 D7 and ADR-042 D3 both recorded as a mistake (a speculative
+   public surface kept alive by nothing).
+3. **The parse stays fail-closed either way.** The internal enum is closed and unknown values are
+   still rejected; the mapping table is the single place the two vocabularies meet and gets one test
+   per member, so a member that lost its mapping would fail a test rather than collapse two denial
+   kinds into one driver-facing sentence.
+4. **The condition that goes with it (a constraint on the surface rung, not on this decision):** the
+   driver-facing diagnosis must be fed through a **stated channel**, not invented at the surface —
+   the live-activity-state precedent (ADR-051 D2 for the turn phase, ADR-064 D1 for the driving
+   mode) is the shape to copy, and §21/§22 still govern the wording (structured reason in,
+   resource-rendered text out; no permission internals in driver-facing text).
+
+**What would change this answer:** a surface that must act on the distinction without any path to
+live activity state (i.e. a wire-only consumer), or a second consumer that needs it in the same
+shape. Either is worth an additive §7 ACR with that evidence attached. The draft fields below are the
+record of what option (a) would have been.
+
+### (as drafted) ACR-C — Denial-reason taxonomy: spec widening or internal mapping
 
 - **Change:** either (a) widen contract spec §7's closed `PolicyDecision` reason vocabulary with
   new denial kinds, or (b) keep the taxonomy internal to `:domain` (a closed enum behind the
@@ -162,7 +195,7 @@ risk / validation. A **Decision needed** line states the one question for the us
 | ACR accepted | What can start |
 |---|---|
 | ACR-A + ACR-B | Order 2: capability discovery rides the existing `CapabilityRegistry.refresh` path; the P10/ADR-062 context binding is the pattern |
-| ACR-C | Order 3: the taxonomy lands in `:domain` behind the existing fail-closed parse (or in spec §7, per the decision) |
+| ACR-C | **RESOLVED 2026-09-29 — not parked.** Option (b): the taxonomy is `:domain`-internal behind the existing fail-closed parse, mapped exhaustively onto §7 at every boundary, spec §7 unchanged. Order 3's taxonomy work is therefore UNBLOCKED; only ACR-D (the audit's cost) remains for that order. |
 | ACR-D | Order 3's audit schedule joins the device-pass ladder |
 | ACR-E | Order 4: the EV set + gear table route through the driving-context pattern; `DrivingContext.gear` gains its first source |
 
