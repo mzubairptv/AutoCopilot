@@ -20,6 +20,19 @@ data class RawDocument(
     val publicationDate: String?,
     val sourceType: String,
     val text: String,
+    /**
+     * Caller-supplied document identity, or null to let [KnowledgeCorpus.ingest] mint one from
+     * its `ids` source. Additive and defaulted, so every pre-existing construction behaves
+     * exactly as before (a fresh id per document). Supplying it is what makes identity stable
+     * across ingestions — the prerequisite for replacing a document rather than duplicating it
+     * (see `OpenKnowledgeFormat.toRawDocument`).
+     *
+     * Known limit, stated rather than guarded: two raw documents in ONE batch carrying the same
+     * id are accepted as two documents, because uniqueness across a batch is the caller's
+     * invariant. A caller that needs de-duplication (OKF ingestion does, through upsert) must
+     * provide it at its own layer.
+     */
+    val documentId: UUID? = null,
 )
 
 /** Ingestion outcome for one document: either accepted (chunked) or excluded with a reason. */
@@ -126,7 +139,7 @@ class KnowledgeCorpus private constructor(
                         trustLevel = trustLevel,
                         publicationDate = raw.publicationDate?.trim()?.ifBlank { null },
                     )
-                    val documentId = ids()
+                    val documentId = raw.documentId ?: ids()
                     val chunks = chunker.chunk(raw.text, documentId, metadata, ids).map { chunk ->
                         val withEmbedding = if (chunk.embedding == null && embeddingProvider != null) {
                             chunk.copy(embedding = embeddingProvider.embed(chunk.text))

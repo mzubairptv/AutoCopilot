@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 // Phase 0.2 Part 27: :rag (L4 knowledge half) holds the local knowledge/retrieval
@@ -21,6 +22,7 @@ plugins {
 // (schemaVersion), so consumers (:agent per Part 27) need them on the compile classpath.
 dependencies {
     api(project(":domain"))
+    implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.kotlin.test)
 }
 

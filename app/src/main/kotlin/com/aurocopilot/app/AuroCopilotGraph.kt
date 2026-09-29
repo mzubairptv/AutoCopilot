@@ -53,6 +53,8 @@ import com.aurocopilot.memory.PreferenceMemoryStore
 import com.aurocopilot.memory.VehicleMemoryStore
 import com.aurocopilot.rag.Chunker
 import com.aurocopilot.rag.KnowledgeCorpus
+import com.aurocopilot.rag.OpenKnowledgeFormat
+import com.aurocopilot.rag.OpenKnowledgeIngestor
 import com.aurocopilot.rag.QueryCoverageReranker
 import com.aurocopilot.rag.RAGOrchestratorPort
 import com.aurocopilot.rag.RagOrchestrator
@@ -316,6 +318,23 @@ class AuroCopilotGraph(
      * [slmBaseUrl]; an unreachable engine fails CLOSED (stated failure, no fixture fallback).
      */
     asrServerBaseUrl: String? = null,
+    /**
+     * Rung 29 (ADR-065): the Open Knowledge Format bundle that seeds the L4 knowledge corpus.
+     * Null (the default) keeps every existing rung, test and the demo byte-identical — the
+     * fixture corpus below is the corpus.
+     *
+     * A FILE PATH rather than an `OpenKnowledgeFormat` value for the same reason
+     * [memoryDirectory] is a `Path`: `:aaos-shell` reaches `:app` through `implementation` and
+     * cannot name a `:rag` type without widening the dependency graph. The shell names a file;
+     * the composition root owns parsing it.
+     *
+     * A supplied bundle is the corpus, replacing the fixture wholesale, and it must be usable in
+     * full: a malformed file, an unsupported format version, or a bundle the ingestor refuses all
+     * FAIL CONSTRUCTION with the reason stated, rather than starting with a knowledge base that
+     * is silently empty or a subset of what was supplied (the same fail-closed posture as the
+     * durable memory stores' undecodable-payload constructors, ADR-035 D5).
+     */
+    okfBundlePath: String? = null,
 ) {
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
@@ -424,18 +443,48 @@ class AuroCopilotGraph(
     // vocabulary, and a provider that cannot produce a vector must be bound as UNBOUND (`null`)
     // so retrieval degrades to lexical — not bound and then crashing inside VectorIndex
     // (ADR-039 D5).
-    private val ragEmbeddingProvider = TermVectorEmbeddingProvider.fitOrNull(knowledgeDocuments.map { it.text })
+    // Rung 29 (ADR-065): the parsed OKF bundle, when one was supplied. Parsing happens here so a
+    // malformed or unsupported-version file fails at construction with the file named — not at
+    // the first query, and never as a quiet fall back to the fixture corpus.
+    private val okfBundle: OpenKnowledgeFormat? = okfBundlePath?.let { path ->
+        OpenKnowledgeFormat.parseFromFile(path).also { OpenKnowledgeFormat.validateFormatVersion(it) }
+    }
+
+    // The text the embedding provider is FITTED from is the text the corpus will actually hold:
+    // the bundle's usable documents when one was supplied, the fixtures otherwise. Fitting over
+    // the wrong set would leave the dense half weighted to a corpus that is not there.
+    private val ragSourceTexts: List<String> = okfBundle
+        ?.documents?.filter { it.validate().isEmpty() }?.map { it.text.orEmpty() }
+        ?: knowledgeDocuments.map { it.text }
+
+    private val ragEmbeddingProvider = TermVectorEmbeddingProvider.fitOrNull(ragSourceTexts)
 
     // The reranker port gains its first production consumer (ADR-039). Deterministic and
     // model-free; the reranking MODEL cell likewise stays OPEN.
     private val ragReranker = QueryCoverageReranker()
 
-    val ragOrchestrator: RAGOrchestratorPort = KnowledgeCorpus.ingest(
-        rawDocuments = knowledgeDocuments,
-        chunker = Chunker(),
-        embeddingProvider = ragEmbeddingProvider,
-        ids = ids,
-    ).corpus.let { RagOrchestrator(it, ragEmbeddingProvider, reranker = ragReranker) }
+    val ragOrchestrator: RAGOrchestratorPort = when (val bundle = okfBundle) {
+        null -> KnowledgeCorpus.ingest(
+            rawDocuments = knowledgeDocuments,
+            chunker = Chunker(),
+            embeddingProvider = ragEmbeddingProvider,
+            ids = ids,
+        ).corpus
+
+        else -> {
+            // ADR-065: the OKF ingestor is the corpus's ingestion path, so the format is not a
+            // correct implementation with no production caller — the smell ADR-039 had to close
+            // for the `Reranker` port. Ingestion is all-or-nothing here: a refused bundle stops
+            // construction instead of yielding a corpus that is quietly not what was asked for.
+            val corpus = KnowledgeCorpus.empty()
+            val report = OpenKnowledgeIngestor(corpus, Chunker(), ragEmbeddingProvider, ids)
+                .ingestAndReplace(bundle, corpusVersion = 1)
+            require(report.problem == null) {
+                "OKF bundle '$okfBundlePath' cannot seed the knowledge corpus: ${report.problem}"
+            }
+            corpus
+        }
+    }.let { RagOrchestrator(it, ragEmbeddingProvider, reranker = ragReranker) }
 
     // ---- model seam (D2): the deterministic fake is the default LocalModelProvider ----
     // ADR-028 D5: the default binding stays the scripted fake — the deterministic CI gate
