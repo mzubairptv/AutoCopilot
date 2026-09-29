@@ -255,6 +255,87 @@ class ModuleBoundaryTest {
     }
 
     /**
+     * Every dependency declaration in one module's build script, as `scope to reference-as-written`.
+     *
+     * Scans the file TEXT with `(?m)^[ \t]*` rather than line by line, so a declaration wrapped
+     * across lines is still seen — a line-based scan is exactly how a dependency hides from a
+     * guard, and a guard that can be evaded by reformatting is worse than none. A commented-out
+     * declaration cannot match, because `//` is not leading whitespace.
+     */
+    private fun declaredDependencyRefs(module: String): List<Pair<String, String>> {
+        val script = repoRoot.resolve(module).resolve("build.gradle.kts")
+        if (!Files.exists(script)) fail("$module/build.gradle.kts is missing — the module must exist")
+        val regex = Regex(
+            """(?m)^[ \t]*(api|implementation|compileOnly|runtimeOnly|testImplementation|testCompileOnly|testRuntimeOnly|androidTestImplementation)[ \t]*\([ \t\r\n]*(project\("[^"]+"\)|libs\.[\w.]+)""",
+        )
+        return regex.findAll(Files.readString(script))
+            .map { it.groupValues[1] to it.groupValues[2] }
+            .toList()
+    }
+
+    /**
+     * Rung 29 (ADR-065 D8): the L4 halves' **declared** dependency sets are pinned, not just their
+     * imports.
+     *
+     * Why this exists: the purity guard above matches import NAMES and never reads the build script
+     * — so when `:rag` gained `kotlinx-serialization-json` for the OKF codec, **no guard saw it**,
+     * while that guard's own KDoc claims it stops "a silent dependency-direction erosion". An
+     * addition riding in unobserved is the failure this closes: it must now be a deliberate edit to
+     * an allow-list, which is the difference between a decision and a side effect of a diff.
+     *
+     * The rules it enforces (Phase 0.2 Part 27):
+     *  - `:memory` and `:rag` declare **exactly** `project(":domain")` — L4 is `:domain` plus
+     *    nothing, so a sideways edge to another module fails here even if it never shows up as an
+     *    import.
+     *  - test scope names `libs.kotlin.test` and nothing else (a test-scope framework is how a
+     *    production-looking dependency usually sneaks in).
+     *  - production scope names only the allow-list below. `kotlinx.*` is the sanctioned pure-Kotlin
+     *    family (Part 27); `:rag` names its JSON runtime because the OKF codec is a real
+     *    serialization concern, and `:memory` names no library at all.
+     */
+    @Test
+    fun `the L4 halves declare only Part 27's dependencies, not just Part 27's imports (ADR-065 D8)`() {
+        val allowedProductionLibraries = mapOf(
+            "memory" to emptySet<String>(),
+            "rag" to setOf("libs.kotlinx.serialization.json"),
+        )
+        val problems = mutableListOf<String>()
+
+        for ((module, allowed) in allowedProductionLibraries) {
+            val declared = declaredDependencyRefs(module)
+            if (declared.isEmpty()) problems += "$module: the build script declares no dependencies at all"
+
+            val projectEdges = declared.mapNotNull { (_, ref) ->
+                Regex("""^project\("(:[\w-]+)"\)$""").find(ref)?.groupValues?.get(1)
+            }.toSet()
+            if (projectEdges != setOf(":domain")) {
+                problems += "$module: project edges are $projectEdges, expected exactly [:domain] (Part 27)"
+            }
+
+            declared.forEach { (scope, ref) ->
+                if (ref.startsWith("project(")) return@forEach
+                val problem = when {
+                    scope.startsWith("test") && ref != "libs.kotlin.test" ->
+                        "$module: test scope names $ref — only libs.kotlin.test is allowed"
+
+                    !scope.startsWith("test") && ref !in allowed ->
+                        "$module: production scope names $ref — allowed: " +
+                            "${allowed.ifEmpty { "(nothing)" }}"
+
+                    else -> null
+                }
+                if (problem != null) problems += problem
+            }
+        }
+
+        if (problems.isNotEmpty()) fail(
+            "The L4 halves' declared dependency sets moved (Phase 0.2 Part 27 / ADR-065 D8). " +
+                "A new dependency is a DECISION, so it belongs in this guard's allow-list with its " +
+                "reason — not in a diff that no check reads:\n" + problems.joinToString("\n"),
+        )
+    }
+
+    /**
      * Sprint 6 (roadmap §24, ADR-020): :voice (L2) declares :agent as its ONLY project
      * dependency (Phase 0.2 Part 27: ":voice — L2, depends on :agent's turn API only").
      * `:agent` api-exposes :domain/:tooling/:memory/:rag, so the compile classpath reaches

@@ -232,18 +232,32 @@ branch verbatim).
   rather than left for a reader to discover. It is kept because a portable FILE format without a file
   reader is odd, and its file-naming property (below) is asserted where the reader lives.
 
-### D8 — The dependency, and the guard that does not cover it (F2)
+### D8 — The dependency, and the guard that did not cover it (F2) — gap closed the same day
 
 `:rag` gains `kotlinx-serialization-json` and the serialization plugin — allowed (a pure-Kotlin
-library, not Android and not an AI framework; the same pairing `:agent` and `:app` already use), and
-it does not disturb the module's `:domain`-only *module* edge.
+library, not Android and not an AI framework; `:app`'s build script already calls `kotlinx.*` "the
+sanctioned third-party family", and the same pairing is used by `:agent` and `:app`), and it does not
+disturb the module's `:domain`-only *module* edge.
 
-It is recorded here because **no guard polices it**: the `:rag` boundary guard matches import names
-(`android|androidx|com.google.android`, `langgraph|langchain`) and never reads the build script, while
-its own KDoc claims it stops "a silent dependency-direction erosion". This addition rode in on that
-gap. The general fix — a guard over `:rag`'s declared dependency set, the way `:voice`'s is guarded —
-is named here and deliberately **not** taken in this rung (it would need an allow-list covering
-`:domain` plus the JSON runtime, which is a policy decision, not a mechanical one).
+It is recorded here because **no guard policed it**: the `:memory`/`:rag` boundary guard matches
+import names (`android|androidx|com.google.android`, `langgraph|langchain`) and never reads the build
+script, while its own KDoc claims it stops "a silent dependency-direction erosion". This addition rode
+in on that gap.
+
+> **Amendment (same day): the gap is closed rather than named.**
+> `ModuleBoundaryTest` gains *"the L4 halves declare only Part 27's dependencies, not just Part 27's
+> imports (ADR-065 D8)"*, which pins what the import scan cannot see: `:memory` and `:rag` declare
+> **exactly** `project(":domain")` (a sideways edge now fails even if it never appears as an import),
+> test scope names `libs.kotlin.test` and nothing else (a test-scope framework is how a
+> production-looking dependency usually sneaks in), and production scope names only an explicit
+> allow-list — `:rag` = the JSON runtime, `:memory` = nothing. It scans the build script's TEXT with
+> a multiline pattern rather than line by line, because a declaration wrapped across lines is exactly
+> how a dependency hides from a guard, and a guard that reformatting can evade is worse than none.
+> **The gap was measured before it was closed**: `:testing:test` is UP-TO-DATE after a build-script
+> edit — Gradle cannot see a file a test reads at runtime as an input — so the falsification only
+> bites under `--rerun-tasks`, which is P13's cached-green lesson applying to a guard written to
+> catch exactly this. With `--rerun-tasks`, adding one library to `:rag` fails that test and only
+> that test (15 run, 1 failed); the probe was removed and the tree verified clean.
 
 ### D9 — What this rung does not do
 
@@ -267,15 +281,16 @@ is named here and deliberately **not** taken in this rung (it would need an allo
 - **No wire shape, no contract section, no module edge, no tool catalog entry, no policy path.**
 ## Results
 
-- `./gradlew test --rerun-tasks` — **1175 tests, 0 failures, 0 errors** against ADR-064's 1134
-  baseline: **+41**, reconciling exactly as `:rag` 61 → **96** (+35: `OpenKnowledgeFormatTest` 20,
-  `OpenKnowledgeIngestorTest` 15) and `:app` 150 → **156** (+3 `RagWiringTest` cases and 3 in
-  `ShippedKnowledgeBundleTest`), with every other module unchanged (their sum is 859 in both states).
-  `:aaos-shell` stays 64. `sh tools/verify-setup.sh` **PASS**. The count is reported as
-  `1111 JVM + 64 :aaos-shell = 1175`, totalled across both result directories — ADR-037's counting
-  correction, applied rather than re-learned. (The rung's own commit recorded **1171**; the +4 are the
-  amendment's: the shipped-bundle guard's 3 and `parseFromFile`'s file-naming test, which moved to
-  `:rag` when the content seam left the app's path with no file to name.)
+- `./gradlew test --rerun-tasks` — **1176 tests, 0 failures, 0 errors** against ADR-064's 1134
+  baseline: **+42**, reconciling exactly as `:rag` 61 → **96** (+35: `OpenKnowledgeFormatTest` 20,
+  `OpenKnowledgeIngestorTest` 15), `:app` 150 → **156** (+3 `RagWiringTest` cases and 3 in
+  `ShippedKnowledgeBundleTest`) and `:testing` 27 → **28** (the D8 dependency-set guard), with every
+  other module unchanged (their sum is 859 in all three states). `:aaos-shell` stays 64.
+  `sh tools/verify-setup.sh` **PASS**. The count is reported as `1112 JVM + 64 :aaos-shell = 1176`,
+  totalled across both result directories — ADR-037's counting correction, applied rather than
+  re-learned. (The rung's own commit recorded **1171**; the delivery amendment added 4, the D8
+  amendment 1 — each stated because a gate number that moves without its delta named is how a
+  published count stops being checkable.)
 - **Boundary guards re-run explicitly, not assumed** (ADR-035's habit): `ModuleBoundaryTest`
   **14/14**, including the `:memory`/`:rag` purity guard that covers this change, and
   `SlmEngineBoundaryTest` — the release-shell guard P13 found RED under a cached green — green.
