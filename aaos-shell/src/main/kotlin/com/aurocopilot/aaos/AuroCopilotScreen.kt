@@ -42,6 +42,7 @@ import com.aurocopilot.aaos.ui.theme.TurnDirection
 import com.aurocopilot.aaos.ui.theme.layoutDirectionFor
 import com.aurocopilot.aaos.ui.theme.textDirectionFor
 import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.VerificationState
 import com.aurocopilot.memory.MemoryStoreId
 import com.aurocopilot.ui.UiCommandOutcome
@@ -54,6 +55,7 @@ import com.aurocopilot.ui.UiScreenState
 import com.aurocopilot.ui.UiTurnFailure
 import com.aurocopilot.ui.UiTurnPhase
 import com.aurocopilot.ui.UiPushToTalkOutcome
+import com.aurocopilot.ui.drivingSurfaceLockFor
 
 /**
  * P3 (ADR-050): the conversation list's test tag.
@@ -98,6 +100,15 @@ internal const val TURN_UTTERANCE_TEST_TAG = "turn-utterance"
 @Composable
 internal fun AuroCopilotScreen(
     state: UiScreenState?,
+    /**
+     * Port-ladder rung 2 (ADR-064): the ambient driving mode, observed live from the
+     * `VehicleAdapter.drivingStateUpdates` stream (ADR-063). It lives here rather than inside
+     * `state` for the ADR-051 D2 reason — `state` is re-mapped at settle points, while the mode
+     * can change mid-turn, and a mode plumbed through the mapper would show a stale answer.
+     *
+     * UNKNOWN is the deliberate default: before the first observation the surface is restrictive.
+     */
+    drivingMode: UxMode,
     turnPhase: UiTurnPhase,
     partialTokenCount: Int,
     turnFailure: UiTurnFailure?,
@@ -125,6 +136,11 @@ internal fun AuroCopilotScreen(
     // leg is not a faster answer, it is a queued turn the driver cannot see (P4's phase
     // is what makes this state knowable).
     val submitEnabled = submitEnabledFor(turnPhase)
+
+    // Port-ladder rung 2 (ADR-064): what this mode offers. The mapping is PURE and lives in `:ui`
+    // (`DrivingSurfaceLockTest` asserts the whole table exhaustively), so this surface only has to
+    // render it — there is no second place a restriction could be decided.
+    val surfaceLock = drivingSurfaceLockFor(drivingMode)
     fun sendInput() {
         if (input.isNotBlank()) {
             onSend(input.trim())
@@ -137,14 +153,36 @@ internal fun AuroCopilotScreen(
         // Verification badge of the last command (the L1 "verification result" contract).
         VerificationBadge(state?.lastOutcome)
 
-        // Response-language indicator: which register the car is answering in, derived from the
-        // last reply because the pipeline picks the register per turn.
-        Text(
-            labelText(languageIndicatorLabel(state)),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
+        // Port-ladder rung 2 (ADR-064): the ambient driving-mode badge — never hidden with the
+        // lock, because an absent input with no stated reason is the dead-control shape P1 and P4
+        // both removed from this surface — SHARING this row with the response-language indicator
+        // rather than taking a line of its own.
+        //
+        // That is not a style choice. This rung's first draft gave the badge its own row, and the
+        // rung's own device run refuted it: +31dp of fixed chrome took launch from 235.46dp to
+        // 204.02dp, the mic-card state from 127.86dp to 96.42dp, the confirmation state from
+        // 99.21dp to 48.91dp — under their floors — and the EXPANDED memory card collapsed the
+        // conversation list to zero, which is ADR-046 D2's defect reintroduced. The fix is the one
+        // P2 and P3 both took: a control that costs the driver the reply is not worth its line, so
+        // the badge shares a line the surface already pays for. Both halves are ambient,
+        // glanceable, one-line facts, which is what makes sharing honest rather than a squeeze.
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // The badge is never weighted: the mode is the load-bearing half, so the language
+            // indicator takes the remaining width and is the one that may ellipsize.
+            DrivingModeBadge(drivingMode)
+            // Response-language indicator: which register the car is answering in, derived from the
+            // last reply because the pipeline picks the register per turn.
+            Text(
+                labelText(languageIndicatorLabel(state)),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.weight(1f),
+            )
+        }
 
         // Error surface (ADR-037): a memory problem is STATED, never swallowed.
         MemoryErrorSurface(
@@ -276,6 +314,14 @@ internal fun AuroCopilotScreen(
         }
 
         // Text input this sprint (voice capture on-device is a later rung — ADR-029 D4).
+        //
+        // Port-ladder rung 2 (ADR-064): while the mode is restrictive the field and its Send
+        // control are simply NOT RENDERED (see below), and the badge at the top of this surface is
+        // what states why. The second draft of this rung rendered a separate notice line here, and
+        // the device run refuted it too: the mode is UNKNOWN on the mock-backed states, so the
+        // locked path was live, and one redundant line took the confirmation state from 99.21dp to
+        // 75.46dp — under its floor. The badge already says "text input locked"; a line repeating
+        // it is chrome the driver pays for twice.
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -292,28 +338,35 @@ internal fun AuroCopilotScreen(
             ) {
                 Text(labelText(LabelSpec(R.string.shell_mic)))
             }
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
-                label = { Text(labelText(LabelSpec(R.string.shell_input_hint))) },
-                singleLine = true,
-                // P5 (ADR-055): Enter SUBMITS, matching the button — a keyboard whose
-                // action did nothing was a dead control the mic row did not explain.
-                enabled = submitEnabled,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { sendInput() }),
-            )
-            val sendDescription = labelText(LabelSpec(R.string.shell_a11y_send))
-            Button(
-                onClick = { sendInput() },
-                enabled = submitEnabled,
-                modifier = Modifier
-                    .padding(top = 4.dp)
-                    .heightIn(min = 76.dp)
-                    .semantics { contentDescription = sendDescription },
-            ) {
-                Text(labelText(LabelSpec(R.string.shell_send)))
+            // Port-ladder rung 2 (ADR-064): the field and its Send control are NOT RENDERED while
+            // the mode is restrictive, rather than rendered-disabled. A disabled field still
+            // invites the driver to try, and the notice above already states why it is gone; the
+            // mic button beside it keeps the row's 76dp height, so removing these two costs the
+            // conversation list nothing at all.
+            if (surfaceLock.textInput) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    modifier = Modifier.weight(1f),
+                    label = { Text(labelText(LabelSpec(R.string.shell_input_hint))) },
+                    singleLine = true,
+                    // P5 (ADR-055): Enter SUBMITS, matching the button — a keyboard whose
+                    // action did nothing was a dead control the mic row did not explain.
+                    enabled = submitEnabled,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { sendInput() }),
+                )
+                val sendDescription = labelText(LabelSpec(R.string.shell_a11y_send))
+                Button(
+                    onClick = { sendInput() },
+                    enabled = submitEnabled,
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .heightIn(min = 76.dp)
+                        .semantics { contentDescription = sendDescription },
+                ) {
+                    Text(labelText(LabelSpec(R.string.shell_send)))
+                }
             }
             // P2 (ADR-049): the chrome-language toggle. It names the language it switches TO,
             // in that language's own script — the one convention that works when the driver
@@ -343,14 +396,20 @@ internal fun AuroCopilotScreen(
             // live when this rung measured it). The card is a control surface the driver opens
             // deliberately, not a dashboard that is always present, so it trades list height for
             // itself only when asked for — and the row already pays the 76dp this control needs.
-            val memoryDescription = labelText(memoryToggleA11yLabel(memoryExpanded))
-            Button(
-                onClick = onToggleMemoryExpanded,
-                modifier = Modifier
-                    .heightIn(min = 76.dp)
-                    .semantics { contentDescription = memoryDescription },
-            ) {
-                Text(labelText(LabelSpec(R.string.shell_memory_toggle)))
+            // Port-ladder rung 2 (ADR-064): the §20 settings control is not offered while
+            // restrictive. This hides the CONTROL only: `MemoryErrorSurface` above is never
+            // collapsible, so a broken store still states itself to a moving driver (ADR-037's
+            // guarantee is not tradeable for a tidier locked layout).
+            if (surfaceLock.memoryControl) {
+                val memoryDescription = labelText(memoryToggleA11yLabel(memoryExpanded))
+                Button(
+                    onClick = onToggleMemoryExpanded,
+                    modifier = Modifier
+                        .heightIn(min = 76.dp)
+                        .semantics { contentDescription = memoryDescription },
+                ) {
+                    Text(labelText(LabelSpec(R.string.shell_memory_toggle)))
+                }
             }
         }
 
@@ -878,6 +937,71 @@ internal fun turnFailureLabel(failure: UiTurnFailure): LabelSpec =
  * always puts the target first, so the two-argument forms are only ever reached when there are
  * two arguments.
  */
+/**
+ * Port-ladder rung 2 (ADR-064): the ambient driving-mode badge.
+ *
+ * One line of chrome, deliberately: rung 27 measured what fixed chrome costs the conversation
+ * list (ADR-046 D2) and P3 collapsed the §20 card to buy it back, so a new panel has to justify
+ * its height. This one does — it is the only thing on the surface that EXPLAINS the lock, and a
+ * driver who presses a missing Send control with no stated reason cannot tell "parked-only" from
+ * "broken". The color role follows the verification badge's convention: the restrictive state is
+ * the prominent one, the measured-safe state is quiet.
+ *
+ * The spoken description is a SEPARATE resource from the visible text (ADR-050 D3): the badge
+ * renders a state name, while a screen reader needs the consequence.
+ */
+@Composable
+private fun DrivingModeBadge(mode: UxMode) {
+    val color = when (mode) {
+        // Restrictive and measured: the warning role.
+        UxMode.DRIVING -> MaterialTheme.colorScheme.error
+        // Restrictive but UNMEASURED — distinct from DRIVING's colour so "we don't know" never
+        // presents as "we know the car is moving", while the lock it implies is identical.
+        UxMode.UNKNOWN -> MaterialTheme.colorScheme.tertiary
+        UxMode.PARKED -> MaterialTheme.colorScheme.outline
+    }
+    val stateDescription = labelText(drivingModeStateDescription(mode))
+    Text(
+        labelText(drivingModeLabel(mode)),
+        // `labelMedium`, matching the language indicator it shares the row with — and that is a
+        // MEASURED choice, not a stylistic one. At `labelLarge` the badge made the shared row
+        // ~5dp taller than the line it replaced, which cost every state: the mic-card state fell
+        // from 127.86dp to 122.97dp against its 127dp floor (this rung's second device run). The
+        // mode is prominent by COLOR (the restrictive role) and by position, so its size can be
+        // line-height-neutral instead — a badge may not cost the driver conversation height.
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+        // No vertical padding of its own: the row that hosts it owns the spacing, which is what
+        // keeps the badge's cost at zero lines of new chrome (see the call site).
+        modifier = Modifier.semantics { this.stateDescription = stateDescription },
+    )
+}
+
+/**
+ * The badge's visible wording: three modes, three DIFFERENT resources.
+ *
+ * The distinctness is the same structural rule ADR-017 / ADR-050 D3 apply to the verification
+ * caveat, and it is here for the same reason: if UNKNOWN could resolve from PARKED's string, a
+ * translation — or a careless edit — would quietly turn an unmeasured mode into a car that says
+ * it is parked. Being separate resources makes that impossible to express, not merely unlikely.
+ */
+internal fun drivingModeLabel(mode: UxMode): LabelSpec = when (mode) {
+    UxMode.DRIVING -> LabelSpec(R.string.shell_driving_mode_driving)
+    UxMode.PARKED -> LabelSpec(R.string.shell_driving_mode_parked)
+    UxMode.UNKNOWN -> LabelSpec(R.string.shell_driving_mode_unknown)
+}
+
+/**
+ * The badge's SPOKEN description — the consequence, not the state name (ADR-050 D3: a second
+ * asserted surface rather than the visible text repeated). Three distinct resources again, so the
+ * spoken UNKNOWN cannot resolve from the spoken PARKED.
+ */
+internal fun drivingModeStateDescription(mode: UxMode): LabelSpec = when (mode) {
+    UxMode.DRIVING -> LabelSpec(R.string.shell_a11y_driving_mode_driving)
+    UxMode.PARKED -> LabelSpec(R.string.shell_a11y_driving_mode_parked)
+    UxMode.UNKNOWN -> LabelSpec(R.string.shell_a11y_driving_mode_unknown)
+}
+
 internal fun verificationBadgeLabel(outcome: UiCommandOutcome?): LabelSpec = when (outcome) {
     null -> LabelSpec(R.string.shell_verify_none)
     is UiCommandOutcome.VerifiedOutcome -> when (outcome.state) {

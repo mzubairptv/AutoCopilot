@@ -47,6 +47,17 @@
     <string name="shell_verify_refused">انکار</string>
     <string name="shell_verify_read">پڑھا گیا — %1$s</string>
 
+    <!-- ================================================================== driving mode (Port 2) -->
+    <!-- Port-ladder rung 2 (ADR-064): three modes, three distinct resources — UNKNOWN has its own
+         wording so it can never resolve from the parked string. Not native-reviewed (the same
+         standing caveat P2 recorded for every string in this file). -->
+    <string name="shell_driving_mode_driving">گاڑی چل رہی ہے — ٹائپنگ بند، مائیک استعمال کریں</string>
+    <string name="shell_driving_mode_parked">گاڑی کھڑی ہے</string>
+    <string name="shell_driving_mode_unknown">گاڑی کی حالت معلوم نہیں — ٹائپنگ بند</string>
+    <string name="shell_a11y_driving_mode_driving">ڈرائیونگ موڈ: گاڑی چل رہی ہے۔ ٹائپنگ دستیاب نہیں؛ آواز دستیاب ہے۔</string>
+    <string name="shell_a11y_driving_mode_parked">ڈرائیونگ موڈ: گاڑی کھڑی ہے۔ تمام کنٹرول دستیاب ہیں۔</string>
+    <string name="shell_a11y_driving_mode_unknown">ڈرائیونگ موڈ: نامعلوم، گاڑی چلنے والا سلوک۔ ٹائپنگ دستیاب نہیں؛ آواز دستیاب ہے۔</string>
+
     <!-- ================================================================== microphone -->
     <string name="shell_mic_error">مائیک — %1$s</string>
     <string name="shell_mic_no_speech">مائیک — کوئی آواز نہیں ملی</string>

@@ -1,7 +1,10 @@
 package com.aurocopilot.domain
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The single point of contact with a vehicle backend (mock / AAOS / OEM) — contract spec §12,
@@ -77,7 +80,41 @@ interface VehicleAdapter {
      *    (the restrictive member).
      */
     fun drivingState(): UxMode = UxMode.UNKNOWN
+
+    /**
+     * ADR-063 (ACR accepted 2026-09-27): the driving state as a STREAM — transitions, not
+     * just the next read. Additive, with a default body so every implementer that predates
+     * the rung keeps compiling (and answers the fail-closed constant UNKNOWN).
+     *
+     * Contract:
+     *  - a real source observes transitions and keeps this stream current; every OBSERVED
+     *    failure — a refused registration, a lost connection, a source that never answered —
+     *    sets [UxMode.UNKNOWN], never a frozen stale mode: a dead source is restrictive,
+     *    not parked and not silent;
+     *  - [drivingState] remains the per-assemble read (spec §9 packs that); consumers that
+     *    need TRANSITIONS — a shell surface locking itself while moving — observe this;
+     *  - no replay guarantee beyond [StateFlow]'s current value (the same stance spec §0
+     *    takes on streams; a buffer/replay pin would be a runtime concern, not a contract);
+     *  - a consumer gating behaviour treats [UxMode.UNKNOWN] like [UxMode.DRIVING].
+     */
+    val drivingStateUpdates: StateFlow<UxMode>
+        get() = UNKNOWN_DRIVING_STATE
 }
+
+/**
+ * The default [VehicleAdapter.drivingStateUpdates] answer: ONE shared constant-UNKNOWN
+ * flow (a fresh flow per access would make two reads of the same object's property
+ * disagree). Fail-closed by construction — an implementer that binds no source can never
+ * stream a parked car it did not observe.
+ *
+ * Handed out as a READ-ONLY view, not the raw backing field, because this instance is
+ * process-wide: a caller able to cast it back to `MutableStateFlow` could make every
+ * sourceless adapter in the process stream a mode no observation produced. A read-only
+ * view cannot be cast back, so "a sourceless adapter streams UNKNOWN, always" is a
+ * structural property rather than a convention.
+ */
+private val UNKNOWN_DRIVING_STATE: StateFlow<UxMode> =
+    MutableStateFlow(UxMode.UNKNOWN).asStateFlow()
 
 /**
  * Typed read-path failure channel (Phase 0.2 Part 21): `VehicleError` is kept as its own

@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Sprint 1 deterministic vehicle backend (roadmap §19): a pure-Kotlin [VehicleAdapter]
@@ -145,11 +146,28 @@ class MockVehicleAdapter(
     override fun drivingState(): UxMode = synchronized(lock) { drivingStateMode }
 
     /**
-     * Mock-only harness surface (ADR-062 test scripting): sets the value [drivingState]
-     * answers — DRIVING, PARKED, or UNKNOWN. Never throws, exactly like the port contract.
+     * ADR-063: the mock's transition stream — a mock has no connection to lose, so its
+     * stream says exactly what [scriptDrivingState] scripted, defaulting to the port's
+     * UNKNOWN answer (fail-closed, absence is not a parked car).
+     */
+    override val drivingStateUpdates: StateFlow<UxMode>
+        get() = drivingStateUpdatesView
+
+    /** The flow behind [drivingStateUpdates]; seeded from the same UNKNOWN default. */
+    private val _drivingStateUpdates = MutableStateFlow(UxMode.UNKNOWN)
+
+    /** Stable read-only view: collectors get an identity-stable [StateFlow]. */
+    private val drivingStateUpdatesView = _drivingStateUpdates.asStateFlow()
+
+    /**
+     * Mock-only harness surface (ADR-062/063 test scripting): sets what [drivingState]
+     * answers AND publishes it on [drivingStateUpdates], so a scripted transition is
+     * observable through both ports exactly as a real one would be — DRIVING, PARKED,
+     * or UNKNOWN. Never throws, exactly like the port contract.
      */
     fun scriptDrivingState(mode: UxMode) {
         synchronized(lock) { drivingStateMode = mode }
+        _drivingStateUpdates.value = mode
     }
 
     /**

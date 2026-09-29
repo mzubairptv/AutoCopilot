@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Sprint 3 (roadmap §21): the android.car-backed [VehicleAdapter] — the ONLY place in the
@@ -85,6 +86,10 @@ import kotlinx.coroutines.flow.SharedFlow
  *   `null` is a legal answer and means [UxMode.UNKNOWN] — fail-closed. On-device this is
  *   [AaosCarConnection.openUxRestrictionsManager]; JVM tests pass a fake or the default.
  *   Appended with a default to keep every pre-rung positional call site compiling.
+ * @param uxLifecycleSource ADR-063: the connection lifecycle behind
+ *   [drivingStateUpdates] (read-then-register on ready, drop-to-UNKNOWN on ready=false).
+ *   Default null = no source: the stream tracks the per-call reads instead of transitions
+ *   — the fail-closed answer for adapters built without one. Also appended-with-a-default.
  */
 class AaosVehicleAdapter(
     private val managerProvider: () -> CarPropertyManager,
@@ -94,13 +99,15 @@ class AaosVehicleAdapter(
     private val idGenerator: () -> UUID = { UUID.randomUUID() },
     private val tryEmitSubscriptionErrorOverride: ((VehicleError) -> Boolean)? = null,
     uxManagerProvider: () -> CarUxRestrictionsManager? = { null },
+    uxLifecycleSource: UxModeLifecycleSource? = null,
 ) : VehicleAdapter {
 
     /**
      * ADR-062: the driving-state binding. Per-call read, never throws; every absence or
-     * failure maps to [UxMode.UNKNOWN] — never PARKED (see [AaosUxModeBinding]).
+     * failure maps to [UxMode.UNKNOWN] — never PARKED (see [AaosUxModeBinding]). ADR-063
+     * adds the lifecycle source for the transition stream.
      */
-    private val uxModeBinding = AaosUxModeBinding(uxManagerProvider)
+    private val uxModeBinding = AaosUxModeBinding(uxManagerProvider, uxLifecycleSource)
 
     private val lock = Any()
 
@@ -512,6 +519,15 @@ class AaosVehicleAdapter(
      * derivation).
      */
     override fun drivingState(): UxMode = uxModeBinding.current()
+
+    /**
+     * ADR-063: the transition-observing stream. First access starts the listener binding
+     * (read-then-register through the [UxModeLifecycleSource]); without a source the stream
+     * tracks the per-call reads, so it can lag a transition only until the next read — never
+     * answer a value no observation produced.
+     */
+    override val drivingStateUpdates: StateFlow<UxMode>
+        get() = uxModeBinding.start()
 
     // ---- internals: access checks ----
 

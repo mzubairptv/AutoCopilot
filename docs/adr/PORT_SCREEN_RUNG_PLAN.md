@@ -1,9 +1,14 @@
 # First screen rung — plan (drafted 2026-09-27)
 
-**Status:** Plan, not an ADR. Prepared through the `aaos-shell-screens` pair: **audit before
-design** — what the shell has, what the reference apps have, what state exists, and which
-dependencies are real. The rung lands as its own ADR (next free number after ADR-062) through
-the normal loop; this file fixes the scope discussion so the rung does not start from zero.
+**Status:** Plan, not an ADR — **CONSUMED**. Both prerequisites landed and the rung is filed as
+**ADR-064** (Port-ladder rung 2, 2026-09-29): Prerequisite 1 as **ADR-063** (the transition stream)
+and Prerequisite 2 as the surface itself. The restriction list below was implemented **exactly as
+proposed** (badge · text input locked · mic kept · §20 control hidden · §13.2 controls kept), with
+one correction the device measured rather than reasoned: the badge shares the language-indicator row
+because its own row cost +31dp and failed P3's layout guard (ADR-064 D4). The plan's remaining
+screen work (EV/telemetry/diagnostics cards) is blocked on ACR-A/B/E, not on ordering. Prepared
+through the `aaos-shell-screens` pair: **audit before design** — what the shell has, what the
+reference apps have, what state exists, and which dependencies are real.
 
 ## The candidate: driving-mode surface lock
 

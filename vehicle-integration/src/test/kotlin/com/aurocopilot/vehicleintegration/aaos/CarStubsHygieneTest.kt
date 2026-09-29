@@ -70,6 +70,35 @@ class CarStubsHygieneTest {
     }
 
     @Test
+    fun `the lifecycle createCar overload throws too - the new stub entry point cannot fake a connection`() {
+        // ADR-063 added this overload to the stub; hygiene property 1 is "every stub body
+        // throws", so the new entry point must be pinned like the original.
+        assertFailsWith<UnsupportedOperationException> {
+            Car.createCar(
+                Context(),
+                null,
+                Car.CAR_WAIT_TIMEOUT_DO_NOT_WAIT,
+                Car.CarServiceLifecycleListener { _, _ -> },
+            )
+        }
+    }
+
+    @Test
+    fun `openUxRestrictionsManagerWithLifecycle reports LOST on the JVM - never a silent source`() {
+        // ADR-063: off an AAOS image the connection cannot exist, and the fail-closed answer
+        // is onLost (a source we never had) — NOT silence. A silent no-op here would leave
+        // the stream's seed UNKNOWN by luck rather than by construction.
+        var ready = 0
+        var lost = 0
+        AaosCarConnection(Context()).openUxRestrictionsManagerWithLifecycle(
+            onReady = { ready++ },
+            onLost = { lost++ },
+        )
+        assertEquals(0, ready)
+        assertEquals(1, lost, "a connection we never got is a source we never had")
+    }
+
+    @Test
     fun `openUxRestrictionsManager degrades to null on the JVM - driving state rides UNKNOWN`() {
         // ADR-062 D2: unlike open() (a structured throw), the UX read is deliberately
         // non-throwing — a missing restrictions service degrades the driving state to

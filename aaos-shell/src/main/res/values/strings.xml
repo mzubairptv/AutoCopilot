@@ -62,6 +62,24 @@
     <string name="shell_verify_refused">REFUSED</string>
     <string name="shell_verify_read">READ — %1$s</string>
 
+    <!-- ================================================================== driving mode (Port 2) -->
+    <!--
+      Port-ladder rung 2 (ADR-064). The badge is ambient vehicle state and the ONE thing that
+      explains a locked control — it is therefore never collapsed with the lock, because an absent
+      input with no stated reason is the dead-control shape P1 and P4 both removed.
+
+      Three modes are three DIFFERENT resources on purpose: UNKNOWN must not be able to resolve
+      from the PARKED wording, so a translation cannot quietly turn an unmeasured mode into "ready".
+      The a11y strings are separate again for the ADR-050 D3 reason — they are a second asserted
+      surface, not the visible text repeated.
+    -->
+    <string name="shell_driving_mode_driving">DRIVING — text input locked, use the mic</string>
+    <string name="shell_driving_mode_parked">PARKED</string>
+    <string name="shell_driving_mode_unknown">DRIVING STATE UNKNOWN — text input locked</string>
+    <string name="shell_a11y_driving_mode_driving">Driving mode: driving. Text input is unavailable; voice input still works.</string>
+    <string name="shell_a11y_driving_mode_parked">Driving mode: parked. All controls are available.</string>
+    <string name="shell_a11y_driving_mode_unknown">Driving mode: unknown, treated as driving. Text input is unavailable; voice input still works.</string>
+
     <!-- ================================================================== microphone -->
     <string name="shell_mic_error">MIC — %1$s</string>
     <string name="shell_mic_no_speech">MIC — no speech detected</string>

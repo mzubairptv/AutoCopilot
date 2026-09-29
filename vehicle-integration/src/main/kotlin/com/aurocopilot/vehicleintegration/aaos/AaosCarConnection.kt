@@ -85,6 +85,55 @@ class AaosCarConnection(private val context: Context) {
         null
     }
 
+    /**
+     * ADR-063: the persistent, lifecycle-aware UX-restrictions source behind the
+     * `drivingStateUpdates` stream — the connection shape ADR-062 D3 named owed.
+     *
+     * DO_NOT_WAIT + a connection-lifecycle listener (the source app's own §3 discipline,
+     * and never a blocking call): [onReady] delivers the manager for read-then-register,
+     * and `ready=false` (teardown / CarService death) invokes [onLost] so the stream drops
+     * to UNKNOWN instead of freezing a stale mode. Every other failure path — a refusing
+     * `createCar`, a null `Car`, a missing manager at ready — also invokes [onLost]:
+     * absence is the restrictive member, never a parked car and never silence.
+     *
+     * Signatures are dexdump-verified against the API-35 image's own `android.car.jar`
+     * (see `Car.java`'s KDoc for the exact descriptors); `ready=true` may arrive more than
+     * once across a CarService restart, and each arrival re-does read-then-register — the
+     * earlier registration died with the service it lived in.
+     */
+    fun openUxRestrictionsManagerWithLifecycle(
+        onReady: (CarUxRestrictionsManager) -> Unit,
+        onLost: () -> Unit,
+    ) {
+        val car = try {
+            Car.createCar(
+                context,
+                /* handler = */ null,
+                Car.CAR_WAIT_TIMEOUT_DO_NOT_WAIT,
+                Car.CarServiceLifecycleListener { liveCar, ready ->
+                    if (!ready) {
+                        onLost()
+                    } else {
+                        val manager = try {
+                            liveCar.getCarManager(Car.CAR_UX_RESTRICTION_SERVICE)
+                                as? CarUxRestrictionsManager
+                        } catch (error: Exception) {
+                            null
+                        }
+                        if (manager == null) onLost() else onReady(manager)
+                    }
+                },
+            )
+        } catch (error: Exception) {
+            null
+        }
+        if (car == null) {
+            // DO_NOT_WAIT can decline outright when the service is not up; a connection we
+            // never got is a source we never had — restrictive, not silent.
+            onLost()
+        }
+    }
+
     private fun errorAtL8(detail: String, correlationId: UUID?): VehicleError = VehicleError(
         schemaVersion = CURRENT_SCHEMA_VERSION,
         errorId = UUID.randomUUID(),

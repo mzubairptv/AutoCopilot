@@ -28,6 +28,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -98,6 +99,26 @@ class MockVehicleAdapterTest {
 
         adapter.scriptDrivingState(UxMode.UNKNOWN)
         assertEquals(UxMode.UNKNOWN, adapter.drivingState())
+    }
+
+    @Test
+    fun `the transition stream defaults to UNKNOWN and every scripted mode reaches both ports`() {
+        // ADR-063: drivingStateUpdates is the SAME truth as drivingState on the mock — a
+        // scripted transition is observable through both exactly as a real one would be,
+        // and the unscripted stream is the fail-closed default, not a parked car.
+        val adapter = adapter()
+        assertEquals(UxMode.UNKNOWN, adapter.drivingStateUpdates.value)
+
+        adapter.scriptDrivingState(UxMode.DRIVING)
+        assertEquals(UxMode.DRIVING, adapter.drivingStateUpdates.value)
+        assertEquals(UxMode.DRIVING, adapter.drivingState())
+
+        adapter.scriptDrivingState(UxMode.PARKED)
+        assertEquals(UxMode.PARKED, adapter.drivingStateUpdates.value)
+        assertEquals(UxMode.PARKED, adapter.drivingState())
+
+        // The public view is read-only: mutation is not a seam.
+        assertSame(adapter.drivingStateUpdates, adapter.drivingStateUpdates)
     }
 
     private fun command(

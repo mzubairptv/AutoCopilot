@@ -27,6 +27,7 @@ import com.aurocopilot.app.engine.TextToSpeechEngineFactory
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.ResponseMode
+import com.aurocopilot.domain.UxMode
 import com.aurocopilot.memory.MemoryPersistenceSettings
 import com.aurocopilot.memory.MemoryStoreId
 import com.aurocopilot.tooling.CommandResult
@@ -38,6 +39,7 @@ import com.aurocopilot.vehicleintegration.aaos.aaosVehicleAdapterFromContext
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -74,6 +76,56 @@ class AuroCopilotActivity : ComponentActivity() {
     private var session: UUID? = null
     private val visibleTurns = ArrayList<Pair<String, com.aurocopilot.agent.respond.TurnResponse>>()
     private val mapper = UiStateMapper()
+
+    /**
+     * Port-ladder rung 2 (ADR-064): the ambient driving mode, observed from the port's
+     * `drivingStateUpdates` stream (ADR-063).
+     *
+     * Live activity state, deliberately NOT a `UiScreenState` field — the ADR-051 D2 reasoning
+     * applies unchanged: the mapper runs at settle points (a turn completing), while the mode can
+     * change at any moment, so a mode carried through the mapper would be a snapshot that goes
+     * stale exactly when a driver is moving. The default is UNKNOWN, which the surface treats as
+     * the restrictive mode, so the pre-observation window is fail-closed rather than open.
+     */
+    private var drivingMode: UxMode by mutableStateOf(UxMode.UNKNOWN)
+
+    /**
+     * Port-ladder rung 2 (ADR-064) device-proof seam: forces the rendered mode.
+     *
+     * The split it encodes is stated rather than implied: the mode → surface mapping is proved
+     * EXHAUSTIVELY on the JVM (`DrivingSurfaceLockTest`), and what an emulator adds is the RENDERED
+     * tree — whether the locked controls are actually absent and whether the badge carries its
+     * spoken description. A forced mode makes that deterministic without pretending the platform
+     * stimulus ran, which is the one thing this seam must not be read as proving. A forced mode
+     * also wins over the live stream so the proof cannot race a StateFlow re-emit.
+     */
+    private var forcedDrivingMode: UxMode? = null
+
+    /** The live collection of the adapter's stream; replaced (not stacked) on a graph rebind. */
+    private var drivingObservation: Job? = null
+
+    /**
+     * Starts observing the driving-state stream after the graph exists.
+     *
+     * Both bind paths call this (the injected test graph and the real one), because a shell whose
+     * seams were injected still has to render the mode. Unbound/absent adapters leave the state at
+     * UNKNOWN — the port's own default answers that, so there is no second default here.
+     */
+    private fun observeDrivingState() {
+        val g = graph ?: return
+        drivingObservation?.cancel()
+        drivingObservation = uiScope.launch {
+            g.adapter.drivingStateUpdates.collect { mode ->
+                if (forcedDrivingMode == null) drivingMode = mode
+            }
+        }
+    }
+
+    /** Forced-mode seam for the instrumented proofs — see [forcedDrivingMode]. */
+    internal fun installDrivingModeTestSeam(mode: UxMode) {
+        forcedDrivingMode = mode
+        drivingMode = mode
+    }
 
     /**
      * ADR-045: the last push-to-talk outcome, as a driver-facing status line. Null after a
@@ -469,6 +521,7 @@ class AuroCopilotActivity : ComponentActivity() {
                 AuroCopilotTheme {
                     AuroCopilotScreen(
                         state = screenState,
+                        drivingMode = drivingMode,
                         turnPhase = turnPhase,
                         partialTokenCount = partialTokenCount,
                         turnFailure = turnFailure,
@@ -522,6 +575,7 @@ class AuroCopilotActivity : ComponentActivity() {
         // no custody override of the factory's own choices.
         graphFactoryOverride?.let { injected ->
             graph = injected()
+            observeDrivingState()
             session = graph?.textTurns?.openSession()
             pending = null
             pendingLanguage = null
@@ -584,6 +638,9 @@ class AuroCopilotActivity : ComponentActivity() {
         session = graph?.textTurns?.openSession()
         pending = null
         pendingLanguage = null
+        // Port-ladder rung 2 (ADR-064): observe the mode AFTER the graph exists — the stream comes
+        // from the adapter the graph holds, so binding is the earliest point it can be read.
+        observeDrivingState()
     }
 
     /**

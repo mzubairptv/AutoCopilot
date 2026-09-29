@@ -1,5 +1,7 @@
 package android.car;
 
+import android.os.Handler;
+
 import android.content.Context;
 
 /**
@@ -55,8 +57,51 @@ public class Car {
      */
     public static final String CAR_UX_RESTRICTION_SERVICE = "uxrestriction";
 
+    /**
+     * ADR-063 (listener binding): the non-blocking connection timeout.
+     *
+     * Value {@code 0} verified from the image (dexdump of the API-35 automotive
+     * {@code /system/framework/android.car.jar}: field {@code CAR_WAIT_TIMEOUT_DO_NOT_WAIT},
+     * type J, PUBLIC STATIC FINAL, {@code value: 0}). As a {@code static final long} the
+     * value is inlined at our call sites, so the stub's value IS the value the real method
+     * receives — the same load-bearing rule as the service-name strings above.
+     */
+    public static final long CAR_WAIT_TIMEOUT_DO_NOT_WAIT = 0L;
+
     private Car() {
         // The real class is instantiated only by createCar; match that surface.
+    }
+
+    /**
+     * STUB semantics: always throws. Real semantics: creates the Car instance with a
+     * connection-lifecycle callback. Verified against the image's own dexdump
+     * (2026-09-27): the public overload's descriptor is exactly
+     * {@code (Landroid/content/Context;Landroid/os/Handler;JLandroid/car/Car$CarServiceLifecycleListener;)Landroid/car/Car;}
+     * — descriptor, parameter order (handler second, timeout as {@code long}) and the
+     * nested listener name all match this stub, so the call site our Kotlin compiler emits
+     * resolves against the real class.
+     */
+    public static Car createCar(
+            Context context,
+            Handler handler,
+            long timeoutMs,
+            CarServiceLifecycleListener lifecycleListener) {
+        throw new UnsupportedOperationException(
+                "android.car stub: createCar(lifecycle) requires a real AAOS image "
+                        + "(feasibility §13-14); it can never succeed on the JVM");
+    }
+
+    /**
+     * STUB of the real nested interface — dexdump-verified shape:
+     * {@code 'Landroid/car/Car$CarServiceLifecycleListener;'} PUBLIC INTERFACE ABSTRACT,
+     * single method {@code onLifecycleChanged:(Landroid/car/Car;Z)V} — i.e.
+     * {@code void onLifecycleChanged(Car car, boolean ready)} (the BOOLEAN form; the
+     * int-state {@code StateLifecycleListener} this could have been guessed as does not
+     * exist on this image). {@code ready=false} is the teardown signal ADR-062 D3's owed
+     * listener binding consumes (the driving-state stream drops to UNKNOWN on it).
+     */
+    public interface CarServiceLifecycleListener {
+        void onLifecycleChanged(Car car, boolean ready);
     }
 
     /**

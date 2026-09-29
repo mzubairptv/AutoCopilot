@@ -40,4 +40,9 @@ fun aaosVehicleAdapterFromContext(
     // UX-restrictions read that cannot resolve (JVM, missing service, refused service)
     // answers UxMode.UNKNOWN, never PARKED.
     uxManagerProvider = { AaosCarConnection(context).openUxRestrictionsManager() },
+    // ADR-063: the transition stream binds through the lifecycle connection —
+    // read-then-register on ready, drop to UNKNOWN on ready=false / a declined connection.
+    uxLifecycleSource = UxModeLifecycleSource { onReady, onLost ->
+        AaosCarConnection(context).openUxRestrictionsManagerWithLifecycle(onReady, onLost)
+    },
 )

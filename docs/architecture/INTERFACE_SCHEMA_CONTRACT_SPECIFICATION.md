@@ -514,6 +514,7 @@ interface VehicleAdapter {                              // pinned verbatim from 
   executeCommand(cmd: VehicleCommand) : VehicleCommandResult
   getVehicleState() : VehicleStateSnapshot             // ADR-019 D2: whole-snapshot fail-closed — any per-property read failure fails the entire call, never a partial snapshot
   drivingState() : UxMode                              // ADR-062 (ACR accepted 2026-09-27): additive driving-state read — CarUxRestrictionsManager-backed on the AAOS rung, never inferred from gear/speed; implementations that bind no source report UNKNOWN (fail-closed)
+  drivingStateUpdates : StateFlow<UxMode>              // ADR-063 (ACR accepted 2026-09-27): additive transition stream with a DEFAULT body (constant UNKNOWN) so every pre-rung implementer compiles and stays fail-closed; AAOS reads-then-registers (each CarService re-ready re-does both), and listener/connection loss is UNKNOWN — never a frozen stale mode, never PARKED by absence
 }
 
 UxMode { DRIVING | PARKED | UNKNOWN }                    // ADR-062: closed set (spec §0 — an unrecognized value is REJECTED, never coerced); UNKNOWN = source absent/failed and is the RESTRICTIVE member — never collapsed to PARKED
