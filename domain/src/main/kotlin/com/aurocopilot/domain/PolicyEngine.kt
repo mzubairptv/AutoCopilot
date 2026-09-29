@@ -38,7 +38,9 @@ data class PolicyConfiguration(
  *  1. SAFETY_CRITICAL classification  -> rejected outright (defect; ADR-008 — no tool carries it)
  *  2. unknown / unsupported capability -> DENY (CAPABILITY_ERROR)
  *  3. action not permitted by capability -> DENY (CAPABILITY_ERROR)   [GET needs readable; SET/EXECUTE need writable]
- *  4. unknown / not granted permission  -> DENY (PERMISSION_ERROR)    [via fail-closed [computeGrantability]]
+ *  4. unknown / not granted permission  -> DENY (PERMISSION_ERROR)    [via fail-closed [classifyPermissionDenial],
+ *     which IS the [computeGrantability] rule with the denial's reason preserved instead of
+ *     discarded — the taxonomy of ADR-066; spec §7's wire reason stays PERMISSION_ERROR]
  *  5. argument type-conformance failure -> DENY (VALIDATION_ERROR)
  *  6. confirmation required             -> NEEDS_CONFIRMATION (fresh, never-reused correlation id)
  *  7. otherwise                         -> ALLOW (authorizationRef = decisionId, the FK the command carries)
@@ -96,12 +98,25 @@ class PolicyEngine(
         }
 
         // 4. Unknown permission -> DENY; not granted -> DENY (fail-closed via unknown -> false).
-        if (!computeGrantability(capability, permissionState)) {
+        //
+        // The DECISION is unchanged — `classifyPermissionDenial` returns non-null on exactly the
+        // states `computeGrantability` returns false for, and a matrix test pins that agreement
+        // (ADR-066).
+        // What changes is that the denial stops discarding WHY: "the driver refused the grant",
+        // "this build is not privileged for it" and "the state is unknown" had been collapsing
+        // into one sentence, and they have three different fixes (only the first is the driver's).
+        // The reason rides this internal message; the wire reason stays the frozen
+        // `ErrorType.PERMISSION_ERROR`, so spec §7 is untouched.
+        //
+        // The message is a DIAGNOSTIC, not driver-facing text: Phase 0.5 §21/§22 require structured
+        // reason in, resource-rendered text out, so no member here carries English prose.
+        val denial = classifyPermissionDenial(capability, permissionState)
+        if (denial != null) {
             return deny(
                 toolCallId,
-                ErrorType.PERMISSION_ERROR,
+                denial.errorType,
                 "Capability '$capabilityId' is not grantable to this app at protection level " +
-                    "${capability.protectionLevel}",
+                    "${capability.protectionLevel} — $denial",
             )
         }
 

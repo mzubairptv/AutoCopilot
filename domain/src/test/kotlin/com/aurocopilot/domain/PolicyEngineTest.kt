@@ -243,6 +243,56 @@ class PolicyEngineTest {
         assertEquals(PolicyOutcome.ALLOW, decision.outcome)
     }
 
+    // ---- check 4, continued: the denial's reason survives to the log seam (ADR-066) ----
+
+    /**
+     * The taxonomy's producer path: a permission denial must reach the structured-logging seam
+     * carrying WHICH denial it was, while the wire object keeps the frozen §7 reason.
+     *
+     * Three states a §7-only engine renders as one identical sentence — a driver's refusal, an
+     * install that is not privileged for the capability, and a state that could not be determined —
+     * must be three distinguishable details here. This is the engine-level half of the taxonomy
+     * proof; [DenyReasonTest] pins the classifier's own behavior.
+     */
+    @Test
+    fun permissionDenialsAreDistinguishableAtTheLogSeamWhileTheWireStaysFrozen() {
+        val dangerous = capability("HVAC_TEMPERATURE_CONTROL", protectionLevel = ProtectionLevel.DANGEROUS)
+        val privileged =
+            capability("HVAC_TEMPERATURE_CONTROL", protectionLevel = ProtectionLevel.SIGNATURE_PRIVILEGED)
+
+        fun detailFor(state: PermissionState, target: VehicleCapability): String {
+            val engine = engine(target)
+            val captured = mutableListOf<String>()
+            engine.internalDetailSink = { _, _, detail -> captured.add(detail) }
+
+            val decision = evaluate(engine, permissionState = state)
+
+            assertEquals(PolicyOutcome.DENY, decision.outcome)
+            // Spec §7 is NOT widened: whatever the taxonomy says, the wire carries PERMISSION_ERROR.
+            assertEquals(ErrorType.PERMISSION_ERROR, decision.denyReason)
+            assertEquals(1, captured.size)
+            return captured.single()
+        }
+
+        val refusedByDriver = detailFor(permissions(granted = false), dangerous)
+        val needsPrivilegedInstall = detailFor(permissions(signed = false), privileged)
+        val undetermined = detailFor(permissions(granted = null), dangerous)
+
+        assertEquals(
+            3,
+            setOf(refusedByDriver, needsPrivilegedInstall, undetermined).size,
+            "the three denial kinds reached the log seam as the same detail — the taxonomy bought " +
+                "nothing: $refusedByDriver",
+        )
+        // Distinct is not enough — each detail must NAME its own member, so an operator reading the
+        // log learns the fix (only the first is the driver's to make).
+        assertTrue(refusedByDriver.contains(DenyReason.PERMISSION_NOT_GRANTED.toString()))
+        assertTrue(
+            needsPrivilegedInstall.contains(DenyReason.PERMISSION_REQUIRES_PRIVILEGED_INSTALL.toString()),
+        )
+        assertTrue(undetermined.contains(DenyReason.PERMISSION_STATE_UNKNOWN.toString()))
+    }
+
     // ---- check 5: argument type-conformance ----
 
     @Test
