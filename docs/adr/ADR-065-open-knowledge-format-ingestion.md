@@ -3,7 +3,9 @@
 - **Status:** Accepted (2026-09-30). **Rung 29 of the post-roadmap extension ladder** — the first
   rung of the ladder to open *after* the sibling-app port ladder (which closed Port 2 / ADR-064), and
   the first rung in the project's history whose subject is the **knowledge corpus's intake** rather
-  than a port, a surface or a model seam.
+  than a port, a surface or a model seam. **Amended the same day: D7's delivery question is decided
+  and wired** — the corpus ships as an asset and crosses the seam as content — which is also why the
+  gate this document reports is the amendment's (1175, not the 1171 the rung's commit recorded).
 - **Introduced by nothing.** This rung's provenance is stated first because it is unusual and the
   record should not pretend otherwise: the Open Knowledge Format arrived as **uncommitted working-tree
   files** (`rag/.../OpenKnowledgeFormat.kt` plus two test files and a `rag/build.gradle.kts` change),
@@ -161,33 +163,74 @@ callers'), because this is a property of the *bundle*, and failing it there keep
 and the corpus report in agreement about the document. It is `REFUSED_FORMAT_INVALID`, with the
 offending document bearing `id(duplicate-identity-in-bundle)`.
 
-### D7 — The consumer: `okfBundlePath`, and the delivery question this rung does NOT settle (F1)
+### D7 — The consumer and the delivery route: content over a path, and an asset that cannot break silently
+
+> **Amended 2026-09-30 (same day).** The version below was first written as `okfBundlePath: String?`
+> with the delivery route left **OPEN** (finding F1). The route was then decided and wired, and
+> deciding it falsified the seam: a shipped corpus lives in `assets/`, which pure-JVM `:app` can
+> never read, so a path forces the shell to write a copy the corpus does not need — and creates a
+> staleness question the content form cannot have. The seam is therefore **`okfBundleJson: String?`**.
+> The original paragraph is kept in this note rather than deleted, because the reasoning that ruled a
+> path *out* is what makes the content form a decision instead of a preference.
 
 ADR-039 had to give the `Reranker` port its first consumer and ADR-035 D7 had to delete a speculative
 public field; an ingestion façade with no caller is the same class of record. The consumer is
-therefore named and wired: **`AuroCopilotGraph` gains `okfBundlePath: String? = null`**, additively
+therefore named and wired: **`AuroCopilotGraph` gains `okfBundleJson: String? = null`**, additively
 and last, so every existing rung, test and the demo are byte-identical (null takes the pre-existing
 branch verbatim).
 
-- **A path, not a bundle value**, for ADR-035 D6's reason: `:aaos-shell` reaches `:app` through
-  `implementation` and cannot name a `:rag` type without widening the graph. The shell names a file;
-  the composition root owns parsing it.
+- **Content, not an `OpenKnowledgeFormat` value**, for ADR-035 D6's reason: `:aaos-shell` reaches
+  `:app` through `implementation` and cannot name a `:rag` type without widening the graph. The shell
+  hands over a string; the composition root owns parsing it.
 - **The embedding provider is fitted from the text the corpus will actually hold** — the bundle's
   usable documents when one is supplied, the fixtures otherwise. Fitting over the wrong set would
   weight the dense half to a corpus that is not there.
-- **Fail-closed construction.** A malformed file, an unsupported version, or a refused bundle stops
+- **Fail-closed construction.** Malformed JSON, an unsupported version, or a refused bundle stops
   construction with the document and field named, rather than starting with a knowledge base that is
   silently empty or a subset of what was supplied — the durable memory stores' undecodable-payload
-  posture (ADR-035 D5) and ADR-061's "stated failure, never a fixture fallback", applied to knowledge.
-  Both failure modes **name the file** (a caller may hold several bundles; that gap was found by a
-  test, not by review).
-- **The delivery route for the shipped app is OPEN and is recorded as such.** A filesystem path is
-  usable by a side-loaded bundle, but an AAOS app's *own* corpus would naturally live in `assets/`,
-  which pure-JVM `:app` cannot read, and ADR-005's no-network rule closes the download route. The
-  shell therefore passes nothing today. What is proven is that the **path is reachable and correct**,
-  not that a bundle ships — so no part of this rung may be worded as "knowledge ingestion works on
-  device", and the delivery decision (copy an asset out, or a build-time materialisation) is a
-  subsequent decision with its own record.
+  posture (ADR-035 D5) and ADR-061's "stated failure, never a fixture fallback", applied to
+  knowledge. Naming the FILE is `parseFromFile`'s property and is asserted in `:rag`; naming the
+  *document* is this path's, and a test asserts it (that assertion was found by review, not by
+  accident: a type-only check would have passed on any `IllegalArgumentException`).
+- **The delivery route: a read-only asset, handed over as its CONTENT.** ADR-005 leaves no network
+  route, so the APK is the only delivery channel and `assets/` is the only read-only form it takes.
+  `:app` is pure JVM and can never read an asset; `:aaos-shell` cannot name a `:rag` type (it reaches
+  `:app` through `implementation`). So the shell must hand something over, and the candidates are a
+  path and the content:
+  - **A path forces a write nothing needs.** The corpus does not have to exist as a file for the graph
+    to ingest it, so a path seam makes the shell copy the asset into its own storage first — and then
+    the copy is the corpus, which is a second thing to keep true. A copy that survives an APK upgrade
+    would serve the *previous* corpus, so the copy would have to be rewritten on every launch anyway:
+    all of the write, none of the benefit.
+  - **Content has no such failure mode** and costs one line in the shell. It is also the same shape
+    the repo already uses where a value and its source are both acceptable (`platformTts` /
+    `platformTtsFactory`), and it keeps the seam to ONE input (ADR-036 D2's one-seam-per-rung rule)
+    rather than gaining a second entry point for the same concern.
+- **The shipped bundle** is `aaos-shell/src/main/assets/okf/knowledge.okf.json`, demo-grade content
+  with the same two documents the fixture rung used and the same honest `demo-corpus` /
+  `project_authored` labels — the INTAKE PATH being exercised in the shipped app, not a claim about
+  corpus quality (D9). Its documents carry **explicit ids** (`okf-demo-hvac-climate`,
+  `okf-demo-tire-pressure`), so their identities are stable across launches; an anonymous document
+  would resolve to a fresh identity every launch and a citation could not be compared across
+  sessions. The fixture (`DEFAULT_KNOWLEDGE_DOCUMENTS`) is deliberately **not** derived from the
+  asset: one serves the demo/eval rungs in-process, the other serves the app, and a real OEM corpus
+  will replace the asset without touching the fixture.
+- **The asset cannot break silently, because it is guarded at BUILD time.** The delivery decision
+  introduced a failure mode the JVM gate could not otherwise see: a malformed, refused or empty asset
+  would fail **on the device, at launch, with a driver in front of it**, while every `:rag` unit test
+  and every wiring test kept passing — because they build their own bundles in memory.
+  `ShippedKnowledgeBundleTest` therefore reads the file from the module that packages it, parses it
+  with the production parser, ingests it with the production ingestor, and queries the result through
+  the production retrieval port. A broken shipped corpus fails `gradlew test`, not a launch. It lives
+  in `:app`'s test source set rather than `:testing` (where the structural guards live) because
+  `:testing` declares `:domain` only — a guard that cannot NAME `:rag` types could only be a
+  hand-rolled JSON check, which is free to disagree with the parser it is standing in for.
+- **The corpus is not part of the memory fallback.** The asset is read ONCE, before either graph
+  construction, so the existing in-memory fallback stays a fallback for the durable STORE only: a
+  shell that lost its durable memory must not silently trade its shipped corpus for the fixture one.
+- **`parseFromFile`'s consumers are now tests** — a direct consequence of the content seam, stated
+  rather than left for a reader to discover. It is kept because a portable FILE format without a file
+  reader is odd, and its file-naming property (below) is asserted where the reader lives.
 
 ### D8 — The dependency, and the guard that does not cover it (F2)
 
@@ -208,28 +251,47 @@ is named here and deliberately **not** taken in this rung (it would need an allo
   provider here is the same model-free baseline ADR-039 measured.
 - **No corpus data.** No OEM bundle is committed. Phase 0.4 §22's corpora remain **DATA REQUIRED**
   (ADR-039 D1's own recorded gap) — what this rung proves is the intake path, never corpus quality.
-- **No shell wiring, no delivery decision** (D7), no `assets/` handling, no packaging change.
+- **No on-device re-run of the shell suite.** The delivery change is proven at the packaging level
+  (the asset is in the APK, and its content is byte-equivalent to the two fixture documents the shell
+  bound before), not by re-running `connectedDebugAndroidTest` — so no part of this amendment is
+  device-verified, and it must not be worded as if it were.
+- **No corpus data.** The shipped bundle is fixture-grade content: it exercises the path, and §22's
+  corpora stay DATA REQUIRED (D9's first bullet stands unchanged).
+- **The asset read happens on the main thread** at `bindGraph()`. For a 1 KB bundle that is nothing;
+  for a real corpus it must move off it, which is a decision for the rung that ships real data.
 - **No wire shape, no contract section, no module edge, no tool catalog entry, no policy path.**
-- **No claim over existing corpora:** the default path (`okfBundlePath = null`) is behaviour-identical,
+- **No claim over existing corpora:** the default path (`okfBundleJson = null`) is behaviour-identical,
   including that it still ignores `KnowledgeCorpus.ingest`'s exclusion report — a pre-existing
   asymmetry, now visible because the bundle path is stricter, and left alone rather than quietly
   changed under this rung.
-
+- **No wire shape, no contract section, no module edge, no tool catalog entry, no policy path.**
 ## Results
 
-- `./gradlew test --rerun-tasks` — **1171 tests, 0 failures, 0 errors** against ADR-064's 1134
-  baseline: **+37**, reconciling exactly as `:rag` 61 → **95** (+34: `OpenKnowledgeFormatTest` 19,
-  `OpenKnowledgeIngestorTest` 15) and `:app` 150 → **153** (+3 `RagWiringTest` cases), with every other
-  module unchanged (their sum is 859 in both states). `:aaos-shell` stays 64. `sh tools/verify-setup.sh`
-  **PASS**. The count is reported as `1107 JVM + 64 :aaos-shell = 1171`, totalled across both result
-  directories — ADR-037's counting correction, applied rather than re-learned.
+- `./gradlew test --rerun-tasks` — **1175 tests, 0 failures, 0 errors** against ADR-064's 1134
+  baseline: **+41**, reconciling exactly as `:rag` 61 → **96** (+35: `OpenKnowledgeFormatTest` 20,
+  `OpenKnowledgeIngestorTest` 15) and `:app` 150 → **156** (+3 `RagWiringTest` cases and 3 in
+  `ShippedKnowledgeBundleTest`), with every other module unchanged (their sum is 859 in both states).
+  `:aaos-shell` stays 64. `sh tools/verify-setup.sh` **PASS**. The count is reported as
+  `1111 JVM + 64 :aaos-shell = 1175`, totalled across both result directories — ADR-037's counting
+  correction, applied rather than re-learned. (The rung's own commit recorded **1171**; the +4 are the
+  amendment's: the shipped-bundle guard's 3 and `parseFromFile`'s file-naming test, which moved to
+  `:rag` when the content seam left the app's path with no file to name.)
 - **Boundary guards re-run explicitly, not assumed** (ADR-035's habit): `ModuleBoundaryTest`
   **14/14**, including the `:memory`/`:rag` purity guard that covers this change, and
   `SlmEngineBoundaryTest` — the release-shell guard P13 found RED under a cached green — green.
-- **Two guards were falsified rather than asserted**, each by breaking the production line and
-  watching exactly the intended test fail, then restoring it and confirming the trees were clean:
+- **Three guards were falsified rather than asserted**, each by breaking the production line or the
+  shipped artifact and watching exactly the intended test fail, then restoring it and confirming the
+  trees were clean:
   - Neutralizing the refusal path → exactly the **4 refusal/consistency tests fail**, the other 8 pass.
   - Neutralizing `AuroCopilotGraph`'s `require` → exactly the **construction-failure test fails**.
+  - Spelling the shipped asset's `trustLevel` as the enum NAME (`PROJECT_AUTHORED`) — the exact defect
+    D1 exists to prevent → exactly **2 of 3** `ShippedKnowledgeBundleTest` cases fail (ingest, and the
+    retrieval that depends on it), while the identity case correctly still passes. This is the check
+    that makes the delivery route safe rather than merely wired.
+- **Packaging verified, not assumed.** `:aaos-shell:assembleDebug` green and the APK inspected:
+  `assets/okf/knowledge.okf.json` is present (1033 bytes). The corpus reaches the device because the
+  delivery path was verified end to end (commit → Gradle asset merge → APK → shell read), not because
+  an asset directory now exists in the tree.
 - **No ACR** (the four checks in the header). No frozen boundary, wire shape, module edge, catalog
   entry or policy path moved.
 
@@ -243,7 +305,9 @@ violation — and its findings were dispositioned rather than absorbed:
   the `GETTING_STARTED.md` §1 and `ADR_INDEX.md` updates it names. The finding is worth keeping in the
   record because the code was *correct* while the record was missing: a review that only read diffs
   would have called it clean.
-- **F1 (delivery route open)** → folded into **D7** as an explicit constraint and a `Not claimed` item.
+- **F1 (delivery route open)** → **closed by the D7 amendment**: the route is decided (a read-only
+  asset handed over as content), wired in `:aaos-shell`, and guarded at build time. The finding's
+  value survives the fix: it is what made the seam's shape a decision rather than a default.
 - **F2 (the unguarded dependency)** → **D8**.
 - **F3 (the `language` case trap)** → **D1.2**, declared in the type's KDoc.
 - **F4 (two computations of one judgment)** → **D5**, fixed by the single-pass format stage.
@@ -265,8 +329,12 @@ wrap its KDoc had always promised (`IOException` was escaping a method documente
 
 ## Not claimed
 
-**No bundle ships and nothing on device ingests one** (D7 — the shell passes no path, and the
-delivery decision is open); **no corpus data** (§22 DATA REQUIRED, D9); no model selection of any kind
+**The shipped bundle is fixture-grade content, and no claim rides on it** (D7/D9 — the app now
+ingests a real bundle, but §22's corpora remain DATA REQUIRED, so this is the path working, not
+knowledge); **no on-device run of the shell suite was performed for the delivery change**, which is
+proven at the packaging level and by byte-equivalence with the documents the shell bound before;
+the asset read is on the main thread and must move off it before a real corpus ships; no model
+selection of any kind
 (D9); the single-writer limit is documented and test-pinned, **not enforced** (D3); the
 batch-uniqueness contract of `RawDocument.documentId` is still its caller's invariant; `language`'s
 `"EN"`/`"en"` split is declared, **not resolved**, and stays inert only until the first language

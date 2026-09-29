@@ -556,6 +556,20 @@ class AuroCopilotActivity : ComponentActivity() {
      * The STORE keeps its fail-closed behaviour; the SHELL refuses to brick. It falls back to the
      * in-memory rung, states the failure, and offers the erase-and-rebind recovery action.
      */
+    /**
+     * Rung 29 (ADR-065, D7 as amended): reads the shipped knowledge corpus out of the APK's
+     * assets. Read-only — no copy, no directory, no write. The corpus does not need to exist as a
+     * file for the graph to ingest it, which is why the seam carries content rather than a path:
+     * nothing is written, and nothing can go stale across an APK upgrade.
+     *
+     * Deliberately NOT inside a fallback: an asset that cannot be read is a corrupt install rather
+     * than a driver condition, and the content is guarded at BUILD time (`ShippedKnowledgeBundleTest`
+     * ingests this exact asset on every JVM gate run). The failure mode this therefore cannot have
+     * is the one that matters — an app that quietly started with a smaller knowledge base.
+     */
+    private fun readKnowledgeBundle(): String =
+        assets.open(KNOWLEDGE_BUNDLE_ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }
+
     private fun bindGraph() {
         val directory = filesDir.resolve(MEMORY_DIRECTORY_NAME).toPath()
         val adapter = aaosVehicleAdapterFromContext(this, PlatformShellPermissionState(this))
@@ -581,11 +595,24 @@ class AuroCopilotActivity : ComponentActivity() {
             pendingLanguage = null
             return
         }
+        // Rung 29 (ADR-065, D7 as amended): the L4 knowledge corpus ships as a read-only ASSET
+        // (ADR-005 leaves no network route, and the APK is the only delivery channel) and crosses
+        // the boundary as its JSON CONTENT, because `:app` is pure JVM and can never read an asset
+        // while this module cannot name a `:rag` type.
+        //
+        // Read ONCE, before either construction attempt, so the memory fallback below is a
+        // fallback for the durable STORE only: a shell that lost its store must not also silently
+        // trade its shipped corpus for the fixture one. A failure here is a corrupt install rather
+        // than a driver condition, and it is prevented upstream anyway — the guard test
+        // `ShippedKnowledgeBundleTest` ingests THIS asset on every `gradlew test` run, so a
+        // bundle that cannot load fails the gate instead of a launch.
+        val knowledgeBundle = readKnowledgeBundle()
         graph = try {
             AuroCopilotGraph(
                 adapter = adapter,
                 permissions = PlatformShellPermissionState(this),
                 modelScript = DemoSlmScripts.standard(),
+                okfBundleJson = knowledgeBundle,
                 memoryDirectory = directory,
                 memoryPersistence = memoryPersistence,
                 // Rung 27 (ADR-040 D2/D3 closure): the key material is wrapped under a
@@ -621,6 +648,9 @@ class AuroCopilotActivity : ComponentActivity() {
                 adapter = adapter,
                 permissions = PlatformShellPermissionState(this),
                 modelScript = DemoSlmScripts.standard(),
+                // The corpus is NOT part of the memory fallback: the same shipped bundle seeds
+                // both attempts, so losing durable memory cannot change what the app KNOWS.
+                okfBundleJson = knowledgeBundle,
                 memoryDirectory = null,
                 memoryPersistence = memoryPersistence,            // The capture window survives the memory fallback: a shell that lost its durable
             // store must not also lose its microphone.
@@ -945,6 +975,14 @@ class AuroCopilotActivity : ComponentActivity() {
 
         /** The durable-memory directory under the app's private files area (ADR-035 D6). */
         const val MEMORY_DIRECTORY_NAME = "l4-memory"
+
+        /**
+         * Rung 29 (ADR-065): the shipped L4 knowledge corpus, an Open Knowledge Format bundle.
+         * Demo-grade content, labelled as such in the bundle itself — this is the INTAKE PATH
+         * being exercised in the shipped app, not a claim about corpus quality (§22's corpora
+         * remain DATA REQUIRED).
+         */
+        const val KNOWLEDGE_BUNDLE_ASSET = "okf/knowledge.okf.json"
 
         /** P6 (ADR-056): how much stored history a launch restores — bounded for glanceability. */
         const val HISTORY_RESTORE_LIMIT = 40

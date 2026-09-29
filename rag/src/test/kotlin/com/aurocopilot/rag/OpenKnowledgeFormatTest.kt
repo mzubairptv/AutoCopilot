@@ -170,6 +170,33 @@ class OpenKnowledgeFormatTest {
         assertTrue(failure.message!!.contains("Failed to read Open Knowledge Format file"))
     }
 
+    /**
+     * A parse failure names the FILE, not just a read failure: a caller may hold several bundles,
+     * and "failed to parse" with no name leaves it guessing which one to fix.
+     *
+     * This assertion used to live in `:app`'s wiring test, when the composition root's seam took a
+     * path. The delivery decision (ADR-065 D7 as amended) moved that seam to the bundle's CONTENT,
+     * so the file-naming property is asserted here — where the file reader actually lives — rather
+     * than dropped along with the seam.
+     */
+    @Test
+    fun `parseFromFile names the file when the parse fails`() {
+        val directory = java.nio.file.Files.createTempDirectory("okf-badjson").toFile()
+        try {
+            val file = java.io.File(directory, "broken.json")
+            file.writeText("""{ "formatVersion": 1, "documents": "not-a-list" }""")
+
+            val failure = assertFailsWith<IllegalArgumentException> {
+                OpenKnowledgeFormat.parseFromFile(file.absolutePath)
+            }
+
+            assertTrue(failure.message!!.contains("Failed to parse Open Knowledge Format"))
+            assertTrue(failure.message!!.contains(file.name), "the message must name the file")
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     // ------------------------------------------------------ document identity
 
     @Test

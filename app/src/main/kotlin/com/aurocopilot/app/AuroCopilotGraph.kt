@@ -319,22 +319,29 @@ class AuroCopilotGraph(
      */
     asrServerBaseUrl: String? = null,
     /**
-     * Rung 29 (ADR-065): the Open Knowledge Format bundle that seeds the L4 knowledge corpus.
-     * Null (the default) keeps every existing rung, test and the demo byte-identical — the
-     * fixture corpus below is the corpus.
+     * Rung 29 (ADR-065, D7 as amended): the Open Knowledge Format bundle that seeds the L4
+     * knowledge corpus, as its JSON **content**. Null (the default) keeps every existing rung,
+     * test and the demo byte-identical — the fixture corpus below is the corpus.
      *
-     * A FILE PATH rather than an `OpenKnowledgeFormat` value for the same reason
-     * [memoryDirectory] is a `Path`: `:aaos-shell` reaches `:app` through `implementation` and
-     * cannot name a `:rag` type without widening the dependency graph. The shell names a file;
-     * the composition root owns parsing it.
+     * CONTENT, not a path, and that is the delivery decision rather than a convenience. The
+     * shipped corpus travels inside the APK as a read-only asset (ADR-005 leaves no network
+     * route), `:app` is pure JVM and can NEVER read an asset, and `:aaos-shell` cannot name a
+     * `:rag` type (it reaches `:app` through `implementation`). So the shell must hand something
+     * over, and the two candidates are a path and the content. A path forces the shell to write
+     * a copy into its own storage first — a write the corpus does not need to exist — and
+     * creates a staleness question the content form cannot have (a copy surviving an APK upgrade
+     * would serve the previous corpus). The shell reads the asset and passes the string; the
+     * composition root owns parsing it.
      *
      * A supplied bundle is the corpus, replacing the fixture wholesale, and it must be usable in
-     * full: a malformed file, an unsupported format version, or a bundle the ingestor refuses all
+     * full: malformed JSON, an unsupported format version, or a bundle the ingestor refuses all
      * FAIL CONSTRUCTION with the reason stated, rather than starting with a knowledge base that
      * is silently empty or a subset of what was supplied (the same fail-closed posture as the
-     * durable memory stores' undecodable-payload constructors, ADR-035 D5).
+     * durable memory stores' undecodable-payload constructors, ADR-035 D5). A bundle that cannot
+     * load is prevented upstream too: `ShippedKnowledgeBundleTest` ingests the asset `:aaos-shell`
+     * actually ships, so a broken corpus fails the JVM gate rather than a driver's launch.
      */
-    okfBundlePath: String? = null,
+    okfBundleJson: String? = null,
 ) {
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
@@ -443,11 +450,11 @@ class AuroCopilotGraph(
     // vocabulary, and a provider that cannot produce a vector must be bound as UNBOUND (`null`)
     // so retrieval degrades to lexical — not bound and then crashing inside VectorIndex
     // (ADR-039 D5).
-    // Rung 29 (ADR-065): the parsed OKF bundle, when one was supplied. Parsing happens here so a
-    // malformed or unsupported-version file fails at construction with the file named — not at
+    // Rung 29 (ADR-065, D7 as amended): the parsed OKF bundle, when one was supplied. Parsing
+    // happens here so malformed JSON or an unsupported version fails at construction — not at
     // the first query, and never as a quiet fall back to the fixture corpus.
-    private val okfBundle: OpenKnowledgeFormat? = okfBundlePath?.let { path ->
-        OpenKnowledgeFormat.parseFromFile(path).also { OpenKnowledgeFormat.validateFormatVersion(it) }
+    private val okfBundle: OpenKnowledgeFormat? = okfBundleJson?.let { json ->
+        OpenKnowledgeFormat.parse(json).also { OpenKnowledgeFormat.validateFormatVersion(it) }
     }
 
     // The text the embedding provider is FITTED from is the text the corpus will actually hold:
@@ -480,7 +487,7 @@ class AuroCopilotGraph(
             val report = OpenKnowledgeIngestor(corpus, Chunker(), ragEmbeddingProvider, ids)
                 .ingestAndReplace(bundle, corpusVersion = 1)
             require(report.problem == null) {
-                "OKF bundle '$okfBundlePath' cannot seed the knowledge corpus: ${report.problem}"
+                "the supplied OKF bundle cannot seed the knowledge corpus: ${report.problem}"
             }
             corpus
         }

@@ -1,0 +1,31 @@
+{
+  "formatVersion": 1,
+  "documents": [
+    {
+      "id": "okf-demo-hvac-climate",
+      "title": "Cabin climate quick guide",
+      "source": "demo-corpus",
+      "version": "1.0",
+      "vehicleScope": "default_vehicle",
+      "language": "EN",
+      "trustLevel": "project_authored",
+      "category": "HVAC",
+      "publicationDate": "2026-01-01",
+      "sourceType": "guide",
+      "text": "The recommended cabin temperature for balanced comfort and economy is 22 degrees. Keep the fan speed moderate to reduce cabin noise."
+    },
+    {
+      "id": "okf-demo-tire-pressure",
+      "title": "Tire pressure guide",
+      "source": "demo-corpus",
+      "version": "1.0",
+      "vehicleScope": "default_vehicle",
+      "language": "EN",
+      "trustLevel": "project_authored",
+      "category": "VEHICLE",
+      "publicationDate": "2026-01-01",
+      "sourceType": "guide",
+      "text": "The recommended tire pressure for this vehicle is 32 PSI when the tires are cold. Check pressure monthly and before long trips."
+    }
+  ]
+}
