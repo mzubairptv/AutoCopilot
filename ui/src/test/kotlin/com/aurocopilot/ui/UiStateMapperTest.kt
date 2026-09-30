@@ -4,6 +4,7 @@ import com.aurocopilot.agent.conversation.ConversationRecorder
 import com.aurocopilot.agent.respond.TurnResponse
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
 import com.aurocopilot.domain.CommandAction
+import com.aurocopilot.domain.DenyReason
 import com.aurocopilot.domain.ErrorType
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.PolicyDecision
@@ -132,11 +133,50 @@ class UiStateMapperTest {
 
     @Test
     fun `denied outcome maps to its own arm`() {
-        val result = CommandResult.Denied(decision(PolicyOutcome.DENY, ErrorType.PERMISSION_ERROR))
+        val result = CommandResult.Denied(
+            decision = decision(PolicyOutcome.DENY, ErrorType.PERMISSION_ERROR),
+            permissionDenial = DenyReason.PERMISSION_NOT_GRANTED,
+        )
         val state = mapper.map(emptyList(), result)
 
         assertIs<UiCommandOutcome.DeniedOutcome>(state.lastOutcome)
         assertFalse(state.lastOutcome!!.verified)
+    }
+
+    /**
+     * ADR-067: the taxonomy crosses this seam UNCHANGED, and that is asserted at the seam rather
+     * than inferred from the shell's own tests.
+     *
+     * The shell tests build a `DeniedOutcome` by hand, so they cannot fail if the mapper drops or
+     * reorders the reason — every denial would then reach the driver as the generic "denied by
+     * policy" with three perfectly green shell test files above it. This is the test that owns the
+     * crossing: each member arrives as itself, and an unclassified refusal arrives as no member at
+     * all (the mapper must not invent one for a capability/validation denial).
+     */
+    @Test
+    fun `the denial reason survives the mapping to the L1 surface`() {
+        DenyReason.entries.forEach { reason ->
+            val result = CommandResult.Denied(
+                decision = decision(PolicyOutcome.DENY, ErrorType.PERMISSION_ERROR),
+                permissionDenial = reason,
+            )
+            val outcome = assertIs<UiCommandOutcome.DeniedOutcome>(
+                mapper.map(emptyList(), result).lastOutcome,
+            )
+            assertEquals(reason, outcome.reason, "$reason must reach the surface as itself")
+            assertFalse(outcome.verified, "a denial is never a success claim, whatever its reason")
+        }
+
+        val unclassified = CommandResult.Denied(
+            decision = decision(PolicyOutcome.DENY, ErrorType.CAPABILITY_ERROR),
+            permissionDenial = null,
+        )
+        assertNull(
+            assertIs<UiCommandOutcome.DeniedOutcome>(
+                mapper.map(emptyList(), unclassified).lastOutcome,
+            ).reason,
+            "a refusal that was never a grantability question carries no taxonomy member",
+        )
     }
 
     @Test

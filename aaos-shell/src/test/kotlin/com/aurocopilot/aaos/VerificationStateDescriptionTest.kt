@@ -1,11 +1,13 @@
 package com.aurocopilot.aaos
 
+import com.aurocopilot.domain.DenyReason
 import com.aurocopilot.domain.VerificationState
 import com.aurocopilot.memory.MemoryStoreId
 import com.aurocopilot.ui.UiCommandOutcome
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /**
  * P3 (ADR-050): the SPOKEN half of the surface — the verification badge's state description and
@@ -85,7 +87,7 @@ class VerificationStateDescriptionTest {
         )
         assertEquals(
             R.string.shell_a11y_state_denied,
-            verificationStateDescription(UiCommandOutcome.DeniedOutcome).id,
+            verificationStateDescription(UiCommandOutcome.DeniedOutcome(reason = null)).id,
         )
         assertEquals(
             R.string.shell_a11y_state_confirmation,
@@ -110,7 +112,7 @@ class VerificationStateDescriptionTest {
             verificationStateDescription(verified(VerificationState.MATCHED)).id,
             verificationStateDescription(verified(VerificationState.CLOSE_MATCH)).id,
             verificationStateDescription(UiCommandOutcome.UnverifiedOutcome).id,
-            verificationStateDescription(UiCommandOutcome.DeniedOutcome).id,
+            verificationStateDescription(UiCommandOutcome.DeniedOutcome(reason = null)).id,
             verificationStateDescription(UiCommandOutcome.ConfirmationOutcome).id,
             verificationStateDescription(UiCommandOutcome.RefusedOutcome).id,
         )
@@ -124,6 +126,44 @@ class VerificationStateDescriptionTest {
         assertNotEquals(
             verificationStateDescription(verified(VerificationState.MATCHED)).id,
             verificationStateDescription(verified(VerificationState.CLOSE_MATCH)).id,
+        )
+    }
+
+    /**
+     * ADR-067, spoken half: the listener must hear WHICH denial this is, and the three whys must
+     * not be able to borrow each other's phrase.
+     *
+     * Same two-part assertion as the visible badge ([VerificationBadgeLabelTest]): the per-member
+     * mapping stated explicitly (a swap compiles and is otherwise invisible) plus distinctness, and
+     * the named reasons are forbidden from resolving from the generic phrase — a screen-reader user
+     * told only "denied by policy" for a state that could not be determined has been told the wrong
+     * thing, since that wording implies a policy that decided against them.
+     */
+    @Test
+    fun `each denial reason has its own spoken wording`() {
+        val spoken = { reason: DenyReason? ->
+            verificationStateDescription(UiCommandOutcome.DeniedOutcome(reason = reason)).id
+        }
+
+        assertEquals(
+            R.string.shell_a11y_state_denied_permission_not_granted,
+            spoken(DenyReason.PERMISSION_NOT_GRANTED),
+        )
+        assertEquals(
+            R.string.shell_a11y_state_denied_privileged_install,
+            spoken(DenyReason.PERMISSION_REQUIRES_PRIVILEGED_INSTALL),
+        )
+        assertEquals(
+            R.string.shell_a11y_state_denied_state_unknown,
+            spoken(DenyReason.PERMISSION_STATE_UNKNOWN),
+        )
+        assertEquals(R.string.shell_a11y_state_denied, spoken(null))
+
+        val ids = DenyReason.entries.map { spoken(it) }
+        assertEquals(DenyReason.entries.size, ids.distinct().size, "each reason needs its own phrase: $ids")
+        assertTrue(
+            ids.none { it == R.string.shell_a11y_state_denied },
+            "a named reason must never be spoken as the generic denial (ADR-067)",
         )
     }
 

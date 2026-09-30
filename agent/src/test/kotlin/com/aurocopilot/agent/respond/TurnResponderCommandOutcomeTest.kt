@@ -75,7 +75,10 @@ class TurnResponderCommandOutcomeTest {
             authorizationRef = null,
             timestamp = t0,
         )
-        return CommandResult.Denied(decision)
+        // ADR-067: the reply text still routes off the WIRE reason (`decision.denyReason`), so the
+        // taxonomy member is null here on purpose — this fixture's turn wording does not depend on
+        // it, and passing a member would suggest the responder reads one.
+        return CommandResult.Denied(decision, permissionDenial = null)
     }
 
     @Test

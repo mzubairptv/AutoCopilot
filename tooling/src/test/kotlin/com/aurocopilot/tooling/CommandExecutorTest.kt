@@ -5,6 +5,7 @@ import com.aurocopilot.domain.CapabilityRegistry
 import com.aurocopilot.domain.CommandAction
 import com.aurocopilot.domain.CommandLifecycleState
 import com.aurocopilot.domain.CommandOutcome
+import com.aurocopilot.domain.DenyReason
 import com.aurocopilot.domain.ErrorType
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.PolicyOutcome
@@ -63,6 +64,21 @@ class CommandExecutorTest {
     private val nothingGranted = object : PermissionState {
         override fun granted(capabilityId: String): Boolean? = false
         override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = false
+    }
+
+    /**
+     * ADR-067: granted at runtime, but not a privileged/signed install — the two questions the
+     * taxonomy separates, answered differently.
+     */
+    private val notPrivilegedPermissionState = object : PermissionState {
+        override fun granted(capabilityId: String): Boolean? = true
+        override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = false
+    }
+
+    /** Nothing could be determined: fail-closed DENY, but the reason is UNKNOWN, not a refusal. */
+    private val unknownPermissionState = object : PermissionState {
+        override fun granted(capabilityId: String): Boolean? = null
+        override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = null
     }
 
     private fun toolCall(
@@ -269,6 +285,135 @@ class CommandExecutorTest {
         val event = audit.events().single()
         assertEquals(SecurityEventType.POLICY_DENIAL, event.type)
         assertEquals(ErrorType.CAPABILITY_ERROR, event.errorType)
+    }
+
+    /**
+     * ADR-067: a permission denial leaves the executor carrying WHICH denial it is, while spec §7's
+     * wire reason stays its single frozen `PERMISSION_ERROR` (ADR-066's rule: the taxonomy does not
+     * cross the wire).
+     *
+     * The member is asserted by NAME per scenario rather than compared against
+     * [com.aurocopilot.domain.classifyPermissionDenial] — the executor computes it with that same
+     * function, so such a comparison would only prove the function is idempotent. What needs
+     * proving is the joint the executor owns: each (protection level × permission state) pair lands
+     * on its own member. [DenyReasonTest] pins the classifier's matrix against `computeGrantability`
+     * independently; the two together are what make "re-derived, same answer" a checked claim
+     * rather than a comment.
+     */
+    @Test
+    fun `a permission denial carries its taxonomy member while the wire reason stays frozen`() {
+        val dangerousCaps = MockVehicleAdapter.DEFAULT_CAPABILITIES.map { capability ->
+            if (capability.id == audioCapabilityId) {
+                capability.copy(protectionLevel = ProtectionLevel.DANGEROUS)
+            } else {
+                capability
+            }
+        }
+        val privilegedCaps = MockVehicleAdapter.DEFAULT_CAPABILITIES.map { capability ->
+            if (capability.id == hvacCapabilityId) {
+                capability.copy(protectionLevel = ProtectionLevel.SIGNATURE_PRIVILEGED)
+            } else {
+                capability
+            }
+        }
+
+        fun deniedFor(
+            caps: List<VehicleCapability>,
+            permissions: PermissionState,
+            call: ToolCall,
+            target: Value,
+        ): CommandResult.Denied {
+            val (executor, _) = executor(
+                adapter = mockAdapter(caps = caps),
+                permissions = permissions,
+                caps = caps,
+            )
+            return assertIs<CommandResult.Denied>(executor.execute(call, CommandAction.SET, target))
+        }
+
+        val audioCall = toolCall(capability = audioCapabilityId, toolName = "set_audio_volume")
+
+        // The driver refused the runtime grant: theirs to fix.
+        val refusedByDriver = deniedFor(dangerousCaps, nothingGranted, audioCall, Value.NumberValue(50.0))
+        assertEquals(DenyReason.PERMISSION_NOT_GRANTED, refusedByDriver.permissionDenial)
+
+        // The same capability with an undetermined state: still a DENY, but not a refusal.
+        val dangerousUnknown = deniedFor(dangerousCaps, unknownPermissionState, audioCall, Value.NumberValue(50.0))
+        assertEquals(DenyReason.PERMISSION_STATE_UNKNOWN, dangerousUnknown.permissionDenial)
+
+        // A privileged capability without a privileged install: packaging, not the driver.
+        val notPrivileged = deniedFor(privilegedCaps, notPrivilegedPermissionState, toolCall(), Value.NumberValue(24.0))
+        assertEquals(DenyReason.PERMISSION_REQUIRES_PRIVILEGED_INSTALL, notPrivileged.permissionDenial)
+
+        // ...and the privileged question unanswered is UNKNOWN again — the same member as the
+        // DANGEROUS unknown above, because "we don't know" is one situation, not two.
+        val privilegedUnknown = deniedFor(privilegedCaps, unknownPermissionState, toolCall(), Value.NumberValue(24.0))
+        assertEquals(DenyReason.PERMISSION_STATE_UNKNOWN, privilegedUnknown.permissionDenial)
+
+        val all = listOf(refusedByDriver, dangerousUnknown, notPrivileged, privilegedUnknown)
+        all.forEach { denied ->
+            assertEquals(
+                ErrorType.PERMISSION_ERROR,
+                denied.decision.denyReason,
+                "the wire reason is spec §7's frozen single member for every permission denial",
+            )
+            assertNull(denied.decision.authorizationRef, "no member, still no execution authority")
+        }
+        assertEquals(
+            3,
+            all.mapNotNull { it.permissionDenial }.toSet().size,
+            "the three situations must be three distinguishable members at this seam, not one",
+        )
+    }
+
+    /**
+     * ADR-067: the READ branch is the second production site of a permission denial and must carry
+     * the same member — a GET denied for permission is the same situation as a SET denied for it.
+     */
+    @Test
+    fun `a denied read carries the same taxonomy member as a denied write`() {
+        val dangerousCaps = MockVehicleAdapter.DEFAULT_CAPABILITIES.map { capability ->
+            if (capability.id == audioCapabilityId) {
+                capability.copy(protectionLevel = ProtectionLevel.DANGEROUS)
+            } else {
+                capability
+            }
+        }
+        val (executor, _) = executor(
+            adapter = mockAdapter(caps = dangerousCaps),
+            permissions = nothingGranted,
+            caps = dangerousCaps,
+        )
+
+        val denied = assertIs<CommandResult.Denied>(
+            executor.execute(
+                toolCall(capability = audioCapabilityId, toolName = "get_audio_volume"),
+                CommandAction.GET,
+                targetValue = null,
+            ),
+        )
+        assertEquals(ErrorType.PERMISSION_ERROR, denied.decision.denyReason)
+        assertEquals(DenyReason.PERMISSION_NOT_GRANTED, denied.permissionDenial)
+    }
+
+    /**
+     * ADR-067: a refusal that never was a grantability question carries NO taxonomy member — the
+     * surface must be able to tell "denied for permission, and here is why" from "denied, but this
+     * taxonomy has nothing to say about it".
+     */
+    @Test
+    fun `a non-permission denial carries no taxonomy member`() {
+        val (executor, _) = executor(adapter = mockAdapter())
+
+        val denied = assertIs<CommandResult.Denied>(
+            executor.execute(
+                toolCall(capability = "NOT_A_REAL_CAPABILITY", toolName = "set_hvac_temperature"),
+                CommandAction.SET,
+                Value.NumberValue(24.0),
+            ),
+        )
+        assertEquals(ErrorType.CAPABILITY_ERROR, denied.decision.denyReason)
+        assertNull(denied.permissionDenial)
     }
 
     @Test

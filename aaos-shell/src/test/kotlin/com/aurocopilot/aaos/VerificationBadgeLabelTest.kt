@@ -1,5 +1,6 @@
 package com.aurocopilot.aaos
 
+import com.aurocopilot.domain.DenyReason
 import com.aurocopilot.domain.VerificationState
 import com.aurocopilot.ui.UiCommandOutcome
 import kotlin.test.Test
@@ -107,7 +108,7 @@ class VerificationBadgeLabelTest {
         )
         assertEquals(
             R.string.shell_verify_denied,
-            verificationBadgeLabel(UiCommandOutcome.DeniedOutcome).id,
+            verificationBadgeLabel(UiCommandOutcome.DeniedOutcome(reason = null)).id,
         )
         assertEquals(
             R.string.shell_verify_confirmation,
@@ -141,11 +142,43 @@ class VerificationBadgeLabelTest {
             verificationBadgeLabel(verified(VerificationState.MATCHED)).id,
             verificationBadgeLabel(verified(VerificationState.CLOSE_MATCH)).id,
             verificationBadgeLabel(UiCommandOutcome.UnverifiedOutcome).id,
-            verificationBadgeLabel(UiCommandOutcome.DeniedOutcome).id,
+            verificationBadgeLabel(UiCommandOutcome.DeniedOutcome(reason = null)).id,
             verificationBadgeLabel(UiCommandOutcome.ConfirmationOutcome).id,
             verificationBadgeLabel(UiCommandOutcome.RefusedOutcome).id,
         )
         assertEquals(ids.size, ids.distinct().size, "each state needs its own resource: $ids")
         assertTrue(ids.none { it == 0 }, "every id must be a real resource, never 0")
+    }
+
+    /**
+     * ADR-067: the denial is the one arm whose wording depends on WHY, and the three whys are the
+     * three different fixes (driver / packaging / undetermined).
+     *
+     * Both halves are asserted, because either alone is passable by a wrong `when`: distinctness
+     * survives a SWAPPED pair of branches ("not granted" wearing the privileged wording is still
+     * distinct from the privileged one's), and the explicit mapping is what catches the swap. The
+     * resources are named per member rather than derived, so this is the mapping stated once, in
+     * the direction the driver reads.
+     */
+    @Test
+    fun `each denial reason has its own badge wording`() {
+        val badge = { reason: DenyReason? ->
+            verificationBadgeLabel(UiCommandOutcome.DeniedOutcome(reason = reason)).id
+        }
+
+        assertEquals(R.string.shell_verify_denied_permission_not_granted, badge(DenyReason.PERMISSION_NOT_GRANTED))
+        assertEquals(R.string.shell_verify_denied_privileged_install, badge(DenyReason.PERMISSION_REQUIRES_PRIVILEGED_INSTALL))
+        assertEquals(R.string.shell_verify_denied_state_unknown, badge(DenyReason.PERMISSION_STATE_UNKNOWN))
+
+        // The unclassified refusal (capability / validation) keeps the generic wording — it never
+        // was a grantability question, so no member of the taxonomy may be borrowed for it.
+        assertEquals(R.string.shell_verify_denied, badge(null))
+
+        val ids = DenyReason.entries.map { badge(it) }
+        assertEquals(DenyReason.entries.size, ids.distinct().size, "each reason needs its own resource: $ids")
+        assertTrue(
+            ids.none { it == R.string.shell_verify_denied },
+            "a named reason must never fall back to the generic denial wording (ADR-067)",
+        )
     }
 }

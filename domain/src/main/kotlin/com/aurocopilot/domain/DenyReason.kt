@@ -1,7 +1,9 @@
 package com.aurocopilot.domain
 
 /**
- * Why this app was denied a capability — the closed, `:domain`-**internal** denial taxonomy.
+ * Why this app was denied a capability — the closed denial taxonomy. IN-PROCESS and never on the
+ * wire: it is named by `:domain`, `:tooling`, `:ui` and `:aaos-shell` (ADR-067), which is exactly
+ * the "internal" the accepted decision meant (see the scope section below).
  *
  * ## Why this exists at all
  *
@@ -21,7 +23,9 @@ package com.aurocopilot.domain
  * ## Scope: this is NOT a wire type, and it does NOT widen the contract
  *
  * The accepted decision on the parked taxonomy question (2026-09-29, §ACR-C in
- * `docs/adr/PORT_ACR_DRAFTS.md`; implemented by **ADR-066**) keeps this internal: "never declared"
+ * `docs/adr/PORT_ACR_DRAFTS.md`; implemented by **ADR-066**) keeps this internal — and "internal"
+ * means **process-local**, not module-local, which is why the members cross module seams inside
+ * this process while never reaching a wire object: "never declared"
  * vs "declared-but-denied" is an **environment fact** — a property of the image, package
  * and OEM grants — which is exactly what the adapter layer exists to absorb. Spec §7's
  * `PolicyDecision.denyReason` stays its frozen four (`POLICY_ERROR | PERMISSION_ERROR |

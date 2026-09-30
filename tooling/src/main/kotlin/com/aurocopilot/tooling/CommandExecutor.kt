@@ -6,6 +6,7 @@ import com.aurocopilot.domain.CapabilityRegistry
 import com.aurocopilot.domain.CommandAction
 import com.aurocopilot.domain.CommandLifecycleState
 import com.aurocopilot.domain.CommandOutcome
+import com.aurocopilot.domain.DenyReason
 import com.aurocopilot.domain.ErrorType
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.PolicyDecision
@@ -22,6 +23,7 @@ import com.aurocopilot.domain.VerificationEngine
 import com.aurocopilot.domain.VerificationRecord
 import com.aurocopilot.domain.VerificationState
 import com.aurocopilot.domain.VerificationStrategy
+import com.aurocopilot.domain.classifyPermissionDenial
 import com.aurocopilot.safety.SecurityAuditLog
 import com.aurocopilot.safety.SecurityEvent
 import com.aurocopilot.safety.SecurityEventType
@@ -152,7 +154,7 @@ class CommandExecutor(
         return when (decision.outcome) {
             PolicyOutcome.DENY -> {
                 auditDenial(decision, toolCall)
-                CommandResult.Denied(decision)
+                CommandResult.Denied(decision, permissionDenialFor(decision, toolCall))
             }
             PolicyOutcome.NEEDS_CONFIRMATION -> CommandResult.ConfirmationRequired(decision)
             PolicyOutcome.ALLOW -> write(toolCall, action, decision, targetValue)
@@ -164,7 +166,7 @@ class CommandExecutor(
         val decision = policyDecision(toolCall, CommandAction.GET)
         if (decision.outcome == PolicyOutcome.DENY) {
             auditDenial(decision, toolCall)
-            return CommandResult.Denied(decision)
+            return CommandResult.Denied(decision, permissionDenialFor(decision, toolCall))
         }
         return try {
             CommandResult.ReadResult(
@@ -337,6 +339,38 @@ class CommandExecutor(
             confirmationSatisfied = confirmationSatisfied,
         )
 
+    /**
+     * The typed why of a permission denial, recomputed at the OUTCOME seam (ADR-067) so it can
+     * travel to the surface: which of [DenyReason]'s three members this denial is, or `null`
+     * when the refusal was not a permission one.
+     *
+     * ## Why this is re-derived instead of carried on the decision
+     *
+     * [PolicyDecision] is a WIRE type and its `denyReason` is spec §7's frozen four
+     * (`POLICY_ERROR | PERMISSION_ERROR | CAPABILITY_ERROR | VALIDATION_ERROR`); ADR-066 settled
+     * that the finer taxonomy does NOT cross the wire, so there is no field on the decision to
+     * read it from. [classifyPermissionDenial] is a pure function of the capability and the
+     * permission state — both of which this executor already owns — so applying it here yields
+     * exactly the member the engine classified at its step 4, with no hidden channel between
+     * them.
+     *
+     * That last sentence is a claim about two call sites of one function, and it is held by two
+     * tests rather than by this comment: `DenyReasonTest` pins the classifier itself over the
+     * whole protection-level × permission-state matrix, and `CommandExecutorTest` pins the member
+     * reaching this seam against an explicit expectation per scenario. (ADR-066's F1 is the reason
+     * this KDoc does not say "by construction": the two are independent call sites, and they agree
+     * because tests say so.)
+     *
+     * A `null` decision reason means the denial never was a grantability question (unknown /
+     * unsupported capability, wrong action for the access mode, malformed arguments), and the
+     * taxonomy deliberately has nothing to say about those.
+     */
+    private fun permissionDenialFor(decision: PolicyDecision, toolCall: ToolCall): DenyReason? {
+        if (decision.denyReason != ErrorType.PERMISSION_ERROR) return null
+        val capability = capabilityRegistry.find(toolCall.requiredCapability) ?: return null
+        return classifyPermissionDenial(capability, permissionState)
+    }
+
     private fun auditDenial(decision: PolicyDecision, toolCall: ToolCall) {
         val type = if (decision.denyReason == ErrorType.PERMISSION_ERROR) {
             SecurityEventType.PERMISSION_DENIAL
@@ -399,8 +433,23 @@ sealed interface CommandResult {
     /** Read-only request resolved to the current value; nothing was executed. */
     data class ReadResult(val toolCallId: UUID, val observed: Value) : CommandResult
 
-    /** Policy refused the call (capability/permission/validation — see the decision's denyReason). */
-    data class Denied(val decision: PolicyDecision) : CommandResult
+    /**
+     * Policy refused the call (capability/permission/validation — see the decision's denyReason).
+     *
+     * [permissionDenial] is the ADR-066 taxonomy member a PERMISSION denial carries to the
+     * surface, and `null` for every other refusal — the classification answers "why is this
+     * capability not grantable", so a capability or validation denial has no member to name
+     * (ADR-067). It is a required parameter rather than a defaulted one, so a future deny site
+     * must state what it knows instead of silently inheriting a `null` that reads like "no
+     * reason".
+     *
+     * It is deliberately NOT called `denyReason`: that name belongs to the WIRE field one property
+     * up ([PolicyDecision.denyReason], spec §7's frozen `ErrorType`), and a field called
+     * `denyReason` holding a [DenyReason] would make `denied.denyReason` and
+     * `denied.decision.denyReason` look like the same fact in two spellings when they are the two
+     * vocabularies this whole rung exists to keep apart.
+     */
+    data class Denied(val decision: PolicyDecision, val permissionDenial: DenyReason?) : CommandResult
 
     /** Policy requires user confirmation (Phase 0.5 §7); the UI confirms via the decision's correlation id. */
     data class ConfirmationRequired(val decision: PolicyDecision) : CommandResult

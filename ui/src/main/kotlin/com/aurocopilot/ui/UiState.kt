@@ -3,6 +3,7 @@ package com.aurocopilot.ui
 import com.aurocopilot.agent.conversation.ConversationRecorder
 import com.aurocopilot.agent.conversation.PendingConfirmation
 import com.aurocopilot.agent.respond.TurnResponse
+import com.aurocopilot.domain.DenyReason
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.ResponseMode
 import com.aurocopilot.domain.VerificationState
@@ -190,8 +191,19 @@ sealed interface UiCommandOutcome {
         override val verified: Boolean = false
     }
 
-    /** Policy denied — the command never ran (Phase 0.5 §5). */
-    data object DeniedOutcome : UiCommandOutcome {
+    /**
+     * Policy denied — the command never ran (Phase 0.5 §5).
+     *
+     * [reason] is WHY, when the denial was a permission one: ADR-066's taxonomy, carried out of
+     * `:tooling` by ADR-067 so the surface can say which situation the driver is in — a grant they
+     * can turn on themselves, a build no driver action can fix, or a state that could not be read
+     * at all. It is `null` when the refusal was a capability or validation error, which is not a
+     * grantability question and so has no member in that taxonomy.
+     *
+     * A parameter, not a display string: the taxonomy is structured (`:domain`) and the wording
+     * stays in `res/` (Phase 0.5 §21/§22).
+     */
+    data class DeniedOutcome(val reason: DenyReason?) : UiCommandOutcome {
         override val verified: Boolean = false
     }
 
@@ -270,7 +282,7 @@ class UiStateMapper {
         }
 
         is CommandResult.ExecutedUnverified -> UiCommandOutcome.UnverifiedOutcome
-        is CommandResult.Denied -> UiCommandOutcome.DeniedOutcome
+        is CommandResult.Denied -> UiCommandOutcome.DeniedOutcome(result.permissionDenial)
         is CommandResult.ConfirmationRequired -> UiCommandOutcome.ConfirmationOutcome
         is CommandResult.Refused -> UiCommandOutcome.RefusedOutcome
         is CommandResult.ReadResult -> UiCommandOutcome.ReadOutcome(

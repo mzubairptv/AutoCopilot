@@ -89,6 +89,12 @@ The reason rides the engine's existing **structured-logging seam**: step 4 sends
   D2 for the turn phase, ADR-064 D1 for the driving mode) — not be invented at the surface. This rung
   produces the structured reason and stops there; it does not render it, and it does not add a
   `UiScreenState` field.
+  **Amended 2026-09-30 (ADR-067 D1):** the shell rung has landed, and the carrier it chose is the
+  **turn's outcome**, not live activity state — a denial is a settled per-turn fact (it neither ticks
+  nor changes behind the driver), and a group read legitimately produces *several distinct denials at
+  once*, which no single live value can hold. Condition 4's requirement — stated, not invented at the
+  surface — is met; the precedent named here was the shape the ACR guessed at, and the same note is
+  carried under condition 4 in `PORT_ACR_DRAFTS.md` §ACR-C.
 
 ### D4 — The proof, and the falsification
 
@@ -144,8 +150,13 @@ findings, dispositioned here rather than absorbed:
   `:domain`'s production sources does; the default is a no-op. So the reason is produced on the
   frozen policy path and observable **in tests**, but nothing in the installed app can read it yet.
   **Dispositioned, not hidden**: this is the deliberate staging D3 describes — the production channel
-  is the surface rung's live-activity-state carrier, which does **not** go through this sink —
-  recorded under *Not claimed* below. The finding is the reason that section is explicit about it.
+  is the surface rung's carrier, which does **not** go through this sink — recorded under *Not
+  claimed* below. The finding is the reason that section is explicit about it.
+  **CLOSED 2026-09-30 by ADR-067**: the taxonomy now has a production consumer — the shell's
+  visible badge and its spoken state description, fed from `CommandResult.Denied` through `:ui` — and
+  it is exactly the channel D3 predicted (the *outcome* carrier; see the D3 amendment above). The
+  sink stays a diagnostic seam with a no-op default; the finding is kept, and not rewritten away,
+  because the gap it named was real for one whole rung.
 - **F3 — one member has no producer on the shipped shell path.** `PlatformShellPermissionState`
   (ADR-052) answers `systemSignedOrOemAllowlisted` with `null` for every capability, because
   allowlisting is a provisioning fact a runtime query cannot answer; so on the installed app the
@@ -164,12 +175,14 @@ is the exact defect ADR-065's blocker B1 recorded).
 
 ## Not claimed
 
-**The reason has no production consumer yet** (F2): it is produced by the frozen policy path and
+**The reason has no production consumer yet** (F2 — **CLOSED 2026-09-30 by ADR-067**, recorded here
+as written because the gap was real for one rung): it is produced by the frozen policy path and
 observable at the structured-logging seam, but the seam's default is a no-op, `internalDetailSink` is
 `:domain`-`internal` so no other module can install one, and the driver-facing channel ACR-C's
 condition 4 requires is a **shell rung of its own** — which is where the reason becomes visible to a
 human; **nothing on the shell renders or acts on `DenyReason` today**, and no `UiScreenState` field
-was added. **The three adapter-side reasons are not implemented** (D2) — `PERMISSION_NOT_DECLARED`,
+was added. (ADR-067 answered it without this sink and without a `UiScreenState` field: the reason
+rides the turn's outcome to the badge and its spoken state description.) **The three adapter-side reasons are not implemented** (D2) — `PERMISSION_NOT_DECLARED`,
 `CAPABILITY_ABSENT_ON_IMAGE` and `VALUE_OUT_OF_RANGE` have no producer until the
 `:vehicle-integration` boundary classifies car-API exceptions. **`PERMISSION_REQUIRES_PRIVILEGED_INSTALL`
 is unreachable through the shipped `PlatformShellPermissionState`** (F3) — the privileged question

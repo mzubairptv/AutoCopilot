@@ -58,6 +58,23 @@
     <string name="shell_verify_failed">MISMATCH/FAILED — %1$s</string>
     <string name="shell_verify_unverified">UNVERIFIED</string>
     <string name="shell_verify_denied">DENIED</string>
+    <!--
+      ADR-067: a denial says WHY, when the reason is one the taxonomy can name. Three resources,
+      not one, because these are three different situations for the driver — the first is theirs
+      to fix, no driver action changes the second, and the third is an undetermined state that
+      must be worded as neither a refusal they caused nor a grant. The generic `shell_verify_denied`
+      above stays for a refusal that was never a grantability question (capability / validation,
+      which the taxonomy deliberately does not classify), so no surface can claim a distinction
+      the chain did not draw.
+
+      `PERMISSION_REQUIRES_PRIVILEGED_INSTALL` is not reachable through this host's shipped
+      `PlatformShellPermissionState` (it answers the privileged question as unknown, never false),
+      which is why the third wording exists and is the one a device proof would actually show —
+      the string still has to exist and be right for hosts and fixtures that CAN answer false.
+    -->
+    <string name="shell_verify_denied_permission_not_granted">DENIED — permission not granted</string>
+    <string name="shell_verify_denied_privileged_install">DENIED — needs a privileged install</string>
+    <string name="shell_verify_denied_state_unknown">DENIED — permission state unknown</string>
     <string name="shell_verify_confirmation">CONFIRMATION REQUIRED</string>
     <string name="shell_verify_refused">REFUSED</string>
     <string name="shell_verify_read">READ — %1$s</string>
@@ -176,6 +193,10 @@
     <string name="shell_a11y_state_failed">verification failed</string>
     <string name="shell_a11y_state_unverified">unverified</string>
     <string name="shell_a11y_state_denied">denied by policy</string>
+    <!-- ADR-067: the spoken half of the same three distinctions — see the badge block above. -->
+    <string name="shell_a11y_state_denied_permission_not_granted">denied: the permission is not granted — you can grant it in Settings</string>
+    <string name="shell_a11y_state_denied_privileged_install">denied: this build is not privileged for this capability</string>
+    <string name="shell_a11y_state_denied_state_unknown">denied: the permission state could not be determined</string>
     <string name="shell_a11y_state_confirmation">waiting for confirmation</string>
     <string name="shell_a11y_state_refused">refused</string>
     <string name="shell_a11y_state_read">value read, no command</string>

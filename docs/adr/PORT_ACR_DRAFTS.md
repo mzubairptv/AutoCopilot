@@ -105,6 +105,15 @@ The reasoning, so the next reader can re-open it with an argument rather than a 
    the live-activity-state precedent (ADR-051 D2 for the turn phase, ADR-064 D1 for the driving
    mode) is the shape to copy, and §21/§22 still govern the wording (structured reason in,
    resource-rendered text out; no permission internals in driver-facing text).
+   **Amendment 2026-09-30 (satisfied by ADR-067, with the carrier changed):** the surface rung landed
+   and fed the diagnosis through the **turn's outcome** (`CommandResult.Denied` → the shell badge and
+   its spoken state description) rather than live activity state. The **requirement** here — stated
+   channel, not invented at the surface — is met; the precedent named above was the shape guessed at
+   before the rung existed. The reasons, recorded in ADR-067 D1: a denial is a *settled per-turn*
+   fact rather than state that changes mid-turn (which is why ADR-051 D2 needed the live carrier), and
+   a **group read produces several distinct denials at once** (`GroupEntry.Denied` per member), which
+   a single live value cannot hold without inventing a rule for picking a winner. The taxonomy itself
+   still never crosses the wire — §7 is unchanged — so this remains option (b).
 
 **What would change this answer:** a surface that must act on the distinction without any path to
 live activity state (i.e. a wire-only consumer), or a second consumer that needs it in the same

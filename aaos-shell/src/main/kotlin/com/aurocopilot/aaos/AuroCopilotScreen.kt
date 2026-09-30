@@ -41,6 +41,7 @@ import com.aurocopilot.aaos.ui.theme.ChromeLanguage
 import com.aurocopilot.aaos.ui.theme.TurnDirection
 import com.aurocopilot.aaos.ui.theme.layoutDirectionFor
 import com.aurocopilot.aaos.ui.theme.textDirectionFor
+import com.aurocopilot.domain.DenyReason
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.VerificationState
@@ -737,7 +738,20 @@ internal fun verificationStateDescription(outcome: UiCommandOutcome?): LabelSpec
         VerificationState.UNKNOWN -> LabelSpec(R.string.shell_a11y_state_unverified)
     }
     UiCommandOutcome.UnverifiedOutcome -> LabelSpec(R.string.shell_a11y_state_unverified)
-    UiCommandOutcome.DeniedOutcome -> LabelSpec(R.string.shell_a11y_state_denied)
+    // ADR-067: the spoken channel says WHICH denial this is, because the three are three
+    // different situations for the listener — one is theirs to fix, one is packaging, and one is
+    // "nothing could be determined" (which must never be spoken as if it were a refusal, and
+    // never as if it were a grant). The generic phrase is reserved for a refusal that never was
+    // a grantability question (capability / validation).
+    is UiCommandOutcome.DeniedOutcome -> when (outcome.reason) {
+        null -> LabelSpec(R.string.shell_a11y_state_denied)
+        DenyReason.PERMISSION_NOT_GRANTED ->
+            LabelSpec(R.string.shell_a11y_state_denied_permission_not_granted)
+        DenyReason.PERMISSION_REQUIRES_PRIVILEGED_INSTALL ->
+            LabelSpec(R.string.shell_a11y_state_denied_privileged_install)
+        DenyReason.PERMISSION_STATE_UNKNOWN ->
+            LabelSpec(R.string.shell_a11y_state_denied_state_unknown)
+    }
     UiCommandOutcome.ConfirmationOutcome -> LabelSpec(R.string.shell_a11y_state_confirmation)
     UiCommandOutcome.RefusedOutcome -> LabelSpec(R.string.shell_a11y_state_refused)
     is UiCommandOutcome.ReadOutcome -> LabelSpec(R.string.shell_a11y_state_read)
@@ -1017,7 +1031,16 @@ internal fun verificationBadgeLabel(outcome: UiCommandOutcome?): LabelSpec = whe
         else -> LabelSpec(R.string.shell_verify_failed, listOf(outcome.state.name))
     }
     UiCommandOutcome.UnverifiedOutcome -> LabelSpec(R.string.shell_verify_unverified)
-    UiCommandOutcome.DeniedOutcome -> LabelSpec(R.string.shell_verify_denied)
+    // ADR-067: four resources, not one — the three taxonomy members plus the generic refusal.
+    // `when (outcome.reason)` is exhaustive over [DenyReason], so a new member is a compile error
+    // here rather than a denial that silently wears the wrong (or no) explanation.
+    is UiCommandOutcome.DeniedOutcome -> when (outcome.reason) {
+        null -> LabelSpec(R.string.shell_verify_denied)
+        DenyReason.PERMISSION_NOT_GRANTED -> LabelSpec(R.string.shell_verify_denied_permission_not_granted)
+        DenyReason.PERMISSION_REQUIRES_PRIVILEGED_INSTALL ->
+            LabelSpec(R.string.shell_verify_denied_privileged_install)
+        DenyReason.PERMISSION_STATE_UNKNOWN -> LabelSpec(R.string.shell_verify_denied_state_unknown)
+    }
     UiCommandOutcome.ConfirmationOutcome -> LabelSpec(R.string.shell_verify_confirmation)
     UiCommandOutcome.RefusedOutcome -> LabelSpec(R.string.shell_verify_refused)
     is UiCommandOutcome.ReadOutcome -> LabelSpec(R.string.shell_verify_read, listOf(outcome.observed))
