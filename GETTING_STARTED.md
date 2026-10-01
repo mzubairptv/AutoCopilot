@@ -127,9 +127,11 @@ closed `DenyReason` taxonomy in `:domain`, mapped exhaustively onto §7 with no 
 implements ACR-C's option (b) as the user resolved it on 2026-09-29; **Port 3 (b) — the stated
 channel (ADR-067)** then closed that rung's own honest gap (nothing in the installed app could read
 the reason) by carrying it out of the chain to the shell's badge and its spoken state description;
-the port's other half (ACR-D, the per-permission on-device audit) stays parked. Merge-day orders 2–4 remain behind the four still-
-parked ACRs in `docs/adr/MERGE_DAY_ACR_BLOCKERS.md`; the plan's own remaining screen work (EV/
-telemetry cards, diagnostics) is blocked on ACR-A/B/E by design, not by ordering. Two user-directed extension records — ADR-044 (corrective
+the port's other half (ACR-D, the per-permission on-device audit) stays parked. **Update 2026-10-01: merge-day orders 2–4 are UNBLOCKED** — the user accepted all four parked ACRs (ACR-A; ACR-B with the platform-literal id scheme; ACR-D; ACR-E), filed as **ADR-070**. Nothing is implemented by the acceptance itself: discovery, the permission audit schedule and the EV/telemetry rung each land as their own rung through the normal loop, in dependency order (discovery → telemetry). What remains
+
+parked is nothing at the ACR level: the plan's own remaining screen work (EV/telemetry cards,
+diagnostics) is unblocked and now waits on its feature rungs (telemetry breadth first) per the
+recorded ordering — the four ACR rulings are recorded in `docs/adr/ADR-070-port-acrs-accepted.md`. Two user-directed extension records — ADR-044 (corrective
 retrieval, measured and held OFF) and ADR-045 (the shell push-to-talk seam) — landed between
 planned rungs 26 and 27 without claiming their numbers. The roadmap's own sprint list
 ends at Sprint 9 (§19–§27); each extension sprint exists because it closed a seam the previous

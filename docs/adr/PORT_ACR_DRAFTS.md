@@ -1,8 +1,16 @@
 # Port-ladder ACR drafts — five decisions for sign-off (drafted 2026-09-27)
 
+> **STATUS (2026-10-01): ALL FIVE DECIDED.** ACR-C was resolved 2026-09-29 (option (b),
+> implemented as ADR-066 with its stated channel as ADR-067). **ACR-A, ACR-B, ACR-D and ACR-E
+> were accepted by the user on 2026-10-01 — ACR-B with the platform-literal id scheme — and the
+> acceptance is filed as ADR-070.** The drafts below are retained as the record of what each
+> decision contained; the acceptance record states the chosen options and the constraints each
+> implementation rung now carries. Nothing is implemented by acceptance itself — every change
+> lands through the normal loop, one rung at a time, each with its own ADR.
+
 **Status:** Working record, not an ADR. `MERGE_DAY_ACR_BLOCKERS.md` states *what* orders 2–4 are
 blocked on; this file drafts each blocked decision in the freeze §15 Architecture Change Record
-template so a human can accept, reject, or amend it. **Nothing here is decided.** An ACR becomes
+template so a human can accept, reject, or amend it. An ACR becomes
 binding only when the user accepts it, at which point it is filed as the next numbered ADR and
 the changes it authorises land through the normal loop — implementer pass → tester pass →
 guardian pass (`CLEAR TO PROCEED`) → ADR.
