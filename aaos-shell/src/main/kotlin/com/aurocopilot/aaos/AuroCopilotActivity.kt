@@ -43,6 +43,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 /**
@@ -500,6 +501,8 @@ class AuroCopilotActivity : ComponentActivity() {
         // the capability snapshot the graph's registry already consumed at construction.
         // Behind the §20 gate: a revoked scope refuses the write at the byte seam (counted,
         // never silent).
+        // A3: on a degraded bind there is no registry to observe — the snapshot is simply not
+        // taken this launch; the bind failure already stated remains the visible surface.
         try {
             graph?.vehicleMemoryWriter?.recordCapabilitySnapshot(graph?.capabilityRegistry?.all ?: emptyList())
         } catch (e: Exception) {
@@ -540,6 +543,7 @@ class AuroCopilotActivity : ComponentActivity() {
                         onConfirm = { answerConfirmation(CONFIRM_ANSWER) },
                         onDeny = { answerConfirmation(DENY_ANSWER) },
                         onResetMemory = { resetStoredMemory() },
+                        onRetryVehicleBind = { retryVehicleBind() },
                         onDismissTurnFailure = { turnFailure = null },
                     )
                 }
@@ -573,6 +577,39 @@ class AuroCopilotActivity : ComponentActivity() {
     private fun bindGraph() {
         val directory = filesDir.resolve(MEMORY_DIRECTORY_NAME).toPath()
         val adapter = aaosVehicleAdapterFromContext(this, PlatformShellPermissionState(this))
+        // A3 startup-crash closure: the adapter resolves the CarService connection lazily per
+        // operation, and the FIRST such operation is the graph's capability discovery. On a
+        // cold boot that handshake can briefly fail — the discovered crash was exactly that
+        // window (a null `Car` handle while the car service was still coming up). Wait out a
+        // short, bounded window BEFORE the first construction attempt; the handshake itself
+        // runs on Default, never the main thread.
+        for (attempt in 1..CONNECTION_RETRY_COUNT) {
+            try {
+                // The handshake is a synchronous binder call either way; the Default hop keeps
+                // the blocking work off the main worker while onCreate is still parked here —
+                // the whole window is bounded by the retry constants below.
+                runBlocking {
+                    withContext(Dispatchers.Default) { adapter.getCapabilities() }
+                }
+                break
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (attempt == CONNECTION_RETRY_COUNT) {
+                    // Stated, never crashed: the shell renders the degraded surface and the
+                    // driver can retry the bind from it. The marker cause is what the memory-
+                    // error surface branches on to offer RECONNECT (not the memory-erase
+                    // action); the detail lives in logcat, never in driver-facing prose (§22).
+                    memoryError = UiMemoryError(cause = VEHICLE_BIND_FAILURE_CAUSE, recoverable = true)
+                    graph = null
+                    session = null
+                    pending = null
+                    pendingLanguage = null
+                    return
+                }
+                Thread.sleep(CONNECTION_RETRY_DELAY_MS)
+            }
+        }
         // P7 (ADR-052): the device-capable rung — the model transport that survives Android
         // (no java.net.http) and platform TTS built over THIS context. Both are opt-in
         // seams on the graph; a device with no engine process running fails closed at the
@@ -642,8 +679,14 @@ class AuroCopilotActivity : ComponentActivity() {
                 asrServerBaseUrl = ASR_BASE_URL,
             )
         } catch (e: Exception) {
-            // The class name only: an exception message could carry stored content (Phase 0.5 §22).
+            // A3 startup-crash closure: the memory fallback shares the PRIMARY attempt's
+            // adapter, so when the failure was capability discovery (the discovered crash),
+            // the fallback's construction repeated the identical failing discovery — which
+            // was uncaught, and killed the process at launch. A bind that fails here now
+            // DEGRADES instead: the graph stays null, the failure is stated through the
+            // memory-error surface, and every turn entry no-ops safely on a null graph.
             memoryError = UiMemoryError(cause = e.javaClass.simpleName, recoverable = true)
+            try {
             AuroCopilotGraph(
                 adapter = adapter,
                 permissions = PlatformShellPermissionState(this),
@@ -664,13 +707,23 @@ class AuroCopilotActivity : ComponentActivity() {
             asrBinding = ASR_BINDING,
             asrServerBaseUrl = ASR_BASE_URL,
             )
+            } catch (e: Exception) {
+                // The fallback construction itself failed too: DEGRADED bind — the expression
+                // evaluates to null, the failure is stated on the surface, and the session/
+                // pending resets below run unconditionally. The memory-error marker is what
+                // the surface branches on to offer RECONNECT rather than the erase action.
+                memoryError = UiMemoryError(cause = VEHICLE_BIND_FAILURE_CAUSE, recoverable = true)
+                null
+            }
         }
         session = graph?.textTurns?.openSession()
         pending = null
         pendingLanguage = null
         // Port-ladder rung 2 (ADR-064): observe the mode AFTER the graph exists — the stream comes
         // from the adapter the graph holds, so binding is the earliest point it can be read.
-        observeDrivingState()
+        // A degraded bind has no adapter to observe: the mode stays at the port's own default
+        // (UNKNOWN — restrictive, never fabricated) until the driver's rebind succeeds.
+        if (graph != null) observeDrivingState()
     }
 
     /**
@@ -681,7 +734,13 @@ class AuroCopilotActivity : ComponentActivity() {
      * discipline "no test presses a button", kept by driving the entry the button calls.
      */
     internal fun submitUtterance(text: String) {
-        val g = graph ?: return
+        // A3 startup-closure: on a degraded bind there is no pipeline to run — the press is
+        // STATED as the connection failure it is, never a silent dead control.
+        val g = graph ?: run {
+            turnFailure = UiTurnFailure(cause = VEHICLE_NOT_BOUND_CAUSE)
+            refreshScreen(lastResult = null)
+            return
+        }
         val s = session ?: return
         uiScope.launch {
             // P4 (ADR-051): the turn is visible as in-flight for its WHOLE span, before the
@@ -731,7 +790,13 @@ class AuroCopilotActivity : ComponentActivity() {
      * Mic control makes — with the capture window bound, and asserts the RENDERED status line.
      */
     internal fun beginPushToTalk() {
-        val g = graph ?: return
+        // A3 startup-closure: a degraded bind leaves no capture window — the press is STATED,
+        // never a silent dead control (same rule as [submitUtterance]).
+        val g = graph ?: run {
+            turnFailure = UiTurnFailure(cause = VEHICLE_NOT_BOUND_CAUSE)
+            refreshScreen(lastResult = null)
+            return
+        }
         uiScope.launch {
             turnPhase = UiTurnPhase.IN_FLIGHT
             partialTokenCount = 0
@@ -804,7 +869,11 @@ class AuroCopilotActivity : ComponentActivity() {
      * authority.
      */
     internal fun answerConfirmation(answer: String) {
-        val g = graph ?: return
+        val g = graph ?: run {
+            turnFailure = UiTurnFailure(cause = VEHICLE_NOT_BOUND_CAUSE)
+            refreshScreen(lastResult = null)
+            return
+        }
         val s = session ?: return
         val awaiting = pending
         // P8 (ADR-057): a pending raised by a SPOKEN turn has no shell-held token — its
@@ -872,6 +941,21 @@ class AuroCopilotActivity : ComponentActivity() {
     }
 
     /**
+     * A3 startup-crash closure: the recovery action for a degraded bind. Rebinds the REAL
+     * rung WITHOUT touching stored memory — the inverse of [resetStoredMemory], for a
+     * CarService handshake that failed at launch and may succeed now.
+     *
+     * `internal` for the device proofs: the degraded-bind surface the proofs drive is this
+     * entry — the exact call the recovery control makes (the rung-22 discipline: no test
+     * presses a button; the entry the control calls is what the test drives).
+     */
+    internal fun retryVehicleBind() {
+        memoryError = null
+        bindGraph()
+        refreshScreen(lastResult = null)
+    }
+
+    /**
      * Rung 27 device-proof seam (ADR-038 D4 route): rebinds this shell over a caller-supplied
      * graph factory and resets the visible surface. Used ONLY by the instrumented proofs, to
      * bind a confirmation-gated policy the shell's default deliberately lacks; the next turn the
@@ -934,7 +1018,10 @@ class AuroCopilotActivity : ComponentActivity() {
 
     /** Re-maps the L1 state from the visible turns + the live §20 control surface. */
     private fun refreshScreen(lastResult: CommandResult?) {
-        val g = graph ?: return
+        // A3: a degraded bind still renders — with the stated bind failure. The graph-backed
+        // facts (§20 counts, recorder failures) do not exist without a graph, so they fall to
+        // the mapper's own defaults; a successful rebind re-renders them from the real rung.
+        val g = graph
         screenState = mapper.map(
             turns = visibleTurns.toList(),
             lastResult = lastResult,
@@ -942,10 +1029,10 @@ class AuroCopilotActivity : ComponentActivity() {
             // P12 (ADR-059): the count comes from the recorder's own accounting instead of
             // decrypting up to 500 durable payloads on every render — the read was the count's
             // only consumer, and the decryption cost scaled with history.
-            storedTurns = g.conversationStore.countAll(),
+            storedTurns = g?.conversationStore?.countAll() ?: 0,
             // §23's audit vocabulary is closed, so a non-fatal memory write failure has no audit
             // class to go to — the recorder exposes it and this surface is where it is disclosed.
-            writeFailure = g.conversationRecorder.lastWriteFailure,
+            writeFailure = g?.conversationRecorder?.lastWriteFailure,
             pendingConfirmation = pending
                 // P8 (ADR-057): a voice-raised pending renders the SAME display prompt from its
                 // display-only facts — the mapper's prompt carries no correlation id either way.
@@ -975,6 +1062,24 @@ class AuroCopilotActivity : ComponentActivity() {
 
         /** The durable-memory directory under the app's private files area (ADR-035 D6). */
         const val MEMORY_DIRECTORY_NAME = "l4-memory"
+
+        /**
+         * A3 startup-crash closure: the bounded CarService-handshake retry window. The
+         * handshake itself runs on Default inside [bindGraph] — never the main thread; a
+         * failure that survives this window degrades the bind (stated surface) instead of
+         * crashing the process.
+         */
+        const val CONNECTION_RETRY_COUNT = 3
+
+        /** Delay between handshake attempts; [CONNECTION_RETRY_COUNT] minus 1 fires total. */
+        const val CONNECTION_RETRY_DELAY_MS = 1_500L
+
+        /**
+         * A3 startup-closure: the cause shown when a turn is attempted with no bound graph
+         * (the degraded-bind state before a successful reconnect). Class-name shape, content
+         * free — the §22 rule holds.
+         */
+        const val VEHICLE_NOT_BOUND_CAUSE = "VehicleNotBound"
 
         /**
          * Rung 29 (ADR-065): the shipped L4 knowledge corpus, an Open Knowledge Format bundle.

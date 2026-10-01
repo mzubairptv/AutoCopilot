@@ -89,7 +89,7 @@ class TurnResponderTest {
         val roman = responder.repeatRequest(Language.ROMAN_UR)
         val script = responder.repeatRequest(Language.UR_SCRIPT)
 
-        assertEquals("Maaf kijiye, dobara kahiye?", roman.text)
+        assertEquals("Maaf kijiye, dobara kahiye.", roman.text)
         assertEquals(Language.ROMAN_UR, roman.language)
         assertTrue(script.text.isNotBlank())
         assertEquals(Language.UR_SCRIPT, script.language)

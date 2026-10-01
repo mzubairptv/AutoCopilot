@@ -125,6 +125,8 @@
     <string name="shell_memory_not_saved">Not saved: %1$s turn (%2$s)</string>
     <string name="shell_memory_reset">Erase stored memory and restart</string>
     <string name="shell_memory_read_failed">Stored memory could not be read (%1$s) — persistence is off</string>
+    <string name="shell_vehicle_bind_failed">Vehicle connection failed (%1$s) — the agent is idle until it reconnects</string>
+    <string name="shell_vehicle_reconnect">Reconnect to vehicle</string>
 
     <!--
       The §20 scope names. `:ui`'s UiMemoryScope carries its own English label for the JVM demo

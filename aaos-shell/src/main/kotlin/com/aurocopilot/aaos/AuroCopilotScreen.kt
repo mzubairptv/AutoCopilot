@@ -38,9 +38,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.aaos.ui.theme.ChromeLanguage
+import com.aurocopilot.aaos.ui.theme.ShellTypography
 import com.aurocopilot.aaos.ui.theme.TurnDirection
 import com.aurocopilot.aaos.ui.theme.layoutDirectionFor
 import com.aurocopilot.aaos.ui.theme.textDirectionFor
+import com.aurocopilot.aaos.ui.theme.urduAdjustedLineHeight
 import com.aurocopilot.domain.DenyReason
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.UxMode
@@ -89,6 +91,18 @@ internal const val TURN_REPLY_TEST_TAG = "turn-reply"
 internal const val TURN_UTTERANCE_TEST_TAG = "turn-utterance"
 
 /**
+ * A3 startup-closure: the `UiMemoryError.cause` value that marks a degraded VEHICLE bind —
+ * a CarService handshake that failed inside the bounded retry window — rather than a
+ * memory-store condition. The memory-error surface branches on it to state the vehicle
+ * failure and offer the reconnect action instead of the memory-erase one; the graph stays
+ * unbound and every turn entry no-ops until the rebind succeeds.
+ */
+internal const val VEHICLE_BIND_FAILURE_CAUSE = "VehicleBindFailed"
+
+/** Tag on the reconnect control (the degraded-bind surface), for the device proofs. */
+internal const val VEHICLE_RECONNECT_TEST_TAG = "vehicle-reconnect"
+
+/**
  * Sprint 16 (ADR-029 D4): the Compose-for-Automotive shell — deliberately THIN. AAOS
  * constraints honored: glanceable cards, large touch target (~76dp button height),
  * minimal text, and the driver-facing content is the conversation plus the verification
@@ -128,6 +142,7 @@ internal fun AuroCopilotScreen(
     onConfirm: () -> Unit,
     onDeny: () -> Unit,
     onResetMemory: () -> Unit,
+    onRetryVehicleBind: () -> Unit,
     onDismissTurnFailure: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
@@ -190,6 +205,7 @@ internal fun AuroCopilotScreen(
             error = state?.memoryError,
             writeFailure = state?.memoryWriteFailure,
             onResetMemory = onResetMemory,
+            onRetryVehicleBind = onRetryVehicleBind,
         )
 
         // P4 (ADR-051): the turn-phase surface, from LIVE activity state — the mapped
@@ -565,11 +581,31 @@ private fun MemoryErrorSurface(
     error: UiMemoryError?,
     writeFailure: UiMemoryWriteFailure?,
     onResetMemory: () -> Unit,
+    onRetryVehicleBind: () -> Unit,
 ) {
     if (error == null && writeFailure == null) return
     Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Column(modifier = Modifier.padding(12.dp)) {
-            error?.let { failure ->
+            val bindFailure = error?.takeIf { it.cause == VEHICLE_BIND_FAILURE_CAUSE }
+            if (bindFailure != null) {
+                // A3 startup-closure: the degraded-bind surface — a failed CarService
+                // handshake, not a memory condition. Its recovery is a RECONNECT, never the
+                // memory-erase action below; the two failures share a card, never a wording.
+                Text(
+                    labelText(LabelSpec(R.string.shell_vehicle_bind_failed, listOf(bindFailure.cause))),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Button(
+                    onClick = onRetryVehicleBind,
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .heightIn(min = 76.dp)
+                        .testTag(VEHICLE_RECONNECT_TEST_TAG),
+                ) {
+                    Text(labelText(LabelSpec(R.string.shell_vehicle_reconnect)))
+                }
+            } else error?.let { failure ->
                 Text(
                     labelText(memoryErrorLabel(failure)),
                     style = MaterialTheme.typography.bodyMedium,
@@ -821,12 +857,26 @@ internal fun memoryErrorLabel(error: UiMemoryError): LabelSpec =
  * first strong character. LTR and RTL already carry an explicit CompositionLocal direction
  * from [TurnReply]'s provider, so their style stays unspecified rather than double-stating
  * the direction (two sources of truth for one property).
+ *
+ * B3: the style ALSO carries the Nastaliq line-height adjustment when the reply's register
+ * renders Urdu script — the cross case ADR-049 D4 created deliberately (an Urdu reply under
+ * ENGLISH chrome): the theme's scale stays Latin (chrome language is EN), but the reply text
+ * is Nastaliq and would clip under the Latin line heights. The adjustment is the same one
+ * [typographyFor] computes, applied by SETTING the line height — so UR chrome + UR reply
+ * still lands on exactly one adjustment, never a doubled one. `isUrduScript` is derived from
+ * the TurnDirection the reply already resolved (RTL ⇔ Urdu script), which keeps this function
+ * pure over the same inputs it already took.
  */
 internal fun replyTextStyle(direction: TurnDirection?): TextStyle {
     val base = TextStyle(textDirection = TextDirection.Unspecified)
-    return when (direction) {
+    val directed = when (direction) {
         null -> base.copy(textDirection = TextDirection.Content)
         else -> base
+    }
+    return if (direction == TurnDirection.RTL) {
+        directed.copy(lineHeight = urduAdjustedLineHeight(ShellTypography.bodyLarge.lineHeight))
+    } else {
+        directed
     }
 }
 

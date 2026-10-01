@@ -3,6 +3,7 @@ package com.aurocopilot.aaos.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 
 /**
  * P2 (ADR-049): the shell's real Material3 theme.
@@ -20,9 +21,13 @@ import androidx.compose.runtime.Composable
  */
 @Composable
 internal fun AuroCopilotTheme(content: @Composable () -> Unit) {
+    // B3: the type scale follows the chrome language — EN keeps the Latin baseline,
+    // UR raises every line height for Nastaliq (see [typographyFor]). The resolved value
+    // is remembered on the language so a toggle is the only re-composition trigger.
+    val chromeLanguage = LocalChromeLanguage.current
     MaterialTheme(
         colorScheme = ShellColorScheme,
-        typography = ShellTypography,
+        typography = remember(chromeLanguage) { typographyFor(chromeLanguage) },
         content = content,
     )
 }

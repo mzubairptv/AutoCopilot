@@ -3,7 +3,10 @@ package com.aurocopilot.aaos.ui.theme
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocal
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -138,6 +141,15 @@ internal fun layoutDirectionFor(direction: TurnDirection): LayoutDirection? = wh
 }
 
 /**
+ * B3: the active chrome language as composition state, read by [AuroCopilotTheme] to pick
+ * the type scale (Nastaliq line heights under UR chrome). Provided by
+ * [ChromeLanguageProvider] — the same provider that already localises the Context — so there
+ * is exactly ONE place the chrome language enters composition.
+ */
+internal val LocalChromeLanguage: ProvidableCompositionLocal<ChromeLanguage> =
+    compositionLocalOf { ChromeLanguage.DEFAULT }
+
+/**
  * Applies the chrome language to everything composed inside it: the RESOURCES resolve from a
  * locale-adjusted [Context], and the chrome's own layout direction follows the language.
  *
@@ -160,6 +172,7 @@ internal fun ChromeLanguageProvider(
     CompositionLocalProvider(
         LocalContext provides localized,
         LocalLayoutDirection provides language.layoutDirection,
+        LocalChromeLanguage provides language,
         content = content,
     )
 }

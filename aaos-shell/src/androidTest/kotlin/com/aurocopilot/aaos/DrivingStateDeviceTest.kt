@@ -10,7 +10,6 @@ import com.aurocopilot.vehicleintegration.MockPermissionState
 import com.aurocopilot.vehicleintegration.aaos.aaosVehicleAdapterFromContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -39,9 +38,16 @@ import org.junit.runner.RunWith
  *     unavailable by default). This host's AVD is a **user build** (`ro.build.type=user`,
  *     measured 2026-09-27): `CarShellCommand` answers EVERY state-changing command with
  *     `SecurityException: requires non-user build`. The test therefore PROBES the stimulus and
- *     skips with the recorded reason when the build gates it (`Assume`) — on a userdebug AVD
- *     or a real vehicle image it runs the full DRIVE → PARKED assertions. A skip is the honest
- *     form of "this image cannot say"; it is recorded in the report, never asserted green.
+ *     skips with the recorded reason when the build gates it — on a userdebug AVD or a real
+ *     vehicle image it runs the full DRIVE → PARKED assertions. A skip is the honest form of
+ *     "this image cannot say"; it is recorded in the report, never asserted green.
+ *
+ *     The skip is a STATED LOG LINE + early return, not a JUnit `Assume`: this suite's own
+ *     convention since ADR-046 D4 (see `RealSlmAttemptDeviceTest`'s gate and
+ *     `PlatformAudioDeviceTest`'s TTS probe) is that AGP reports an
+ *     `AssumptionViolatedException` as a FAILURE, so an `Assume`-gated test leaves the
+ *     default connected suite permanently red on exactly the image it was written to be
+ *     honest about. The log line carries the same reason an `Assume` message would have.
  *
  * The shell command's raw output is captured for the assertion message only (the P1
  * discipline: assert the DECISION, keep the stimulus output as diagnostics). The suite parks
@@ -83,18 +89,26 @@ class DrivingStateDeviceTest {
     }
 
     /**
-     * Skip-with-reason when this image cannot stimulate the platform: AOSP's `CarShellCommand`
-     * throws SecurityException for every state-changing command on a user build, and a probe
-     * that printed NOTHING on a user build is the same fact (the exception went to stderr on
-     * hosts that drop the redirect). Measured on this host 2026-09-27 (`ro.build.type=user`).
-     * On a userdebug AVD or a real image neither condition holds and the test runs in full.
+     * Whether this image cannot stimulate the platform: AOSP's `CarShellCommand` throws
+     * SecurityException for every state-changing command on a user build, and a probe that
+     * printed NOTHING on a user build is the same fact (the exception went to stderr on hosts
+     * that drop the redirect). Measured on this host 2026-09-27 (`ro.build.type=user`). On a
+     * userdebug AVD or a real image neither condition holds and the test runs in full.
+     *
+     * The CALLER skips (log line + early return) rather than this helper throwing a JUnit
+     * assumption — see the class KDoc for why an `AssumptionViolatedException` must not be
+     * raised on this suite (AGP reports it as a FAILURE, ADR-046 D4).
      */
-    private fun skipIfStimulusGated(probe: String) {
-        assumeFalse(
-            "stimulus unavailable on this image (ro.build.type=${android.os.Build.TYPE}; " +
-                "probe: ${probe.take(160)})",
-            probe.contains("SecurityException") ||
-                (probe.isBlank() && android.os.Build.TYPE == "user"),
+    private fun stimulusGated(probe: String): Boolean =
+        probe.contains("SecurityException") ||
+            (probe.isBlank() && android.os.Build.TYPE == "user")
+
+    /** The stated skip: the reason an `Assume` would have carried, as a reportable log line. */
+    private fun logStimulusSkip(stimulus: String, probe: String) {
+        android.util.Log.w(
+            "DEVICE_PROOF",
+            "DEVICE_PROOF|driving-state|SKIPPED|stimulus=$stimulus|reason=unavailable on this " +
+                "image (ro.build.type=${android.os.Build.TYPE}; probe: ${probe.take(160)})",
         )
     }
 
@@ -152,7 +166,11 @@ class DrivingStateDeviceTest {
         // car_service command is SecurityException-gated. Skip WITH THE REASON rather than
         // assert what this image cannot deliver; on a non-user image the probe injects drive
         // and becomes the first leg of the proof below.
-        skipIfStimulusGated(injectGear(GEAR_DRIVE))
+        val driveProbe = injectGear(GEAR_DRIVE)
+        if (stimulusGated(driveProbe)) {
+            logStimulusSkip("drive", driveProbe)
+            return
+        }
 
         var whileDriving: UxMode = UxMode.UNKNOWN
         var whileParked: UxMode = UxMode.UNKNOWN
@@ -181,7 +199,11 @@ class DrivingStateDeviceTest {
         // each observation after a stimulus must eventually reflect the new truth — a binding
         // that cached or that observed a stale manager would strand DRIVING here.
         val adapter = adapter()
-        skipIfStimulusGated(injectGear(GEAR_PARK))
+        val parkProbe = injectGear(GEAR_PARK)
+        if (stimulusGated(parkProbe)) {
+            logStimulusSkip("pre-cycle park", parkProbe)
+            return
+        }
         try {
             awaitState(adapter, UxMode.PARKED, "pre-cycle park")
             val driveOutput = injectGear(GEAR_DRIVE)

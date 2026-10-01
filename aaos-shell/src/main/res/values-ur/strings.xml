@@ -36,11 +36,14 @@
     <!-- ================================================================== verification badge -->
 
     <string name="shell_verify_none">ابھی کوئی کمانڈ نہیں</string>
-    <string name="shell_verify_matched">تصدیق شدہ — ہدف %1$s</string>
-    <string name="shell_verify_matched_observed">تصدیق شدہ — ہدف %1$s · مشاہدہ %2$s</string>
+    <!-- "مطلوب" (requested) is the ONE term for the requested value: the earlier "ہدف"
+         (target) drift meant the matched and close-match badges named the same concept
+         two different ways on the surface the driver reads first. -->
+    <string name="shell_verify_matched">تصدیق شدہ — مطلوب %1$s</string>
+    <string name="shell_verify_matched_observed">تصدیق شدہ — مطلوب %1$s · مشاہدہ %2$s</string>
     <string name="shell_verify_close">قریبی مماثلت — مطلوب %1$s (قریب، عین مطابق نہیں)</string>
     <string name="shell_verify_close_observed">قریبی مماثلت — مطلوب %1$s · مشاہدہ %2$s (قریب، عین مطابق نہیں)</string>
-    <string name="shell_verify_failed">عدم مطابقت/ناکام — %1$s</string>
+    <string name="shell_verify_failed">مطابقت نہیں یا ناکام — %1$s</string>
     <string name="shell_verify_unverified">غیر تصدیق شدہ</string>
     <string name="shell_verify_denied">مسترد</string>
     <!-- ADR-067: one string per denial reason, mirroring values/strings.xml. Not native-reviewed
@@ -61,13 +64,15 @@
     <string name="shell_driving_mode_unknown">گاڑی کی حالت معلوم نہیں — ٹائپنگ بند</string>
     <string name="shell_a11y_driving_mode_driving">ڈرائیونگ موڈ: گاڑی چل رہی ہے۔ ٹائپنگ دستیاب نہیں؛ آواز دستیاب ہے۔</string>
     <string name="shell_a11y_driving_mode_parked">ڈرائیونگ موڈ: گاڑی کھڑی ہے۔ تمام کنٹرول دستیاب ہیں۔</string>
-    <string name="shell_a11y_driving_mode_unknown">ڈرائیونگ موڈ: نامعلوم، گاڑی چلنے والا سلوک۔ ٹائپنگ دستیاب نہیں؛ آواز دستیاب ہے۔</string>
+    <!-- "گاڑی چل رہی سمجھی جائے گی" (treated as driving) is the natural phrasing for the
+         fail-closed UNKNOWN posture; the earlier "گاڑی چلنے والا سلوک" was a calque. -->
+    <string name="shell_a11y_driving_mode_unknown">ڈرائیونگ موڈ: نامعلوم، گاڑی چل رہی سمجھی جائے گی۔ ٹائپنگ دستیاب نہیں؛ آواز دستیاب ہے۔</string>
 
     <!-- ================================================================== microphone -->
     <string name="shell_mic_error">مائیک — %1$s</string>
     <string name="shell_mic_no_speech">مائیک — کوئی آواز نہیں ملی</string>
     <string name="shell_mic_permission_denied">مائیک — مائیکروفون کی اجازت نہیں دی گئی</string>
-    <string name="shell_mic_permission_blocked">مائیک — مائیکروفون سسٹم سیٹنگز میں بلاک ہے</string>
+    <string name="shell_mic_permission_blocked">مائیک — مائیکروفون کی اجازت سسٹم سیٹنگز میں بند ہے</string>
     <string name="shell_mic_action_allow">مائیکروفون کی اجازت دیں</string>
     <string name="shell_mic_action_settings">سسٹم سیٹنگز کھولیں</string>
 
@@ -77,14 +82,21 @@
     <string name="shell_confirm_no">نہیں</string>
 
     <!-- ================================================================== §20 memory control -->
-    <string name="shell_memory_title">میموری محفوظ کرنا — یہ گاڑی کیا یاد رکھ سکتی ہے</string>
+    <!-- §20's meaning is CONSENT TO RECORD: "کیا ریکارڈ کر سکتی ہے" (what this car may
+         record), not "کیا یاد رکھ سکتی ہے" (what it can remember) — the earlier wording
+         softened the consent question the control actually answers. -->
+    <string name="shell_memory_title">میموری محفوظ کرنا — یہ گاڑی کیا ریکارڈ کر سکتی ہے</string>
     <string name="shell_memory_toggle">میموری</string>
     <string name="shell_memory_clear">محفوظ میموری مٹائیں</string>
     <string name="shell_memory_stored_turns">محفوظ ٹرنز: %1$s</string>
     <string name="shell_memory_write_failed">پچھلا ٹرن محفوظ نہیں ہوا (%1$s، %2$s)۔</string>
     <string name="shell_memory_not_saved">محفوظ نہیں: %1$s ٹرن (%2$s)</string>
     <string name="shell_memory_reset">محفوظ میموری مٹا کر دوبارہ شروع کریں</string>
-    <string name="shell_memory_read_failed">محفوظ میموری پڑھی نہیں جا سکی (%1$s) — محفوظ کرنا بند ہے</string>
+    <!-- Negation word order fixed: "نہیں پڑھی جا سکی" is the standard construction; the
+         earlier "پڑھی نہیں جا سکی" split the verb around the negator. -->
+    <string name="shell_memory_read_failed">محفوظ میموری نہیں پڑھی جا سکی (%1$s) — محفوظ کرنا بند ہے</string>
+    <string name="shell_vehicle_bind_failed">گاڑی سے رابطہ ناکام ہو گیا (%1$s) — دوبارہ جڑنے تک ایجنٹ رکیا ہوا ہے</string>
+    <string name="shell_vehicle_reconnect">گاڑی سے دوبارہ جڑیں</string>
 
     <string name="shell_scope_conversation">گفتگو کی میموری</string>
     <string name="shell_scope_preference">ترجیحات کی میموری</string>
@@ -94,8 +106,10 @@
     <!-- ================================================================== first run -->
 
     <string name="shell_first_run_title">یہ گاڑی کیا کر سکتی ہے</string>
-    <string name="shell_first_run_climate">کلائمیٹ — موجودہ سیٹنگ پڑھیں، درجہ حرارت مقرر کریں، آن یا آف کریں، پنکھے کی رفتار مقرر کریں</string>
-    <string name="shell_first_run_audio">آڈیو — موجودہ سیٹنگ پڑھیں، آواز مقرر کریں</string>
+    <!-- "درجہ حرارت" instead of the "کلائمیٹ" transliteration — the same word the rest of
+         this file and the reply templates use for temperature. -->
+    <string name="shell_first_run_climate">درجہ حرارت — موجودہ حالت پڑھیں، درجہ حرارت مقرر کریں، آن یا آف کریں، پنکھے کی رفتار مقرر کریں</string>
+    <string name="shell_first_run_audio">آڈیو — موجودہ حالت پڑھیں، آواز کی بلندی مقرر کریں</string>
     <string name="shell_first_run_vehicle">گاڑی — صلاحیتیں اور موجودہ حالت پڑھیں</string>
 
     <!-- ================================================================== accessibility -->
@@ -122,7 +136,10 @@
     <string name="shell_a11y_state_unverified">غیر تصدیق شدہ</string>
     <string name="shell_a11y_state_denied">پالیسی کی طرف سے مسترد</string>
     <!-- ADR-067: the spoken half — see values/strings.xml. -->
-    <string name="shell_a11y_state_denied_permission_not_granted">مسترد: اجازت نہیں دی گئی — آپ اسے ترتیبات میں دے سکتے ہیں</string>
+    <!-- "سیٹنگز" unified: the settings noun is "سیٹنگز" everywhere on this surface
+         (mic action, memory card), so the spoken denial says the same word the visible
+         action button uses. -->
+    <string name="shell_a11y_state_denied_permission_not_granted">مسترد: اجازت نہیں دی گئی — آپ اسے سیٹنگز میں دے سکتے ہیں</string>
     <string name="shell_a11y_state_denied_privileged_install">مسترد: یہ بلڈ اس صلاحیت کے لیے مراعات یافتہ نہیں</string>
     <string name="shell_a11y_state_denied_state_unknown">مسترد: اجازت کی حالت معلوم نہیں ہو سکی</string>
     <string name="shell_a11y_state_confirmation">تصدیق کا انتظار</string>

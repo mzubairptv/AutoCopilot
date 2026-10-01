@@ -4,6 +4,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
 /**
@@ -70,3 +71,56 @@ internal val ShellTypography = Typography(
         lineHeight = 22.sp,
     ),
 )
+
+/**
+ * B3 (this pass): the Nastaliq line-height adjustment.
+ *
+ * The scale above is tuned for Latin, whose glyphs need ~1.35× the font size per line. Urdu
+ * renders in **Noto Nastaliq**, whose hanging baseline and tall ascenders/descenders need
+ * ~2.2× — so every fixed `lineHeight` above FORCES the font into roughly 60% of its natural
+ * height, and multi-word Urdu lines clip and overlap vertically. That is the “Urdu looks
+ * broken on screen” defect, and it is a metrics defect, not a translation one: the words can
+ * be right and the text still unreadable.
+ *
+ * [URDU_LINE_HEIGHT_SCALE] raises each declared line height to ~2.2× its font size (30 × 1.6
+ * = 48sp for the 22sp reply, 22 × 1.6 = 35.2sp for the 16sp status lines). It is applied in
+ * exactly two places, matching the two independent language questions this surface already
+ * separates (ADR-049 D4):
+ *
+ *  - **Chrome text** — [typographyFor] swaps the whole scale when the chrome language is UR;
+ *  - **Turn text** — `replyLineHeightStyle` (in AuroCopilotScreen.kt) merges the same
+ *    computed height into a reply whose register is UR_SCRIPT or MIXED, so an Urdu reply
+ *    renders unclipped under ENGLISH chrome too.
+ *
+ * The two applications cannot compound: both SET (never multiply an already-adjusted value),
+ * and both compute from the Latin baseline, so UR chrome + UR reply yields exactly one
+ * adjustment. EN metrics are untouched — which is also what keeps P3's measured layout floors
+ * (taken under EN chrome) valid without a re-measure.
+ */
+internal const val URDU_LINE_HEIGHT_SCALE = 1.6f
+
+/** The Nastaliq-safe line height for a Latin-tuned [base]. Pure; pinned by [UrduTypographyTest]. */
+internal fun urduAdjustedLineHeight(base: TextUnit): TextUnit = (base.value * URDU_LINE_HEIGHT_SCALE).sp
+
+/**
+ * The type scale for the ACTIVE chrome language: EN keeps the Latin baseline byte-identical;
+ * UR raises every declared line height for Nastaliq. Font SIZES never change — the 16sp floor
+ * (ADR-049 D5) and the one-line-glance width budget are Latin/Urdu-invariant decisions.
+ */
+internal fun typographyFor(chromeLanguage: ChromeLanguage): Typography =
+    if (chromeLanguage == ChromeLanguage.EN) {
+        ShellTypography
+    } else {
+        Typography(
+            bodyLarge = ShellTypography.bodyLarge.nastaliqLineHeight(),
+            titleMedium = ShellTypography.titleMedium.nastaliqLineHeight(),
+            titleSmall = ShellTypography.titleSmall.nastaliqLineHeight(),
+            labelLarge = ShellTypography.labelLarge.nastaliqLineHeight(),
+            labelMedium = ShellTypography.labelMedium.nastaliqLineHeight(),
+            bodyMedium = ShellTypography.bodyMedium.nastaliqLineHeight(),
+            bodySmall = ShellTypography.bodySmall.nastaliqLineHeight(),
+        )
+    }
+
+private fun TextStyle.nastaliqLineHeight(): TextStyle =
+    copy(lineHeight = urduAdjustedLineHeight(lineHeight))
