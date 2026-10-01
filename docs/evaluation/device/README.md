@@ -139,3 +139,13 @@ Per ADR-036 D13, this is recorded honestly: no SLM viability claim follows from 
 the model never served a turn ON DEVICE, and the emulator-loopback serving arrangement is a
 dev/eval posture, not the device-local rung. What this run DID establish is the exact
 technical shape of the next step to the device-SLM rung, with every other prerequisite proven.
+
+## Subsequent session — Rung 0′ (2026-10-01, HEAD `918c585`, ADR-068)
+
+A later device session re-ran every instrumented class singly on the settled API-35 image:
+**45 tests across 14 classes, 0 failures** (the §28 transcript test, PTT permission decisions,
+RTL-under-EN, the four measured layout-floor states, Keystore custody, on-image `PARKED` read
+with the gear transitions skipped-by-design). Its first attempt — the full suite — was aborted
+by an **emulator system_server death** under a 2 GB headless guest on a ~700 MB-free host;
+all six of its failures passed on targeted re-runs, with no `com.aurocopilot` crash recorded.
+Full record: [`rung0-urdu-surface-device-session-2026-10-01.md`](rung0-urdu-surface-device-session-2026-10-01.md).

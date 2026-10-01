@@ -13,6 +13,13 @@
   resources are surface-side); **no module edge moved** (everything lands in `:aaos-shell` and the
   existing `:agent`/`:app` seams; `TurnResponder` already owns register texts); no dependency set
   moved; no tool catalog entry and no policy path changed.
+- **Amended 2026-10-01 (same day) — THE DEVICE SESSION RAN.** The rung-1 session executed every
+  instrumented class at this HEAD: **14 classes, 45 tests, 0 failures** on the API-35 automotive
+  image, recorded in `docs/evaluation/device/rung0-urdu-surface-device-session-2026-10-01.md`.
+  Its first attempt (the full suite) was aborted by an **emulator system_server death** under a
+  2 GB headless guest on a ~700 MB-free host — 6 failures, **all green on a targeted re-run**,
+  with no `com.aurocopilot` crash in any logcat; the instability and its attribution are recorded,
+  not tidied. Instrumented results never enter the JVM count (ADR-038 D6).
 - **What the found work was, in three halves.** (1) **A3 — the bind-hardening half:** a cold-boot
   startup crash (a null `Car` handle while CarService was still coming up) killed the process at
   launch; the fix degrades instead of crashing (D1). (2) **B3 — the Urdu typography half:** the
@@ -77,7 +84,8 @@ a translation one.
   **The claim about the layout floors is narrowed to what this proves:** the EN-baseline floors
   (P3) are untouched because EN chrome is byte-identical — that much is structural. Whether the UR
   chrome surface fits is a NEW measurement that has not been taken; see *Not claimed*. The
-  `shot-p3.png` left in the tree is a rung-1 input (the device measurement pass), not evidence here.
+  `shot-p3.png` left in the tree is an uncommitted screenshot whose content this rung did not
+  inspect; it is not evidence in this record.
 
 ### D3 — The wording half: the found rewrites, the five corrections this rung added, and one observation filed for a later EN decision
 
@@ -131,9 +139,11 @@ gear-transition stimulus: a `SecurityException`-gated probe on this host's `user
 reportable `DEVICE_PROOF|…|SKIPPED|reason=…` line and returns — NOT a JUnit `Assume`, because AGP
 reports `AssumptionViolatedException` as a FAILURE and would leave the default connected suite
 permanently red on exactly the image it was written to be honest about (the ADR-046 D4 lesson). On
-a userdebug/AOSP image the full DRIVE → PARKED assertions run. **The change is compile-verified
-only in this rung; the instrumented run is rung 1's device session** — the same session that
-discharges ADR-067's layout-floor gap and takes the UR-chrome floors for the first time.
+a userdebug/AOSP image the full DRIVE → PARKED assertions run. **The change was compile-verified
+in this rung and then EXECUTED in the same day's device session** (amendment above): both
+transition tests took the stated-skip route on this `user`-build image with their reason logged,
+and the stationary read PROVED `PARKED` on-device — the split the design predicted, observed
+in situ.
 
 ## Validation
 
@@ -146,18 +156,27 @@ discharges ADR-067's layout-floor gap and takes the UR-chrome floors for the fir
   re-measurement D4 requires.
 - `:aaos-shell:compileDebugKotlin` and `:aaos-shell:compileDebugAndroidTestKotlin` GREEN
   (targeted gate includes the AGP module's debug compile).
+- **Device session (amendment):** every instrumented class run singly on the settled API-35
+  automotive image — **45/45 green across 14 classes**, discharging P1/P2/P3's deferred
+  instrumented proofs (PTT permission decisions, RTL-under-EN), ADR-067's floor re-measurement
+  for the four states its test covers, and the §28 device transcript TEST; run 1's six failures
+  all passed on re-run. Full record: `docs/evaluation/device/rung0-urdu-surface-device-session-2026-10-01.md`.
 
 ## Not claimed
 
-- **No device run of any kind.** The UR-chrome layout floors are NOT yet measured (B3's own
-  comment calls the EN-floors-untouched claim "an argument, not a measurement" — the structural
-  half is now proven by test, the on-device half is not); ADR-067's denial-badge floor question is
-  still open; the extended `DrivingStateDeviceTest` has not been executed. All three belong to
-  rung 1's device session.
+- **The device session's own limits (amended).** The DENIED-badge wrap question still has **no
+  test** — ADR-067's gap is discharged only for the four states `LayoutRegressionDeviceTest`
+  measures; the **UR-chrome layout floors were not measured** (no test renders UR chrome at floor
+  level); the gear-transition assertions stay **skipped-by-design** on the user-build image (the
+  userdebug/AOSP discharge route is unchanged); the committed rung-27 transcript was not
+  regenerated (the scenario keys/values are unchanged by this diff, and the DemoTranscript test
+  itself passes at this HEAD). Run 1's instability (system_server death) is recorded with its
+  attribution rather than presented as a clean run.
 - **The Urdu surface is still not reviewed by a native speaker** — the standing ADR-049 caveat.
   This rung's wording edits deepen the debt; rung 2 is the review pass with user sign-off.
 - The EN "target" vs مطلوب unification is filed, not decided (D3).
-- `shot-p3.png` sits untracked in the tree as a rung-1 input; it is not evidence in this record.
+- `shot-p3.png` sits untracked in the tree; its content was not inspected and it is not
+  evidence in this record.
 - No model, transport, catalog, policy or memory behaviour changed; the fake-never-guesses
   invariant is unchanged.
 - No frozen boundary, wire shape, module edge or dependency set moved — **no ACR.**
