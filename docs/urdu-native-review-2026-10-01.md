@@ -1,0 +1,165 @@
+# Urdu native-review sheet — the driver-facing surface (2026-10-01)
+
+**Purpose:** close the standing ADR-049 caveat — *"the Urdu translations are structurally
+key-complete but not reviewed by a native speaker."* This sheet is the review instrument; your
+sign-off closes the caveat, your marked deltas become the next (final) Urdu rung's diff.
+
+**State reviewed:** HEAD `5f8eb76` (ADR-068 landed). Source files:
+`aaos-shell/src/main/res/values-ur/strings.xml` (86 keys — the chrome) and
+`TurnResponder.kt`'s `RegisterTexts` (the car's typed/spoken REPLIES, 8 phrases × ROMAN_UR +
+UR_SCRIPT). The two locales are key-complete (asserted by `ShellStringResourceGuardTest`), so
+this table IS the full chrome surface.
+
+**How to mark:** write OK beside rows that are right; write a corrected wording beside rows that
+are not. Anything not marked is treated as OK and recorded as your sign-off. Register guidance:
+the chrome is standard written Urdu read at a glance; the replies are the register the car
+speaks — polite, short, no robotic filler.
+
+**Also under review (the ADR-017 caveat rule):** the spoken verification states must keep their
+distinctions in Urdu — «تصدیق شدہ» (verified) may never be what «قریبی مماثلت» (close match)
+resolves from, and the four registers resolve from four distinct resources. Check that the
+Urdu wording preserves each distinction a driver can act on: DENIED-permission (fixable in
+settings) vs privileged-install (packaging, nothing to do) vs state-unknown (neither).
+
+## Part 1 — the chrome (`values-ur/strings.xml`, 86 keys)
+
+| Key | English | Urdu | Your mark |
+|---|---|---|---|
+| `shell_a11y_confirm` | Confirm and run the command | تصدیق کریں اور کمانڈ چلائیں | |
+| `shell_a11y_deny` | Deny the command | کمانڈ مسترد کریں | |
+| `shell_a11y_driving_mode_driving` | Driving mode: driving. Text input is unavailable; voice input still works. | ڈرائیونگ موڈ: گاڑی چل رہی ہے۔ ٹائپنگ دستیاب نہیں؛ آواز دستیاب ہے۔ | |
+| `shell_a11y_driving_mode_parked` | Driving mode: parked. All controls are available. | ڈرائیونگ موڈ: گاڑی کھڑی ہے۔ تمام کنٹرول دستیاب ہیں۔ | |
+| `shell_a11y_driving_mode_unknown` | Driving mode: unknown, treated as driving. Text input is unavailable; voice input still works. | ڈرائیونگ موڈ: نامعلوم، گاڑی چل رہی سمجھی جائے گی۔ ٹائپنگ دستیاب نہیں؛ آواز دستیاب ہے۔ | |
+| `shell_a11y_language_toggle` | Switch the interface language | انٹرفیس کی زبان تبدیل کریں | |
+| `shell_a11y_memory_hide` | Hide memory settings | میموری کی سیٹنگز چھپائیں | |
+| `shell_a11y_memory_show` | Show memory settings | میموری کی سیٹنگز دکھائیں | |
+| `shell_a11y_mic` | Start voice input | آواز کی ان پٹ شروع کریں | |
+| `shell_a11y_scope_agentic` | Allow recording agent checkpoints | ایجنٹ چیک پوائنٹس محفوظ کرنے کی اجازت دیں | |
+| `shell_a11y_scope_conversation` | Allow recording conversation memory | گفتگو کی میموری محفوظ کرنے کی اجازت دیں | |
+| `shell_a11y_scope_preference` | Allow recording preference memory | ترجیحات کی میموری محفوظ کرنے کی اجازت دیں | |
+| `shell_a11y_scope_vehicle` | Allow recording vehicle memory | گاڑی کی میموری محفوظ کرنے کی اجازت دیں | |
+| `shell_a11y_send` | Send the request | درخواست بھیجیں | |
+| `shell_a11y_state_caveat` | close match, not exact | قریبی مماثلت، عین مطابق نہیں | |
+| `shell_a11y_state_confirmation` | waiting for confirmation | تصدیق کا انتظار | |
+| `shell_a11y_state_denied` | denied by policy | پالیسی کی طرف سے مسترد | |
+| `shell_a11y_state_denied_permission_not_granted` | denied: the permission is not granted — you can grant it in Settings | مسترد: اجازت نہیں دی گئی — آپ اسے سیٹنگز میں دے سکتے ہیں | |
+| `shell_a11y_state_denied_privileged_install` | denied: this build is not privileged for this capability | مسترد: یہ بلڈ اس صلاحیت کے لیے مراعات یافتہ نہیں | |
+| `shell_a11y_state_denied_state_unknown` | denied: the permission state could not be determined | مسترد: اجازت کی حالت معلوم نہیں ہو سکی | |
+| `shell_a11y_state_failed` | verification failed | تصدیق ناکام | |
+| `shell_a11y_state_none` | no result to report | کوئی نتیجہ نہیں | |
+| `shell_a11y_state_pending` | verification not settled yet | تصدیق ابھی طے نہیں ہوئی | |
+| `shell_a11y_state_read` | value read, no command | قدر پڑھی گئی، کوئی کمانڈ نہیں | |
+| `shell_a11y_state_refused` | refused | انکار | |
+| `shell_a11y_state_unverified` | unverified | غیر تصدیق شدہ | |
+| `shell_a11y_state_verified` | verified | تصدیق شدہ | |
+| `shell_app_name` | AuroCopilot | AuroCopilot | |
+| `shell_confirm_no` | No | نہیں | |
+| `shell_confirm_prompt` | Confirm: %1$s (%2$s) | تصدیق کریں: %1$s (%2$s) | |
+| `shell_confirm_yes` | Yes | ہاں | |
+| `shell_driving_mode_driving` | DRIVING — text input locked, use the mic | گاڑی چل رہی ہے — ٹائپنگ بند، مائیک استعمال کریں | |
+| `shell_driving_mode_parked` | PARKED | گاڑی کھڑی ہے | |
+| `shell_driving_mode_unknown` | DRIVING STATE UNKNOWN — text input locked | گاڑی کی حالت معلوم نہیں — ٹائپنگ بند | |
+| `shell_first_run_audio` | Audio — read the setting, set volume | آڈیو — موجودہ حالت پڑھیں، آواز کی بلندی مقرر کریں | |
+| `shell_first_run_climate` | Climate — read the setting, set temperature, turn it on or off, set fan speed | درجہ حرارت — موجودہ حالت پڑھیں، درجہ حرارت مقرر کریں، آن یا آف کریں، پنکھے کی رفتار مقرر کریں | |
+| `shell_first_run_title` | What this car can do | یہ گاڑی کیا کر سکتی ہے | |
+| `shell_first_run_vehicle` | Vehicle — read capabilities and current state | گاڑی — صلاحیتیں اور موجودہ حالت پڑھیں | |
+| `shell_input_hint` | Ask the car… | گاڑی سے پوچھیں… | |
+| `shell_language_auto` | LANGUAGE — auto (no turn yet) | زبان — خودکار (ابھی کوئی ٹرن نہیں) | |
+| `shell_language_en` | LANGUAGE — English | زبان — انگریزی | |
+| `shell_language_mixed` | LANGUAGE — Mixed | زبان — مخلوط | |
+| `shell_language_roman_ur` | LANGUAGE — Roman Urdu | زبان — رومن اردو | |
+| `shell_language_switch_to_en` | English | English | (same in both locales BY DESIGN — the toggle names the target in its own script) |
+| `shell_language_switch_to_ur` | اردو | اردو | (same in both locales BY DESIGN) |
+| `shell_language_ur` | LANGUAGE — Urdu | زبان — اردو | |
+| `shell_memory_clear` | Clear stored memory | محفوظ میموری مٹائیں | |
+| `shell_memory_not_saved` | Not saved: %1$s turn (%2$s) | محفوظ نہیں: %1$s ٹرن (%2$s) | |
+| `shell_memory_read_failed` | Stored memory could not be read (%1$s) — persistence is off | محفوظ میموری نہیں پڑھی جا سکی (%1$s) — محفوظ کرنا بند ہے | |
+| `shell_memory_reset` | Erase stored memory and restart | محفوظ میموری مٹا کر دوبارہ شروع کریں | |
+| `shell_memory_stored_turns` | Stored turns: %1$s | محفوظ ٹرنز: %1$s | |
+| `shell_memory_title` | Memory persistence — what this car may record | میموری محفوظ کرنا — یہ گاڑی کیا ریکارڈ کر سکتی ہے | |
+| `shell_memory_toggle` | Memory | میموری | |
+| `shell_memory_write_failed` | Last turn was not stored (%1$s, %2$s). | پچھلا ٹرن محفوظ نہیں ہوا (%1$s، %2$s)۔ | |
+| `shell_mic` | Mic | مائیک | |
+| `shell_mic_action_allow` | Allow microphone | مائیکروفون کی اجازت دیں | |
+| `shell_mic_action_settings` | Open system settings | سسٹم سیٹنگز کھولیں | |
+| `shell_mic_error` | MIC — %1$s | مائیک — %1$s | |
+| `shell_mic_no_speech` | MIC — no speech detected | مائیک — کوئی آواز نہیں ملی | |
+| `shell_mic_permission_blocked` | MIC — microphone blocked in system settings | مائیک — مائیکروفون کی اجازت سسٹم سیٹنگز میں بند ہے | |
+| `shell_mic_permission_denied` | MIC — microphone permission not granted | مائیک — مائیکروفون کی اجازت نہیں دی گئی | |
+| `shell_scope_agentic` | Agent checkpoints | ایجنٹ چیک پوائنٹس | |
+| `shell_scope_conversation` | Conversation memory | گفتگو کی میموری | |
+| `shell_scope_preference` | Preference memory | ترجیحات کی میموری | |
+| `shell_scope_vehicle` | Vehicle memory | گاڑی کی میموری | |
+| `shell_send` | Send | بھیجیں | |
+| `shell_turn_dismiss` | Dismiss the failure notice | ناکامی کا نوٹس ہٹائیں | |
+| `shell_turn_failed` | The request failed unexpectedly (%1$s). Try again. | درخواست اچانک ناکام ہو گئی (%1$s)۔ دوبارہ کوشش کریں۔ | |
+| `shell_turn_in_flight` | Working on your request… %1$s | آپ کی درخواست پر کام جاری ہے… %1$s | |
+| `shell_utterance_prefix` | »  | »  | (glyph, identical by design) |
+| `shell_vehicle_bind_failed` | Vehicle connection failed (%1$s) — the agent is idle until it reconnects | گاڑی سے رابطہ ناکام ہو گیا (%1$s) — دوبارہ جڑنے تک ایجنٹ رکیا ہوا ہے | |
+| `shell_vehicle_reconnect` | Reconnect to vehicle | گاڑی سے دوبارہ جڑیں | |
+| `shell_verify_close` | CLOSE MATCH — requested %1$s (close, not exact) | قریبی مماثلت — مطلوب %1$s (قریب، عین مطابق نہیں) | |
+| `shell_verify_close_observed` | CLOSE MATCH — requested %1$s · observed %2$s (close, not exact) | قریبی مماثلت — مطلوب %1$s · مشاہدہ %2$s (قریب، عین مطابق نہیں) | |
+| `shell_verify_confirmation` | CONFIRMATION REQUIRED | تصدیق درکار | |
+| `shell_verify_denied` | DENIED | مسترد | |
+| `shell_verify_denied_permission_not_granted` | DENIED — permission not granted | مسترد — اجازت نہیں دی گئی | |
+| `shell_verify_denied_privileged_install` | DENIED — needs a privileged install | مسترد — مراعات یافتہ انسٹال درکار ہے | |
+| `shell_verify_denied_state_unknown` | DENIED — permission state unknown | مسترد — اجازت کی حالت معلوم نہیں | |
+| `shell_verify_failed` | MISMATCH/FAILED — %1$s | مطابقت نہیں یا ناکام — %1$s | |
+| `shell_verify_matched` | VERIFIED — target %1$s | تصدیق شدہ — مطلوب %1$s | |
+| `shell_verify_matched_observed` | VERIFIED — target %1$s · observed %2$s | تصدیق شدہ — مطلوب %1$s · مشاہدہ %2$s | |
+| `shell_verify_none` | no command yet | ابھی کوئی کمانڈ نہیں | |
+| `shell_verify_read` | READ — %1$s | پڑھا گیا — %1$s | |
+| `shell_verify_refused` | REFUSED | انکار | |
+| `shell_verify_unverified` | UNVERIFIED | غیر تصدیق شدہ | |
+
+## Part 2 — the car's replies (`TurnResponder.RegisterTexts`)
+
+These are what the car SAYS (typed and via TTS), per register. `requestReceived` is a prefix
+followed by the understood request.
+
+### ROMAN_UR
+
+| Phrase | Current text | Your mark |
+|---|---|---|
+| repeatRequest | Maaf kijiye, dobara kahiye. | |
+| clarification | Kya aap thora wazeh taur par bata sakte hain? | |
+| notUnderstood | Maaf kijiye, baat samajh nahi aayi. Thora mukhtalif andaz mein kahiye. | |
+| unsupported | Ye kaam abhi mumkin nahi. | |
+| requestReceived | Samajh gaya: | |
+| confirmationPending | Tasdeeq karein — aage barhne ke liye haan kahiye. | |
+| confirmationDenied | Theek hai, mansookh kar diya — kuch nahi badla. | |
+| unverifiedOutcome | Tasdeeq nahi ho saki — meharbani kar ke check kar lein. | |
+| executionRefused | Ye request poora nahi ho saki. | |
+
+### UR_SCRIPT
+
+| Phrase | Current text | Your mark |
+|---|---|---|
+| repeatRequest | معاف کیجیے، دوبارہ کہیے۔ | |
+| clarification | براہ کرم مزید واضح بتائیں کہ کیا کروں۔ | |
+| notUnderstood | معاف کیجیے، بات سمجھ نہیں آئی۔ کچھ دوسرے انداز میں کہیے۔ | |
+| unsupported | یہ کام ابھی ممکن نہیں۔ | |
+| requestReceived | سمجھ گیا: | |
+| confirmationPending | تصدیق کیجیے — آگے بڑھنے کے لیے ہاں کہیے۔ | |
+| confirmationDenied | ٹھیک ہے، منسوخ کر دیا — کچھ نہیں بدلا۔ | |
+| unverifiedOutcome | تصدیق نہیں ہو سکی — براہ کرم چیک کر لیں۔ | |
+| executionRefused | یہ درخواست مکمل نہیں ہو سکی۔ | |
+
+## Part 3 — questions only a native speaker can settle
+
+1. **مطلوب vs ہدف** — the badges now say مطلوب ("requested") everywhere. Right call?
+2. **EN-side drift (filed, not fixed):** EN still says "target" where UR says مطلوب. If you
+   confirm مطلوب, the EN side becomes the one to change (a later pass — it re-renders pinned
+   device proofs).
+3. **آواز کی بلندی** for "volume" — natural, or would you prefer another term (e.g. والیوم)?
+4. **The borrowed words** — سیٹنگز / مائیک / ٹرن / بلڈ / موڈ are deliberately kept as
+   naturalized loans. Any that a driver would not use?
+5. **The UNKNOWN driving posture** — «گاڑی چل رہی سمجھی جائے گی» ("will be treated as
+   driving"): does this read as the safe, honest wording it is meant to be?
+
+## Sign-off
+
+When you return this sheet (marked deltas or "OK as reviewed"), the next rung applies every
+delta, re-runs the resource guard + full JVM gate, re-measures the UR-chrome device floors in
+the same device session, and records your sign-off in the ADR ledger — which closes the
+ADR-049 native-review caveat for the whole surface.
