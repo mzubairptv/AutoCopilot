@@ -324,13 +324,13 @@ class TurnResponder(
             Language.ROMAN_UR to RegisterTexts(
                 repeatRequest = "Maaf kijiye, dobara kahiye.",
                 clarification = "Kya aap thora wazeh taur par bata sakte hain?",
-                notUnderstood = "Maaf kijiye, baat samajh nahi aayi. Thora mukhtalif andaz mein kahiye.",
+                notUnderstood = "Maaf kijiye, baat samajh nahi aayi. Thora mukhtalif andaaz mein kahiye.",
                 unsupported = "Ye kaam abhi mumkin nahi.",
                 requestReceived = "Samajh gaya: ",
                 confirmationPending = "Tasdeeq karein — aage barhne ke liye haan kahiye.",
                 confirmationDenied = "Theek hai, mansookh kar diya — kuch nahi badla.",
                 unverifiedOutcome = "Tasdeeq nahi ho saki — meharbani kar ke check kar lein.",
-                executionRefused = "Ye request poora nahi ho saki.",
+                executionRefused = "Ye request poori nahi ho saki.",
             ),
             Language.UR_SCRIPT to RegisterTexts(
                 repeatRequest = "معاف کیجیے، دوبارہ کہیے۔",

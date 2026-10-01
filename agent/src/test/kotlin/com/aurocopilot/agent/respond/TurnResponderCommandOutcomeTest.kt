@@ -188,7 +188,7 @@ class TurnResponderCommandOutcomeTest {
             Language.ROMAN_UR,
         )
         assertEquals(Language.ROMAN_UR, roman.language)
-        assertEquals("Ye request poora nahi ho saki.", roman.text)
+        assertEquals("Ye request poori nahi ho saki.", roman.text)
 
         val script = responder.respondToCommand(
             CommandResult.Refused(RefusalReason.EXECUTION_FAILED, commandId = null),

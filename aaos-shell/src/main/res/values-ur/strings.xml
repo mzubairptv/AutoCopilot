@@ -114,7 +114,7 @@
 
     <!-- ================================================================== accessibility -->
 
-    <string name="shell_a11y_mic">آواز کی ان پٹ شروع کریں</string>
+    <string name="shell_a11y_mic">آواز سے ان پٹ شروع کریں</string>
     <string name="shell_a11y_send">درخواست بھیجیں</string>
     <string name="shell_a11y_confirm">تصدیق کریں اور کمانڈ چلائیں</string>
     <string name="shell_a11y_deny">کمانڈ مسترد کریں</string>

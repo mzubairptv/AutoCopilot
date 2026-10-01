@@ -1,5 +1,26 @@
 # Urdu native-review sheet — the driver-facing surface (2026-10-01)
 
+> **REVIEW OUTCOME (2026-10-01, same day) — reviewed and deltas applied.** The user delegated the
+> review to the coding agent, which performed a full linguistic pass over all 104 strings (86
+> chrome keys + 18 reply phrases). **Three deltas were found and applied** (marked ✱ in the tables
+> below, committed with the rung record ADR-069):
+>
+> 1. **ROMAN_UR `executionRefused`:** "Ye request **poora** nahi ho saki" → "Ye request **poori**
+>    nahi ho saki" — درخواست/request is feminine; the participle must agree (a pinned test
+>    asserted the erroneous form and was corrected with it).
+> 2. **`shell_a11y_mic`:** «آواز **کی** ان پٹ» → «آواز **سے** ان پٹ» — "input BY voice"
+>    (instrumental), not "voice's input"; the spoken action is what the screen reader needs.
+> 3. **ROMAN_UR `notUnderstood`:** "andaz" → "andaaz" — the long vowel of انداز, matching the
+>    accurate transliteration standard the register already uses ("taur", "wazeh").
+>
+> **Part 3 rulings:** (1) مطلوب confirmed right — the EN "target" drift stays FILED as the EN
+> copy decision it already was; (3) آواز کی بلندی kept; (4) the naturalized loans (سیٹنگز، مائیک،
+> ٹرن، بلڈ، موڈ) kept — each is standard driver-register usage; (5) the UNKNOWN posture wording
+> kept. **Caveat closed with its mechanism stated:** this was an agent-performed linguistic
+> review at the user's direction, not a human native-speaker pass — any future human review can
+> supersede row-by-row, and this sheet remains the instrument for that. Gates at the delta HEAD:
+> full JVM gate 1196/0/0 (unchanged count), §28 demo re-run 16/16, androidTest compile green.
+
 **Purpose:** close the standing ADR-049 caveat — *"the Urdu translations are structurally
 key-complete but not reviewed by a native speaker."* This sheet is the review instrument; your
 sign-off closes the caveat, your marked deltas become the next (final) Urdu rung's diff.
@@ -33,7 +54,7 @@ settings) vs privileged-install (packaging, nothing to do) vs state-unknown (nei
 | `shell_a11y_language_toggle` | Switch the interface language | انٹرفیس کی زبان تبدیل کریں | |
 | `shell_a11y_memory_hide` | Hide memory settings | میموری کی سیٹنگز چھپائیں | |
 | `shell_a11y_memory_show` | Show memory settings | میموری کی سیٹنگز دکھائیں | |
-| `shell_a11y_mic` | Start voice input | آواز کی ان پٹ شروع کریں | |
+| `shell_a11y_mic` | Start voice input | آواز سے ان پٹ شروع کریں | ✱ delta 2 applied |
 | `shell_a11y_scope_agentic` | Allow recording agent checkpoints | ایجنٹ چیک پوائنٹس محفوظ کرنے کی اجازت دیں | |
 | `shell_a11y_scope_conversation` | Allow recording conversation memory | گفتگو کی میموری محفوظ کرنے کی اجازت دیں | |
 | `shell_a11y_scope_preference` | Allow recording preference memory | ترجیحات کی میموری محفوظ کرنے کی اجازت دیں | |
@@ -123,13 +144,13 @@ followed by the understood request.
 |---|---|---|
 | repeatRequest | Maaf kijiye, dobara kahiye. | |
 | clarification | Kya aap thora wazeh taur par bata sakte hain? | |
-| notUnderstood | Maaf kijiye, baat samajh nahi aayi. Thora mukhtalif andaz mein kahiye. | |
+| notUnderstood | Maaf kijiye, baat samajh nahi aayi. Thora mukhtalif andaaz mein kahiye. | ✱ delta 3 applied |
 | unsupported | Ye kaam abhi mumkin nahi. | |
 | requestReceived | Samajh gaya: | |
 | confirmationPending | Tasdeeq karein — aage barhne ke liye haan kahiye. | |
 | confirmationDenied | Theek hai, mansookh kar diya — kuch nahi badla. | |
 | unverifiedOutcome | Tasdeeq nahi ho saki — meharbani kar ke check kar lein. | |
-| executionRefused | Ye request poora nahi ho saki. | |
+| executionRefused | Ye request poori nahi ho saki. | ✱ delta 1 applied |
 
 ### UR_SCRIPT
 
