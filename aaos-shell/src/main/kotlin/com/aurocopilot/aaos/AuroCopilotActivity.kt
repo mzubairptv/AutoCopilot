@@ -35,6 +35,9 @@ import com.aurocopilot.ui.UiMemoryError
 import com.aurocopilot.ui.UiStateMapper
 import com.aurocopilot.ui.UiTurnFailure
 import com.aurocopilot.ui.UiTurnPhase
+import com.aurocopilot.ui.analytics.AnalyticsDashboard
+import com.aurocopilot.ui.analytics.AnalyticsUiState
+import com.aurocopilot.ui.analytics.DefaultAnalyticsUiState
 import com.aurocopilot.vehicleintegration.aaos.aaosVehicleAdapterFromContext
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -126,7 +129,18 @@ class AuroCopilotActivity : ComponentActivity() {
     internal fun installDrivingModeTestSeam(mode: UxMode) {
         forcedDrivingMode = mode
         drivingMode = mode
+        // Also update analytics UI state if initialized
+        analyticsUiState?.updateDrivingMode(mode)
     }
+
+    /**
+     * Post-Sprint-27 extension rung: analytics UI state — collects live vehicle telemetry
+     * for the dashboard. Initialized after graph bind when analytics is enabled.
+     */
+    private var analyticsUiState: AnalyticsUiState? = null
+
+    /** The analytics collectors' parent job; replaced (not stacked) on a graph rebind. */
+    private var analyticsScopeJob: Job? = null
 
     /**
      * ADR-045: the last push-to-talk outcome, as a driver-facing status line. Null after a
@@ -164,6 +178,16 @@ class AuroCopilotActivity : ComponentActivity() {
      * that remembered being open would restore the very layout the driver dismissed.
      */
     private var memoryExpanded: Boolean by mutableStateOf(false)
+
+    /**
+     * Sprint 30: whether the analytics dashboard is open.
+     *
+     * Same discipline as [memoryExpanded] — surface state driven by the control itself so the
+     * device proofs can assert both states. Default CLOSED to preserve conversation list height
+     * (ADR-046 D2's measurement). The dashboard is glanceable (ADR-029 D4) so it renders even
+     * when driving, but interactions are gated by DrivingModeLayout.
+     */
+    private var analyticsExpanded: Boolean by mutableStateOf(false)
 
     /**
      * P2 (ADR-049): where the chrome language is remembered. A `SharedPreferences`-backed store —
@@ -282,6 +306,15 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     internal fun toggleMemoryExpanded() {
         memoryExpanded = !memoryExpanded
+    }
+
+    /**
+     * Sprint 30: opens or closes the analytics dashboard.
+     *
+     * `internal` for the device proofs — same discipline as [toggleMemoryExpanded].
+     */
+    internal fun toggleAnalyticsExpanded() {
+        analyticsExpanded = !analyticsExpanded
     }
 
     /**
@@ -532,6 +565,9 @@ class AuroCopilotActivity : ComponentActivity() {
                         onToggleChromeLanguage = { toggleChromeLanguage() },
                         memoryExpanded = memoryExpanded,
                         onToggleMemoryExpanded = { toggleMemoryExpanded() },
+                        analyticsExpanded = analyticsExpanded,
+                        onToggleAnalyticsExpanded = { toggleAnalyticsExpanded() },
+                        analyticsUiState = analyticsUiState,
                         onSend = { text -> submitUtterance(text) },
                         onPushToTalk = { onMicPressed() },
                         pushToTalkStatusLabel = pushToTalkStatusLabel,
@@ -627,6 +663,7 @@ class AuroCopilotActivity : ComponentActivity() {
         graphFactoryOverride?.let { injected ->
             graph = injected()
             observeDrivingState()
+            initializeAnalytics()
             session = graph?.textTurns?.openSession()
             pending = null
             pendingLanguage = null
@@ -677,6 +714,12 @@ class AuroCopilotActivity : ComponentActivity() {
                 slmBaseUrl = SLM_BASE_URL,
                 asrBinding = ASR_BINDING,
                 asrServerBaseUrl = ASR_BASE_URL,
+                // Post-Sprint-27 extension rung: the analytics pipeline + dashboard. Enabled
+                // on the device rung; the metrics that appear are exactly the capabilities
+                // the bound adapter discovers (a signal the image lacks has no card, and a
+                // refused read is stated as unavailable — never fabricated).
+                enableAnalytics = true,
+                analyticsTripHistoryFile = analyticsTripHistoryFile(),
             )
         } catch (e: Exception) {
             // A3 startup-crash closure: the memory fallback shares the PRIMARY attempt's
@@ -706,6 +749,10 @@ class AuroCopilotActivity : ComponentActivity() {
             slmBaseUrl = SLM_BASE_URL,
             asrBinding = ASR_BINDING,
             asrServerBaseUrl = ASR_BASE_URL,
+            // The analytics pipeline survives the memory fallback too (same discipline as
+            // TTS/model): a shell that lost its durable store must not lose its dashboard.
+            enableAnalytics = true,
+            analyticsTripHistoryFile = analyticsTripHistoryFile(),
             )
             } catch (e: Exception) {
                 // The fallback construction itself failed too: DEGRADED bind — the expression
@@ -723,8 +770,41 @@ class AuroCopilotActivity : ComponentActivity() {
         // from the adapter the graph holds, so binding is the earliest point it can be read.
         // A degraded bind has no adapter to observe: the mode stays at the port's own default
         // (UNKNOWN — restrictive, never fabricated) until the driver's rebind succeeds.
-        if (graph != null) observeDrivingState()
+        if (graph != null) {
+            observeDrivingState()
+            initializeAnalytics()
+        }
     }
+
+    /**
+     * Post-Sprint-27 extension rung: binds the analytics dashboard's state to the graph's
+     * analytics pipeline and starts telemetry collection. Safe to call on every (re)bind:
+     * the previous analytics scope and collector are cancelled first, so a rebind cannot
+     * leave two collectors writing the same repository.
+     *
+     * The state holder gets a CHILD scope of [uiScope]: its collectors die with the screen,
+     * and a rebind replaces them without touching the Activity's own scope.
+     */
+    private fun initializeAnalytics() {
+        val g = graph ?: return
+        val repository = g.vehicleRepository ?: return
+        val provider = g.vehicleDataProvider ?: return
+        analyticsScopeJob?.cancel()
+        g.stopAnalytics()
+        val job = SupervisorJob(uiScope.coroutineContext[Job])
+        analyticsScopeJob = job
+        analyticsUiState = DefaultAnalyticsUiState(
+            repository = repository,
+            provider = provider,
+            scope = CoroutineScope(uiScope.coroutineContext + job),
+        )
+        analyticsUiState?.updateDrivingMode(drivingMode)
+        g.startAnalytics()
+    }
+
+    /** Where completed trips are persisted; a single file, deliberately not a database. */
+    private fun analyticsTripHistoryFile(): java.nio.file.Path =
+        java.nio.file.Path.of(filesDir.absolutePath, "analytics_trips.json")
 
     /**
      * One turn through the production chain; result mapped into the L1 screen state.
@@ -1164,6 +1244,9 @@ class AuroCopilotActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        // Stop telemetry before the scope goes: one collector per bound graph, and a
+        // destroyed screen must not keep polling the adapter.
+        graph?.stopAnalytics()
         uiScope.cancel()
         graph = null
         session = null

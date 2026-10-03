@@ -58,6 +58,8 @@ import com.aurocopilot.ui.UiScreenState
 import com.aurocopilot.ui.UiTurnFailure
 import com.aurocopilot.ui.UiTurnPhase
 import com.aurocopilot.ui.UiPushToTalkOutcome
+import com.aurocopilot.ui.analytics.AnalyticsDashboard
+import com.aurocopilot.ui.analytics.AnalyticsUiState
 import com.aurocopilot.ui.drivingSurfaceLockFor
 
 /**
@@ -131,6 +133,9 @@ internal fun AuroCopilotScreen(
     onToggleChromeLanguage: () -> Unit,
     memoryExpanded: Boolean,
     onToggleMemoryExpanded: () -> Unit,
+    analyticsExpanded: Boolean,
+    onToggleAnalyticsExpanded: () -> Unit,
+    analyticsUiState: AnalyticsUiState?,
     onSend: (String) -> Unit,
     onPushToTalk: () -> Unit,
     pushToTalkStatusLabel: LabelSpec?,
@@ -428,6 +433,19 @@ internal fun AuroCopilotScreen(
                     Text(labelText(LabelSpec(R.string.shell_memory_toggle)))
                 }
             }
+            // Sprint 30: analytics dashboard toggle — same discipline as memory (collapsed by
+            // default, control in the input row). The dashboard is glanceable (ADR-029 D4) so it
+            // renders even when driving; interactions are gated by DrivingModeLayout inside the
+            // dashboard itself.
+            val analyticsDescription = labelText(analyticsToggleA11yLabel(analyticsExpanded))
+            Button(
+                onClick = onToggleAnalyticsExpanded,
+                modifier = Modifier
+                    .heightIn(min = 76.dp)
+                    .semantics { contentDescription = analyticsDescription },
+            ) {
+                Text(labelText(LabelSpec(R.string.shell_analytics_toggle)))
+            }
         }
 
         // P3 (ADR-050): rendered only when the driver opened it — see the toggle above.
@@ -444,6 +462,17 @@ internal fun AuroCopilotScreen(
                 onToggle = onTogglePersistence,
                 onClear = onClearConversation,
             )
+        }
+
+        // Sprint 30: analytics dashboard — rendered only when the driver opened it.
+        //
+        // The dashboard is glanceable (ADR-029 D4) so it renders even when driving; interactions
+        // are gated by DrivingModeLayout inside the dashboard itself. If analytics is not enabled
+        // in the graph, the state is null and the dashboard simply doesn't render.
+        if (analyticsExpanded) {
+            analyticsUiState?.let { uiState ->
+                AnalyticsDashboard(uiState = uiState, modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 }
@@ -719,6 +748,17 @@ internal fun scopeLabel(store: MemoryStoreId): LabelSpec = when (store) {
 internal fun memoryToggleA11yLabel(expanded: Boolean): LabelSpec =
     LabelSpec(
         if (expanded) R.string.shell_a11y_memory_hide else R.string.shell_a11y_memory_show,
+    )
+
+/**
+ * Sprint 30: the analytics dashboard's open/close control, as a SPOKEN label.
+ *
+ * Same discipline as [memoryToggleA11yLabel] — the visible word is a constant noun ("Analytics")
+ * while the spoken label names the action ("show"/"hide").
+ */
+internal fun analyticsToggleA11yLabel(expanded: Boolean): LabelSpec =
+    LabelSpec(
+        if (expanded) R.string.shell_a11y_analytics_hide else R.string.shell_a11y_analytics_show,
     )
 
 /**

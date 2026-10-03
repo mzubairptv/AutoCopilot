@@ -199,6 +199,26 @@ class VerificationStateDescriptionTest {
         )
     }
 
+    /**
+     * Sprint 30: the analytics dashboard's open/close control, as a SPOKEN label.
+     *
+     * Same discipline as the memory toggle test — the visible word is a constant noun
+     * ("Analytics") while the spoken label names the action ("show"/"hide").
+     */
+    @Test
+    fun `the analytics toggle speaks the action of the state it is in`() {
+        assertEquals(R.string.shell_a11y_analytics_show, analyticsToggleA11yLabel(expanded = false).id)
+        assertEquals(R.string.shell_a11y_analytics_hide, analyticsToggleA11yLabel(expanded = true).id)
+        assertNotEquals(
+            R.string.shell_analytics_toggle,
+            analyticsToggleA11yLabel(expanded = false).id,
+        )
+        assertNotEquals(
+            R.string.shell_analytics_toggle,
+            analyticsToggleA11yLabel(expanded = true).id,
+        )
+    }
+
     @Test
     fun `the spoken scope label is not the visible one`() {
         // The visible name is a noun ("Conversation memory"); the spoken label is the action the

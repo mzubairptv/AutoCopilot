@@ -1,0 +1,56 @@
+package com.aurocopilot.domain.analytics
+
+import com.aurocopilot.domain.Value
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * The vehicle-data abstraction (post-Sprint-27 extension rung): the ONLY analytics-facing
+ * source of raw vehicle readings. Consumers (repository, engine, UI state, agent queries)
+ * depend on this port and never on a concrete vehicle API — the UI in particular must not
+ * touch AAOS or `VehicleAdapter` directly.
+ *
+ * The port is deliberately shaped so the implementation can be swapped without its
+ * consumers changing:
+ *  - discovery is explicit via [getAvailableMetrics] — a vehicle that lacks a capability
+ *    simply omits its descriptor (the app graph binds one provider over whichever
+ *    [com.aurocopilot.domain.VehicleAdapter] rung is active);
+ *  - reads are point-in-time ([readMetric], [readMetrics]);
+ *  - live updates are push-based ([subscribeToMetric]) and report failures ON the flow as
+ *    [MetricValue.Error] — a subscription path never throws success and never fabricates a
+ *    value (the ADR-019 D1 posture, restated at this layer).
+ *
+ * Fail-closed contract, mapped to the pinned §6 taxonomy:
+ *  - unknown metric id                       -> CAPABILITY_ERROR
+ *  - capability absent / not readable        -> CAPABILITY_ERROR / PERMISSION_ERROR
+ *  - value type does not match the descriptor-> VALIDATION_ERROR
+ *  - vehicle unavailable / read failure      -> VEHICLE_ERROR
+ * No silent defaults, no fabricated values.
+ */
+interface VehicleDataProvider {
+
+    /** Provider identity for diagnostics and capability negotiation. */
+    val providerId: String
+
+    /** Every metric this provider can currently serve, discovered from the vehicle. */
+    fun getAvailableMetrics(): List<MetricDescriptor>
+
+    /** Point-in-time read of one metric; failures come back as [MetricValue.Error]. */
+    fun readMetric(metricId: String): MetricValue
+
+    /** Best-effort batch read; per-metric failures stay per-metric in the returned map. */
+    fun readMetrics(metricIds: Set<String>): Map<String, MetricValue>
+
+    /**
+     * Live updates for one metric. Emits [MetricValue.Success] on change, [MetricValue.Error]
+     * if the subscription fails, and completes when unsubscribed. Errors are values on this
+     * flow, never thrown from the subscription call itself.
+     */
+    fun subscribeToMetric(metricId: String): Flow<MetricValue>
+}
+
+/** True when [value] is a value a slot of [dataType] would accept (spec §0, post-coercion). */
+fun Value.matches(dataType: MetricDataType): Boolean = when (dataType) {
+    MetricDataType.FLOAT, MetricDataType.INT -> this is Value.NumberValue
+    MetricDataType.BOOLEAN -> this is Value.BooleanValue
+    MetricDataType.ENUM, MetricDataType.STRING -> this is Value.StringValue
+}

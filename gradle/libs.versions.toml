@@ -51,6 +51,10 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
-# Sprint 16 (ADR-029): Android toolchain (applied only in :aaos-shell).
+# Sprint 16 (ADR-029): Android toolchain (applied in :aaos-shell).
 android-application = { id = "com.android.application", version.ref = "agp" }
+# Post-Sprint-27 extension rung: the analytics dashboard is an Android LIBRARY module
+# (:ui-analytics) so :aaos-shell stays the only application module. AGP 9 provides
+# built-in Kotlin support on Android modules (ADR-029 D2) — no kotlin-android plugin.
+android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

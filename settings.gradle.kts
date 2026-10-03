@@ -18,6 +18,10 @@ dependencyResolutionManagement {
 rootProject.name = "AuroCopilot"
 
 include(":domain")
+// Post-Sprint-27 extension rung: analytics PORTS and models — MetricDescriptor/MetricValue,
+// VehicleDataProvider, VehicleRepository, AnalyticsEngine, TripSummary, DrivingScore.
+// Depends on :domain only; the UI and the agent both consume these interfaces.
+include(":domain-analytics")
 include(":testing")
 // Phase 0.2 Part 27: :tooling (L5 — Tool/Action) holds the deterministic tool protocol
 // (Sprint 2, roadmap §20): frozen MVP Tool Catalog (spec §3.1), Tool Registry, Intent
@@ -27,6 +31,12 @@ include(":tooling")
 // (Mock/AAOS/OEM). Created in Sprint 1 with the pure-Kotlin MockVehicleAdapter only;
 // the android.car-dependent AAOSVehicleAdapter is Sprint 3 scope (roadmap §21).
 include(":vehicle-integration")
+// Post-Sprint-27 extension rung: analytics IMPLEMENTATIONS — AdapterVehicleDataProvider
+// (capability-driven discovery over the :domain VehicleAdapter port), InMemoryVehicleRepository
+// (bounded history + movement-defined trips), DeterministicAnalyticsEngine (formulas, driving
+// score), JsonTripHistoryStore, TelemetryCollector. Pure JVM, depends on :domain and
+// :domain-analytics only — no :vehicle-integration edge, no android.car anywhere here.
+include(":vehicle-integration-analytics")
 // Phase 0.2 Part 27: :agent (L3 — Agent/Conversation) holds the conversation manager,
 // context assembler, model runtime (LocalModelProvider port per spec §12), and the
 // structured-generation path. Sprint 4 scope (roadmap §22). Depends on :tooling and
@@ -34,6 +44,16 @@ include(":vehicle-integration")
 // it must never depend on :vehicle-integration. The Sprint 4 "classpath" note is
 // superseded: :memory/:rag are now on the classpath and Part 27 always allowed the edge.
 include(":agent")
+// Post-Sprint-27 extension rung: the agent-facing analytics surface — AnalyticsQueries (typed
+// deterministic answers for the agent) and AnalyticsToolDefinitions (frozen-shape tool
+// DEFINITIONS; registration is ACR-gated on the frozen eight-tool catalog, spec §3.1).
+// Depends on :agent, :tooling, :domain, :domain-analytics; no :vehicle-integration edge.
+include(":agent-analytics")
+// Post-Sprint-27 extension rung: the analytics DASHBOARD — Compose components and the UI
+// state holder over the analytics ports (overview, current metrics, trips, charts, insights,
+// health; EN/UR resources; driving-mode-aware). Depends on :domain-analytics and :ui only —
+// the cards never touch a vehicle API. Consumed by :aaos-shell (ADR-046 collapsed-by-default).
+include(":ui-analytics")
 // Phase 0.2 Part 27: :memory (L4 memory half) holds the FOUR structured stores (Phase 0.4
 // §11–§15: conversation, user preference, vehicle, agentic) behind their own ports with
 // distinct lifecycles — memory is NOT RAG (Phase 0 Refinement §17). Sprint 5 scope

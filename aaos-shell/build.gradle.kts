@@ -190,6 +190,14 @@ dependencies {
     implementation(project(":app"))
     implementation(project(":vehicle-integration"))
     implementation(project(":ui"))
+    // Sprint 30: UI analytics module — Compose-for-Automotive vehicle telemetry cards
+    implementation(project(":ui-analytics"))
+    // The shell CONSTRUCTS the analytics state holder from the graph's ports
+    // (DefaultAnalyticsUiState's constructor takes VehicleRepository/VehicleDataProvider),
+    // so the analytics PORT types must be on this module's compile classpath — same
+    // downward, android.car-free edge as :ui above (freeze principle 8 is unaffected:
+    // :domain-analytics is pure Kotlin with no vehicle API).
+    implementation(project(":domain-analytics"))
 
     // Compose via the BOM; the shell is a deliberately thin L1 surface (ADR-029 D4).
     implementation(platform(libs.compose.bom))

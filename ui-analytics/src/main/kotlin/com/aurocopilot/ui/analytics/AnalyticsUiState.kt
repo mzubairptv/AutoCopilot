@@ -1,0 +1,208 @@
+package com.aurocopilot.ui.analytics
+
+import com.aurocopilot.domain.UxMode
+import com.aurocopilot.domain.Value
+import com.aurocopilot.domain.analytics.DrivingScore
+import com.aurocopilot.domain.analytics.MetricAggregates
+import com.aurocopilot.domain.analytics.MetricDescriptor
+import com.aurocopilot.domain.analytics.MetricValue
+import com.aurocopilot.domain.analytics.TripSummary
+import com.aurocopilot.domain.analytics.VehicleDataProvider
+import com.aurocopilot.domain.analytics.VehicleRepository
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Presentation state for the analytics dashboard (post-Sprint-27 extension rung). One
+ * object, several narrow [StateFlow]s: the dashboard collects each surface separately, so a
+ * speed sample recomposes the speed card (and any charted series) — not the whole dashboard.
+ *
+ * The holder is the only place in this module that touches the analytics PORTS. Cards are
+ * pure Compose functions over plain data, which is what keeps business logic out of
+ * composables and the cards unit-testable without a vehicle.
+ */
+interface AnalyticsUiState {
+
+    /** True once a repository/provider pair is bound. */
+    val isAnalyticsActive: Boolean
+
+    /** Metrics the provider discovered on the active vehicle. */
+    val availableMetrics: List<MetricDescriptor>
+
+    /** Latest reading (success / unavailable / error) for every discovered metric. */
+    val latestReadings: StateFlow<Map<String, MetricValue>>
+
+    /** Bounded live series for chartable metrics, fed by the same readings flow. */
+    val series: StateFlow<Map<String, MetricSeries>>
+
+    /** Rolling aggregates over the refresh window (refreshed on a timer, not per sample). */
+    val aggregates: StateFlow<Map<String, MetricAggregates>>
+
+    /** The movement-defined trip currently open, if any. */
+    val currentTrip: StateFlow<TripSummary?>
+
+    /** Completed trips, newest first (bounded). */
+    val recentTrips: StateFlow<List<TripSummary>>
+
+    /** Driving score of the most recent scored trip. */
+    val latestScore: StateFlow<DrivingScore?>
+
+    /** Persistence disclosure from the repository — null when history is healthy. */
+    val tripHistoryProblem: StateFlow<String?>
+
+    /** The adapter's driving-state answer (UNKNOWN is the restrictive default). */
+    val drivingMode: StateFlow<UxMode>
+
+    /** The shell feeds the live driving mode here (single writer). */
+    fun updateDrivingMode(mode: UxMode)
+}
+
+/**
+ * Default holder over the analytics ports. All collection happens on [scope] (the shell
+ * passes its UI scope); cancelling the scope stops every collector.
+ */
+class DefaultAnalyticsUiState(
+    private val repository: VehicleRepository,
+    private val provider: VehicleDataProvider,
+    private val scope: CoroutineScope,
+    private val clock: () -> Instant = { Instant.now() },
+) : AnalyticsUiState {
+
+    private val _availableMetrics = MutableStateFlow(provider.getAvailableMetrics())
+    override val availableMetrics: List<MetricDescriptor> get() = _availableMetrics.value
+
+    private val _latestReadings = MutableStateFlow<Map<String, MetricValue>>(emptyMap())
+    override val latestReadings: StateFlow<Map<String, MetricValue>> = _latestReadings
+
+    private val _series = MutableStateFlow<Map<String, MetricSeries>>(emptyMap())
+    override val series: StateFlow<Map<String, MetricSeries>> = _series
+
+    private val _aggregates = MutableStateFlow<Map<String, MetricAggregates>>(emptyMap())
+    override val aggregates: StateFlow<Map<String, MetricAggregates>> = _aggregates
+
+    private val _currentTrip = MutableStateFlow<TripSummary?>(null)
+    override val currentTrip: StateFlow<TripSummary?> = _currentTrip
+
+    private val _recentTrips = MutableStateFlow<List<TripSummary>>(emptyList())
+    override val recentTrips: StateFlow<List<TripSummary>> = _recentTrips
+
+    private val _latestScore = MutableStateFlow<DrivingScore?>(null)
+    override val latestScore: StateFlow<DrivingScore?> = _latestScore
+
+    private val _tripHistoryProblem = MutableStateFlow<String?>(null)
+    override val tripHistoryProblem: StateFlow<String?> = _tripHistoryProblem
+
+    private val _drivingMode = MutableStateFlow(UxMode.UNKNOWN)
+    override val drivingMode: StateFlow<UxMode> = _drivingMode
+
+    override val isAnalyticsActive: Boolean = true
+
+    init {
+        val metricIds = _availableMetrics.value.map { it.id }.toSet()
+
+        // Seed from what the repository already holds (a rebind or a restored process).
+        val seeded = metricIds
+            .mapNotNull { id -> repository.getLatestOrError(id)?.let { id to it } }
+            .toMap()
+        if (seeded.isNotEmpty()) _latestReadings.value = seeded
+
+        val completed = repository.getTrips(Instant.EPOCH, clock()).filter { !it.isInProgress }
+        _recentTrips.value = completed.take(TRIP_LIMIT)
+        _currentTrip.value = repository.getCurrentTrip()
+        _latestScore.value = completed.firstOrNull { it.drivingScore != null }?.drivingScore
+        _tripHistoryProblem.value = repository.getTripHistoryProblem()
+
+        if (metricIds.isNotEmpty()) {
+            scope.launch {
+                repository.observeLatestMetrics(metricIds).collect { readings ->
+                    _latestReadings.value = readings
+                    appendSeries(readings)
+                }
+            }
+        }
+
+        scope.launch {
+            repository.observeTrips().collect { trip ->
+                if (trip.isInProgress) {
+                    _currentTrip.value = trip
+                } else {
+                    _currentTrip.value = null
+                    val updated = (listOf(trip) + _recentTrips.value)
+                        .distinctBy { it.tripId }
+                        .sortedByDescending { it.startTime }
+                        .take(TRIP_LIMIT)
+                    _recentTrips.value = updated
+                    trip.drivingScore?.let { _latestScore.value = it }
+                    _tripHistoryProblem.value = repository.getTripHistoryProblem()
+                }
+            }
+        }
+
+        scope.launch {
+            while (true) {
+                delay(AGGREGATE_REFRESH_MS)
+                refreshAggregates()
+                _tripHistoryProblem.value = repository.getTripHistoryProblem()
+            }
+        }
+    }
+
+    override fun updateDrivingMode(mode: UxMode) {
+        _drivingMode.value = mode
+    }
+
+    /**
+     * Append numeric readings to the bounded live series. Only metrics discovered from the
+     * VEHICLE are charted (derived metrics are displayed as trip/insight values, not
+     * sparklines), and the cap drops the OLDEST points so a long drive cannot grow memory
+     * without bound.
+     */
+    private fun appendSeries(readings: Map<String, MetricValue>) {
+        if (readings.isEmpty()) return
+        val current = _series.value.toMutableMap()
+        for ((metricId, reading) in readings) {
+            val success = reading as? MetricValue.Success ?: continue
+            val number = (success.value as? Value.NumberValue)?.v ?: continue
+            val descriptor = _availableMetrics.value.firstOrNull { it.id == metricId } ?: continue
+            val previous = current[metricId] ?: MetricSeries(metricId, descriptor.unit, emptyList())
+            val points = previous.points + MetricPoint(success.timestamp.toEpochMilli(), number)
+            current[metricId] = previous.copy(
+                points = if (points.size > MAX_SERIES_POINTS) {
+                    points.takeLast(MAX_SERIES_POINTS)
+                } else points,
+            )
+        }
+        _series.value = current
+    }
+
+    /** Rolling aggregates for trend arrows; reads the bounded history, never the network. */
+    private fun refreshAggregates() {
+        val now = clock()
+        val windowStart = now.minus(AGGREGATE_WINDOW)
+        _aggregates.value = _availableMetrics.value
+            .mapNotNull { descriptor ->
+                repository.getAggregates(descriptor.id, windowStart, now)
+                    ?.let { descriptor.id to it }
+            }
+            .toMap()
+    }
+
+    private companion object {
+        /** Completed trips kept for the dashboard's trip list. */
+        const val TRIP_LIMIT: Int = 20
+
+        /** Live series bound per metric (~10 minutes at 1 Hz). */
+        const val MAX_SERIES_POINTS: Int = 600
+
+        /** Aggregate/insight refresh period — deliberately NOT per telemetry sample. */
+        const val AGGREGATE_REFRESH_MS: Long = 30_000
+
+        /** Window the aggregates cover (matches the repository's default window). */
+        val AGGREGATE_WINDOW: Duration = Duration.ofMinutes(5)
+    }
+}

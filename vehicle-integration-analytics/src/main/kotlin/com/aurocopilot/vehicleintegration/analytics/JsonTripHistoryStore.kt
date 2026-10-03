@@ -1,0 +1,237 @@
+package com.aurocopilot.vehicleintegration.analytics
+
+import com.aurocopilot.domain.analytics.DrivingScore
+import com.aurocopilot.domain.analytics.DrivingScoreComponent
+import com.aurocopilot.domain.analytics.TripHistoryLoadResult
+import com.aurocopilot.domain.analytics.TripHistoryStore
+import com.aurocopilot.domain.analytics.TripSummary
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.time.Instant
+import java.util.UUID
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+
+/**
+ * A single-file, versioned JSON store for completed trips (post-Sprint-27 extension rung).
+ * Deliberately not a database: the trip history is a bounded list of flat records, and a
+ * file keeps the dependency footprint at zero while remaining inspectable.
+ *
+ * Format: `{ "formatVersion": 1, "trips": [ … ] }`, UTF-8, written temp-file-then-rename so
+ * a crash mid-write cannot leave a half-recorded file in place.
+ *
+ * Fail-closed reads: an unreadable file, an unknown format version, or malformed entries are
+ * reported through [TripHistoryLoadResult.problem] — recovered trips are returned, nothing
+ * is silently invented, and the repository discloses the problem instead of presenting a
+ * wiped history as a fresh install.
+ */
+class JsonTripHistoryStore(
+    private val file: Path,
+    private val maxTrips: Int = 200,
+) : TripHistoryStore {
+
+    override fun load(): TripHistoryLoadResult {
+        if (!Files.exists(file)) return TripHistoryLoadResult(trips = emptyList(), problem = null)
+        return try {
+            val root = Json.parseToJsonElement(Files.readString(file)).jsonObject
+            val formatVersion = root["formatVersion"]?.jsonPrimitive?.intOrNull
+                ?: return problem("trip history file is missing its formatVersion marker")
+            if (formatVersion != FORMAT_VERSION) {
+                return problem(
+                    "trip history format version $formatVersion is not supported " +
+                        "(expected $FORMAT_VERSION) — the file was left untouched",
+                )
+            }
+            val entries = root["trips"]?.jsonArray ?: emptyList<JsonElement>()
+            val decoded = mutableListOf<TripSummary>()
+            var skipped = 0
+            for (entry in entries) {
+                // A malformed entry is skipped (and disclosed) rather than aborting the
+                // whole read: the contract allows partial recovery, never silent loss.
+                val trip = runCatching { decodeTrip(entry.jsonObject) }.getOrNull()
+                if (trip == null) skipped++ else decoded += trip
+            }
+            val problem = if (skipped > 0) {
+                "$skipped unreadable trip entr${if (skipped == 1) "y was" else "ies were"} skipped"
+            } else {
+                null
+            }
+            TripHistoryLoadResult(trips = decoded.sortedBy { it.startTime }, problem = problem)
+        } catch (e: Exception) {
+            problem("trip history file could not be read: ${e.message}")
+        }
+    }
+
+    override fun save(trips: List<TripSummary>) {
+        val root = buildJsonObject {
+            put("formatVersion", JsonPrimitive(FORMAT_VERSION))
+            put(
+                "trips",
+                buildJsonArray {
+                    trips.takeLast(maxTrips).forEach { add(encodeTrip(it)) }
+                },
+            )
+        }
+        file.toAbsolutePath().parent?.let { Files.createDirectories(it) }
+        val temp = file.resolveSibling(file.fileName.toString() + ".tmp")
+        Files.writeString(temp, root.toString())
+        try {
+            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: AtomicMoveNotSupportedException) {
+            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    private fun encodeTrip(trip: TripSummary): JsonObject = buildJsonObject {
+        putString("tripId", trip.tripId.toString())
+        putString("vehicleScope", trip.vehicleScope)
+        putLong("startTimeEpochMs", trip.startTime.toEpochMilli())
+        putLong("endTimeEpochMs", trip.endTime?.toEpochMilli())
+        putDouble("distanceKm", trip.distanceKm)
+        putLong("durationSeconds", trip.durationSeconds)
+        putDouble("avgSpeedKph", trip.avgSpeedKph)
+        putDouble("maxSpeedKph", trip.maxSpeedKph)
+        putLong("idleSeconds", trip.idleSeconds)
+        putInt("hardAccelerationEvents", trip.hardAccelerationEvents)
+        putInt("hardBrakingEvents", trip.hardBrakingEvents)
+        putDouble("speedConsistency", trip.speedConsistency)
+        putDouble("fuelConsumptionLPer100Km", trip.fuelConsumptionLPer100Km)
+        putDouble("energyConsumptionWhPerKm", trip.energyConsumptionWhPerKm)
+        trip.drivingScore?.let { put("drivingScore", encodeScore(it)) }
+    }
+
+    private fun encodeScore(score: DrivingScore): JsonObject = buildJsonObject {
+        putDouble("overall", score.overall)
+        putDouble("coverage", score.coverage)
+        putString("unavailableReason", score.unavailableReason)
+        put(
+            "components",
+            buildJsonArray {
+                score.components.forEach { component ->
+                    add(encodeComponent(component))
+                }
+            },
+        )
+    }
+
+    private fun encodeComponent(component: DrivingScoreComponent): JsonObject = buildJsonObject {
+        putString("id", component.id)
+        putString("label", component.label)
+        putDouble("weight", component.weight)
+        putDouble("score", component.score)
+        putBoolean("available", component.available)
+        putString("unavailableReason", component.unavailableReason)
+        putString("formula", component.formula)
+        putString("detail", component.detail)
+    }
+
+    private fun decodeTrip(obj: JsonObject): TripSummary? {
+        val tripId = obj.string("tripId")?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: return null
+        val vehicleScope = obj.string("vehicleScope") ?: return null
+        val startTime = obj.long("startTimeEpochMs")?.let { Instant.ofEpochMilli(it) } ?: return null
+        return TripSummary(
+            tripId = tripId,
+            vehicleScope = vehicleScope,
+            startTime = startTime,
+            endTime = obj.long("endTimeEpochMs")?.let { Instant.ofEpochMilli(it) },
+            distanceKm = obj.double("distanceKm"),
+            durationSeconds = obj.long("durationSeconds"),
+            avgSpeedKph = obj.double("avgSpeedKph"),
+            maxSpeedKph = obj.double("maxSpeedKph"),
+            idleSeconds = obj.long("idleSeconds"),
+            hardAccelerationEvents = obj.int("hardAccelerationEvents"),
+            hardBrakingEvents = obj.int("hardBrakingEvents"),
+            speedConsistency = obj.double("speedConsistency"),
+            fuelConsumptionLPer100Km = obj.double("fuelConsumptionLPer100Km"),
+            energyConsumptionWhPerKm = obj.double("energyConsumptionWhPerKm"),
+            drivingScore = obj["drivingScore"]?.let { decodeScore(it.jsonObject) },
+        )
+    }
+
+    private fun decodeScore(obj: JsonObject): DrivingScore = DrivingScore(
+        overall = obj.double("overall"),
+        coverage = obj.double("coverage") ?: 0.0,
+        unavailableReason = obj.string("unavailableReason"),
+        components = (obj["components"] as? JsonArray)?.mapNotNull { decodeComponent(it.jsonObject) }
+            ?: emptyList(),
+    )
+
+    private fun decodeComponent(obj: JsonObject): DrivingScoreComponent? {
+        val id = obj.string("id") ?: return null
+        val label = obj.string("label") ?: return null
+        val weight = obj.double("weight") ?: return null
+        val available = obj["available"]?.jsonPrimitive?.booleanOrNull ?: false
+        val score = obj.double("score")
+        if (available != (score != null)) return null
+        return DrivingScoreComponent(
+            id = id,
+            label = label,
+            weight = weight,
+            score = score,
+            available = available,
+            unavailableReason = obj.string("unavailableReason"),
+            formula = obj.string("formula") ?: "",
+            detail = obj.string("detail"),
+        )
+    }
+
+    private fun JsonObject.string(key: String): String? =
+        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull
+
+    // Explicit JsonPrimitive wrapping: the builder's typed `put` conveniences are not in
+    // scope in this kotlinx.serialization version, so nulls are written as JsonNull and
+    // values as primitives — round-trip symmetry with the decoders above.
+    private fun JsonObjectBuilder.putString(key: String, value: String?) {
+        put(key, if (value == null) JsonNull else JsonPrimitive(value))
+    }
+
+    private fun JsonObjectBuilder.putLong(key: String, value: Long?) {
+        put(key, if (value == null) JsonNull else JsonPrimitive(value))
+    }
+
+    private fun JsonObjectBuilder.putInt(key: String, value: Int?) {
+        put(key, if (value == null) JsonNull else JsonPrimitive(value))
+    }
+
+    private fun JsonObjectBuilder.putDouble(key: String, value: Double?) {
+        put(key, if (value == null) JsonNull else JsonPrimitive(value))
+    }
+
+    private fun JsonObjectBuilder.putBoolean(key: String, value: Boolean) {
+        put(key, JsonPrimitive(value))
+    }
+
+    private fun JsonObject.long(key: String): Long? =
+        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.longOrNull
+
+    private fun JsonObject.int(key: String): Int? =
+        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull
+
+    private fun JsonObject.double(key: String): Double? =
+        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.doubleOrNull
+
+    private fun problem(message: String): TripHistoryLoadResult =
+        TripHistoryLoadResult(trips = emptyList(), problem = message)
+
+    companion object {
+        /** Bump only with a decode path for the previous version — never silently. */
+        const val FORMAT_VERSION: Int = 1
+    }
+}

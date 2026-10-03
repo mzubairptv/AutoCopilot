@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  اردو ترجمہ برائے ڈیش بورڈ (تجزیات)۔
+  NOT native-reviewed — the same standing caveat the shell's Urdu file carries: these
+  translations are first-pass and want a native reviewer before release (ADR-049's caveat,
+  restated deliberately rather than silently inherited).
+-->
+<resources>
+
+    <!-- ============================================================ sections -->
+    <string name="analytics_overview">گاڑی کا جائزہ</string>
+    <string name="analytics_current_metrics">موجودہ پیمائشیں</string>
+    <string name="analytics_trip_summary">سفر کا خلاصہ</string>
+    <string name="analytics_live_charts">براہِ راست گراف</string>
+    <string name="analytics_insights">ڈرائیونگ کے مشاہدات</string>
+    <string name="analytics_health">گاڑی کی صحت</string>
+
+    <!-- ============================================================ states -->
+    <string name="analytics_waiting">گاڑی کا ڈیٹا آ رہا ہے…</string>
+    <string name="analytics_no_signals">یہ گاڑی کوئی قابلِ تجزیہ سگنل پیش نہیں کرتی۔</string>
+    <string name="analytics_no_data">ابھی کوئی ڈیٹا نہیں</string>
+    <string name="analytics_unavailable">دستیاب نہیں — %1$s</string>
+    <string name="analytics_stale">پرانا</string>
+    <string name="analytics_on">آن</string>
+    <string name="analytics_off">آف</string>
+
+    <!-- ============================================================ freshness -->
+    <string name="analytics_updated_just_now">ابھی اپ ڈیٹ ہوا</string>
+    <string name="analytics_updated_seconds">%1$d سیکنڈ پہلے اپ ڈیٹ ہوا</string>
+    <string name="analytics_updated_minutes">%1$d منٹ پہلے اپ ڈیٹ ہوا</string>
+    <string name="analytics_updated_hours">%1$d گھنٹے پہلے اپ ڈیٹ ہوا</string>
+    <string name="analytics_updated_days">%1$d دن پہلے اپ ڈیٹ ہوا</string>
+
+    <!-- ============================================================ trip -->
+    <string name="analytics_trip_in_progress">سفر جاری ہے</string>
+    <string name="analytics_trip_latest">تازہ ترین سفر</string>
+    <string name="analytics_trip_none">ابھی کوئی سفر ریکارڈ نہیں ہوا</string>
+    <string name="analytics_distance">فاصلہ</string>
+    <string name="analytics_duration">دورانیہ</string>
+    <string name="analytics_duration_seconds">%1$d سیکنڈ</string>
+    <string name="analytics_duration_minutes">%1$d منٹ</string>
+    <string name="analytics_duration_hours">%1$d گھنٹے %2$d منٹ</string>
+    <string name="analytics_avg_speed">اوسط رفتار</string>
+    <string name="analytics_max_speed">زیادہ سے زیادہ رفتار</string>
+    <string name="analytics_idle_time">رکی ہوئی مدت</string>
+    <string name="analytics_hard_accelerations">تیز ایکسلریشن واقعات</string>
+    <string name="analytics_hard_brakings">اچانک بریک واقعات</string>
+
+    <!-- ============================================================ score -->
+    <string name="analytics_driving_score">ڈرائیونگ اسکور</string>
+    <string name="analytics_score_coverage">اسکور کے %1$d%% اِن پُٹس کی بنیاد پر</string>
+    <string name="analytics_score_unavailable">اسکور دستیاب نہیں — %1$s</string>
+    <string name="analytics_score_no_trip">ابھی کوئی اسکور شدہ سفر نہیں</string>
+    <string name="analytics_insights_no_components">کسی قابلِ اسکور جزو کا ڈیٹا موجود نہیں تھا۔</string>
+    <string name="analytics_band_excellent">بہترین</string>
+    <string name="analytics_band_good">اچھا</string>
+    <string name="analytics_band_fair">مناسب</string>
+    <string name="analytics_band_poor">کمزور</string>
+
+    <!-- ============================================================ charts -->
+    <string name="analytics_chart_range">آخری %1$d منٹ</string>
+    <string name="analytics_chart_empty">ابھی کوئی ڈیٹا نہیں</string>
+    <string name="analytics_chart_max">زیادہ سے زیادہ %1$s</string>
+    <string name="analytics_chart_min">کم سے کم %1$s</string>
+
+    <!-- ============================================================ driving mode -->
+    <string name="analytics_mode_driving">ڈرائیونگ</string>
+    <string name="analytics_mode_parked">کھڑی</string>
+    <string name="analytics_mode_unknown">گاڑی چلانے کی حالت نامعلوم</string>
+    <string name="analytics_mode_locked_driving">گاڑی چلانے کے دوران تعامل محدود ہے</string>
+    <string name="analytics_mode_locked_unknown">تعامل محدود — گاڑی چلانے کی حالت کی تصدیق نہیں ہوئی</string>
+
+    <!-- ============================================================ health -->
+    <string name="analytics_health_fresh">%1$d سگنل تازہ</string>
+    <string name="analytics_health_stale">%1$d پرانے</string>
+    <string name="analytics_health_no_data">%1$d بغیر ڈیٹا</string>
+    <string name="analytics_health_diagnostics_unavailable">اس گاڑی میں تشخیصی کوڈز کا کوئی ذریعہ نہیں — صحت صرف ڈیٹا کی دستیابی دکھاتی ہے۔</string>
+    <string name="analytics_health_trip_history_problem">سفر کی تاریخ کا مسئلہ: %1$s</string>
+    <string name="analytics_health_no_issues">تمام دریافت شدہ سگنل موجود ہیں۔</string>
+
+    <!-- ============================================================ metric labels -->
+    <string name="analytics_metric_vehicle_speed">رفتار</string>
+    <string name="analytics_metric_engine_rpm">انجن کی رفتار</string>
+    <string name="analytics_metric_coolant_temp">کولنٹ کا درجہ حرارت</string>
+    <string name="analytics_metric_engine_load">انجن لوڈ</string>
+    <string name="analytics_metric_throttle_position">تھروٹل پوزیشن</string>
+    <string name="analytics_metric_fuel_level">ایندھن کی سطح</string>
+    <string name="analytics_metric_odometer">اوڈومیٹر</string>
+    <string name="analytics_metric_ambient_temp">بیرونی درجہ حرارت</string>
+    <string name="analytics_metric_hvac_temperature">کیبن کا درجہ حرارت</string>
+    <string name="analytics_metric_hvac_power">کلائمیٹ پاور</string>
+    <string name="analytics_metric_hvac_fan">پنکھے کی رفتار</string>
+    <string name="analytics_metric_audio_volume">آواز کی بلندی</string>
+
+    <!-- ============================================================ categories -->
+    <string name="analytics_category_powertrain">پاور ٹرین</string>
+    <string name="analytics_category_energy">توانائی</string>
+    <string name="analytics_category_hvac">کلائمیٹ</string>
+    <string name="analytics_category_audio">آڈیو</string>
+    <string name="analytics_category_chassis">چیسیس</string>
+    <string name="analytics_category_trip">سفر</string>
+    <string name="analytics_category_environment">ماحول</string>
+    <string name="analytics_category_other">دیگر</string>
+
+    <!-- ============================================================ score components -->
+    <string name="analytics_component_smooth_acceleration">ہموار ایکسلریشن</string>
+    <string name="analytics_component_braking_behavior">بریک کا رویہ</string>
+    <string name="analytics_component_speed_consistency">رفتار کا تسلسل</string>
+    <string name="analytics_component_idle_time">رکی ہوئی مدت</string>
+    <string name="analytics_component_efficiency">کفایت</string>
+
+</resources>

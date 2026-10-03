@@ -1,5 +1,6 @@
 package com.aurocopilot.app
 
+import com.aurocopilot.agent.analytics.AnalyticsQueries
 import com.aurocopilot.agent.conversation.CommandTurnProcessor
 import com.aurocopilot.agent.conversation.ConversationManager
 import com.aurocopilot.agent.conversation.ConversationRecorder
@@ -70,7 +71,14 @@ import com.aurocopilot.tooling.ConfirmationCorrelationRegistry
 import com.aurocopilot.tooling.ConfirmationExecutor
 import com.aurocopilot.tooling.GroupReadExecutor
 import com.aurocopilot.tooling.ToolRegistry
+import com.aurocopilot.domain.analytics.AnalyticsEngineConfig
+import com.aurocopilot.domain.analytics.VehicleRepositoryConfig
 import com.aurocopilot.vehicleintegration.MockVehicleAdapter
+import com.aurocopilot.vehicleintegration.analytics.AdapterVehicleDataProvider
+import com.aurocopilot.vehicleintegration.analytics.DeterministicAnalyticsEngine
+import com.aurocopilot.vehicleintegration.analytics.InMemoryVehicleRepository
+import com.aurocopilot.vehicleintegration.analytics.JsonTripHistoryStore
+import com.aurocopilot.vehicleintegration.analytics.TelemetryCollector
 import com.aurocopilot.voice.AudioCaptureProvider
 import com.aurocopilot.voice.AudioChunk
 import com.aurocopilot.voice.EnergyVoiceActivityDetector
@@ -342,6 +350,33 @@ class AuroCopilotGraph(
      * actually ships, so a broken corpus fails the JVM gate rather than a driver's launch.
      */
     okfBundleJson: String? = null,
+    /**
+     * Analytics layer opt-in (post-Sprint-27 extension rung). When true the graph builds
+     * the vehicle-telemetry pipeline — AdapterVehicleDataProvider (capability discovery +
+     * fail-closed reads), InMemoryVehicleRepository (bounded history, movement-defined
+     * trips, trip persistence when a file is supplied), DeterministicAnalyticsEngine
+     * (derived metrics, driving score), and AnalyticsQueries (the typed query surface a
+     * future ACR-accepted tool wiring will call).
+     *
+     * Deliberately NOT wired into the tool catalog: the MVP catalog is FROZEN at eight
+     * entries (spec §3.1) and the decode grammar is built from it, so new callable tools
+     * are a frozen-boundary change gated on an accepted ACR — see the rung's report.
+     *
+     * Default false = analytics disabled; every deterministic rung is unchanged.
+     */
+    enableAnalytics: Boolean = false,
+    /**
+     * Vehicle type, for consumption-formula selection (ICE: L/100km vs BEV: Wh/km). The
+     * formulas run only when the vehicle actually exposes the needed signals.
+     */
+    vehicleType: com.aurocopilot.domain.analytics.VehicleType = com.aurocopilot.domain.analytics.VehicleType.UNKNOWN,
+    /**
+     * Trip-history file, when completed trips should survive process death. Null (the
+     * default) keeps trips in memory only. A Path rather than a store type for the same
+     * reason [memoryDirectory] is one: `:aaos-shell` reaches `:app` through
+     * `implementation` and cannot name a `:vehicle-integration-analytics` type.
+     */
+    analyticsTripHistoryFile: java.nio.file.Path? = null,
 ) {
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
@@ -352,6 +387,78 @@ class AuroCopilotGraph(
 
     /** Single source of truth for tool shapes (L5) — shared by parser and processor. */
     val toolRegistry = ToolRegistry()
+
+    // ---- analytics layer (opt-in; post-Sprint-27 extension rung) ----
+    //
+    // Dependency order matters: engine -> provider -> repository -> collector/queries.
+    // An engine is pure, the provider reads the adapter, the repository ties them together.
+
+    /** Deterministic formulas: derived metrics, trip finalization, driving score. */
+    val analyticsEngine: com.aurocopilot.domain.analytics.AnalyticsEngine? =
+        if (enableAnalytics) {
+            DeterministicAnalyticsEngine(
+                config = AnalyticsEngineConfig(vehicleType = vehicleType),
+            )
+        } else null
+
+    /**
+     * The metric source: capability-driven discovery over whichever adapter rung is bound.
+     * On the JVM rung the mock exposes HVAC + audio metrics; the AAOS rung adds whatever
+     * the image actually publishes (a capability the image lacks has no descriptor, and a
+     * refused read is recorded as a typed error — never a fabricated value).
+     */
+    val vehicleDataProvider: com.aurocopilot.domain.analytics.VehicleDataProvider? =
+        if (enableAnalytics) AdapterVehicleDataProvider(adapter = adapter, clock = clock) else null
+
+    /** Bounded time-series, movement-defined trips, derived-metric materialization. */
+    val vehicleRepository: com.aurocopilot.domain.analytics.VehicleRepository? =
+        if (analyticsEngine != null && vehicleDataProvider != null) {
+            InMemoryVehicleRepository(
+                config = VehicleRepositoryConfig(),
+                clock = clock,
+                analyticsEngine = analyticsEngine,
+                tripHistoryStore = analyticsTripHistoryFile?.let { JsonTripHistoryStore(it) },
+            )
+        } else null
+
+    /** The typed deterministic query surface (agent-ready; ACR gating applies to tools). */
+    val analyticsQueries: AnalyticsQueries? = run {
+        val provider = vehicleDataProvider
+        val repository = vehicleRepository
+        if (provider != null && repository != null) {
+            AnalyticsQueries(
+                repository = repository,
+                provider = provider,
+                config = AnalyticsEngineConfig(vehicleType = vehicleType),
+                clock = clock,
+            )
+        } else null
+    }
+
+    private val analyticsScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** The provider -> repository pump; the shell starts/stops it around the bind lifecycle. */
+    val telemetryCollector: TelemetryCollector? = run {
+        val provider = vehicleDataProvider
+        val repository = vehicleRepository
+        if (provider != null && repository != null) {
+            TelemetryCollector(
+                provider = provider,
+                repository = repository,
+                scope = analyticsScope,
+            )
+        } else null
+    }
+
+    /** Start telemetry collection; no-op when analytics is disabled. */
+    fun startAnalytics() {
+        telemetryCollector?.start()
+    }
+
+    /** Stop telemetry collection; recorded history and completed trips stay available. */
+    fun stopAnalytics() {
+        telemetryCollector?.stop()
+    }
 
     /** L3 conversation lifecycle (spec §10). */
     val conversationManager = ConversationManager(ids, clock)

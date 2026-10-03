@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The analytics dashboard's own strings (post-Sprint-27 extension rung). The shell owns the
+  toggle strings (`shell_analytics_*`); everything rendered inside the dashboard is here so
+  the module can be previewed and tested independently of the shell. values-ur carries the
+  Urdu translations, kept key-for-key (a parity test in :aaos-shell pins the shell pair; the
+  dashboard pair follows the same discipline manually).
+-->
+<resources>
+
+    <!-- ============================================================ sections -->
+    <string name="analytics_overview">Vehicle overview</string>
+    <string name="analytics_current_metrics">Current metrics</string>
+    <string name="analytics_trip_summary">Trip summary</string>
+    <string name="analytics_live_charts">Live charts</string>
+    <string name="analytics_insights">Driving insights</string>
+    <string name="analytics_health">Vehicle health</string>
+
+    <!-- ============================================================ states -->
+    <string name="analytics_waiting">Waiting for vehicle data…</string>
+    <string name="analytics_no_signals">This vehicle exposes no analysable signals.</string>
+    <string name="analytics_no_data">No data yet</string>
+    <string name="analytics_unavailable">Unavailable — %1$s</string>
+    <string name="analytics_stale">stale</string>
+    <string name="analytics_on">On</string>
+    <string name="analytics_off">Off</string>
+
+    <!-- ============================================================ freshness -->
+    <string name="analytics_updated_just_now">Updated just now</string>
+    <string name="analytics_updated_seconds">Updated %1$d s ago</string>
+    <string name="analytics_updated_minutes">Updated %1$d min ago</string>
+    <string name="analytics_updated_hours">Updated %1$d h ago</string>
+    <string name="analytics_updated_days">Updated %1$d d ago</string>
+
+    <!-- ============================================================ trip -->
+    <string name="analytics_trip_in_progress">Trip in progress</string>
+    <string name="analytics_trip_latest">Latest trip</string>
+    <string name="analytics_trip_none">No trip recorded yet</string>
+    <string name="analytics_distance">Distance</string>
+    <string name="analytics_duration">Duration</string>
+    <string name="analytics_duration_seconds">%1$d s</string>
+    <string name="analytics_duration_minutes">%1$d min</string>
+    <string name="analytics_duration_hours">%1$d h %2$d min</string>
+    <string name="analytics_avg_speed">Average speed</string>
+    <string name="analytics_max_speed">Maximum speed</string>
+    <string name="analytics_idle_time">Idle time</string>
+    <string name="analytics_hard_accelerations">Hard accelerations</string>
+    <string name="analytics_hard_brakings">Hard brakings</string>
+
+    <!-- ============================================================ score -->
+    <string name="analytics_driving_score">Driving score</string>
+    <string name="analytics_score_coverage">Based on %1$d%% of the score\'s inputs</string>
+    <string name="analytics_score_unavailable">Score unavailable — %1$s</string>
+    <string name="analytics_score_no_trip">No scored trip yet</string>
+    <string name="analytics_insights_no_components">No scoreable components had data.</string>
+    <string name="analytics_band_excellent">Excellent</string>
+    <string name="analytics_band_good">Good</string>
+    <string name="analytics_band_fair">Fair</string>
+    <string name="analytics_band_poor">Poor</string>
+
+    <!-- ============================================================ charts -->
+    <string name="analytics_chart_range">Last %1$d min</string>
+    <string name="analytics_chart_empty">No data yet</string>
+    <string name="analytics_chart_max">max %1$s</string>
+    <string name="analytics_chart_min">min %1$s</string>
+
+    <!-- ============================================================ driving mode -->
+    <string name="analytics_mode_driving">Driving</string>
+    <string name="analytics_mode_parked">Parked</string>
+    <string name="analytics_mode_unknown">Driving state unknown</string>
+    <string name="analytics_mode_locked_driving">Interactions limited while driving</string>
+    <string name="analytics_mode_locked_unknown">Interactions limited — driving state not confirmed</string>
+
+    <!-- ============================================================ health -->
+    <string name="analytics_health_fresh">%1$d signals fresh</string>
+    <string name="analytics_health_stale">%1$d stale</string>
+    <string name="analytics_health_no_data">%1$d with no data</string>
+    <string name="analytics_health_diagnostics_unavailable">No diagnostic-code source on this vehicle — health shows data availability only.</string>
+    <string name="analytics_health_trip_history_problem">Trip history problem: %1$s</string>
+    <string name="analytics_health_no_issues">All discovered signals are present.</string>
+
+    <!-- ============================================================ metric labels -->
+    <string name="analytics_metric_vehicle_speed">Speed</string>
+    <string name="analytics_metric_engine_rpm">Engine speed</string>
+    <string name="analytics_metric_coolant_temp">Coolant temperature</string>
+    <string name="analytics_metric_engine_load">Engine load</string>
+    <string name="analytics_metric_throttle_position">Throttle position</string>
+    <string name="analytics_metric_fuel_level">Fuel level</string>
+    <string name="analytics_metric_odometer">Odometer</string>
+    <string name="analytics_metric_ambient_temp">Ambient temperature</string>
+    <string name="analytics_metric_hvac_temperature">Cabin temperature</string>
+    <string name="analytics_metric_hvac_power">Climate power</string>
+    <string name="analytics_metric_hvac_fan">Fan speed</string>
+    <string name="analytics_metric_audio_volume">Audio volume</string>
+
+    <!-- ============================================================ categories -->
+    <string name="analytics_category_powertrain">Powertrain</string>
+    <string name="analytics_category_energy">Energy</string>
+    <string name="analytics_category_hvac">Climate</string>
+    <string name="analytics_category_audio">Audio</string>
+    <string name="analytics_category_chassis">Chassis</string>
+    <string name="analytics_category_trip">Trip</string>
+    <string name="analytics_category_environment">Environment</string>
+    <string name="analytics_category_other">Other</string>
+
+    <!-- ============================================================ score components -->
+    <string name="analytics_component_smooth_acceleration">Smooth acceleration</string>
+    <string name="analytics_component_braking_behavior">Braking behavior</string>
+    <string name="analytics_component_speed_consistency">Speed consistency</string>
+    <string name="analytics_component_idle_time">Idle time</string>
+    <string name="analytics_component_efficiency">Efficiency</string>
+
+</resources>

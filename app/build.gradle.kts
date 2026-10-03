@@ -71,6 +71,13 @@ dependencies {
     implementation(project(":safety"))
     implementation(project(":memory"))
     implementation(project(":rag"))
+    // Post-Sprint-27 extension rung: the analytics layer. :domain-analytics holds the ports
+    // the graph names in its public surface; :vehicle-integration-analytics holds the
+    // pure-JVM implementations (provider/repository/engine/trip store); :agent-analytics
+    // holds the typed query surface. No new edge into :agent or :tooling is created.
+    implementation(project(":domain-analytics"))
+    implementation(project(":vehicle-integration-analytics"))
+    implementation(project(":agent-analytics"))
     // Pure-Kotlin JSON runtime for the Sprint 15 engine adapter's chat-completion response
     // parsing (kotlinx.* is the sanctioned third-party family, Phase 0.2 Part 27). The
     // core-module JSON decode path (SlmOutputDecoder) already uses this same runtime.

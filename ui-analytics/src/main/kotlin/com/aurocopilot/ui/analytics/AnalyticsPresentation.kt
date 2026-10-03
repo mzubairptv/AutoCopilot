@@ -1,0 +1,147 @@
+package com.aurocopilot.ui.analytics
+
+import com.aurocopilot.domain.analytics.MetricAggregates
+import com.aurocopilot.domain.analytics.MetricDataType
+import com.aurocopilot.domain.analytics.MetricDescriptor
+import java.time.Duration
+import java.time.Instant
+import kotlin.math.abs
+
+/**
+ * Pure presentation transforms for the analytics dashboard. Deliberately free of Compose
+ * and Android types so every formula and conversion here is unit-testable on the JVM — the
+ * chart cards only draw what these functions return.
+ */
+
+/** One point of a live metric series (epoch millis, raw value). */
+data class MetricPoint(val timestampEpochMs: Long, val value: Double)
+
+/** A bounded live series for one metric, in the metric's SOURCE unit. */
+data class MetricSeries(
+    val metricId: String,
+    val unit: String?,
+    val points: List<MetricPoint>,
+)
+
+/** Direction arrow shown next to a current value, derived from the rolling aggregates. */
+enum class TrendDirection { UP, DOWN, STABLE }
+
+/** Coarse relative-time buckets for the "updated …" line; wording lives in resources. */
+enum class RelativeUnit { JUST_NOW, SECONDS, MINUTES, HOURS, DAYS }
+
+/** A relative-time statement: [amount] is meaningful for every unit except JUST_NOW. */
+data class RelativeUpdate(val unit: RelativeUnit, val amount: Long)
+
+/** How good a driving score is — thresholds are stated here, not tuned in the UI. */
+enum class ScoreBand { EXCELLENT, GOOD, FAIR, POOR }
+
+/** A number converted into the unit the dashboard displays it in. */
+data class DisplayNumber(val value: Double, val unit: String?)
+
+/**
+ * Conversions from the source unit the vehicle layer delivers to the unit the dashboard
+ * shows. Only conversions that a REAL source needs are listed: AAOS `PERF_VEHICLE_SPEED`
+ * delivers m/s, the dashboard shows km/h (m/s → km/h × 3.6). A unit with no conversion is
+ * passed through untouched — never silently reinterpreted.
+ */
+fun displayNumber(raw: Double, sourceUnit: String?): DisplayNumber = when (sourceUnit) {
+    "m/s" -> DisplayNumber(raw * MPS_TO_KPH, "km/h")
+    else -> DisplayNumber(raw, sourceUnit)
+}
+
+/** The display unit for a source unit (the unit half of [displayNumber], without a value). */
+fun displayUnit(sourceUnit: String?): String? = when (sourceUnit) {
+    "m/s" -> "km/h"
+    else -> sourceUnit
+}
+
+/** m/s → km/h, named so the tests that pin the conversion read the same way. */
+const val MPS_TO_KPH: Double = 3.6
+
+/**
+ * Display rounding: integral data types print whole numbers; floats keep one decimal, or
+ * two below 1 (small units) and none at/above 100 (kilometre-scale values). Deterministic
+ * and locale-independent (dot decimal separator) — the vehicle surface is not a document.
+ */
+fun formatNumber(value: Double, dataType: MetricDataType): String = when {
+    dataType == MetricDataType.INT -> value.roundToLongString()
+    abs(value) >= 100.0 -> value.roundToLongString()
+    abs(value) >= 1.0 -> (kotlin.math.round(value * 10.0) / 10.0).stripTrailingZero()
+    else -> (kotlin.math.round(value * 100.0) / 100.0).stripTrailingZero()
+}
+
+private fun Double.roundToLongString(): String = kotlin.math.round(this).toLong().toString()
+
+private fun Double.stripTrailingZero(): String {
+    val text = this.toString()
+    return if (text.endsWith(".0")) text.dropLast(2) else text
+}
+
+/**
+ * Trend from the rolling aggregates: UP/DOWN when the current value differs from the window
+ * average by more than 10% of the window's range, STABLE otherwise; null without numeric
+ * history (no invented arrow).
+ */
+fun displayTrend(current: Double, aggregate: MetricAggregates?): TrendDirection? {
+    if (aggregate == null) return null
+    val threshold = (aggregate.max - aggregate.min) * TREND_RANGE_FRACTION
+    if (threshold <= 0.0) return TrendDirection.STABLE
+    val delta = current - aggregate.avg
+    return when {
+        delta > threshold -> TrendDirection.UP
+        delta < -threshold -> TrendDirection.DOWN
+        else -> TrendDirection.STABLE
+    }
+}
+
+private const val TREND_RANGE_FRACTION: Double = 0.1
+
+/**
+ * Relative-time bucket for a timestamp: < 10 s is JUST_NOW, < 60 s SECONDS, < 60 min
+ * MINUTES, < 24 h HOURS, otherwise DAYS. Negative deltas (clock skew) read as JUST_NOW.
+ */
+fun relativeUpdate(timestamp: Instant, now: Instant): RelativeUpdate {
+    val seconds = Duration.between(timestamp, now).seconds
+    return when {
+        seconds < 10 -> RelativeUpdate(RelativeUnit.JUST_NOW, 0)
+        seconds < 60 -> RelativeUpdate(RelativeUnit.SECONDS, seconds)
+        seconds < 3600 -> RelativeUpdate(RelativeUnit.MINUTES, seconds / 60)
+        seconds < 86_400 -> RelativeUpdate(RelativeUnit.HOURS, seconds / 3600)
+        else -> RelativeUpdate(RelativeUnit.DAYS, seconds / 86_400)
+    }
+}
+
+/** A live reading older than this is presented as stale. */
+val STALE_AFTER: Duration = Duration.ofMinutes(5)
+
+/** Whether a reading's timestamp is old enough to be flagged stale. */
+fun isStale(timestamp: Instant, now: Instant): Boolean =
+    Duration.between(timestamp, now) >= STALE_AFTER
+
+/**
+ * Uniform downsampling for drawing: keeps every stride-th point plus the LAST point (the
+ * current value must never be dropped), so a chart canvas receives at most [maxPoints]
+ * points regardless of the recorded series length.
+ */
+fun downsample(points: List<MetricPoint>, maxPoints: Int): List<MetricPoint> {
+    require(maxPoints >= 2) { "downsample needs at least 2 points, was: $maxPoints" }
+    if (points.size <= maxPoints) return points
+    val stride = (points.size + maxPoints - 1) / maxPoints
+    val sampled = points.filterIndexed { index, _ -> index % stride == 0 }
+    val last = points.last()
+    return if (sampled.lastOrNull() != last) sampled + last else sampled
+}
+
+/** Score bands, stated once: ≥85 EXCELLENT, ≥70 GOOD, ≥50 FAIR, below POOR. */
+fun scoreBand(score: Double): ScoreBand = when {
+    score >= 85.0 -> ScoreBand.EXCELLENT
+    score >= 70.0 -> ScoreBand.GOOD
+    score >= 50.0 -> ScoreBand.FAIR
+    else -> ScoreBand.POOR
+}
+
+/** Metrics whose numeric history is worth a sparkline (vehicle-sourced numeric metrics). */
+fun chartableMetrics(descriptors: List<MetricDescriptor>): List<MetricDescriptor> =
+    descriptors.filter {
+        it.dataType == MetricDataType.FLOAT || it.dataType == MetricDataType.INT
+    }

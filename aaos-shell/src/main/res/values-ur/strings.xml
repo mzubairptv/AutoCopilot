@@ -146,6 +146,19 @@
     <string name="shell_a11y_state_refused">انکار</string>
     <string name="shell_a11y_state_read">قدر پڑھی گئی، کوئی کمانڈ نہیں</string>
 
+    <!-- ================================================================== analytics dashboard (Sprint 30) -->
+    <!--
+      The analytics dashboard is a glanceable vehicle telemetry surface. It is COLLAPSED by
+      default (like the memory card) so the conversation list keeps its height. The toggle
+      lives in the input row alongside the other controls, trading chrome for itself only
+      when asked. When driving, the dashboard renders but interactions are gated by
+      DrivingModeLayout — this is the "glanceable while driving" posture ADR-029 D4 specifies.
+      Not native-reviewed (the standing caveat this file carries for every entry).
+    -->
+    <string name="shell_analytics_toggle">تجزیات</string>
+    <string name="shell_a11y_analytics_show">گاڑی کے تجزیات دکھائیں</string>
+    <string name="shell_a11y_analytics_hide">گاڑی کے تجزیات چھپائیں</string>
+
     <!-- P4 (ADR-051): turn progress -->
     <string name="shell_turn_in_flight">آپ کی درخواست پر کام جاری ہے… %1$s</string>
     <string name="shell_turn_failed">درخواست اچانک ناکام ہو گئی (%1$s)۔ دوبارہ کوشش کریں۔</string>
