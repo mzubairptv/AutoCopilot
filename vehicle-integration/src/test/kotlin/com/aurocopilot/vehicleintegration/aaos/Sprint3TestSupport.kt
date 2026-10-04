@@ -57,6 +57,30 @@ internal fun defaultFakeVhalConfigs(): List<FakeVhalProperty> = listOf(
         valueType = FakeVhalValueType.FLOAT,
         access = FakeVhalAccess.READ,
     ),
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.ENGINE_RPM,
+        areaId = AaosAreaIds.GLOBAL,
+        valueType = FakeVhalValueType.INT,
+        access = FakeVhalAccess.READ,
+    ),
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.FUEL_LEVEL,
+        areaId = AaosAreaIds.GLOBAL,
+        valueType = FakeVhalValueType.INT,
+        access = FakeVhalAccess.READ,
+    ),
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.GEAR_SELECTION,
+        areaId = AaosAreaIds.GLOBAL,
+        valueType = FakeVhalValueType.INT,
+        access = FakeVhalAccess.READ,
+    ),
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.IGNITION_STATE,
+        areaId = AaosAreaIds.GLOBAL,
+        valueType = FakeVhalValueType.INT,
+        access = FakeVhalAccess.READ,
+    ),
 )
 
 /** Deterministic seed values (22.0 Celsius-equivalent, power off, fan 3, speed 0). */
@@ -77,6 +101,24 @@ internal fun defaultFakeVhalValues(): Map<FakeVehicleHardware.AreaKey, Any> = ma
         VehiclePropertyIds.PERF_VEHICLE_SPEED,
         AaosAreaIds.GLOBAL,
     ) to 0.0f,
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.ENGINE_RPM,
+        AaosAreaIds.GLOBAL,
+    ) to 800,
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.FUEL_LEVEL,
+        AaosAreaIds.GLOBAL,
+    ) to 62,
+    // VehicleGear.PARK — the raw VHAL code, not a label: labelling is presentation's job.
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.GEAR_SELECTION,
+        AaosAreaIds.GLOBAL,
+    ) to 4,
+    // IgnitionState.ON.
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.IGNITION_STATE,
+        AaosAreaIds.GLOBAL,
+    ) to 2,
 )
 
 /**

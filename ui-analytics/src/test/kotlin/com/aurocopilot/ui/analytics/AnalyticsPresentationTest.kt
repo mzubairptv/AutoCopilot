@@ -10,6 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -34,6 +35,20 @@ class AnalyticsPresentationTest {
         minSampleIntervalMs = 1_000,
         supportsSubscription = true,
     )
+
+    /** A descriptor bound to an ENUM-CODED vehicle property (gear, ignition). */
+    private fun codedDescriptor(id: String, dataType: MetricDataType): MetricDescriptor =
+        MetricDescriptor(
+            id = id,
+            label = id,
+            category = MetricCategory.CHASSIS,
+            dataType = dataType,
+            unit = ENUM_CODE_UNIT,
+            propertyId = id,
+            source = MetricSource.VEHICLE,
+            minSampleIntervalMs = 1_000,
+            supportsSubscription = true,
+        )
 
     private fun aggregates(
         min: Double,
@@ -193,5 +208,73 @@ class AnalyticsPresentationTest {
             ),
         )
         assertEquals(listOf("VEHICLE_SPEED", "GEAR"), chartable.map { it.id })
+    }
+
+    /**
+     * An enum-coded signal is INT but is not a QUANTITY: charting it would draw a
+     * meaningless slope between codes, so it is excluded from the sparkline and carries no
+     * trend arrow.
+     */
+    @Test
+    fun `an enum-coded metric is not chartable and has no trend`() {
+        val gear = codedDescriptor("GEAR_SELECTION", MetricDataType.INT)
+        val speed = descriptor("VEHICLE_SPEED", MetricDataType.FLOAT)
+
+        assertEquals(listOf("VEHICLE_SPEED"), chartableMetrics(listOf(gear, speed)).map { it.id })
+        assertFalse(isQuantifiable(gear))
+        assertTrue(isQuantifiable(speed))
+    }
+
+    // ------------------------------------------------------------------ GearLabels
+
+    /**
+     * The AAOS Play-Store image publishes `supportedEnumValues: [2, 4, 8, 16, 32, 64]` for
+     * `GEAR_SELECTION`, so every one of those six must decode. 32 (FIRST) is the value
+     * AndroidAutomotive's decode table omits — the gap this table closes.
+     */
+    @Test
+    fun `every gear the verification image publishes decodes`() {
+        for (code in listOf(2L, 4L, 8L, 16L, 32L, 64L)) {
+            assertNotNull(
+                GearLabels.labelFor(code.toDouble()),
+                "the image publishes gear code $code, so it must have a label",
+            )
+        }
+        assertEquals("N", GearLabels.labelFor(2.0))
+        assertEquals("R", GearLabels.labelFor(4.0))
+        assertEquals("P", GearLabels.labelFor(8.0))
+        assertEquals("D", GearLabels.labelFor(16.0))
+        assertEquals("1st", GearLabels.labelFor(32.0))
+        assertEquals("2nd", GearLabels.labelFor(64.0))
+    }
+
+    /**
+     * The rest of the platform range decodes too, so a real vehicle's higher gears are not
+     * blanked — the third failure mode this table exists to avoid (aaos-monitor coerces
+     * unknown to Drive, AndroidAutomotive renders a blank label).
+     */
+    @Test
+    fun `the whole AOSP gear range decodes to a non-empty label`() {
+        for (code in GearLabels.knownCodes) {
+            assertTrue(
+                GearLabels.labelFor(code.toDouble())!!.isNotBlank(),
+                "gear code $code decoded to a blank label",
+            )
+        }
+        assertEquals(13, GearLabels.knownCodes.size)
+    }
+
+    /**
+     * An unrecognised code stays unrecognised. This is the closed-enum rule (spec §0): the
+     * UI shows the code, never a neighbouring gear.
+     */
+    @Test
+    fun `an unrecognised gear code is rejected, not coerced`() {
+        for (code in listOf(0.0, 1.0, 5.0, 3.0, 24.0, 999.0, -2.0)) {
+            assertNull(
+                GearLabels.labelFor(code),
+                "gear code $code is not a real VehicleGear and must not become one",
+            )
+        }
     }
 }

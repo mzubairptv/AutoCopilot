@@ -108,6 +108,25 @@ object MetricBindings {
             unit = "km",
             conceptualObd2Pid = "01A6",
         ),
+        // Gear and ignition are ENUM-CODED signals: the VHAL delivers an integer code and
+        // this table deliberately says so (`unit = "code"`) instead of naming a gear here.
+        // A code that the presentation layer does not recognise stays unrecognised — the
+        // closed-enum rule (spec §0) is enforced where the name is chosen, not by coercion
+        // at the boundary.
+        MetricBinding(
+            metricId = MetricIds.GEAR_SELECTION,
+            capabilityId = MetricIds.GEAR_SELECTION,
+            label = "Selected gear",
+            category = MetricCategory.CHASSIS,
+            unit = "code",
+        ),
+        MetricBinding(
+            metricId = MetricIds.IGNITION_STATE,
+            capabilityId = MetricIds.IGNITION_STATE,
+            label = "Ignition state",
+            category = MetricCategory.CHASSIS,
+            unit = "code",
+        ),
         MetricBinding(
             metricId = MetricIds.AMBIENT_TEMP,
             capabilityId = MetricIds.AMBIENT_TEMP,

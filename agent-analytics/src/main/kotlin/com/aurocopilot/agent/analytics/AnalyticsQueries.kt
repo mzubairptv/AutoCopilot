@@ -289,6 +289,101 @@ class AnalyticsQueries(
         return out
     }
 
+    // ------------------------------------------------------------------ typed accessors
+    //
+    // The `Map<String, Value>` methods above are the WIRE-shaped answers (spec §1/ADR-016),
+    // which is what a model or a tool would receive. The accessors below are the same data
+    // with its TYPES intact, for a deterministic narrator.
+    //
+    // They deliberately return domain objects ([MetricValue], [TripSummary], [DrivingScore])
+    // rather than re-parsing the maps above: parsing a flat map back into a typed value is
+    // how a narrator ends up printing "null" as if it were a number. One retrieval path,
+    // two shapes, no round trip through a string key.
+
+    /** Every discovered metric with its latest reading, for a live status roll-up. */
+    fun metricStatuses(): List<MetricStatus> {
+        val now = clock()
+        return provider.getAvailableMetrics().map { descriptor ->
+            val reading = repository.getLatestOrError(descriptor.id)
+            MetricStatus(
+                id = descriptor.id,
+                unit = descriptor.unit,
+                reading = reading,
+                ageSeconds = (reading as? MetricValue.Success)?.let {
+                    java.time.Duration.between(it.timestamp, now).seconds
+                },
+            )
+        }
+    }
+
+    /** The open trip if there is one, else the most recent COMPLETED trip (never in-progress). */
+    fun latestTrip(): TripSummary? {
+        repository.getCurrentTrip()?.let { return it }
+        return repository.getTrips(Instant.EPOCH, clock()).firstOrNull { !it.isInProgress }
+    }
+
+    /** Completed trips, newest first. */
+    fun completedTrips(limit: Int = 10): List<TripSummary> =
+        repository.getTrips(Instant.EPOCH, clock())
+            .filter { !it.isInProgress }
+            .take(limit.coerceIn(1, MAX_TRIP_LIST))
+
+    /** The most recent trip that carries a score, plus the score itself. */
+    fun latestScore(): Pair<TripSummary, DrivingScore>? =
+        repository.getTrips(Instant.EPOCH, clock())
+            .firstOrNull { !it.isInProgress && it.drivingScore != null }
+            ?.let { it to it.drivingScore!! }
+
+    /** Aggregates over a period, typed. Distances/durations are null when nothing ran. */
+    fun periodSummary(period: Duration): PeriodSummary {
+        val trips = repository.getTrips(clock().minus(period), clock()).filter { !it.isInProgress }
+        val distances = trips.mapNotNull { it.distanceKm }
+        val durations = trips.mapNotNull { it.durationSeconds }
+        return PeriodSummary(
+            tripCount = trips.size,
+            totalDistanceKm = if (distances.isEmpty()) null else distances.sum(),
+            totalDurationSeconds = if (durations.isEmpty()) null else durations.sum(),
+            totalIdleSeconds = trips.sumOf { it.idleSeconds ?: 0L },
+        )
+    }
+
+    /** Data-health counts, typed. Deliberately about DATA availability, never diagnosis. */
+    fun healthSummary(): HealthSummary {
+        val now = clock()
+        var fresh = 0
+        var stale = 0
+        var noData = 0
+        for (descriptor in provider.getAvailableMetrics()) {
+            when (val reading = repository.getLatestOrError(descriptor.id)) {
+                is MetricValue.Success ->
+                    if (reading.timestamp >= now.minusMillis(descriptor.minSampleIntervalMs * 10)) {
+                        fresh++
+                    } else {
+                        stale++
+                    }
+                else -> noData++
+            }
+        }
+        return HealthSummary(
+            freshCount = fresh,
+            staleCount = stale,
+            noDataCount = noData,
+            tripHistoryProblem = repository.getTripHistoryProblem(),
+        )
+    }
+
+    /** Min/max/avg of one metric over a window, typed; nulls when nothing was recorded. */
+    fun seriesSummary(metricId: String, from: Instant, to: Instant): SeriesSummary {
+        val aggregates = repository.getAggregates(metricId, from, to)
+        return SeriesSummary(
+            metricId = metricId,
+            count = aggregates?.count ?: 0L,
+            min = aggregates?.min,
+            max = aggregates?.max,
+            avg = aggregates?.avg,
+        )
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private fun tripAnswer(trip: TripSummary, isCurrent: Boolean): Map<String, Value> {

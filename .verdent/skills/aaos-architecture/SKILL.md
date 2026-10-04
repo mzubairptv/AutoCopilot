@@ -31,9 +31,15 @@ Part 27 is the canonical list; roadmap §16 and freeze §9 restate the rule more
 
 ```text
 :app                 thin entry point, DI wiring, nothing else
+:aaos-shell          L1 Android entry (AGP applied ONLY here) → :app, :vehicle-integration,
+                      :ui, :ui-analytics, :domain-analytics; NO android.car (ADR-029)
 :ui                  L1 → :agent (read-only surfaces); NEVER :vehicle-integration
+:ui-analytics        L1 dashboard → :domain-analytics, :ui; NEVER :agent or
+                      :vehicle-integration (the cards read analytics ports, not the agent)
 :voice               L2 → :agent's turn API only
 :agent               L3 → :tooling, :memory, :rag; NEVER :vehicle-integration
+:agent-analytics     L3 analytics surface → :agent, :tooling, :domain, :domain-analytics;
+                      NEVER :vehicle-integration (ADR-070 ACR-A/ACR-E)
 :rag                 L4 knowledge half → :domain only
 :memory              L4 memory half → :domain only
 :tooling             L5 → :domain only
@@ -41,13 +47,32 @@ Part 27 is the canonical list; roadmap §16 and freeze §9 restate the rule more
                       and the vehicle-domain command-creation path
 :domain              L7 canonical domain model. Pure Kotlin, ZERO dependencies - no Android, no
                       LangGraph, no SLM, no RAG framework, nothing from any layer above it
+:domain-analytics    L7 analytics ports/models → :domain only; pure Kotlin
 :vehicle-integration L8 - the ONLY module allowed to import android.car; implements VehicleAdapter
+:vehicle-integration-analytics
+                      L8 analytics engines → :domain, :domain-analytics; pure Kotlin (the
+                      :vehicle-integration edge exists in TEST scope only)
 :testing             shared fixtures/utilities → :domain, nothing else production-facing
 ```
 
 Every arrow points toward `:domain`, never away from it. There are no cycles in this graph, and
 keeping it that way is what makes "nothing above L7 branches on vehicle make/model" structurally
 true rather than a code-review convention.
+
+**Post-freeze module additions** (each carries its own ADR; `ModuleBoundaryTest` pins both
+their imports and their declared project edges): `:aaos-shell` (Sprint 16, ADR-029) and the
+four analytics modules of the post-Sprint-27 analytics rung. The analytics split follows the
+same direction as everything else — ports/models in `:domain-analytics`, engines in
+`:vehicle-integration-analytics`, the agent-facing match → retrieve → narrate leg in
+`:agent-analytics`, the Compose dashboard in `:ui-analytics`.
+
+Analytics reaches the agent as a deterministic **turn leg** (`AnalyticsTurnLeg`, implemented
+by `AnalyticsNarrator`), NOT as new tool-catalog entries: the catalog stays frozen at eight
+tools (ADR-070 ACR-A — "a ninth tool name is a guardian blocker"; ACR-E — telemetry is
+additive context, "never tools"). The leg runs before the model, answers only its own closed
+question set, and every number in an analytics reply comes from recorded telemetry or the
+deterministic engine — the SLM never computes one. A leg fault falls through to the normal
+chain after a §23 audit.
 
 `kotlinx.*` (coroutines, serialization) is pure Kotlin and allowed in `:domain`. The forbidden
 dependencies are Android, LangGraph, the SLM runtime, and any RAG/vector framework.

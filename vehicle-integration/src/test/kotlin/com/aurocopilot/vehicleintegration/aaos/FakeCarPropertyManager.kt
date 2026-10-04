@@ -193,10 +193,15 @@ class FakeCarPropertyManager(
         valueClass: Class<*>,
         operation: String,
     ) {
+        // Mirrors the REAL platform check, measured on the API-35 automotive image
+        // (AAI5.260516.001.A1): CarPropertyManager.getProperty(Class,II) does an identity
+        // check against the BOXED runtime class of the value (`value.getClass() != clazz`),
+        // so the expected class per type is the javaObjectType (boxed) one. Kotlin's
+        // `Float::class.java` is the PRIMITIVE (`Float.TYPE`) and does NOT match.
         val expected: Class<*> = when (config.valueType) {
-            FakeVhalValueType.FLOAT -> Float::class.java
+            FakeVhalValueType.FLOAT -> Float::class.javaObjectType
             FakeVhalValueType.INT -> Integer::class.java
-            FakeVhalValueType.BOOLEAN -> Boolean::class.java
+            FakeVhalValueType.BOOLEAN -> Boolean::class.javaObjectType
             FakeVhalValueType.STRING -> String::class.java
         }
         if (valueClass != expected) {

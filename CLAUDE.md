@@ -68,6 +68,7 @@ table, it isn't in the docs.
 | Audit, freeze-blocker smells (§19), finding vocabulary (§21), decision ledger (§20) | `PHASE_0.7_FINAL_CROSS_PHASE_ARCHITECTURE_AUDIT.md` |
 | Phase 0 grounding — feasibility answers (§3), AAOS/VHAL architecture (§4-§5), generic vehicle abstraction layer (§6), SLM candidates to benchmark (§9), Urdu strategy (§10), hardware-free dev + emulator (§13-§14), repos to study (§16), licensing (§17) | `AAOS_AI_PLATFORM_FEASIBILITY_REPORT.md` |
 | Accepted ADRs | `docs/adr/ADR_INDEX.md` |
+| What features exist and where they live (the inventory, for humans and agents) | `docs/FEATURES.md` |
 
 Freeze §16 names 12 consolidated deliverable files (DOMAIN_MODEL.md, TOOL_PROTOCOL.md, …) — their
 content is intentionally **not** duplicated as separate files; the table above maps each topic to

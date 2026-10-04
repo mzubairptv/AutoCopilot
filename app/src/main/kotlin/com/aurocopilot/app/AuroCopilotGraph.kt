@@ -1,6 +1,8 @@
 package com.aurocopilot.app
 
+import com.aurocopilot.agent.analytics.AnalyticsNarrator
 import com.aurocopilot.agent.analytics.AnalyticsQueries
+import com.aurocopilot.agent.analytics.Units
 import com.aurocopilot.agent.conversation.CommandTurnProcessor
 import com.aurocopilot.agent.conversation.ConversationManager
 import com.aurocopilot.agent.conversation.ConversationRecorder
@@ -534,6 +536,32 @@ class AuroCopilotGraph(
         clock = clock,
     )
 
+    // ---- the analytics turn leg (ADR-070 ACR-A/ACR-E pathway) ----
+    //
+    // Analytics reaches the agent as a deterministic REPLY LEG on the existing turn spine,
+    // not as tool entries. ADR-070's ACR-A freezes the catalog at eight and states that a
+    // ninth tool name is a guardian blocker; ACR-E accepts telemetry as additive,
+    // schema-versioned CONTEXT. A turn leg is the shape both allow.
+    //
+    // The unit system is a USER PREFERENCE (Phase 16), resolved once here from the
+    // preference store. An absent or unrecognised stored value falls back to METRIC rather
+    // than throwing: this is a stored preference, not a wire enum, and refusing to speak
+    // because of an old preference value would be a worse failure than speaking in the
+    // documented default unit.
+    val analyticsUnits: Units =
+        Units.byName((preferenceStore.get(UNITS_PREFERENCE_KEY)?.value as? Value.StringValue)?.v)
+
+    /**
+     * The analytics narrator, or null when analytics is disabled.
+     *
+     * Null is the safe default and keeps every pre-analytics construction site on exactly
+     * the chain it had: with no leg bound, an analytics question reaches the model as any
+     * other utterance does.
+     */
+    val analyticsNarrator: AnalyticsNarrator? = analyticsQueries?.let { queries ->
+        AnalyticsNarrator(queries = queries, units = analyticsUnits, clock = clock)
+    }
+
     // P7 (ADR-052): the resolved platform-TTS binding — the explicit binding wins; when only
     // a factory is supplied, the work directory comes with it (a caller that owns the Context
     // owns the directory choice — the graph never invents a path). Null keeps the fixture.
@@ -767,6 +795,7 @@ class AuroCopilotGraph(
         audit = auditLog,
         recorder = conversationRecorder,
         decodeProgress = decodeProgress,
+        analytics = analyticsNarrator,
     )
 
     /**
@@ -871,6 +900,14 @@ class AuroCopilotGraph(
          * own writer needs; the two MUST agree and the wiring test pins that.
          */
         const val VEHICLE_MEMORY_SCOPE = "default_vehicle"
+
+        /**
+         * Preference key holding the driver's unit system. The stored value is the
+         * [com.aurocopilot.agent.analytics.Units] constant NAME (`METRIC` / `IMPERIAL`),
+         * resolved to a display system at the composition root — the conversion itself is
+         * deterministic application logic, never a model instruction.
+         */
+        const val UNITS_PREFERENCE_KEY = "analytics.unit_system"
 
         /** P7 (ADR-052): the sentinel the init require compares against — never a real cwd. */
         val DEFAULT_TTS_WORK_DIR: java.nio.file.Path = java.nio.file.Path.of(".")

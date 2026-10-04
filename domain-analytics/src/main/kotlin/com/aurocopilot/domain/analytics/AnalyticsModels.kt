@@ -38,6 +38,8 @@ object MetricIds {
     const val HVAC_POWER: String = "HVAC_POWER_CONTROL"
     const val HVAC_FAN_SPEED: String = "HVAC_FAN_CONTROL"
     const val AUDIO_VOLUME: String = "AUDIO_VOLUME_CONTROL"
+    const val GEAR_SELECTION: String = "GEAR_SELECTION"
+    const val IGNITION_STATE: String = "IGNITION_STATE"
 
     // Derived metrics — computed by [AnalyticsEngine], never read from the vehicle.
     const val DERIVED_TRIP_DISTANCE: String = "DERIVED_TRIP_DISTANCE"
@@ -61,6 +63,16 @@ object UnavailableReasons {
     const val NO_EFFICIENCY_REFERENCE = "no efficiency reference configured"
     const val TRIP_TOO_SHORT = "trip too short to score"
     const val NOT_YET_COMPUTED = "not computed yet"
+
+    /**
+     * The vehicle does not publish this signal at all (absent from the capability list, or
+     * the binding was refused). Distinct from "no reading yet": this one will never arrive
+     * on this vehicle, so a narrator may say so instead of implying it is still coming.
+     */
+    const val NO_SUCH_METRIC = "this vehicle exposes no such signal"
+
+    /** Nothing has been recorded yet — distinct from a signal that does not exist. */
+    const val NO_TELEMETRY_RECORDED = "no telemetry has been recorded yet"
 }
 
 /** Closed category set for grouping metrics in the UI and in query answers. */

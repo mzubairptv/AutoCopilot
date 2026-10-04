@@ -471,7 +471,18 @@ internal fun AuroCopilotScreen(
         // in the graph, the state is null and the dashboard simply doesn't render.
         if (analyticsExpanded) {
             analyticsUiState?.let { uiState ->
-                AnalyticsDashboard(uiState = uiState, modifier = Modifier.fillMaxWidth())
+                // Sprint 30 device pass: the dashboard shares the leftover height with the
+                // conversation list instead of consuming all of it. Measured on emulator-5554,
+                // 2026-10-03: as a non-weighted child the dashboard's intrinsic height starved
+                // the weighted list to ZERO (ADR-046 D2's defect class, the newest turn not
+                // even composed) and its own lower sections were unreachable — no scrollable
+                // node existed in the rendered tree. Two weights split the space, and the
+                // dashboard scrolls internally (DrivingModeLayout) so every section is
+                // reachable.
+                AnalyticsDashboard(
+                    uiState = uiState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
             }
         }
     }

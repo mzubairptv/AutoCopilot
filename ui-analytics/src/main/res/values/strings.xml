@@ -24,6 +24,9 @@
     <string name="analytics_stale">stale</string>
     <string name="analytics_on">On</string>
     <string name="analytics_off">Off</string>
+    <!-- An enum-coded signal the platform has no label for. The code is shown, never a
+         neighbouring value: an unrecognised code is a fact, not a gap to fill in. -->
+    <string name="analytics_unknown_code">Unrecognised code %1$s</string>
 
     <!-- ============================================================ freshness -->
     <string name="analytics_updated_just_now">Updated just now</string>

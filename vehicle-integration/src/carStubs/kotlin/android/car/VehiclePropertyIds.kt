@@ -32,4 +32,61 @@ object VehiclePropertyIds {
 
     /** AOSP value: HVAC_TEMPERATURE_SET = 358614275 (Float, VehicleAreaSeat areas). */
     const val HVAC_TEMPERATURE_SET: Int = 358614275
+
+    // ---- powertrain reads (Sprint-30 analytics device pass, added 2026-10-03) ----
+    //
+    // Each id below was CONFIRMED PRESENT on the verification image
+    // (Automotive_1408p_landscape_with_Google_Play, API 35) by reading
+    // `dumpsys car_service` -> CAR.PropertyHalService "Properties available" and matching the
+    // numeric id. Presence in that list is not presence FOR THIS APP: CarService filters the
+    // list it hands back per caller permissions, so a binding whose permission is missing is
+    // discovered as supported=false and produces no analytics metric — fail-closed, not a
+    // fabricated zero. `supportsSubscription` / change-driven delivery is a separate
+    // question from exposure and is not claimed here.
+    //
+    // ABSENT on that image, and therefore deliberately NOT bound (a binding for a property
+    // the image does not publish could only ever read as unsupported): THROTTLE_POSITION
+    // (0x11400402), ENGINE_LOAD (0x11400403), ENGINE_COOLANT_TEMP (0x11400415),
+    // CURRENT_GEAR (0x11400405), PARKING_BRAKE_ON (0x1140040A), and the EV group
+    // (EV_BATTERY_LEVEL / RANGE_REMAINING, 0x11DD02xx).
+    //
+    // ODOMETER (0x11400401) IS published but is deliberately not bound: it is a FLOAT64
+    // property and :domain's `CapabilityDataType` has no DOUBLE member, so binding it would
+    // mean reading a double property through a Float handle. Trip distance is integrated from
+    // speed samples by the analytics engine instead; a correct odometer read needs a contract
+    // change (a DOUBLE value type), which is not this pass's business.
+
+    /**
+     * AOSP value: ENGINE_RPM = 289408000 (global area, powertrain read).
+     *
+     * The VALUE TYPE is image-specific and was MEASURED, not assumed: CarService on the
+     * verification image rejects a `Float` handle on this property ("Expected: class
+     * java.lang.Float, but was: class java.lang.Integer"), so the catalog binds it INT.
+     * A property whose published type differs from a binding fails closed with a typed
+     * VALIDATION_ERROR — it is never read through the wrong handle.
+     */
+    const val ENGINE_RPM: Int = 289408000
+
+    /**
+     * AOSP value: FUEL_LEVEL = 289408015 (global area, powertrain read).
+     *
+     * Published as an integer percentage on the verification image; bound INT for the same
+     * reason as [ENGINE_RPM].
+     */
+    const val FUEL_LEVEL: Int = 289408015
+
+    /**
+     * AOSP value: GEAR_SELECTION = 289407792 (Integer enum, global area, powertrain read).
+     *
+     * The VHAL config on the verification image publishes
+     * `supportedEnumValues: [2, 4, 8, 16, 32, 64]` — exactly the six documented
+     * VehicleGear members (NEUTRAL, REVERSE, PARK, DRIVE, FIRST, SECOND..). It travels the
+     * VHAL as an INTEGER, so it is bound as INT: the raw code is what the adapter reads, and
+     * labelling it is the presentation layer's job. An unrecognised code stays unrecognised
+     * (see GearLabels) — never coerced into a neighbouring gear.
+     */
+    const val GEAR_SELECTION: Int = 289407792
+
+    /** AOSP value: IGNITION_STATE = 289408269 (Integer enum, global area, powertrain read). */
+    const val IGNITION_STATE: Int = 289408269
 }

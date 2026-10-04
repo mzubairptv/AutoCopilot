@@ -48,7 +48,19 @@ class AaosVehicleAdapterTest {
         val capabilities = env.adapter.getCapabilities()
 
         assertEquals(
-            setOf("HVAC_TEMPERATURE_CONTROL", "HVAC_POWER_CONTROL", "HVAC_FAN_CONTROL", "VEHICLE_SPEED"),
+            setOf(
+                "HVAC_TEMPERATURE_CONTROL",
+                "HVAC_POWER_CONTROL",
+                "HVAC_FAN_CONTROL",
+                "VEHICLE_SPEED",
+                // Powertrain telemetry bindings (Sprint-30 analytics device pass). They are
+                // discovered like any other: a vehicle that does not publish the property
+                // yields supported=false, never a fabricated reading.
+                "ENGINE_RPM",
+                "FUEL_LEVEL",
+                "GEAR_SELECTION",
+                "IGNITION_STATE",
+            ),
             capabilities.map { it.id }.toSet(),
         )
         for (capability in capabilities) {
@@ -334,7 +346,7 @@ class AaosVehicleAdapterTest {
         val env = Sprint3VehicleTestEnvironment()
         val snapshot = env.adapter.getVehicleState()
 
-        assertEquals(4, snapshot.size)
+        assertEquals(AaosCapabilityCatalog.DEFAULT.bindings.size, snapshot.size)
         for (state in snapshot.values) {
             assertEquals(StateStatus.FRESH, state.status)
             assertNull(state.verified, "an adapter NEVER self-verifies (spec §8, Phase 0 Refinement §9)")
@@ -377,6 +389,80 @@ class AaosVehicleAdapterTest {
         assertNull(event.correlationId, "change events are unsolicited (spec §6)")
         assertEquals(NumberValue(25.0), flow.first())
         collector.cancel()
+    }
+
+    /**
+     * The conflation defect this rung's device pass found (AAOS emulator-5554, 2026-10-03):
+     * the subscription flow was a StateFlow, which DROPS a write whose value equals the
+     * current one. Vehicle properties are change-driven and a CONTINUOUS property at rest
+     * re-emits the same number every second, so every one of those real observations was
+     * discarded before the analytics collector saw it — the dashboard's freshness froze and
+     * a trip could never end. One delivered observation must be one emitted sample.
+     */
+    @Test(timeout = 30_000)
+    fun `a repeated but real observation is emitted again, not conflated away`() = runBlocking {
+        val env = Sprint3VehicleTestEnvironment()
+        val flow = env.adapter.subscribeToProperty("VEHICLE_SPEED")
+        assertEquals(NumberValue(0.0), flow.first())
+
+        val observed = Channel<NumberValue>(capacity = 8)
+        val collector = launch {
+            flow.collect { value ->
+                if (value is NumberValue) observed.send(value)
+            }
+        }
+        kotlinx.coroutines.yield()
+
+        // The replayed last-known-good value arrives first — that is the guarantee the
+        // replay-1 buffer replaces StateFlow's current value with, and it is NOT a
+        // duplicate delivery of a new observation.
+        assertEquals(NumberValue(0.0), withTimeout(5_000) { observed.receive() })
+
+        // Three real observations, the middle one repeating a value the stream already
+        // carried. All three must arrive: the analytics layer samples on TIME, and a
+        // conflated duplicate would silently delete a sample.
+        for (speed in listOf(8.0f, 0.0f, 8.0f)) {
+            withTimeout(5_000) {
+                env.hardware.injectPropertyValue(
+                    VehiclePropertyIds.PERF_VEHICLE_SPEED,
+                    AaosAreaIds.GLOBAL,
+                    speed,
+                )
+            }
+            assertEquals(NumberValue(speed.toDouble()), withTimeout(5_000) { observed.receive() })
+        }
+        assertEquals(NumberValue(8.0), env.adapter.getProperty("VEHICLE_SPEED"))
+        collector.cancel()
+    }
+
+    /**
+     * The powertrain reads the Sprint-30 analytics pass added must come off the adapter as
+     * the RAW VHAL types — gear as its integer code, not a name. Labelling a code is the
+     * presentation layer's job, and this is where a coercion would creep in.
+     */
+    @Test
+    fun `powertrain reads return the raw VHAL values including the gear code`() {
+        val env = Sprint3VehicleTestEnvironment()
+
+        assertEquals(NumberValue(800.0), env.adapter.getProperty("ENGINE_RPM"))
+        assertEquals(NumberValue(62.0), env.adapter.getProperty("FUEL_LEVEL"))
+        assertEquals(NumberValue(4.0), env.adapter.getProperty("GEAR_SELECTION"))
+        assertEquals(NumberValue(2.0), env.adapter.getProperty("IGNITION_STATE"))
+    }
+
+    /**
+     * A powertrain property the vehicle does NOT publish must be discovered as unsupported
+     * — never as a capability the dashboard then reads a zero from.
+     */
+    @Test
+    fun `a powertrain binding the vehicle does not expose is discovered as unsupported`() {
+        val withoutPowertrain = defaultFakeVhalConfigs()
+            .filterNot { it.propertyId == VehiclePropertyIds.ENGINE_RPM }
+        val env = Sprint3VehicleTestEnvironment(hardwareConfigs = withoutPowertrain)
+
+        val capabilities = env.adapter.getCapabilities().associateBy { it.id }
+        assertEquals(false, capabilities.getValue("ENGINE_RPM").supported)
+        assertEquals(true, capabilities.getValue("VEHICLE_SPEED").supported)
     }
 
     @Test

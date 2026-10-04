@@ -1,0 +1,209 @@
+package com.aurocopilot.agent.analytics
+
+import com.aurocopilot.domain.Language
+
+/**
+ * Per-register prose for the analytics narrator.
+ *
+ * The pattern is the one `TurnResponder.RegisterTexts` already uses in `:agent`: a plain data
+ * class per register, defaulted so every construction site keeps compiling. Urdu-script
+ * wording is AUTHORED, not transliterated — a machine-literal translation of an analytics
+ * sentence reads as machine-literal to a Urdu speaker, and this is the surface most likely to
+ * be read while driving.
+ *
+ * ## Every template takes its numbers as arguments
+ *
+ * No template contains a digit. A number in a reply has to arrive from a function parameter,
+ * which makes "the model invented this figure" structurally impossible here even before the
+ * narrator's own rule is considered: there is nowhere in this file to put one.
+ */
+data class AnalyticsRegisterTexts(
+    val en: RegisterTexts = RegisterTexts(),
+    val romanUr: RegisterTexts = RegisterTexts(
+        vehicleStatus = "{summary}. Yeh aapki car ka ab ka hal hai.",
+        liveValue = "{label} {value} hai{age}.",
+        noLiveMetrics = "Is gaari se abhi koi live signal nahi aa raha.",
+        noSuchMetric = "{label} is gaari mein available nahi hai.",
+        noValueYet = "{label} ka abhi koi parhne layak value nahi hai.",
+        noTrips = "Abhi tak koi mukammal safar record nahi hua.",
+        tripSummary = "Aapka {tripName} {clauses}.",
+        lastTripNoun = "pichla safar",
+        distance = "{value} km",
+        duration = "duration",
+        averageSpeed = "average speed {value} km/h",
+        maxSpeed = "maximum speed {value} km/h",
+        score = "driving score {value}",
+        noTripsInPeriod = "Is arse mein koi mukammal safar nahi hua.",
+        periodSummary = "Is arse mein aapne {clauses} kiya.",
+        tripsIdentical = "Dono safar qareeb qareeb ek jaise thay.",
+        onlyOneTrip = "Sirf ek safar record hua hai, is liye taqseela mumkin nahi.",
+        tripComparison = "Pichle safar ke muqable mein {clauses}.",
+        noTrend = "Abhi is signal ka kaafi data nahi hai.",
+        trendSummary = "{label} ka {window} mein min {min}{unit}, max {max}{unit}, average {avg}{unit}.",
+        noScore = "Abhi tak koi score wala safar nahi hai.",
+        scoreWithCoverage = "Aapka driving score {score} hai, {coverage}% tareekon par bana hai.",
+        noScoreToExplain = "Abhi kisi score ko samjhana ka data nahi hai.",
+        noComponentsToExplain = "Koi score wala component data ke saath nahi mila.",
+        scoreExplanation = "Score {score} tha; us par sab se zyada asar {clauses} ka tha.",
+        noEfficiency = "Is safar ka fuel ya bijli ka data abhi nahi hai.",
+        efficiencySummary = "Efficiency: {clauses}.",
+        noHealthData = "Gaari ke data ki koi report abhi nahi hai.",
+        healthSummary = "{clauses}. Yeh sirf data ki sehat hai, malfunction ki nahi.",
+        freshSignals = "{count} signals fresh hain",
+        staleSignals = "{count} purane hain",
+        componentPhrase = "{component} {score} tha",
+        deltaBetter = "{component} behtar hua ({change}{unit})",
+        deltaWorse = "{component} kharab hua ({change}{unit})",
+        deltaSame = "{component} taqreeban waisa hi tha",
+        durationMinutes = "{value} minute",
+        durationHoursMinutes = "{value} ghanta {minutes} minute",
+        durationSeconds = "{value} second",
+        coverageNote = "poora",
+        freshnessNote = ", {age} pehle",
+        listSeparator = ", ",
+        clauseSeparator = ", aur ",
+        // The trend window is prose, not a number the narrator supplies: leaving it on the
+        // English default would drop "30 minutes" into the middle of a Roman-Urdu sentence.
+        trendWindow = "30 minute",
+    ),
+    val urScript: RegisterTexts = RegisterTexts(
+        vehicleStatus = "{summary}۔ یہ آپ کی گاڑی کا موجودہ حال ہے۔",
+        liveValue = "{label} {value} ہے{age}۔",
+        noLiveMetrics = "اس گاڑی سے ابھی کوئی لائیو سگنل نہیں آ رہا۔",
+        noSuchMetric = "{label} اس گاڑی میں دستیاب نہیں ہے۔",
+        noValueYet = "{label} کا ابھی کوئی قابلِ اعتماد قدر نہیں ہے۔",
+        noTrips = "ابھی تک کوئی مکمل سفر ریکارڈ نہیں ہوا۔",
+        tripSummary = "آپ کا {tripName} {clauses}۔",
+        lastTripNoun = "پچھلا سفر",
+        distance = "{value} کلومیٹر",
+        duration = "دورانیہ",
+        averageSpeed = "اوسط رفتار {value} کلومیٹر فی گھنٹہ",
+        maxSpeed = "زیادہ سے زیادہ رفتار {value} کلومیٹر فی گھنٹہ",
+        score = "ڈرائیونگ اسکور {value}",
+        noTripsInPeriod = "اس عرصے میں کوئی مکمل سفر نہیں ہوا۔",
+        periodSummary = "اس عرصے میں آپ نے {clauses} کیا۔",
+        tripsIdentical = "دونوں سفر تقریباً ایک جیسے تھے۔",
+        onlyOneTrip = "صرف ایک سفر ریکارڈ ہوا ہے، اس لیے موازنہ ممکن نہیں۔",
+        tripComparison = "پچھلے سفر کے مقابلے میں {clauses}۔",
+        noTrend = "ابھی اس سگنل کا کافی ڈیٹا نہیں ہے۔",
+        trendSummary = "{label} کا {window} میں کم از کم {min}{unit}، زیادہ سے زیادہ {max}{unit}، اوسط {avg}{unit} ہے۔",
+        noScore = "ابھی تک کوئی اسکور والا سفر نہیں ہے۔",
+        scoreWithCoverage = "آپ کا ڈرائیونگ اسکور {score} ہے، {coverage}% اجزا پر بنایا گیا۔",
+        noScoreToExplain = "ابھی کسی اسکور کو سمجھانے کا ڈیٹا نہیں ہے۔",
+        noComponentsToExplain = "کوئی اسکور والا اجزا ڈیٹا کے ساتھ نہیں ملا۔",
+        scoreExplanation = "اسکور {score} تھا؛ اس پر سب سے زیادہ اثر {clauses} کا رہا۔",
+        noEfficiency = "اس سفر کا ایندھن یا بجلی کا ڈیٹا ابھی نہیں ہے۔",
+        efficiencySummary = "کارآمدی: {clauses}۔",
+        noHealthData = "گاڑی کے ڈیٹا کی کوئی رپورٹ ابھی نہیں ہے۔",
+        healthSummary = "{clauses}۔ یہ صرف ڈیٹا کی صحت ہے، خرابی کی تشخیص نہیں۔",
+        freshSignals = "{count} سگنل تازہ ہیں",
+        staleSignals = "{count} پرانے ہیں",
+        componentPhrase = "{component} {score} تھا",
+        deltaBetter = "{component} بہتر ہوا ({change}{unit})",
+        deltaWorse = "{component} خراب ہوا ({change}{unit})",
+        deltaSame = "{component} تقریباً ویسا ہی رہا",
+        durationMinutes = "{value} منٹ",
+        durationHoursMinutes = "{value} گھنٹے {minutes} منٹ",
+        durationSeconds = "{value} سیکنڈ",
+        coverageNote = "مکمل",
+        freshnessNote = "، {age} پہلے",
+        listSeparator = "، ",
+        clauseSeparator = "، اور ",
+        // Same rule as the Roman-Urdu table: the window phrase is authored, not inherited
+        // from the English default.
+        trendWindow = "30 منٹ",
+    ),
+) {
+
+    /** The register's table. UNKNOWN and MIXED resolve to Urdu script, which is the safer
+     *  default for a language the detector could not pin: an Urdu-script reply to a
+     *  mixed utterance is understandable, an English one is not. */
+    fun forRegister(language: Language): RegisterTexts = when (language) {
+        Language.EN -> en
+        Language.ROMAN_UR -> romanUr
+        Language.UR_SCRIPT, Language.MIXED -> urScript
+    }
+}
+
+/**
+ * One register's analytics prose.
+ *
+ * Every field is a template. `duration` is a PREFIX used before an already-rendered duration
+ * (the renderer owns the unit choice — minutes, hours+minutes, or seconds — so the phrasing
+ * stays correct in all three registers without three copies of the same arithmetic).
+ */
+data class RegisterTexts(
+    val vehicleStatus: String = "Right now: {summary}.",
+    val liveValue: String = "{label} is {value}{age}.",
+    val noLiveMetrics: String = "I don't have any live signals from this car yet.",
+    val noSuchMetric: String = "{label} isn't available on this vehicle.",
+    val noValueYet: String = "I don't have a reading for {label} yet.",
+    val noTrips: String = "I don't have any completed trips yet.",
+    val tripSummary: String = "Your {tripName} was {clauses}.",
+    val lastTripNoun: String = "last trip",
+    val distance: String = "{value} km",
+    val duration: String = "duration",
+    val averageSpeed: String = "average speed {value} km/h",
+    val maxSpeed: String = "top speed {value} km/h",
+    val score: String = "driving score {value}",
+    val noTripsInPeriod: String = "I don't have any completed trips in that period.",
+    val periodSummary: String = "In that period you covered {clauses}.",
+    val tripsIdentical: String = "Those two trips were about the same.",
+    val onlyOneTrip: String = "I only have one trip recorded, so I can't compare.",
+    val tripComparison: String = "Compared with your previous trip, {clauses}.",
+    val noTrend: String = "I don't have enough data for that signal yet.",
+    val trendSummary: String = "{label} over the last {window}: min {min}{unit}, max {max}{unit}, average {avg}{unit}.",
+    val noScore: String = "I don't have a scored trip yet.",
+    val scoreWithCoverage: String = "Your driving score is {score}, based on {coverage}% of the inputs.",
+    val noScoreToExplain: String = "I don't have enough data to explain a score yet.",
+    val noComponentsToExplain: String = "No scoreable component had data for that trip.",
+    val scoreExplanation: String = "Your score was {score}; the biggest effect came from {clauses}.",
+    val noEfficiency: String = "I don't have fuel-consumption data for that trip.",
+    val efficiencySummary: String = "Efficiency: {clauses}.",
+    val noHealthData: String = "I don't have a data-health report yet.",
+    val healthSummary: String = "{clauses}. That's data health, not a mechanical diagnosis.",
+    val freshSignals: String = "{count} signals fresh",
+    val staleSignals: String = "{count} stale",
+    val componentPhrase: String = "{component} at {score}",
+    val deltaBetter: String = "{component} improved by {change}{unit}",
+    val deltaWorse: String = "{component} got worse by {change}{unit}",
+    val deltaSame: String = "{component} stayed about the same",
+    val durationMinutes: String = "{value} min",
+    val durationHoursMinutes: String = "{value} h {minutes} min",
+    val durationSeconds: String = "{value} s",
+    val coverageNote: String = "full",
+    val freshnessNote: String = ", as of {age}",
+    val listSeparator: String = ", ",
+    val clauseSeparator: String = ", and ",
+    val trendWindow: String = "30 minutes",
+) {
+    /** Duration rendered in this register's own phrasing. */
+    fun durationText(seconds: Long): String = when {
+        seconds < 60 -> durationSeconds.replace("{value}", seconds.toString())
+        seconds < 3600 -> durationMinutes.replace(
+            "{value}",
+            (seconds / 60).toString(),
+        )
+        else -> durationHoursMinutes
+            .replace("{value}", (seconds / 3600).toString())
+            .replace("{minutes}", ((seconds % 3600) / 60).toString())
+    }
+}
+
+/**
+ * English names for the metrics a driver would ask about.
+ *
+ * Kept beside the register texts rather than in resources because these are REPLY content,
+ * not chrome: the same pattern the shell's `LabelSpec` split already draws (chrome in
+ * resources, prose in the responder).
+ */
+object MetricLabels {
+    const val VEHICLE_SPEED = "speed"
+    const val ENGINE_RPM = "engine speed"
+    const val FUEL_LEVEL = "fuel level"
+    const val GEAR_SELECTION = "selected gear"
+    const val IGNITION_STATE = "ignition state"
+    const val ODOMETER = "odometer"
+    const val AMBIENT_TEMP = "outside temperature"
+    const val COOLANT_TEMP = "coolant temperature"
+}

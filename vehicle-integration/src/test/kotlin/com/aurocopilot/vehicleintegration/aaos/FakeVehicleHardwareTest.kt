@@ -18,7 +18,17 @@ class FakeVehicleHardwareTest {
     private fun hardware(
         configs: List<FakeVhalProperty> = defaultFakeVhalConfigs(),
         values: Map<FakeVehicleHardware.AreaKey, Any> = defaultFakeVhalValues(),
-    ): FakeVehicleHardware = FakeVehicleHardware(configs, values, clockNanos = { clock.nanos() })
+    ): FakeVehicleHardware = FakeVehicleHardware(
+        configs,
+        // Seed values for properties a narrowed config set does not expose are dropped by
+        // the fake itself, but a caller passing a filtered pair should not have to repeat
+        // that: mirror Sprint3VehicleTestEnvironment so a "smaller vehicle" scenario states
+        // only the configs it removed.
+        values.filterKeys { key ->
+            configs.any { it.propertyId == key.propertyId && it.areaId == key.areaId }
+        },
+        clockNanos = { clock.nanos() },
+    )
 
     private val tempKey =
         FakeVehicleHardware.AreaKey(VehiclePropertyIds.HVAC_TEMPERATURE_SET, AaosAreaIds.SEAT_ROW_1_LEFT)
@@ -46,8 +56,10 @@ class FakeVehicleHardwareTest {
     @Test
     fun `unconfigured property reads as NOT_SUPPORTED (capability absent scripting)`() {
         val vhal = hardware(
-            configs = defaultFakeVhalConfigs().dropLast(1),
-            values = defaultFakeVhalValues().filterKeys { it.propertyId != VehiclePropertyIds.PERF_VEHICLE_SPEED },
+            // Named by property id, not by position: a positional dropLast would silently
+            // unconfigure whatever binding was appended last.
+            configs = defaultFakeVhalConfigs()
+                .filterNot { it.propertyId == VehiclePropertyIds.PERF_VEHICLE_SPEED },
         )
         val error = assertFailsWith<FakeVhalException> {
             vhal.read(speedKey.propertyId, speedKey.areaId)

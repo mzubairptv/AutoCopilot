@@ -59,6 +59,66 @@ fun displayUnit(sourceUnit: String?): String? = when (sourceUnit) {
 const val MPS_TO_KPH: Double = 3.6
 
 /**
+ * The unit a metric bound to an ENUM-CODED vehicle property carries. A code is not a
+ * quantity: it is never charted, averaged or given a trend arrow, only labelled.
+ */
+const val ENUM_CODE_UNIT: String = "code"
+
+/**
+ * Closed decode table for AAOS `GEAR_SELECTION` (AOSP `VehicleGear`), which travels the VHAL
+ * as an integer code.
+ *
+ * Reconciles the sources rather than copying one: AndroidAutomotive's `gearList` MISSES
+ * 32 (FIRST) and mislabels nothing else, and aaos-monitor coerces every unknown to Drive.
+ * Both are wrong in the same way — a code that is not in the table must not become a gear.
+ * The values are AOSP's, and the six the AAOS Play-Store image actually publishes
+ * (`supportedEnumValues: [2, 4, 8, 16, 32, 64]`) are all covered, as is the rest of the
+ * platform range so a real vehicle's higher gears decode instead of going blank.
+ *
+ * Lookup returns null for anything else — the caller renders "unrecognised code N". That is
+ * the whole point: an open enum here would be a fabrication wearing a label.
+ */
+object GearLabels {
+
+    /** AOSP `VehicleGear` codes. */
+    const val NEUTRAL: Long = 2
+    const val REVERSE: Long = 4
+    const val PARK: Long = 8
+    const val DRIVE: Long = 16
+    const val FIRST: Long = 32
+    const val SECOND: Long = 64
+    const val THIRD: Long = 128
+    const val FOURTH: Long = 256
+    const val FIFTH: Long = 512
+    const val SIXTH: Long = 1024
+    const val SEVENTH: Long = 2048
+    const val EIGHTH: Long = 4096
+    const val NINTH: Long = 8192
+
+    private val LABELS: Map<Long, String> = mapOf(
+        NEUTRAL to "N",
+        REVERSE to "R",
+        PARK to "P",
+        DRIVE to "D",
+        FIRST to "1st",
+        SECOND to "2nd",
+        THIRD to "3rd",
+        FOURTH to "4th",
+        FIFTH to "5th",
+        SIXTH to "6th",
+        SEVENTH to "7th",
+        EIGHTH to "8th",
+        NINTH to "9th",
+    )
+
+    /** Every code this table knows — the completeness test asserts against exactly this set. */
+    val knownCodes: Set<Long> get() = LABELS.keys
+
+    /** The label for [code], or null when the code is not a gear this platform knows. */
+    fun labelFor(code: Double): String? = LABELS[code.toLong()]
+}
+
+/**
  * Display rounding: integral data types print whole numbers; floats keep one decimal, or
  * two below 1 (small units) and none at/above 100 (kilometre-scale values). Deterministic
  * and locale-independent (dot decimal separator) — the vehicle surface is not a document.
@@ -140,8 +200,17 @@ fun scoreBand(score: Double): ScoreBand = when {
     else -> ScoreBand.POOR
 }
 
-/** Metrics whose numeric history is worth a sparkline (vehicle-sourced numeric metrics). */
+/**
+ * Metrics whose numeric history is worth a sparkline (vehicle-sourced numeric metrics).
+ *
+ * An ENUM-CODED metric is INT but is NOT a quantity: charting gear selection would draw a
+ * meaningless slope between codes, so it is excluded here rather than in the chart itself.
+ */
 fun chartableMetrics(descriptors: List<MetricDescriptor>): List<MetricDescriptor> =
     descriptors.filter {
-        it.dataType == MetricDataType.FLOAT || it.dataType == MetricDataType.INT
+        (it.dataType == MetricDataType.FLOAT || it.dataType == MetricDataType.INT) &&
+            it.unit != ENUM_CODE_UNIT
     }
+
+/** Whether a trend arrow means anything for this metric (never for an enum-coded signal). */
+fun isQuantifiable(descriptor: MetricDescriptor): Boolean = descriptor.unit != ENUM_CODE_UNIT

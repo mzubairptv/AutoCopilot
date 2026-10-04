@@ -1,6 +1,8 @@
 package com.aurocopilot.ui.analytics
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +47,13 @@ fun DrivingModeLayout(
 ) {
     val lock = drivingSurfaceLockFor(drivingMode)
     Column(
-        modifier = modifier.fillMaxWidth(),
+        // Sprint 30 device pass: the dashboard is taller than any single screen — the
+        // overview, metrics, trips, charts, insights and health sections stacked well past
+        // the automotive 792dp window, and with no scrollable container in the tree the
+        // lower sections were simply unreachable (measured on emulator-5554, 2026-10-03).
+        // The scroll lives HERE, on the wrapper every dashboard section renders inside, so
+        // a section added later cannot reintroduce the defect.
+        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (!lock.textInput) {

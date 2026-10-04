@@ -234,6 +234,7 @@ private fun trendFor(
     descriptor: MetricDescriptor,
     aggregate: MetricAggregates?,
 ): TrendDirection? {
+    if (!isQuantifiable(descriptor)) return null
     val success = reading as? MetricValue.Success ?: return null
     val number = success.value as? Value.NumberValue ?: return null
     return displayTrend(displayNumber(number.v, descriptor.unit).value, aggregate)

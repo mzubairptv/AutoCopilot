@@ -4,7 +4,8 @@ A complete agent setup for the AAOS AI platform: eight subagents (three core + f
 port agents), eight knowledge skills, a `/sprint` command, and the frozen architecture docs they
 all work from. Installed for
 **four hosts** — Claude Code (`.claude/`), Cursor (`.cursor/`), ZCode (`.zcode/`), and Verdent
-(`.verdent/`).
+(`.verdent/`) — plus a knowledge-only mirror for Codebuff/Freebuff under `.agents/skills/`
+(see `docs/FREEBUFF_SETUP.md`).
 
 ## What's installed
 
@@ -23,7 +24,8 @@ all work from. Installed for
 | `AGENTS.md` | repo root | The same, host-neutral — read by ZCode, Cursor, Codex, and Verdent, none of which read `CLAUDE.md`. |
 | `GETTING_STARTED.md` | repo root | Human onboarding playbook: the sprint ladder, UI tools, step-by-step Android Studio setup, and the first prompts to GLM. |
 | `docs/architecture/` | `docs/` | The 11 frozen phase docs — the single source of truth. |
-| `docs/adr/` | `docs/` | `ADR_INDEX.md` plus post-freeze ADR-015/016/017. |
+| `docs/adr/` | `docs/` | `ADR_INDEX.md` plus the post-freeze ADRs (ADR-015 onward; the index is the living record). |
+| `docs/FEATURES.md` | `docs/` | The feature inventory: every feature area, its module, its entry point, and where its tests live — for humans and agents orienting in the codebase. |
 | `docs/AGENT_SETUP_PARITY.md` | `docs/` | What maps to what across the four hosts, what differs, and why. |
 | `tools/verify-setup.sh` | `tools/` | Checks that doc paths resolve, frontmatter parses, and the hosts stay in parity. |
 
@@ -59,6 +61,11 @@ none of them can read another's config:
 | Skills | `.claude/skills/<n>/SKILL.md` | `.cursor/skills/<n>/SKILL.md` | `.zcode/skills/<n>/SKILL.md` | `.verdent/skills/<n>/SKILL.md` |
 | `/sprint` | `.claude/commands/sprint.md` | `.cursor/skills/sprint/` (`disable-model-invocation: true`) | `.zcode/commands/sprint.md` | `.verdent/skills/sprint/` (`disable-model-invocation: true`) |
 | Read-only guardian | tool list omits `Write`/`Edit` | `readonly: true` (Cursor has no `tools` field) | `tools` list omits `Write`/`Edit` | role prose (no `tools` field) |
+
+Codebuff/Freebuff is a **knowledge-skill-only host**: its runtime loads the same 8 skills from
+`.agents/skills/` (byte-identical to `.claude/skills/`, enforced by `verify-setup.sh`) and reads
+`AGENTS.md` as its entry point, but it has no agent/command schema — the three-role workflow runs
+as three clearly-labelled passes instead (`docs/FREEBUFF_SETUP.md`).
 
 `.claude/` is canonical. Edit it first, mirror second, then run:
 

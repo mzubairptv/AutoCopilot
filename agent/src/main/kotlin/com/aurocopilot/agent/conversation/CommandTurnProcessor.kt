@@ -12,6 +12,7 @@ import com.aurocopilot.domain.CommandAction
 import com.aurocopilot.domain.Intent
 import com.aurocopilot.domain.IntentState
 import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.ResponseMode
 import com.aurocopilot.domain.Value
 import com.aurocopilot.safety.SecurityAuditLog
 import com.aurocopilot.safety.SecurityEvent
@@ -130,6 +131,38 @@ class CommandTurnProcessor(
      * is presentation, and it can never alter the turn's outcome.
      */
     private val decodeProgress: ((turnId: UUID, partial: PartialToken) -> Unit)? = null,
+    /**
+     * The analytics turn leg (ADR-070 ACR-A/ACR-E pathway): a deterministic,
+     * analytics-shaped answer for the utterance, or null when this turn is not an analytics
+     * question.
+     *
+     * ## Where it sits and WHY it sits before the model
+     *
+     * It runs first, on the normalized utterance, for three reasons that are all
+     * architectural rather than convenience:
+     *
+     *  1. **The catalog is frozen.** Analytics data is CONTEXT under ADR-070's ACR-A and
+     *     ACR-E ("additive, schema-versioned context fields — never tools"), so there is no
+     *     ninth tool for the model to select. Selection therefore has to be deterministic,
+     *     and a deterministic leg that runs after the model could only ever be second
+     *     guessing it.
+     *  2. **No number may come from the model.** Every figure in an [AnalyticsTurnAnswer]
+     *     originates in recorded telemetry or the deterministic analytics engine. Running
+     *     the leg first makes that structural: the model is never asked for a number at all.
+     *  3. **A vehicle-control turn must never be shadowed.** The leg's matcher short-circuits
+     *     to null on its control vocabulary, so a "set the temperature" turn is untouched and
+     *     still reaches the frozen catalog exactly as before.
+     *
+     * Null (the default at every construction site) = analytics is not bound, and this
+     * processor behaves byte-for-byte as it did before the leg existed.
+     *
+     * Fail-closed on a leg fault: a thrown leg is audited (§23
+     * UNEXPECTED_GRAPH_TERMINATION) and the turn FALLS THROUGH to the ordinary
+     * model → tool chain. Analytics is read-only and advisory, so degrading to the
+     * pre-existing chain is the safe outcome; swallowing the fault silently is not, which
+     * is why the audit event is not optional here.
+     */
+    private val analytics: AnalyticsTurnLeg? = null,
 ) {
 
     /** Opens a fresh conversation session for a text interaction. */
@@ -242,6 +275,39 @@ class CommandTurnProcessor(
         }
     }
 
+    /**
+     * The analytics leg's answer for this turn, or null to hand the turn to the ordinary
+     * chain. Three outcomes, all deliberate:
+     *
+     *  - no leg bound → null (no behaviour change at all);
+     *  - leg declines the utterance → null (it is not an analytics question);
+     *  - leg threw → audited and null, so a read-only advisory fault can never take the
+     *    driver down a different path than the one that existed before the leg.
+     */
+    private fun analyticsAnswerFor(
+        normalized: String,
+        language: Language?,
+        turnId: UUID,
+    ): AnalyticsTurnAnswer? {
+        val leg = analytics ?: return null
+        return try {
+            leg.answer(normalized, language)
+        } catch (_: RuntimeException) {
+            // §23 (ADR-021 D2): the leg is a pipeline component, so a fault in it is a
+            // pipeline fault. correlationId is the turnId the caller already owns — the
+            // event carries no free text, so the utterance is never logged (§22).
+            audit?.record(
+                SecurityEvent.of(
+                    type = SecurityEventType.UNEXPECTED_GRAPH_TERMINATION,
+                    occurredAt = Instant.now(),
+                    correlationId = turnId,
+                    errorType = null,
+                )
+            )
+            null
+        }
+    }
+
     /** The shared turn spine (assemble → model → decode/validate → route), try/caught. */
     private fun runTurn(
         sessionId: UUID,
@@ -250,6 +316,22 @@ class CommandTurnProcessor(
         language: Language?,
     ): CommandTurnOutcome {
         return try {
+            // The analytics leg runs BEFORE context assembly and the model: it is a
+            // deterministic read-only answer, and a turn it owns never becomes a model
+            // request at all.
+            analyticsAnswerFor(normalized, language, turn.turnId)?.let { answer ->
+                conversationManager.completeTurn(turn.turnId)
+                return CommandTurnOutcome(
+                    turnId = turn.turnId,
+                    response = TurnResponse(
+                        text = answer.text,
+                        language = answer.language,
+                        mode = ResponseMode.CONFIRM_RESULT,
+                    ),
+                    result = null,
+                    analytics = answer,
+                )
+            }
             val pack = assembler.assemble(sessionId, turn.turnId, normalized)
             val intent = if (decodeProgress != null) {
                 // Streaming leg (rung 26, ADR-042 D4): block on the streamed turn, mirror
@@ -519,6 +601,13 @@ data class CommandTurnOutcome(
      * deterministic summary of what awaits confirmation. Null on every other arm.
      */
     val pendingConfirmation: PendingConfirmation? = null,
+    /**
+     * Non-null when the analytics leg answered this turn. Carries the STRUCTURED fact
+     * ledger behind the reply, so a surface (dashboard, voice, a test, a guardian) can read
+     * which figure was observed, which was calculated, and which was unavailable — not just
+     * the prose. Null on every other arm.
+     */
+    val analytics: AnalyticsTurnAnswer? = null,
 )
 
 /**

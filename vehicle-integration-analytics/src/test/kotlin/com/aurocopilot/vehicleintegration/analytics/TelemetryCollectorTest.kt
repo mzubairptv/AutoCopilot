@@ -4,25 +4,32 @@ import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
 import com.aurocopilot.domain.ErrorLayer
 import com.aurocopilot.domain.ErrorType
 import com.aurocopilot.domain.Value
+import com.aurocopilot.domain.VehicleAdapterException
 import com.aurocopilot.domain.VehicleError
 import com.aurocopilot.domain.analytics.MetricCategory
 import com.aurocopilot.domain.analytics.MetricDataType
 import com.aurocopilot.domain.analytics.MetricDescriptor
+import com.aurocopilot.domain.analytics.MetricIds
 import com.aurocopilot.domain.analytics.MetricSource
 import com.aurocopilot.domain.analytics.MetricValue
 import com.aurocopilot.domain.analytics.VehicleDataProvider
+import com.aurocopilot.domain.analytics.VehicleRepositoryConfig
 import com.aurocopilot.vehicleintegration.MockVehicleAdapter
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -54,6 +61,7 @@ class TelemetryCollectorTest {
     private class FakeProvider(
         private val descriptors: List<MetricDescriptor>,
         private val streams: Map<String, Flow<MetricValue>>,
+        private val subscribeFailures: Map<String, VehicleAdapterException> = emptyMap(),
     ) : VehicleDataProvider {
         override val providerId: String = "fake-provider"
         override fun getAvailableMetrics(): List<MetricDescriptor> = descriptors
@@ -61,8 +69,72 @@ class TelemetryCollectorTest {
             MetricValue.Unavailable("not read in this test", Instant.EPOCH)
         override fun readMetrics(metricIds: Set<String>): Map<String, MetricValue> =
             metricIds.associateWith { readMetric(it) }
-        override fun subscribeToMetric(metricId: String): Flow<MetricValue> =
-            streams[metricId] ?: emptyFlow()
+        override fun subscribeToMetric(metricId: String): Flow<MetricValue> {
+            // Establishing a subscription can throw BEFORE a flow exists — the shape the
+            // AAOS emulator produced for a property whose published type contradicts the
+            // binding (emulator crash log, 2026-10-03).
+            subscribeFailures[metricId]?.let { throw it }
+            return streams[metricId] ?: emptyFlow()
+        }
+    }
+
+    /**
+     * The crash this pins (AAOS emulator-5554, 2026-10-03, real crash log): establishing a
+     * subscription THREW inside the collector's `launch`, the exception escaped to the
+     * platform's uncaught-exception handler, and the whole app died three seconds after
+     * launch — over one metric the vehicle could not supply. A `SupervisorJob` does not
+     * help: an unhandled `launch` failure is still reported as uncaught.
+     *
+     * It must be a value on the repository's error channel instead, and the OTHER metrics
+     * must keep working.
+     */
+    @Test
+    fun `a subscription that fails to start is recorded as an error, not a crash`() = runBlocking {
+        val validationFailure = VehicleAdapterException(
+            VehicleError(
+                schemaVersion = CURRENT_SCHEMA_VERSION,
+                errorId = errorId,
+                type = ErrorType.VALIDATION_ERROR,
+                internalDetail = "Invalid property type. Expected: class java.lang.Float, " +
+                    "but was: class java.lang.Integer",
+                userTemplateKey = "error.vehicle.validation_error",
+                correlationId = null,
+                layer = ErrorLayer.L8,
+                timestamp = t0,
+            ),
+        )
+        val provider = FakeProvider(
+            descriptors = listOf(descriptor("BROKEN_METRIC"), descriptor(MetricIds.VEHICLE_SPEED)),
+            streams = mapOf(
+                MetricIds.VEHICLE_SPEED to flowOf(
+                    MetricValue.Success(Value.NumberValue(12.0), t0),
+                ),
+            ),
+            subscribeFailures = mapOf("BROKEN_METRIC" to validationFailure),
+        )
+        val repository = InMemoryVehicleRepository(clock = { t0 })
+        val collector = TelemetryCollector(
+            provider = provider,
+            repository = repository,
+            scope = CoroutineScope(Dispatchers.Default),
+            // The error is stamped with the collector's clock, so the test window must be
+            // taken from the same deterministic source.
+            clock = { t0 },
+        )
+
+        collector.start()
+        kotlinx.coroutines.delay(300)
+        collector.stop()
+
+        // The adapter's OWN typed error is preserved — a type failure stays a validation
+        // failure rather than being flattened into a generic vehicle error.
+        val errors = repository.getErrors("BROKEN_METRIC", t0, t0.plusSeconds(60))
+        assertEquals(1, errors.size)
+        assertEquals(ErrorType.VALIDATION_ERROR, errors.single().error.type)
+        assertNull(repository.getLatest("BROKEN_METRIC"), "a failed subscribe records no value")
+
+        // The healthy metric is unaffected: one unreadable signal must not blind the rest.
+        assertEquals(12.0, (repository.getLatest(MetricIds.VEHICLE_SPEED)!!.value as Value.NumberValue).v)
     }
 
     @Test
@@ -126,5 +198,65 @@ class TelemetryCollectorTest {
         assertNull(repository.getLatest("TEST_METRIC"))
         assertNull(repository.getLatestOrError("TEST_METRIC"))
         assertTrue(repository.getErrors("TEST_METRIC", t0, t0.plusSeconds(1)).isEmpty())
+    }
+
+    /**
+     * The clock tick (AAOS emulator-5554, 2026-10-03): a change-driven property stream
+     * delivers NOTHING while the car is parked, so the collector ticks the repository on a
+     * timer and the wall-clock trip rules can be evaluated. This drives the whole loop —
+     * collector, repository and its trip machine — through the one shape a real stationary
+     * vehicle produces: a movement sample, a stop sample, then silence.
+     *
+     * It also pins the OTHER half of the rule: a tick is never a sample. The speed metric's
+     * history must hold exactly the two values the vehicle actually reported.
+     */
+    @Test(timeout = 30_000)
+    fun `a stationary hold ends the trip through clock ticks alone`() = runBlocking {
+        val moved = Instant.now()
+        val stopped = moved.plusMillis(200)
+        val provider = FakeProvider(
+            descriptors = listOf(descriptor(MetricIds.VEHICLE_SPEED)),
+            streams = mapOf(
+                MetricIds.VEHICLE_SPEED to flowOf(
+                    MetricValue.Success(Value.NumberValue(5.0), moved),
+                    // The car stops and the stream goes silent for good.
+                    MetricValue.Success(Value.NumberValue(0.0), stopped),
+                ),
+            ),
+        )
+        val repository = InMemoryVehicleRepository(
+            config = VehicleRepositoryConfig(
+                endHoldDuration = Duration.ofSeconds(1),
+                minTripDuration = Duration.ZERO,
+            ),
+            clock = { Instant.now() },
+        )
+        val collector = TelemetryCollector(
+            provider = provider,
+            repository = repository,
+            scope = CoroutineScope(Dispatchers.Default),
+            tickIntervalMs = 100,
+            clock = { Instant.now() },
+        )
+
+        collector.start()
+        val completed = withTimeoutOrNull(10_000) {
+            while (repository.getCurrentTrip() != null) delay(50)
+            repository.getTrips(Instant.EPOCH, Instant.now()).firstOrNull()
+        }
+        collector.stop()
+
+        assertNotNull(completed, "the hold must resolve the trip from clock ticks alone")
+        // The end time is the last MOVEMENT moment (the 5.0 sample), not the stop sample and
+        // not the moment the hold elapsed — a parked car must not lengthen its own trip.
+        assertEquals(moved, completed.endTime)
+
+        // The tick manufactured nothing: history holds only the two reported readings.
+        val history = repository.getHistory(MetricIds.VEHICLE_SPEED, Instant.EPOCH, Instant.now())
+        assertEquals(
+            listOf(0.0, 5.0),
+            history.map { (it.value as Value.NumberValue).v },
+            "a clock tick must never enter the metric's history",
+        )
     }
 }

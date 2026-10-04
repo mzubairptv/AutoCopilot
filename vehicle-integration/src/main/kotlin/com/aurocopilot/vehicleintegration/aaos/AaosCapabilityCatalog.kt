@@ -141,6 +141,84 @@ class AaosCapabilityCatalog(val bindings: List<Binding>) {
                     unit = null,
                     source = CapabilitySource.SYSTEM,
                 ),
+                // ---- powertrain reads (Sprint-30 analytics device pass, 2026-10-03) ----
+                //
+                // Added because the analytics dashboard discovered exactly ONE vehicle-backed
+                // metric on the AAOS image — speed — while the same image publishes engine RPM,
+                // fuel level, gear selection and ignition state. Discovery is the catalog's
+                // whole point (freeze principle 2): a signal the platform knows how to read but
+                // has no binding for is indistinguishable from a signal the vehicle lacks.
+                // These are READ-ONLY, DANGEROUS-tier powertrain properties; a binding whose
+                // permission the install does not hold is still discovered as supported=false
+                // (CarService filters its property list per caller), so adding a binding can
+                // never manufacture a reading this vehicle will not give.
+                //
+                // These are telemetry bindings, NOT tool catalog entries (ADR-008 untouched):
+                // the MVP catalog stays frozen at eight tools.
+                Binding(
+                    capabilityId = "ENGINE_RPM",
+                    category = "POWERTRAIN",
+                    propertyId = VehiclePropertyIds.ENGINE_RPM,
+                    areaId = AaosAreaIds.GLOBAL,
+                    readable = true,
+                    writable = false,
+                    protectionLevel = ProtectionLevel.DANGEROUS,
+                    safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
+                    // INT, not FLOAT, and this is a MEASURED transcription rather than a guess:
+                    // the verification image publishes property 289408000 as an INT32 and
+                    // CarService rejects a Float handle on it ("Expected: class
+                    // java.lang.Float, but was: class java.lang.Integer" — AAOS crash log,
+                    // 2026-10-03). A binding that contradicts the image is not read a
+                    // wrong number; it fails closed. If a vehicle publishes RPM as a float,
+                    // the same failure-closed path applies and the metric says unavailable.
+                    dataType = CapabilityDataType.INT,
+                    unit = null,
+                    source = CapabilitySource.SYSTEM,
+                ),
+                Binding(
+                    capabilityId = "FUEL_LEVEL",
+                    category = "POWERTRAIN",
+                    propertyId = VehiclePropertyIds.FUEL_LEVEL,
+                    areaId = AaosAreaIds.GLOBAL,
+                    readable = true,
+                    writable = false,
+                    protectionLevel = ProtectionLevel.DANGEROUS,
+                    safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
+                    // Same measured rule as ENGINE_RPM: this image publishes FUEL_LEVEL as an
+                    // integer percentage, not a float.
+                    dataType = CapabilityDataType.INT,
+                    unit = null,
+                    source = CapabilitySource.SYSTEM,
+                ),
+                Binding(
+                    capabilityId = "GEAR_SELECTION",
+                    category = "POWERTRAIN",
+                    propertyId = VehiclePropertyIds.GEAR_SELECTION,
+                    areaId = AaosAreaIds.GLOBAL,
+                    readable = true,
+                    writable = false,
+                    protectionLevel = ProtectionLevel.DANGEROUS,
+                    safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
+                    // The VHAL carries the gear as an INTEGER enum code; labelling it belongs
+                    // to the presentation layer, which is the only place a code may become a
+                    // name (and which must show an unrecognised code as unrecognised).
+                    dataType = CapabilityDataType.INT,
+                    unit = null,
+                    source = CapabilitySource.SYSTEM,
+                ),
+                Binding(
+                    capabilityId = "IGNITION_STATE",
+                    category = "POWERTRAIN",
+                    propertyId = VehiclePropertyIds.IGNITION_STATE,
+                    areaId = AaosAreaIds.GLOBAL,
+                    readable = true,
+                    writable = false,
+                    protectionLevel = ProtectionLevel.DANGEROUS,
+                    safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
+                    dataType = CapabilityDataType.INT,
+                    unit = null,
+                    source = CapabilitySource.SYSTEM,
+                ),
             ),
         )
     }

@@ -106,6 +106,7 @@ class CommandTurnProcessorTest {
         caps: List<VehicleCapability> = capabilities,
         model: LocalModelProvider? = null,
         decodeProgress: ((turnId: UUID, partial: PartialToken) -> Unit)? = null,
+        analytics: AnalyticsTurnLeg? = null,
     ): Harness {
         val adapter = MapVehicleAdapter(caps, ids = ::nextId, clock = clock)
         val audit = InMemoryBoundedAuditLog(capacity = 64)
@@ -145,6 +146,7 @@ class CommandTurnProcessorTest {
             groupRead = groupRead,
             audit = audit,
             decodeProgress = decodeProgress,
+            analytics = analytics,
         )
         return Harness(adapter, manager, processor, audit)
     }
@@ -444,6 +446,132 @@ class CommandTurnProcessorTest {
             h.manager.turn(assertNotNull(seenTurnId))!!.isCompleted,
             "an abandoned turn still closes its lifecycle (no open §10 turn leaks)",
         )
+    }
+
+    // ------------------------------- the analytics turn leg (ADR-070 ACR-A/ACR-E)
+
+    /**
+     * A leg that owns exactly one utterance and hands back a fixed answer. Deliberately a
+     * dumb stub: what is under test is the SPINE's handling of the seam (does it run
+     * first, does it bypass the model, does a fault degrade safely), not the narrator —
+     * that has its own suite in `:agent-analytics`.
+     */
+    private class StubAnalyticsLeg(
+        private val owns: Set<String>,
+        private val answer: AnalyticsTurnAnswer? = null,
+        private val fault: RuntimeException? = null,
+    ) : AnalyticsTurnLeg {
+        var calls = 0
+
+        override fun answer(utterance: String, language: Language?): AnalyticsTurnAnswer? {
+            calls++
+            fault?.let { throw it }
+            if (utterance.lowercase() !in owns) return null
+            return answer ?: AnalyticsTurnAnswer(
+                text = "Your last trip was 18.4 km.",
+                queryKind = "LAST_TRIP",
+                grounded = true,
+                facts = listOf(
+                    AnalyticsFact("trip.distanceKm", AnalyticsValue.Number(18.4), "km", AnalyticsFactProvenance.HISTORICAL),
+                ),
+                language = language ?: Language.EN,
+            )
+        }
+    }
+
+    @Test
+    fun `an analytics turn is answered by the leg without ever reaching the model`() {
+        val leg = StubAnalyticsLeg(owns = setOf("how was my last trip"))
+        val h = harness(script, analytics = leg)
+        val session = h.processor.openSession()
+
+        // The scripted model has NO entry for this utterance: if the leg did not claim it
+        // first, the turn would decode to the not-understood family and this would fail.
+        val outcome = h.processor.process(session, "how was my last trip", Language.EN)
+
+        assertEquals(1, leg.calls)
+        val answer = assertNotNull(outcome.analytics)
+        assertEquals("LAST_TRIP", answer.queryKind)
+        assertNull(outcome.result, "an analytics read runs no vehicle command")
+        assertNull(outcome.groupRead, "and no frozen read tool either")
+        assertEquals(answer.text, outcome.response.text)
+        assertEquals(Language.EN, outcome.response.language)
+        assertEquals(ResponseMode.CONFIRM_RESULT, outcome.response.mode)
+        assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted, "the turn lifecycle still closes")
+    }
+
+    @Test
+    fun `the structured fact ledger rides the outcome, not just the prose`() {
+        val h = harness(script, analytics = StubAnalyticsLeg(owns = setOf("how was my last trip")))
+        val outcome = h.processor.process(h.processor.openSession(), "how was my last trip", Language.EN)
+
+        val fact = assertNotNull(assertNotNull(outcome.analytics).facts.singleOrNull())
+        assertEquals("trip.distanceKm", fact.key)
+        assertEquals(AnalyticsFactProvenance.HISTORICAL, fact.provenance)
+        assertEquals("km", fact.unit)
+    }
+
+    @Test
+    fun `the reply keeps the register the leg answered in`() {
+        val h = harness(script, analytics = StubAnalyticsLeg(owns = setOf("meri last trip kaisi thi")))
+        val outcome = h.processor.process(h.processor.openSession(), "meri last trip kaisi thi", Language.ROMAN_UR)
+
+        assertEquals(Language.ROMAN_UR, assertNotNull(outcome.analytics).language)
+        assertEquals(Language.ROMAN_UR, outcome.response.language)
+    }
+
+    @Test
+    fun `a vehicle-control turn still reaches the frozen catalog with a leg bound`() {
+        // The leg DECLINES (owns = nothing): a control utterance is the one thing the real
+        // leg's guard refuses, and this stub has no vocabulary of its own. What the spine
+        // must guarantee is that a declining leg changes nothing about control traffic.
+        val leg = StubAnalyticsLeg(owns = emptySet())
+        val h = harness(script, analytics = leg)
+        val outcome = h.processor.process(h.processor.openSession(), "set the temperature to 22", Language.EN)
+
+        assertNull(outcome.analytics, "a control turn must not be answered as analytics")
+        assertIs<CommandResult.Verified>(outcome.result)
+        assertTrue(licensesSuccessClaim(outcome.result.record))
+        assertEquals(1, leg.calls, "the leg is consulted, then declines")
+    }
+
+    @Test
+    fun `an utterance the leg declines runs the ordinary chain unchanged`() {
+        val h = harness(script, analytics = StubAnalyticsLeg(owns = emptySet()))
+        val outcome = h.processor.process(h.processor.openSession(), "what is the hvac state", Language.EN)
+
+        assertNull(outcome.analytics)
+        assertNotNull(outcome.groupRead, "the frozen read path still runs")
+        assertTrue(outcome.response.text.contains("hvac temperature control"), outcome.response.text)
+    }
+
+    @Test
+    fun `a leg fault is audited and the turn degrades to the ordinary chain`() {
+        val h = harness(
+            script,
+            analytics = StubAnalyticsLeg(owns = emptySet(), fault = IllegalStateException("repository gone")),
+        )
+        val outcome = h.processor.process(h.processor.openSession(), "what is the hvac state", Language.EN)
+
+        assertTrue(
+            h.audit.events().any { it.type == SecurityEventType.UNEXPECTED_GRAPH_TERMINATION },
+            "a pipeline-component fault must be audited, not silently swallowed",
+        )
+        assertTrue(
+            h.audit.events().all { it.correlationId == outcome.turnId },
+            "the audit event carries the turn id as its correlation (§22: no user text)",
+        )
+        assertNull(outcome.analytics)
+        assertTrue(outcome.response.text.contains("hvac temperature control"), outcome.response.text)
+        assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted)
+    }
+
+    @Test
+    fun `with no leg bound the processor behaves exactly as before`() {
+        val h = harness(script, analytics = null)
+        val outcome = h.processor.process(h.processor.openSession(), "what is the hvac state", Language.EN)
+        assertNull(outcome.analytics)
+        assertTrue(outcome.response.text.contains("hvac temperature control"), outcome.response.text)
     }
 }
 

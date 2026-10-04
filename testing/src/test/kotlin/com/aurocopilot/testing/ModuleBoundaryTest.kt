@@ -88,7 +88,11 @@ class ModuleBoundaryTest {
         // and passed the gate. It is scanned here (and holds no android.car dependency at
         // all: the CarService binding goes through `:vehicle-integration`'s factory, which
         // returns the :domain VehicleAdapter port).
-        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "voice", "safety", "aaos-shell")
+        val modules = listOf(
+            "domain", "tooling", "testing", "agent", "memory", "rag", "voice", "safety",
+            "aaos-shell", "domain-analytics", "agent-analytics", "ui-analytics",
+            "vehicle-integration-analytics",
+        )
         val offenses = modules.flatMap { module ->
             offending(mainSources(module), Regex("""^\s*import\s+android\.car"""))
                 .map { "$module: $it" }
@@ -114,7 +118,11 @@ class ModuleBoundaryTest {
     @Test
     fun `carStubs exist only in vehicle-integration and are wired by no other module (ADR-010, Sprint 3)`() {
         // 1. No module build script other than :vehicle-integration's may reference carStubs.
-        val modules = listOf("domain", "tooling", "testing", "agent", "memory", "rag", "voice", "safety", "vehicle-integration", "aaos-shell")
+        val modules = listOf(
+            "domain", "tooling", "testing", "agent", "memory", "rag", "voice", "safety",
+            "vehicle-integration", "aaos-shell", "domain-analytics", "agent-analytics",
+            "ui-analytics", "vehicle-integration-analytics",
+        )
         val buildScriptOffenses = modules.filter { it != "vehicle-integration" }
             .map { repoRoot.resolve(it).resolve("build.gradle.kts") }
             .filter { Files.exists(it) }
@@ -468,7 +476,10 @@ class ModuleBoundaryTest {
      */
     @Test
     fun `core modules are offline - no network imports and no network libraries (Phase 07 section 11, Sprint 8)`() {
-        val coreModules = listOf("domain", "safety", "tooling", "testing", "agent", "memory", "rag", "voice")
+        val coreModules = listOf(
+            "domain", "safety", "tooling", "testing", "agent", "memory", "rag", "voice",
+            "domain-analytics", "agent-analytics", "ui-analytics", "vehicle-integration-analytics",
+        )
         val sourceOffenses = coreModules.flatMap { module ->
             offending(
                 mainSources(module),
@@ -545,6 +556,95 @@ class ModuleBoundaryTest {
                 "CarService rung through :vehicle-integration's factory, which returns the " +
                 ":domain VehicleAdapter port, so no android.car type is ever needed here " +
                 "(ADR-029 D3 amendment). Offenses:\n" + offenses.joinToString("\n"),
+        )
+    }
+
+    /**
+     * Post-Sprint-27 analytics rung (ADR-070 ACR-A/ACR-E pathway): the four analytics
+     * modules declare exactly the project edges their layering allows.
+     *
+     * Why a declared-edge guard rather than only the import scans: these modules were added
+     * after the frozen module map, so without a pin their dependency sets are whatever a
+     * diff happens to write — the same gap ADR-065 D8 closed for L4. The split is deliberate:
+     *  - `:domain-analytics` (ports/models) → { :domain } only;
+     *  - `:vehicle-integration-analytics` (engines) → { :domain, :domain-analytics } in
+     *    production, with the `:vehicle-integration` edge pinned to TEST scope (it proves the
+     *    provider against the real adapter, mirroring :tooling's own test edge, ADR-019 D3);
+     *  - `:agent-analytics` (the agent-facing query+narration surface) → { :agent, :tooling,
+     *    :domain, :domain-analytics }; never `:vehicle-integration`;
+     *  - `:ui-analytics` (the dashboard) → { :domain-analytics, :ui }; never `:agent` and
+     *    never `:vehicle-integration` — the cards read analytics ports, not the agent.
+     */
+    @Test
+    fun `analytics modules declare exactly their pinned project edges (post-Sprint-27 analytics rung)`() {
+        val allowedProductionEdges = mapOf(
+            "domain-analytics" to setOf(":domain"),
+            "vehicle-integration-analytics" to setOf(":domain", ":domain-analytics"),
+            "agent-analytics" to setOf(":agent", ":tooling", ":domain", ":domain-analytics"),
+            "ui-analytics" to setOf(":domain-analytics", ":ui"),
+        )
+        val allowedTestEdges = mapOf(
+            "vehicle-integration-analytics" to setOf(":vehicle-integration"),
+        )
+        val problems = mutableListOf<String>()
+        for ((module, production) in allowedProductionEdges) {
+            val declared = declaredDependencyRefs(module)
+            if (declared.isEmpty()) {
+                problems += "$module: the build script declares no dependencies at all"
+                continue
+            }
+            declared.forEach { (scope, ref) ->
+                val edge = Regex("""project\(\"(:[\w-]+)\"\)""").find(ref)?.groupValues?.get(1)
+                    ?: return@forEach
+                val allowed = if (scope.startsWith("test")) {
+                    allowedTestEdges[module].orEmpty()
+                } else {
+                    production
+                }
+                if (edge !in allowed) {
+                    problems += "$module: $scope edge $edge is outside the pinned " +
+                        (if (scope.startsWith("test")) "test set" else "production set") +
+                        " $allowed"
+                }
+            }
+        }
+        if (problems.isNotEmpty()) fail(
+            "An analytics module's declared project edges moved (the post-Sprint-27 analytics " +
+                "rung's layering: ports → :domain; engines → ports; the agent surface → " +
+                ":agent/:tooling; the dashboard → :domain-analytics/:ui; :vehicle-integration " +
+                "is never a production edge, and test-only only where pinned). A new edge is " +
+                "a DECISION, so it belongs here with its reason:\n" + problems.joinToString("\n"),
+        )
+    }
+
+    /**
+     * The analytics core modules are pure Kotlin (no Android/androidx, no LangGraph) and no
+     * analytics module's PRODUCTION sources may import `:vehicle-integration`'s adapter
+     * package (`com.aurocopilot.vehicleintegration`, excluding
+     * `:vehicle-integration-analytics`'s own `.analytics` package).
+     *
+     * `:ui-analytics` is an Android/Compose module and is excluded from the purity half —
+     * Android UI is its job — but it still may not reach the vehicle adapter directly: the
+     * dashboard reads `:domain-analytics` ports, and the vehicle edge stays in
+     * `:vehicle-integration-analytics`.
+     */
+    @Test
+    fun `analytics modules are Android-free where pure and never import the vehicle adapter`() {
+        val pureModules = listOf("domain-analytics", "agent-analytics", "vehicle-integration-analytics")
+        val adapterImport = Regex("""^\s*import\s+com\.aurocopilot\.vehicleintegration(?!\.analytics)""")
+        val offenses = pureModules.flatMap { module ->
+            offending(
+                mainSources(module),
+                Regex("""^\s*import\s+(android\.|androidx\.|com\.google\.android\.)"""),
+            ).map { "$module: $it" }
+        } + (pureModules + "ui-analytics").flatMap { module ->
+            offending(mainSources(module), adapterImport).map { "$module: $it" }
+        }
+        if (offenses.isNotEmpty()) fail(
+            "Analytics modules must stay below the adapter: the core modules are pure Kotlin, " +
+                "and no analytics module reaches :vehicle-integration from production code " +
+                "(Phase 0.2 Part 27's direction; ADR-070 ACR-A/ACR-E pathway). Offenses:\n" +
+                offenses.joinToString("\n"),
         )
     }
 }

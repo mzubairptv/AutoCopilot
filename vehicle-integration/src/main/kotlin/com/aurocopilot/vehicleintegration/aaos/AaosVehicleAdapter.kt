@@ -31,9 +31,9 @@ import com.aurocopilot.domain.computeGrantability
 import com.aurocopilot.domain.conformsTo
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -161,7 +161,7 @@ class AaosVehicleAdapter(
         get() = synchronized(lock) { droppedSubscriptionErrors }
 
     private data class Subscription(
-        val flow: MutableStateFlow<Value>,
+        val flow: MutableSharedFlow<Value>,
         val managerCallback: CarPropertyEventCallback,
     )
 
@@ -234,7 +234,23 @@ class AaosVehicleAdapter(
         val manager = managerProvider()
         // Seed from a real observation — never from a fabricated default.
         val seed = readValueThroughManager(binding, context = "subscribeToProperty")
-        val flow = MutableStateFlow(seed)
+        // Device-pass finding (AAOS emulator-5554, 2026-10-03): this flow was a
+        // MutableStateFlow, and StateFlow DROPS a write whose value equals the current one.
+        // Vehicle properties are change-driven and a CONTINUOUS property at rest re-emits the
+        // same number every second, so every one of those real observations was discarded
+        // before the analytics collector saw it. The measured consequence was a dashboard
+        // whose freshness label froze ("Updated 55 s ago") and a trip that could never end,
+        // because the stationary samples its end-detection needs were never delivered.
+        // A replay-1 MutableSharedFlow keeps the last-known-good value available to a new
+        // collector (the StateFlow guarantee this replaces) WITHOUT conflating equals, so
+        // one delivered observation is one emitted sample. Overflow drops the OLDEST
+        // buffered sample, the same backpressure posture the previous flow had.
+        val flow = MutableSharedFlow<Value>(
+            replay = 1,
+            extraBufferCapacity = EVENT_BUFFER_CAPACITY,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+        flow.tryEmit(seed)
         val callback = object : CarPropertyEventCallback {
             override fun onChangeEvent(value: CarPropertyValue<*>) {
                 if (value.status != CarPropertyValue.STATUS_AVAILABLE) {
@@ -261,7 +277,7 @@ class AaosVehicleAdapter(
                     emitSubscriptionError(error.error)
                     return
                 }
-                flow.value = domainValue
+                flow.tryEmit(domainValue)
                 _events.tryEmit(
                     VehicleEvent(
                         schemaVersion = CURRENT_SCHEMA_VERSION,
@@ -588,7 +604,7 @@ class AaosVehicleAdapter(
             )
         }
         val value = toDomainValue(carValue.getValue(), binding, context)
-        lastReadTimestampNanosByBinding[binding.capabilityId] = carValue.timestampNanos
+        lastReadTimestampNanosByBinding[binding.capabilityId] = carValue.getTimestamp()
         return value
     }
 
@@ -868,12 +884,25 @@ class AaosVehicleAdapter(
                     )
         }
 
-    /** The Class argument the real CarPropertyManager API requires per property type. */
+    /**
+     * The Class argument the real CarPropertyManager API requires per property type.
+     *
+     * The platform's `getProperty(Class,II)` does an IDENTITY check — `value.getClass()
+     * != clazz` — against the BOXED runtime class of the VHAL value, and it prints the
+     * class the CALLER passed as "Expected". Measured on the API-35 automotive image
+     * (AAI5.260516.001.A1, emulator-5554, 2026-10-03): passing the primitive class threw
+     * `Invalid property type. Expected: float, but was: class java.lang.Float` from the
+     * subscription seed read, and an uncaught throw there killed the process. Kotlin's
+     * `Float::class.java` IS the primitive (`Float.TYPE`) — unlike Java's `Float.class` —
+     * so the FLOAT/BOOLEAN entries must use the `.javaObjectType` (boxed) class to match
+     * the `Float`/`Boolean` instances the VHAL actually returns. INT was already boxed
+     * (`Integer`), which is why speed was the only property that crashed.
+     */
     private fun nativeClassFor(dataType: CapabilityDataType): Class<*> =
         when (dataType) {
-            CapabilityDataType.FLOAT -> Float::class.java
+            CapabilityDataType.FLOAT -> Float::class.javaObjectType
             CapabilityDataType.INT -> Integer::class.java
-            CapabilityDataType.BOOLEAN -> Boolean::class.java
+            CapabilityDataType.BOOLEAN -> Boolean::class.javaObjectType
             CapabilityDataType.ENUM -> String::class.java
         }
 

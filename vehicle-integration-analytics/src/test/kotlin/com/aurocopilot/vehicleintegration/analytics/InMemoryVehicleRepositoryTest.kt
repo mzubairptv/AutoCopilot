@@ -78,6 +78,17 @@ class InMemoryVehicleRepositoryTest {
         )
     }
 
+    /**
+     * Records a snapshot that carries NO reading — the collector's clock tick. It is the
+     * shape that makes a wall-clock trip rule observable while the vehicle is parked.
+     */
+    private fun recordClockTick(repo: InMemoryVehicleRepository, at: Instant) {
+        now = at
+        repo.recordSnapshot(
+            TelemetrySnapshot(vehicleScope = "test_vehicle", timestamp = at),
+        )
+    }
+
     private fun vehicleError(type: ErrorType, at: Instant): VehicleError = VehicleError(
         schemaVersion = CURRENT_SCHEMA_VERSION,
         errorId = UUID.nameUUIDFromBytes("error".toByteArray()),
@@ -181,6 +192,71 @@ class InMemoryVehicleRepositoryTest {
     }
 
     // ------------------------------------------------------------------ trip lifecycle
+
+    /**
+     * The device-pass defect this pins (AAOS emulator-5554, 2026-10-03): the end-of-trip
+     * hold is a CLOCK rule, but transitions used to be evaluated only when a speed sample
+     * arrived. A vehicle property is change-driven, so a parked car delivers nothing at all
+     * and the hold could never elapse — the trip stayed open forever and the dashboard's
+     * trip summary never resolved. The clock tick must be able to end the trip.
+     */
+    @Test
+    fun `a stationary hold ends the trip even when no further speed samples arrive`() {
+        // minTripDuration is zeroed so the trip is not discarded for being short: what this
+        // pins is the HOLD, not the minimum-duration rule (which has its own test below).
+        val repo = repository(
+            config = VehicleRepositoryConfig(minTripDuration = Duration.ZERO),
+        )
+        recordSpeed(repo, 5.0, t0)
+        recordSpeed(repo, 5.0, t0.plusSeconds(10))
+        recordSpeed(repo, 5.0, t0.plusSeconds(20))
+        // The vehicle stops: one last real reading below the threshold, then silence.
+        recordSpeed(repo, 0.0, t0.plusSeconds(30))
+        assertNotNull(repo.getCurrentTrip(), "the trip is still open before the hold elapses")
+
+        // Only ticks — no readings at all.
+        recordClockTick(repo, t0.plusSeconds(80))
+        recordClockTick(repo, t0.plusSeconds(90))
+
+        assertNull(repo.getCurrentTrip(), "the hold must resolve the trip from clock ticks alone")
+        val completed = repo.getTrips(t0, t0.plusSeconds(1000)).first()
+        // The end timestamp is the last MOVEMENT moment, so a parked car does not lengthen
+        // the trip by however long it stayed parked.
+        assertEquals(t0.plusSeconds(20), completed.endTime)
+    }
+
+    /**
+     * The other half of the same fix: evaluating the transition must not MANUFACTURE a
+     * sample. A tick records nothing, so it cannot enter history, aggregates or a chart.
+     */
+    @Test
+    fun `a clock tick records no reading of its own`() {
+        val repo = repository()
+        recordSpeed(repo, 5.0, t0)
+        recordClockTick(repo, t0.plusSeconds(1))
+        recordClockTick(repo, t0.plusSeconds(2))
+
+        assertEquals(
+            listOf(5.0),
+            repo.getHistory(MetricIds.VEHICLE_SPEED, t0, t0.plusSeconds(60))
+                .map { (it.value as Value.NumberValue).v },
+        )
+        assertEquals(1L, repo.getAggregates(MetricIds.VEHICLE_SPEED, t0, t0.plusSeconds(60))!!.count)
+    }
+
+    /**
+     * A tick must not manufacture a TRIP either: with no speed reading ever seen there is no
+     * movement signal, so the clock alone cannot open a trip.
+     */
+    @Test
+    fun `clock ticks alone never open a trip`() {
+        val repo = repository()
+        recordClockTick(repo, t0)
+        recordClockTick(repo, t0.plusSeconds(600))
+
+        assertNull(repo.getCurrentTrip())
+        assertTrue(repo.getTrips(t0, t0.plusSeconds(1000)).isEmpty())
+    }
 
     @Test
     fun `a trip starts only above the movement threshold`() {

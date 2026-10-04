@@ -1,5 +1,12 @@
 # Build plan — 2026-09-30 (revised 22:03, same day)
 
+**Status: CONSUMED (2026-10-04).** Its subject rungs landed as **ADR-068** (the found-in-tree
+Urdu/bind-hardening pass, finished under user direction exactly as this plan's §3 deferred to the
+user) and **ADR-069** (the review deltas closing the ADR-049 caveat). The plan's F1–F4 findings
+were dispositioned by those records. Kept as the record of what was found and why blanket
+optimization was refused — superseded by `REVIEW_AND_FEATURE_PLAN_2026-10-04.md` for the
+review/cleanup/feature pass. The original status line follows.
+
 **Status: PLAN ONLY. No code was changed to produce this revision, and none should be until
 the blocker in §4 is resolved.**
 

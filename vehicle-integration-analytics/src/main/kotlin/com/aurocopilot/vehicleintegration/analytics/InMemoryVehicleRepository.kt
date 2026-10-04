@@ -35,6 +35,15 @@ import kotlinx.coroutines.flow.mapNotNull
  * trip exceeds [VehicleRepositoryConfig.maxTripDuration]). The end timestamp is the last
  * MOVEMENT moment, not the moment the hold elapsed — a parked car does not lengthen a trip.
  * Trips shorter than [VehicleRepositoryConfig.minTripDuration] are discarded, not saved.
+ *
+ * Time-driven transitions, measured on the AAOS emulator (2026-10-03): the end condition is a
+ * wall-clock rule, but transitions used to be evaluated ONLY when a speed sample arrived. A
+ * vehicle property is change-driven, so a car at rest delivers no samples at all and the hold
+ * could never elapse — every trip stayed open forever. Transitions are therefore evaluated on
+ * EVERY recorded snapshot, using the last-known-good speed when the snapshot carries none. No
+ * sample is invented by that: only the transition CHECK reads the retained value, and nothing
+ * enters history, the aggregates or a chart from it. The collector supplies the snapshots that
+ * carry no data (a clock tick), which is also why a snapshot may legitimately be empty.
  */
 class InMemoryVehicleRepository(
     private val config: VehicleRepositoryConfig = VehicleRepositoryConfig(),
@@ -75,8 +84,11 @@ class InMemoryVehicleRepository(
         }
         snapshot.errors.forEach { (metricId, error) -> recordError(metricId, error) }
 
-        // 2. Trip transitions from the movement signal.
+        // 2. Trip transitions from the movement signal. A snapshot with no speed reading is
+        //    still a moment in time: the hold is a clock condition, so it is re-evaluated
+        //    against the last speed the vehicle actually reported (see the class KDoc).
         val speed = snapshot.metrics[config.speedMetricId]?.let { speedSample(it) }
+            ?: lastSpeedSample(at = snapshot.timestamp)
         if (speed != null) detectTransition(speed)
 
         // 3. Derived metrics for the current moment (recorded alongside raw history).
@@ -205,6 +217,18 @@ class InMemoryVehicleRepository(
     private fun speedSample(reading: MetricValue.Success): SpeedSample? {
         val speed = (reading.value as? Value.NumberValue)?.v ?: return null
         return SpeedSample(timestamp = reading.timestamp, value = speed)
+    }
+
+    /**
+     * The most recent speed the vehicle ACTUALLY reported, re-dated to the moment being
+     * evaluated. Null until a speed reading exists — a repository with no speed signal never
+     * invents a trip boundary, which is the fail-closed answer rather than a zero.
+     */
+    private fun lastSpeedSample(at: Instant): SpeedSample? {
+        if (currentTrip == null) return null
+        val latest = history[config.speedMetricId]?.firstOrNull() ?: return null
+        val value = (latest.value.value as? Value.NumberValue)?.v ?: return null
+        return SpeedSample(timestamp = at, value = value)
     }
 
     // ------------------------------------------------------------------ queries

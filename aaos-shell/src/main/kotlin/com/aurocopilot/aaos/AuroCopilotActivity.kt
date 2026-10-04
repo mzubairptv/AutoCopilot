@@ -120,7 +120,15 @@ class AuroCopilotActivity : ComponentActivity() {
         drivingObservation?.cancel()
         drivingObservation = uiScope.launch {
             g.adapter.drivingStateUpdates.collect { mode ->
-                if (forcedDrivingMode == null) drivingMode = mode
+                if (forcedDrivingMode == null) {
+                    drivingMode = mode
+                    // The analytics dashboard reads its OWN mode copy (its banner and any
+                    // gated interaction derive from it), so the live stream must reach it
+                    // too — measured on emulator-5554, 2026-10-03: with only the init-time
+                    // push, the shell badge said PARKED while the dashboard still said
+                    // "Driving state unknown", a stale mode presented to the driver.
+                    analyticsUiState?.updateDrivingMode(mode)
+                }
             }
         }
     }

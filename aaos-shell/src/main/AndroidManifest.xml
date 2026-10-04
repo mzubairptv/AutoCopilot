@@ -15,6 +15,25 @@
     <uses-permission android:name="android.car.permission.CONTROL_CAR_CLIMATE" />
     <uses-permission android:name="android.car.permission.CAR_SPEED" />
 
+    <!-- Sprint-30 analytics device pass (2026-10-03): the powertrain / energy READ tiers.
+         CarService filters the property list it hands back per caller, so a signal whose
+         permission this install lacks is DISCOVERED AS UNSUPPORTED — which is exactly what
+         the first device pass measured (speed only, engine and energy invisible).
+
+         The names are the platform's own, read off the API-35 image
+         (`dumpsys package android`): CAR_SPEED (dangerous, granted), CAR_ENERGY (dangerous,
+         granted on request), CAR_POWERTRAIN and CAR_ENGINE_DETAILED (signature|privileged —
+         a debug-signed install cannot hold them, so odometer/current-gear and engine RPM
+         stay discovered-as-unsupported HERE and light up on an image that grants them).
+         Declaring a permission the install will not hold is not a weakening: the capability
+         stays absent rather than being read some other way.
+
+         No tool catalog entry is involved (ADR-008 untouched): these are telemetry bindings
+         only, and none of them grants a WRITE. -->
+    <uses-permission android:name="android.car.permission.CAR_POWERTRAIN" />
+    <uses-permission android:name="android.car.permission.CAR_ENGINE_DETAILED" />
+    <uses-permission android:name="android.car.permission.CAR_ENERGY" />
+
     <!-- Rung 27 (ADR-045 D4 discharge): the mic press drives the rung-25 capture port, whose
          production implementation opens a VOICE_RECOGNITION AudioRecord. Without this the
          recorder initializes in an error state and every press would state a capture refusal

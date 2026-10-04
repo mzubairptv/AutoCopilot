@@ -138,25 +138,40 @@ private fun MetricReading(
 }
 
 @Composable
-private fun successText(value: Value, descriptor: MetricDescriptor): String = when (value) {
-    is Value.NumberValue -> {
-        val display = displayNumber(value.v, descriptor.unit)
-        formatNumber(display.value, descriptor.dataType)
+private fun successText(value: Value, descriptor: MetricDescriptor): String {
+    // An enum-coded signal reads as a NAME, not a quantity: the code is decoded through the
+    // closed table, and a code the table does not know is SHOWN as such rather than
+    // rounded into the nearest gear.
+    if (descriptor.unit == ENUM_CODE_UNIT && value is Value.NumberValue) {
+        return GearLabels.labelFor(value.v)
+            ?: stringResource(
+                R.string.analytics_unknown_code,
+                formatNumber(value.v, descriptor.dataType),
+            )
     }
-    is Value.StringValue -> value.v
-    is Value.BooleanValue -> stringResource(
-        if (value.v) R.string.analytics_on else R.string.analytics_off,
-    )
-    Value.NullValue -> "—"
+    return when (value) {
+        is Value.NumberValue -> {
+            val display = displayNumber(value.v, descriptor.unit)
+            formatNumber(display.value, descriptor.dataType)
+        }
+        is Value.StringValue -> value.v
+        is Value.BooleanValue -> stringResource(
+            if (value.v) R.string.analytics_on else R.string.analytics_off,
+        )
+        Value.NullValue -> "—"
+    }
 }
 
 /**
  * The unit shown next to a numeric value: the descriptor's unit converted for display
- * (m/s → km/h), or nothing for non-numeric values.
+ * (m/s → km/h), or nothing for non-numeric values. An enum-coded signal has no unit to
+ * show — its label already carries the meaning, and printing "code" beside a gear would
+ * be noise.
  */
 @Composable
 private fun numberUnit(value: Value, descriptor: MetricDescriptor): String? {
     val number = value as? Value.NumberValue ?: return null
+    if (descriptor.unit == ENUM_CODE_UNIT) return null
     return displayNumber(number.v, descriptor.unit).unit
 }
 

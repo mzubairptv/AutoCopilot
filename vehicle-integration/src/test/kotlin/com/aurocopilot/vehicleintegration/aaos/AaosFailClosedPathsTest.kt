@@ -51,11 +51,12 @@ class AaosFailClosedPathsTest {
             idGenerator = { env.ids.next() },
         )
 
-        // Discovery is honest: all four catalog entries exist as CAPABILITIES but none is
+        // Discovery is honest: every catalog entry exists as a CAPABILITY but none is
         // supported by this vehicle (silently returning an empty list would erase the
-        // difference between "no capabilities" and "vehicle exposes nothing").
+        // difference between "no capabilities" and "vehicle exposes nothing"). The count is
+        // the catalog's, so a new binding cannot quietly pass this by not existing.
         val capabilities = adapter.getCapabilities()
-        assertEquals(4, capabilities.size)
+        assertEquals(AaosCapabilityCatalog.DEFAULT.bindings.size, capabilities.size)
         assertTrue(capabilities.all { !it.supported })
         assertTrue(capabilities.all { it.schemaVersion == CURRENT_SCHEMA_VERSION })
 
