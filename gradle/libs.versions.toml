@@ -1,5 +1,10 @@
 [versions]
 kotlin = "2.4.10"
+# Review pass 2026-10-04 (REVIEW_AND_FEATURE_PLAN D3): detekt runs REPORT-ONLY at the root
+# project — no check/test lifecycle depends on it and ignoreFailures stays true, so it can
+# never gate a build. Announced here per ADR-065 D8's precedent (a new library is recorded
+# because no guard polices it); it adds no project edge and no runtime dependency.
+detekt = "1.23.8"
 kotlinxCoroutines = "1.10.2"
 # Sprint 16 (ADR-029): Android/Compose toolchain for the :aaos-shell rung. AGP is applied
 # ONLY in :aaos-shell; the other modules stay pure JVM.
@@ -58,3 +63,5 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 # built-in Kotlin support on Android modules (ADR-029 D2) — no kotlin-android plugin.
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+# Review pass 2026-10-04 (plan D3): report-only static analysis, applied at the ROOT only.
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }

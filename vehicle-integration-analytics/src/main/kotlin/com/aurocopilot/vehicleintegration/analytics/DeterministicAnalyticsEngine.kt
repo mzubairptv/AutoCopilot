@@ -121,7 +121,7 @@ class DeterministicAnalyticsEngine(
                 label = "Idle time",
                 category = MetricCategory.TRIP,
                 unit = "s",
-                value = idleSeconds.toDouble(),
+                value = idleSeconds,
                 confidence = ConfidenceLevel.HIGH,
                 computation = "seconds with speed ≤ ${config.idleSpeedMps} m/s",
                 sources = listOf(MetricIds.VEHICLE_SPEED),

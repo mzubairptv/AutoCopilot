@@ -23,6 +23,9 @@
     <string name="analytics_stale">پرانا</string>
     <string name="analytics_on">آن</string>
     <string name="analytics_off">آف</string>
+    <!-- An enum-coded signal the platform has no label for. The code is shown, never a
+         neighbouring value: an unrecognised code is a fact, not a gap to fill in. -->
+    <string name="analytics_unknown_code">نامعلوم کوڈ %1$s</string>
 
     <!-- ============================================================ freshness -->
     <string name="analytics_updated_just_now">ابھی اپ ڈیٹ ہوا</string>

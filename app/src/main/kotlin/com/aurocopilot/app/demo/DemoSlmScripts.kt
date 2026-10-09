@@ -57,33 +57,33 @@ object DemoSlmScripts {
      */
     private fun baseScript(): Map<String, String> = mapOf(
         // 1. EN command
-        "set the temperature to 24" to
+        DemoUtterances.EN_SET_TEMP_24 to
             envelope("set_hvac_temperature", "HVAC", "EN", 0.97, """{"temperature":24.0}"""),
         // 2. ROMAN_UR command
-        "temperature 22 pe set kar do" to
+        DemoUtterances.RU_SET_TEMP_22 to
             envelope("set_hvac_temperature", "HVAC", "ROMAN_UR", 0.93, """{"temperature":22.0}"""),
         // 3. UR_SCRIPT command
-        "درجہ حرارت 22 ڈگری کر دو" to
+        DemoUtterances.UR_SET_TEMP_22 to
             envelope("set_hvac_temperature", "HVAC", "UR_SCRIPT", 0.95, """{"temperature":22.0}"""),
         // 4. MIXED code-switch command
-        "AC 22 pe kar do" to
+        DemoUtterances.MIXED_SET_AC_22 to
             envelope("set_hvac_temperature", "HVAC", "MIXED", 0.9, """{"temperature":22.0}"""),
         // 5. contextual pair
-        "set the temperature to 22" to
+        DemoUtterances.EN_SET_TEMP_22 to
             envelope("set_hvac_temperature", "HVAC", "EN", 0.97, """{"temperature":22.0}"""),
-        "make it 24" to
+        DemoUtterances.EN_MAKE_IT_24 to
             envelope("set_hvac_temperature", "HVAC", "EN", 0.88, """{"temperature":24.0}"""),
         // 6. read query
-        "what is the hvac state" to
+        DemoUtterances.EN_READ_HVAC_STATE to
             envelope("get_hvac_state", "HVAC", "EN", 0.98),
         // 7. unsupported feature (tool outside the frozen catalog — validation refuses)
-        "turn on the interior lights" to
+        DemoUtterances.EN_UNSUPPORTED_LIGHTS to
             envelope("set_interior_light", "INTERIOR", "EN", 0.9, """{"color":"blue"}"""),
         // 8. permission-denial target
-        "set the volume to 50" to
+        DemoUtterances.EN_SET_VOLUME_50 to
             envelope("set_audio_volume", "AUDIO", "EN", 0.96, """{"level":50.0}"""),
         // 11. ambiguous request -> NEEDS_CLARIFICATION (L5 boundary rule; never executes)
-        "make it comfortable" to
+        DemoUtterances.EN_AMBIGUOUS_COMFORT to
             """{"intent":"clarify","requestedTool":null,"target":"","confidence":0.6,"language":"EN","ambiguityState":"NEEDS_CLARIFICATION","arguments":{}}""",
 
         // ---- HVAC power (the first-run card's "turn it on or off") ----

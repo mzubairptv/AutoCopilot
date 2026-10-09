@@ -9,6 +9,7 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.aurocopilot.domain.Language
@@ -164,9 +165,11 @@ internal fun ChromeLanguageProvider(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val localized = remember(language) {
-        val configuration = Configuration(context.resources.configuration)
-        configuration.setLocale(Locale.forLanguageTag(language.languageTag))
+    val locale = Locale.forLanguageTag(language.languageTag)
+    val currentConfig = LocalConfiguration.current
+    val localized = remember(language, locale, currentConfig) {
+        val configuration = Configuration(currentConfig)
+        configuration.setLocale(locale)
         context.createConfigurationContext(configuration)
     }
     CompositionLocalProvider(

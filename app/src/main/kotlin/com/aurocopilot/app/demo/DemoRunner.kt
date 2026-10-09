@@ -107,7 +107,7 @@ class DemoRunner(
     private fun scenario1English(): String {
         val graph = freshGraph()
         val session = graph.textTurns.openSession()
-        val outcome = textTurn(graph, session, "set the temperature to 24", Language.EN)
+        val outcome = textTurn(graph, session, DemoUtterances.EN_SET_TEMP_24, Language.EN)
         val verified = outcome.result as? CommandResult.Verified
             ?: return "FAIL: expected Verified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
         val record = verified.record
@@ -121,7 +121,7 @@ class DemoRunner(
     private fun scenario2RomanUrdu(): String {
         val graph = freshGraph()
         val session = graph.textTurns.openSession()
-        val outcome = textTurn(graph, session, "temperature 22 pe set kar do", Language.ROMAN_UR)
+        val outcome = textTurn(graph, session, DemoUtterances.RU_SET_TEMP_22, Language.ROMAN_UR)
         val verified = outcome.result as? CommandResult.Verified
             ?: return "FAIL: expected Verified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
         return check(
@@ -133,7 +133,7 @@ class DemoRunner(
     private fun scenario3Urdu(): String {
         val graph = freshGraph()
         val session = graph.textTurns.openSession()
-        val outcome = textTurn(graph, session, "درجہ حرارت 22 ڈگری کر دو", Language.UR_SCRIPT)
+        val outcome = textTurn(graph, session, DemoUtterances.UR_SET_TEMP_22, Language.UR_SCRIPT)
         val verified = outcome.result as? CommandResult.Verified
             ?: return "FAIL: expected Verified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
         return check(
@@ -145,7 +145,7 @@ class DemoRunner(
     private fun scenario4Mixed(): String {
         val graph = freshGraph()
         val session = graph.textTurns.openSession()
-        val outcome = textTurn(graph, session, "AC 22 pe kar do", Language.MIXED)
+        val outcome = textTurn(graph, session, DemoUtterances.MIXED_SET_AC_22, Language.MIXED)
         val verified = outcome.result as? CommandResult.Verified
             ?: return "FAIL: expected Verified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
         return check(
@@ -158,8 +158,8 @@ class DemoRunner(
     private fun scenario5Contextual(): String {
         val graph = freshGraph()
         val session = graph.textTurns.openSession()
-        val first = textTurn(graph, session, "set the temperature to 22", Language.EN)
-        val second = textTurn(graph, session, "make it 24", Language.EN)
+        val first = textTurn(graph, session, DemoUtterances.EN_SET_TEMP_22, Language.EN)
+        val second = textTurn(graph, session, DemoUtterances.EN_MAKE_IT_24, Language.EN)
         val firstOk = first.result is CommandResult.Verified
         val secondVerified = second.result as? CommandResult.Verified
             ?: return "FAIL: expected second turn Verified, got ${second.result?.javaClass?.simpleName ?: "rejected"}"
@@ -173,7 +173,7 @@ class DemoRunner(
     private fun scenario6CapabilityQuery(): String {
         val graph = freshGraph()
         val session = graph.textTurns.openSession()
-        val outcome = textTurn(graph, session, "what is the hvac state", Language.EN)
+        val outcome = textTurn(graph, session, DemoUtterances.EN_READ_HVAC_STATE, Language.EN)
         // Read tools carry GROUP capability specifiers in the frozen catalog (spec §3.1),
         // so the read lands as the group binding (ADR-023 D1): no single command/result
         // exists, the outcome carries the per-member reads, and nothing was executed.
@@ -189,7 +189,7 @@ class DemoRunner(
     private fun scenario7Unsupported(): String {
         val graph = freshGraph()
         val session = graph.textTurns.openSession()
-        val outcome = textTurn(graph, session, "turn on the interior lights", Language.EN)
+        val outcome = textTurn(graph, session, DemoUtterances.EN_UNSUPPORTED_LIGHTS, Language.EN)
         return check(
             "PASS: ${outcome.response.text}",
             outcome.result == null && outcome.response.text == "That isn't something I can do yet." &&
@@ -212,7 +212,7 @@ class DemoRunner(
             RecordingSpeaker(),
         )
         val session = graph.textTurns.openSession()
-        val outcome = textTurn(graph, session, "set the volume to 50", Language.EN)
+        val outcome = textTurn(graph, session, DemoUtterances.EN_SET_VOLUME_50, Language.EN)
         val denied = outcome.result as? CommandResult.Denied
             ?: return "FAIL: expected Denied, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
         val audited = graph.auditLog.events().any { it.type == SecurityEventType.PERMISSION_DENIAL }
@@ -228,7 +228,7 @@ class DemoRunner(
         // 24.0 target: the only honest outcome is MISMATCH (§26), never success.
         val graph = graphFactory(MisapplyWriteAdapter(freshMock()), GrantAllPermissions, RecordingSpeaker())
         val session = graph.textTurns.openSession()
-        val outcome = textTurn(graph, session, "set the temperature to 24", Language.EN)
+        val outcome = textTurn(graph, session, DemoUtterances.EN_SET_TEMP_24, Language.EN)
         val unverified = outcome.result as? CommandResult.ExecutedUnverified
             ?: return "FAIL: expected ExecutedUnverified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
         val record = unverified.record
@@ -247,7 +247,7 @@ class DemoRunner(
         // Turn 1: push-to-talk — the gated speaker holds the session in SPEAKING. Sprint 13:
         // the voice turn DELEGATES to the production orchestrator, so this is a VERIFIED SET
         // through the full chain — success wording ONLY from the licensing record.
-        val first = graph.voiceSession.interaction(listOf(textAudio("set the temperature to 22")))
+        val first = graph.voiceSession.interaction(listOf(textAudio(DemoUtterances.EN_SET_TEMP_22)))
         val speaking = first as? InteractionResult.Speaking
             ?: return "FAIL: expected Speaking, got $first"
         if (!speaking.reply.text.startsWith("Done — ")) {
@@ -263,7 +263,7 @@ class DemoRunner(
             return "FAIL: the delegated voice turn opened no conversation turn"
         }
         // Turn 2: VAD-confirmed speech while SPEAKING -> barge-in (§22).
-        val barge = graph.voiceSession.interaction(listOf(textAudio("temperature 22 pe set kar do")))
+        val barge = graph.voiceSession.interaction(listOf(textAudio(DemoUtterances.RU_SET_TEMP_22)))
         val bargeIn = barge as? InteractionResult.BargeIn
             ?: return "FAIL: expected BargeIn, got $barge"
         val eventTypes = bargeIn.events.map { it.type }
@@ -280,7 +280,7 @@ class DemoRunner(
     private fun scenario11Ambiguous(): String {
         val graph = freshGraph()
         val session = graph.textTurns.openSession()
-        val outcome = textTurn(graph, session, "make it comfortable", Language.EN)
+        val outcome = textTurn(graph, session, DemoUtterances.EN_AMBIGUOUS_COMFORT, Language.EN)
         return check(
             "PASS: ${outcome.response.text}",
             outcome.result == null &&
@@ -291,9 +291,9 @@ class DemoRunner(
     private fun scenario12MultiTurn(): String {
         val graph = freshGraph()
         val session = graph.textTurns.openSession()
-        val en = textTurn(graph, session, "set the temperature to 22", Language.EN)
-        val ru = textTurn(graph, session, "temperature 22 pe set kar do", Language.ROMAN_UR)
-        val mixed = textTurn(graph, session, "AC 22 pe kar do", Language.MIXED)
+        val en = textTurn(graph, session, DemoUtterances.EN_SET_TEMP_22, Language.EN)
+        val ru = textTurn(graph, session, DemoUtterances.RU_SET_TEMP_22, Language.ROMAN_UR)
+        val mixed = textTurn(graph, session, DemoUtterances.MIXED_SET_AC_22, Language.MIXED)
         val languages = listOf(en.response.language, ru.response.language, mixed.response.language)
         val allVerified = listOf(en.result, ru.result, mixed.result).all { it is CommandResult.Verified }
         return check(
@@ -304,7 +304,7 @@ class DemoRunner(
 
     private fun scenario13RagKnowledge(): String {
         val graph = freshGraph()
-        val result = graphRun(graph, "what is the recommended tire pressure")
+        val result = graphRun(graph, DemoUtterances.EN_KNOWLEDGE_TIRE_PRESSURE)
         return check(
             "PASS: terminal=${result.terminal} knowledge=${result.state.knowledge != null}",
             result.terminal.name == "SUCCESS" && result.state.knowledge != null,
@@ -323,7 +323,7 @@ class DemoRunner(
                 updatedAt = Instant.parse("2026-01-01T00:00:00Z"),
             )
         )
-        val result = graphRun(graph, "my temperature preference")
+        val result = graphRun(graph, DemoUtterances.EN_PREFERENCE_TEMPERATURE)
         return check(
             "PASS: terminal=${result.terminal} preference=${result.state.preferenceContext != null}",
             result.terminal.name == "SUCCESS" && result.state.preferenceContext != null,
@@ -336,7 +336,7 @@ class DemoRunner(
         // with no network — this process never opens a socket.
         val graph = freshGraph()
         val session = graph.textTurns.openSession()
-        val outcome = textTurn(graph, session, "set the temperature to 22", Language.EN)
+        val outcome = textTurn(graph, session, DemoUtterances.EN_SET_TEMP_22, Language.EN)
         val verified = outcome.result as? CommandResult.Verified
             ?: return "FAIL: expected Verified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
         return check(
@@ -347,7 +347,7 @@ class DemoRunner(
 
     private fun scenario16LangGraphMultiSource(): String {
         val graph = freshGraph()
-        val result = graphRun(graph, "what is the recommended temperature while driving")
+        val result = graphRun(graph, DemoUtterances.EN_KNOWLEDGE_TEMP_DRIVING)
         return check(
             "PASS: terminal=${result.terminal} vehicle=${result.state.vehicleContext != null} " +
                 "knowledge=${result.state.knowledge != null}",
