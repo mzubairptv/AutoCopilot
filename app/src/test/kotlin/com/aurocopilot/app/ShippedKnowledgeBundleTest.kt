@@ -3,6 +3,7 @@ package com.aurocopilot.app
 import com.aurocopilot.rag.Chunker
 import com.aurocopilot.rag.IngestionOutcome
 import com.aurocopilot.rag.KnowledgeCorpus
+import com.aurocopilot.rag.OkfMarkdownBundle
 import com.aurocopilot.rag.OpenKnowledgeFormat
 import com.aurocopilot.rag.OpenKnowledgeIngestor
 import com.aurocopilot.rag.RagOrchestrator
@@ -104,6 +105,33 @@ class ShippedKnowledgeBundleTest {
         assertTrue(
             bundle.documents.all { !it.id.isNullOrBlank() },
             "every shipped document must name its own id rather than depend on the caller's id source",
+        )
+    }
+
+    /**
+     * Plan Phase 3: the shipped asset IS the compiled `knowledge/okf/` OKF v0.1 Markdown bundle —
+     * byte for byte. Editing the Markdown without regenerating, or hand-editing the asset, fails
+     * here. A bundle the profile rejects fails here too, with every problem listed.
+     *
+     * Regenerate after a content edit with:
+     * `OKF_REGENERATE=1 ./gradlew :app:test --tests '*ShippedKnowledgeBundleTest*' --rerun-tasks`
+     */
+    @Test
+    fun `the shipped asset is the compiled knowledge bundle`() {
+        val source = repoRoot.resolve("knowledge").resolve("okf")
+        val compiled = when (val result = OkfMarkdownBundle.compile(source)) {
+            is OkfMarkdownBundle.Result.Compiled -> OkfMarkdownBundle.toJson(result.bundle)
+            is OkfMarkdownBundle.Result.Rejected ->
+                fail("knowledge/okf does not compile:\n" + result.problems.joinToString("\n"))
+        }
+        if (System.getenv("OKF_REGENERATE") == "1") {
+            Files.writeString(bundleFile, compiled)
+            return
+        }
+        assertEquals(
+            compiled,
+            shippedBundleJson().replace("\r\n", "\n"),
+            "the shipped asset is stale — regenerate it (see this test's KDoc)",
         )
     }
 

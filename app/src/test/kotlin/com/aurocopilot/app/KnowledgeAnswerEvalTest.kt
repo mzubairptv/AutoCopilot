@@ -1,0 +1,123 @@
+package com.aurocopilot.app
+
+import com.aurocopilot.app.demo.DemoSlmScripts
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import kotlin.test.Test
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * Plan E.7: the knowledge-answer evaluation over the SHIPPED bundle, through the composed graph in
+ * the shipped configuration (fake model, so every row reaches the knowledge fallback exactly as on
+ * the device).
+ *
+ * Each row names the concept a correct answer must cite FIRST, or [ABSTAIN] for a question the
+ * bundle cannot answer. The scorecard is printed on every run; the floors below are the measured
+ * numbers of the row set as committed (EVAL_SET_VERSION) — a change that lowers either fails the
+ * gate, and a change to the rows bumps the version rather than moving the floor silently
+ * (ADR-034 D2's discipline, applied to this instrument).
+ *
+ * Known, stated limit: the bundle is English-only, so Urdu-script questions are expected to
+ * abstain; Roman-Urdu questions built on English nouns are expected to answer.
+ */
+class KnowledgeAnswerEvalTest {
+
+    private data class Row(val id: String, val question: String, val expected: String)
+
+    private val rows = listOf(
+        // --- trip metrics & score --------------------------------------------------------
+        Row("en-idle", "how is idle time calculated", "analytics/trip-metrics"),
+        Row("en-distance", "how is trip distance calculated", "analytics/trip-metrics"),
+        Row("en-trip", "what counts as a trip", "analytics/trip-metrics"),
+        Row("en-hard-brake", "what is a hard braking event", "analytics/trip-metrics"),
+        Row("en-max-speed", "how is maximum speed measured", "analytics/trip-metrics"),
+        Row("en-score", "how is the driving score calculated", "analytics/driving-score"),
+        Row("en-coverage", "what does driving score coverage mean", "analytics/driving-score"),
+        Row("ru-score", "driving score kya hai", "analytics/driving-score"),
+        Row("ru-idle", "idle time kaise calculate hota hai", "analytics/trip-metrics"),
+        // --- app features, commands, voice, privacy ----------------------------------------
+        Row("en-commands", "which commands are supported", "app/commands"),
+        Row("en-temp-range", "what temperature range can I set", "app/commands"),
+        Row("en-fan-range", "what fan speed levels are allowed", "app/commands"),
+        Row("en-features", "what can AuroCopilot do", "app/features"),
+        Row("en-languages", "which languages does it understand", "app/voice-and-languages"),
+        Row("en-mic", "why is the microphone permission needed", "app/voice-and-languages"),
+        Row("en-offline", "does it work offline without internet", "app/offline-and-privacy"),
+        Row("en-stored", "what conversation history is stored", "app/offline-and-privacy"),
+        Row("ru-privacy", "kya meri conversation history store hoti hai", "app/offline-and-privacy"),
+        // --- vehicle data, controls, origin -----------------------------------------------
+        Row("en-speed-unit", "what unit is vehicle speed in", "vehicle/data-fields"),
+        Row("en-missing-signal", "why is a signal missing or not supported", "vehicle/data-fields"),
+        Row("en-lights", "can it control the lights or wipers", "vehicle/controls"),
+        Row("en-change-confirmed", "how is a climate change confirmed", "vehicle/controls"),
+        Row("en-obd", "do I need an OBD-II adapter", "vehicle/data-origin"),
+        // --- diagnostics, warnings, maintenance --------------------------------------------
+        Row("en-dtc", "what does P0301 mean", "diagnostics/dtc-structure"),
+        Row("en-dtc-letter", "what does the first letter of a trouble code mean", "diagnostics/dtc-structure"),
+        Row("en-red-warning", "what should I do about a red warning light", "warnings/warning-lights"),
+        Row("en-amber", "what does an amber warning light mean", "warnings/warning-lights"),
+        Row("en-tyre", "what tyre pressure should I use", "maintenance/general"),
+        Row("en-oil", "which oil grade does my car need", "maintenance/general"),
+        // --- live-state probes (guardian P4-3): owned by the analytics leg, never by documents ---
+        Row("en-live-speed", "what is my current speed", NOT_KNOWLEDGE),
+        Row("en-live-score", "what was my driving score", NOT_KNOWLEDGE),
+        // --- unanswerable -----------------------------------------------------------------
+        Row("en-weather", "what is the weather tomorrow", ABSTAIN),
+        Row("en-cricket", "who won the cricket match yesterday", ABSTAIN),
+        Row("en-restaurant", "where is the nearest restaurant", ABSTAIN),
+        Row("en-stock", "what is the share price of tesla", ABSTAIN),
+        Row("ur-score", "ڈرائیونگ اسکور کیا ہے", ABSTAIN),
+    )
+
+    private val repoRoot: Path by lazy {
+        var dir: Path? = Paths.get(System.getProperty("user.dir")).toAbsolutePath()
+        while (dir != null && !Files.exists(dir.resolve("settings.gradle.kts"))) dir = dir.parent
+        dir ?: fail("no repository root above the working directory")
+    }
+
+    @Test
+    fun `knowledge answers meet the committed floors on the shipped bundle`() {
+        val graph = AuroCopilotGraph(
+            modelScript = DemoSlmScripts.standard(),
+            okfBundleJson = Files.readString(repoRoot.resolve("aaos-shell/src/main/assets/okf/knowledge.okf.json")),
+        )
+        val session = graph.textTurns.openSession()
+        val results = rows.map { row ->
+            val knowledge = graph.textTurns.process(session, row.question).knowledge
+            val got = when {
+                knowledge == null -> NOT_KNOWLEDGE
+                !knowledge.grounded -> ABSTAIN
+                else -> knowledge.sources.first().conceptId
+            }
+            Triple(row, got, got == row.expected)
+        }
+        val answerable = results.filter { it.first.expected != ABSTAIN && it.first.expected != NOT_KNOWLEDGE }
+        val unanswerable = results.filter { it.first.expected == ABSTAIN }
+        val liveProbes = results.filter { it.first.expected == NOT_KNOWLEDGE }
+        val citationAccuracy = answerable.count { it.third }.toDouble() / answerable.size
+        val abstainRate = unanswerable.count { it.third }.toDouble() / unanswerable.size
+
+        println("=== knowledge answer eval v$EVAL_SET_VERSION (${rows.size} rows) ===")
+        results.forEach { (row, got, ok) -> println("${if (ok) "PASS" else "MISS"}  ${row.id}  expected=${row.expected}  got=$got") }
+        println("citation accuracy (first source): %.3f  abstain rate on unanswerable rows: %.3f".format(citationAccuracy, abstainRate))
+
+        assertTrue(citationAccuracy >= CITATION_FLOOR, "citation accuracy %.3f below floor $CITATION_FLOOR".format(citationAccuracy))
+        assertTrue(abstainRate >= ABSTAIN_FLOOR, "abstain rate %.3f below floor $ABSTAIN_FLOOR".format(abstainRate))
+        assertTrue(liveProbes.all { it.third }, "a live-state question must never be answered from documents: ${liveProbes.filter { !it.third }.map { it.first.id }}")
+    }
+
+    private companion object {
+        const val ABSTAIN = "(abstain)"
+        const val NOT_KNOWLEDGE = "(no knowledge answer)"
+        const val EVAL_SET_VERSION = 1
+        // Measured 2026-10-09 on v1 as committed: 20/29 answerable rows cite the labelled concept
+        // first (0.690), 5/5 unanswerable rows abstain, 2/2 live-state probes stay with the leg-free
+        // chain. Misses are recorded, not relabelled: lexical retrieval has no stemming ("range" vs
+        // "ranges") and no semantic match (ADR-039: embedding cell OPEN), and several misses cite a
+        // defensible neighbour (e.g. "can it control the lights" → the features page's "What it cannot do").
+        const val CITATION_FLOOR = 0.68
+        const val ABSTAIN_FLOOR = 1.0
+    }
+}

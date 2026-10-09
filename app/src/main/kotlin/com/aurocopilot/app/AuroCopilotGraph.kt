@@ -61,6 +61,9 @@ import com.aurocopilot.rag.OpenKnowledgeIngestor
 import com.aurocopilot.rag.QueryCoverageReranker
 import com.aurocopilot.rag.RAGOrchestratorPort
 import com.aurocopilot.rag.RagOrchestrator
+import com.aurocopilot.rag.OkfMarkdownBundle
+import com.aurocopilot.agent.conversation.KnowledgeTurnLeg
+import com.aurocopilot.agent.conversation.RagKnowledgeTurnLeg
 import com.aurocopilot.rag.RawDocument
 import com.aurocopilot.rag.TermVectorEmbeddingProvider
 import com.aurocopilot.safety.AesGcmEncryptionProvider
@@ -605,7 +608,11 @@ class AuroCopilotGraph(
     // model-free; the reranking MODEL cell likewise stays OPEN.
     private val ragReranker = QueryCoverageReranker()
 
-    val ragOrchestrator: RAGOrchestratorPort = when (val bundle = okfBundle) {
+    /**
+     * The L4 corpus itself, held so the knowledge leg can turn a retrieved chunk into a citation
+     * (retrieval results deliberately carry evidence, not titles). Read-only outside this graph.
+     */
+    private val ragCorpus: KnowledgeCorpus = when (val bundle = okfBundle) {
         null -> KnowledgeCorpus.ingest(
             rawDocuments = knowledgeDocuments,
             chunker = Chunker(),
@@ -626,7 +633,31 @@ class AuroCopilotGraph(
             }
             corpus
         }
-    }.let { RagOrchestrator(it, ragEmbeddingProvider, reranker = ragReranker) }
+    }
+
+    val ragOrchestrator: RAGOrchestratorPort =
+        RagOrchestrator(ragCorpus, ragEmbeddingProvider, reranker = ragReranker)
+
+    /**
+     * Plan Phase 4: the extractive knowledge leg — bound only when an OKF bundle seeds the corpus
+     * (the shipped app always supplies one). The fixture corpus the JVM demo runs on stays
+     * leg-free, so every scored §28 outcome is unchanged by construction.
+     */
+    val knowledgeLeg: KnowledgeTurnLeg? = okfBundle?.let {
+        RagKnowledgeTurnLeg(rag = ragOrchestrator, describe = ::describeSection)
+    }
+
+    /** A retrieved chunk → its citation, from the corpus the graph owns. Null if it vanished. */
+    private fun describeSection(chunkId: UUID, documentId: UUID): RagKnowledgeTurnLeg.SectionDescription? {
+        val document = ragCorpus.currentDocuments.firstOrNull { it.documentId == documentId } ?: return null
+        val chunk = document.chunks.firstOrNull { it.chunkId == chunkId } ?: return null
+        return RagKnowledgeTurnLeg.SectionDescription(
+            title = document.title,
+            conceptId = document.source,
+            trustLevel = document.trustLevel.wire,
+            safetyCritical = chunk.metadata.sourceType == OkfMarkdownBundle.SAFETY_CRITICAL_SOURCE_TYPE,
+        )
+    }
 
     // ---- model seam (D2): the deterministic fake is the default LocalModelProvider ----
     // ADR-028 D5: the default binding stays the scripted fake — the deterministic CI gate
@@ -796,6 +827,7 @@ class AuroCopilotGraph(
         recorder = conversationRecorder,
         decodeProgress = decodeProgress,
         analytics = analyticsNarrator,
+        knowledge = knowledgeLeg,
     )
 
     /**

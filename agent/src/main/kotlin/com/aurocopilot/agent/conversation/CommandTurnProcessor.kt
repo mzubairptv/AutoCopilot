@@ -163,6 +163,16 @@ class CommandTurnProcessor(
      * is why the audit event is not optional here.
      */
     private val analytics: AnalyticsTurnLeg? = null,
+    /**
+     * Plan Phase 4: the knowledge leg (see [KnowledgeTurnLeg]). Unlike [analytics] it runs LAST,
+     * as a fallback, and only at the two exits where the chain produced no command: a model
+     * failure and a validator rejection (unsupported / not understood). An AMBIGUOUS decode keeps
+     * its clarification. A turn the chain answers is therefore never shadowed by retrieval, and
+     * with the leg unbound (the default) this processor is byte-for-byte unchanged.
+     *
+     * A leg fault is audited (§23 UNEXPECTED_GRAPH_TERMINATION) and the chain keeps its own reply.
+     */
+    private val knowledge: KnowledgeTurnLeg? = null,
 ) {
 
     /** Opens a fresh conversation session for a text interaction. */
@@ -392,7 +402,7 @@ class CommandTurnProcessor(
                     intent.state != IntentState.INVALID &&
                     intent.state != IntentState.UNPARSED
             }
-            route(intent, replyLanguage, turn.turnId)
+            route(intent, replyLanguage, turn.turnId, normalized)
         } catch (e: SlmProviderException) {
             // §23 MODEL_FAILURE (ADR-021 D2): the provider's closed error type is the
             // event's errorType; the turn completes so the lifecycle never leaks an open
@@ -406,8 +416,49 @@ class CommandTurnProcessor(
                 )
             )
             conversationManager.completeTurn(turn.turnId)
-            CommandTurnOutcome(turnId = turn.turnId, response = responder.notUnderstood(language), result = null)
+            // Plan Phase 4: a question the model could not handle may still be answerable from
+            // the local corpus; the audit event above is recorded either way.
+            knowledgeOutcomeFor(normalized, language, turn.turnId, allowAbstain = true)
+                ?: CommandTurnOutcome(turnId = turn.turnId, response = responder.notUnderstood(language), result = null)
         }
+    }
+
+    /**
+     * The knowledge leg's answer as a turn outcome, or null when the leg is unbound, declines
+     * (not a question), or faults — the caller then keeps the reply it already chose.
+     *
+     * [allowAbstain] says whether the leg's "I don't have local information" may replace the
+     * caller's reply. Only where that reply is the GENERIC not-understood one: a specific refusal
+     * ("That isn't something I can do yet") is more informative than an abstain and keeps its place
+     * (guardian review P4-2). A GROUNDED answer may replace either.
+     */
+    private fun knowledgeOutcomeFor(
+        normalized: String,
+        language: Language?,
+        turnId: UUID,
+        allowAbstain: Boolean,
+    ): CommandTurnOutcome? {
+        val leg = knowledge ?: return null
+        val answer = try {
+            leg.answer(normalized, language)
+        } catch (_: RuntimeException) {
+            audit?.record(
+                SecurityEvent.of(
+                    type = SecurityEventType.UNEXPECTED_GRAPH_TERMINATION,
+                    occurredAt = Instant.now(),
+                    correlationId = turnId,
+                    errorType = null,
+                )
+            )
+            null
+        } ?: return null
+        if (!answer.grounded && !allowAbstain) return null
+        return CommandTurnOutcome(
+            turnId = turnId,
+            response = TurnResponse(text = answer.text, language = answer.language, mode = ResponseMode.CONFIRM_RESULT),
+            result = null,
+            knowledge = answer,
+        )
     }
 
     /**
@@ -433,7 +484,12 @@ class CommandTurnProcessor(
 
     private enum class ConfirmationVerdict { CONFIRM, DENY, NOT_A_CONFIRMATION }
 
-    private fun route(intent: com.aurocopilot.domain.Intent, language: Language?, turnId: UUID): CommandTurnOutcome {
+    private fun route(
+        intent: com.aurocopilot.domain.Intent,
+        language: Language?,
+        turnId: UUID,
+        normalized: String,
+    ): CommandTurnOutcome {
         val validation = parser.validate(intent)
         if (validation is IntentValidationResult.Rejected) {
             // The validator's state-advanced Intent is the terminal evidence; the reply
@@ -444,6 +500,12 @@ class CommandTurnProcessor(
                 else -> responder.notUnderstood(language) // INVALID / UNPARSED, fail-closed
             }
             conversationManager.completeTurn(turnId)
+            // Plan Phase 4: an ambiguous COMMAND keeps its clarification; an unsupported or
+            // not-understood turn that is phrased as a question may be a knowledge question.
+            if (validation.intent.state != IntentState.AMBIGUOUS) {
+                val allowAbstain = validation.intent.state != IntentState.REJECTED
+                knowledgeOutcomeFor(normalized, language, turnId, allowAbstain)?.let { return it }
+            }
             return CommandTurnOutcome(turnId = turnId, response = response, result = null)
         }
 
@@ -608,6 +670,11 @@ data class CommandTurnOutcome(
      * the prose. Null on every other arm.
      */
     val analytics: AnalyticsTurnAnswer? = null,
+    /**
+     * Plan Phase 4: non-null when the knowledge leg answered — the reply text plus the cited
+     * sections ([KnowledgeTurnAnswer.sources]) a surface shows. Null on every other arm.
+     */
+    val knowledge: KnowledgeTurnAnswer? = null,
 )
 
 /**
