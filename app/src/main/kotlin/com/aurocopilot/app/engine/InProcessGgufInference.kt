@@ -1,0 +1,165 @@
+package com.aurocopilot.app.engine
+
+import com.aurocopilot.agent.slm.OnDeviceLlmInference
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * Plan Phase 2 (decision J-1): the IN-PROCESS model engine — llama.cpp linked into the APK as a
+ * native library and called over JNI, so the shipped app needs no separately started server, no
+ * network permission and no loopback socket.
+ *
+ * ## Same inputs as the measured transport — parity NOT yet proven
+ *
+ * The native side applies the GGUF's own chat template to the SAME system preamble
+ * ([LlamaServerInference.ENVELOPE_PREAMBLE]) and user prompt that [LlamaServerInference] sends, and
+ * constrains decoding with a grammar converted from the SAME [LlamaServerInference.RESPONSE_JSON_SCHEMA]
+ * by llama.cpp's own `json_schema_to_grammar` — the converter llama-server itself uses for its
+ * `json_schema` field. Sampling is greedy (temperature 0), as ADR-030 measured. The envelope this
+ * returns goes through the identical fail-closed decode path (`SlmOutputDecoder`).
+ *
+ * Same inputs is not same decoding: the built-in `llama_chat_apply_template` may render a model's
+ * system turn differently from llama-server's template engine. Until a set-3 eval through THIS path
+ * reproduces the ADR-030 row (a device-window measurement), this binding is not a shipped default.
+ *
+ * ## Fail-closed, never a crash
+ *
+ * Three absences are stated, each as an [IllegalStateException] that [com.aurocopilot.agent.slm.OnDeviceSlmProvider]
+ * maps onto a structured `SlmProviderException` (a MODEL_FAILURE turn, then the knowledge leg's
+ * fallback for a question): the model FILE is not where the build says (it is side-loaded, never in
+ * the APK); the native LIBRARY is not packaged (a build that did not select this binding — an
+ * `UnsatisfiedLinkError` is an Error, which is why it is converted here); the model cannot be
+ * LOADED (corrupt file, out of memory). [availability] reports which, for the System screen.
+ *
+ * Loading is lazy (the first turn pays it, on the turn's own background thread) and happens once;
+ * [close] frees the native context and model.
+ */
+class InProcessGgufInference(
+    private val modelPath: Path,
+    private val systemPreamble: String = LlamaServerInference.ENVELOPE_PREAMBLE,
+    private val jsonSchema: String = LlamaServerInference.RESPONSE_JSON_SCHEMA,
+    private val maxTokens: Int = LlamaServerInference.DEFAULT_MAX_TOKENS,
+    private val contextTokens: Int = DEFAULT_CONTEXT_TOKENS,
+    private val threads: Int = defaultThreads(),
+    private val native: NativeGgufEngine = NativeGgufEngine.Jni,
+) : OnDeviceLlmInference, AutoCloseable {
+
+    /** What the engine can do right now — the System screen's model line. */
+    enum class Availability { MODEL_FILE_ABSENT, NATIVE_ENGINE_ABSENT, NOT_LOADED, READY, LOAD_FAILED, CLOSED }
+
+    private var handle: Long = 0
+    private var loadFailure: String? = null
+    private var closed = false
+
+    @Synchronized
+    fun availability(): Availability = when {
+        closed -> Availability.CLOSED
+        handle != 0L -> Availability.READY
+        loadFailure != null -> Availability.LOAD_FAILED
+        !Files.isRegularFile(modelPath) -> Availability.MODEL_FILE_ABSENT
+        !native.isAvailable() -> Availability.NATIVE_ENGINE_ABSENT
+        else -> Availability.NOT_LOADED
+    }
+
+    @Synchronized
+    override fun run(prompt: String): String {
+        val engine = loadedHandle()
+        val text = native.complete(engine, systemPreamble, prompt, jsonSchema, maxTokens)
+        check(!text.isNullOrBlank()) { "in-process engine produced no text" }
+        return text
+    }
+
+    private fun loadedHandle(): Long {
+        check(!closed) { "in-process engine used after close()" }
+        if (handle != 0L) return handle
+        loadFailure?.let { throw IllegalStateException("in-process engine failed to load earlier: $it") }
+        // The file name only — the absolute path names the app's private directory (§22).
+        check(Files.isRegularFile(modelPath)) { "model file absent: ${modelPath.fileName}" }
+        check(native.isAvailable()) { "native engine library not packaged in this build" }
+        val loaded = native.load(modelPath.toString(), contextTokens, threads)
+        if (loaded == 0L) {
+            loadFailure = "model could not be loaded (${modelPath.fileName})"
+            throw IllegalStateException(loadFailure)
+        }
+        handle = loaded
+        return loaded
+    }
+
+    @Synchronized
+    override fun close() {
+        if (closed) return
+        closed = true
+        if (handle != 0L) runCatching { native.free(handle) }
+        handle = 0
+    }
+
+    companion object {
+        /**
+         * The default side-loaded model: the ADR-030 MEASURED binding. The engine is model-agnostic
+         * (the GGUF carries its own chat template); a build may name another file
+         * (`-Paaos.slmModelFile=…`), but rebinding the production model is a measured decision
+         * (roadmap §30.7) — Qwen2.5-1.5B, measured 2026-10-10 at 4/12, was not selected.
+         */
+        const val MODEL_FILE_NAME: String = "gemma-2-2b-it-Q4_K_M.gguf"
+
+        /**
+         * Prompt + envelope budget. The context pack and the preamble are bounded upstream
+         * (ContextAssembler); 2048 leaves headroom while keeping the KV cache small on a head unit.
+         */
+        const val DEFAULT_CONTEXT_TOKENS: Int = 2048
+
+        private fun defaultThreads(): Int = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+    }
+}
+
+/**
+ * The native seam, an interface so the JVM tests can drive [InProcessGgufInference]'s fail-closed
+ * logic without a device. [Jni] is the real binding to `libaurocopilot_llm.so`.
+ */
+interface NativeGgufEngine {
+    fun isAvailable(): Boolean
+    fun load(modelPath: String, contextTokens: Int, threads: Int): Long
+    fun complete(handle: Long, system: String, user: String, jsonSchema: String, maxTokens: Int): String?
+    fun free(handle: Long)
+
+    /** The JNI binding. The library is loaded once, lazily; its absence is a state, not a crash. */
+    object Jni : NativeGgufEngine {
+        private val loaded: Boolean by lazy {
+            try {
+                System.loadLibrary(LIBRARY)
+                true
+            } catch (_: UnsatisfiedLinkError) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+        }
+
+        override fun isAvailable(): Boolean = loaded
+        // A library that loaded but lacks a symbol, or exports it with another signature (the class
+        // renamed without the C++), throws a LinkageError — an Error, which the provider's
+        // `catch (Exception)` would not catch. Converted here into the stated failure shape.
+        override fun load(modelPath: String, contextTokens: Int, threads: Int): Long =
+            linked { nativeLoad(modelPath, contextTokens, threads) }
+
+        // Bytes, decoded here: the native side never builds a Java string (see the bridge's note on
+        // modified UTF-8 and a generation cut mid-character).
+        override fun complete(handle: Long, system: String, user: String, jsonSchema: String, maxTokens: Int): String? =
+            linked { nativeComplete(handle, system, user, jsonSchema, maxTokens) }?.toString(Charsets.UTF_8)
+
+        override fun free(handle: Long) = linked { nativeFree(handle) }
+
+        private inline fun <T> linked(call: () -> T): T = try {
+            call()
+        } catch (e: LinkageError) {
+            throw IllegalStateException("native engine library does not match this build: ${e.javaClass.simpleName}")
+        }
+
+        @JvmStatic private external fun nativeLoad(modelPath: String, contextTokens: Int, threads: Int): Long
+        @JvmStatic private external fun nativeComplete(handle: Long, system: String, user: String, jsonSchema: String, maxTokens: Int): ByteArray?
+        @JvmStatic private external fun nativeFree(handle: Long)
+
+        /** `libaurocopilot_llm.so`, built by `:aaos-shell` only when the build selects IN_PROCESS_GGUF. */
+        const val LIBRARY: String = "aurocopilot_llm"
+    }
+}

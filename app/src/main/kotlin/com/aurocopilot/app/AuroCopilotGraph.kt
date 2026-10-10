@@ -21,6 +21,7 @@ import com.aurocopilot.agent.slm.StructuredGenerationParser
 import com.aurocopilot.app.engine.AndroidAudioCapture
 import com.aurocopilot.app.engine.AndroidAudioTrackSpeaker
 import com.aurocopilot.app.engine.AndroidKeystoreKeySource
+import com.aurocopilot.app.engine.InProcessGgufInference
 import com.aurocopilot.app.engine.AndroidPlatformTts
 import com.aurocopilot.app.engine.AudioRecordPcmFactory
 import com.aurocopilot.app.engine.AudioTrackPcmFactory
@@ -395,6 +396,15 @@ class AuroCopilotGraph(
      * shell always declares one.
      */
     val dataOrigin: com.aurocopilot.domain.analytics.VehicleDataOrigin? = null,
+    /**
+     * Plan Phase 2: the directory holding the side-loaded model for the IN_PROCESS_GGUF binding.
+     * Required by that binding (a build that selects it without saying where models live is a
+     * configuration error, refused at construction); the FILE may still be absent at runtime,
+     * which is stated. The default file is resolved HERE, so callers never name the engine type.
+     */
+    slmModelDirectory: java.nio.file.Path? = null,
+    /** Plan Phase 2: a bare model file name overriding the measured default; null/blank = default. */
+    slmModelFile: String? = null,
 ) {
 
     init {
@@ -509,6 +519,7 @@ class AuroCopilotGraph(
     fun close() {
         stopAnalytics()
         (adapter as? AutoCloseable)?.let { runCatching { it.close() } }
+        inProcessEngine?.let { runCatching { it.close() } }
     }
 
     /** L3 conversation lifecycle (spec §10). */
@@ -738,6 +749,24 @@ class AuroCopilotGraph(
         }
     }
 
+    /**
+     * Plan Phase 2: the in-process engine when that binding is selected (and no explicit override
+     * names another), exposed so the System surface can state its availability and [close] can
+     * free the native model.
+     */
+    val inProcessEngine: InProcessGgufInference? =
+        if (slmOverride == null && slmBinding == SlmBinding.IN_PROCESS_GGUF) {
+            InProcessGgufInference(
+                modelPath = requireNotNull(slmModelDirectory) {
+                    "SlmBinding.IN_PROCESS_GGUF needs slmModelDirectory — where side-loaded models live"
+                }.resolve(
+                    // A bare file name only — a path in it can never leave the models directory.
+                    slmModelFile?.takeIf { it.isNotBlank() }?.substringAfterLast('/')?.substringAfterLast('\\')
+                        ?: InProcessGgufInference.MODEL_FILE_NAME,
+                ),
+            )
+        } else null
+
     val model: LocalModelProvider = slmOverride
         ?.let { engine: OnDeviceLlmInference ->
             OnDeviceSlmProvider(
@@ -760,6 +789,14 @@ class AuroCopilotGraph(
                     modelHandle = LlamaServerInferenceDeviceCapable(
                         baseUrl = slmBaseUrl ?: LlamaServerInference.DEFAULT_BASE_URL,
                     ),
+                    streamingHandle = streamingOverride,
+                    idGenerator = ids,
+                    clock = clock,
+                    audit = auditLog,
+                )
+            SlmBinding.IN_PROCESS_GGUF ->
+                OnDeviceSlmProvider(
+                    modelHandle = requireNotNull(inProcessEngine),
                     streamingHandle = streamingOverride,
                     idGenerator = ids,
                     clock = clock,

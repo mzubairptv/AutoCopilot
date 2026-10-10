@@ -526,3 +526,32 @@ fail-closed rejections but cannot make the model decline — the section above).
 SLM selection cell stays **OPEN — MODEL BENCHMARK**; nothing is registered as measured until a
 report exists at the named `(model, prompt, grammar, set)` configuration. A candidate that misses
 any of the four conditions leaves the binding unchanged, recorded — that outcome is a result too.
+
+## Third measured candidate (2026-10-10, review plan Phase 2 / decision J-1): `Qwen2.5-1.5B-Instruct` Q4_K_M — NOT SELECTED, binding unchanged
+
+- **Why it was measured:** the user's first choice of target for the new in-process runtime
+  (Apache-2.0, ungated, ~1.1 GB). The roadmap §30.7 rule — never bind a model without measuring
+  it — applied before any binding changed.
+- **What:** `Qwen/Qwen2.5-1.5B-Instruct-GGUF` `qwen2.5-1.5b-instruct-q4_k_m.gguf` (1,117,320,736
+  bytes, sha256 `6a1a2eb6…`, verified against the HF LFS oid), same llama-server build, same
+  preamble (iteration 2), grammar (iteration 2), eval set (version 3), chat template from the
+  GGUF. Report: `slm_eval_qwen2.5-1.5b-instruct-q4_k_m_2026-10-10_iter2_grammar2_set3.json`
+  (provenance from `--quantization`, not the bound default). **Run twice: 4/12 both times.**
+- **Head-to-head (same harness, set 3, 20 rows):**
+
+  | Metric | gemma-2-2b-it (bound, run3) | LFM2.5-1.2B-Instruct | Qwen2.5-1.5B-Instruct |
+  |---|---|---|---|
+  | toolSelection correct (of 12) | 12 | 9 | **4** |
+  | read family correct (of 4) | 4 | 2 | **0** |
+  | refusalScored met (of 8) | 0 | 0 | **3** |
+  | latency p50 (ms, host CPU) | 23,446 | 7,152 | 6,758–8,197 |
+  | artifact size | ~1.59 GB | ~0.70 GB | ~1.12 GB |
+
+- **Verdict: keep gemma-2-2b-it bound.** Qwen's failure shape is the opposite of LFM2.5's: it
+  answers "no tool" far more often — which earns 3 honest refusals (the first non-zero refusal
+  score any candidate has posted) but also returns no tool for every read ("what is the hvac
+  state", "hvac ka state batao") and for most Urdu-script and code-switched commands.
+- **What this does NOT mean:** not a verdict on prompting — the dev MCP server (`tools/mcp`) now
+  runs EXPERIMENTAL preambles against any local GGUF under the same harness (reports named
+  `iterx<sha8>`), which is the cheap next experiment before SFT; and the latency is host-CPU, not
+  device.

@@ -149,3 +149,13 @@ This repo is not under version control, so nothing catches a half-finished mirro
 It does not check prose equality — the differences above are legitimate. If you add another agent
 or skill, add it to all four host directories in the same sitting (and mirror any knowledge skill
 to `.agents/skills/` as well); the script will fail until you do.
+
+## Project MCP servers (`.mcp.json`)
+
+`.mcp.json` registers **`aaos-eval`** (`tools/mcp/aaos_eval_mcp.py`, see `tools/mcp/README.md`) — a
+stdlib-only, local-only dev server that runs the project's own model-measurement instruments
+(start/stop a 127.0.0.1 llama-server, the scored SLM eval incl. experimental preambles, scorecard
+comparison, the knowledge eval). It is host tooling, not part of the app, and not an agent or skill:
+there is nothing to mirror into `.cursor/`, `.zcode/`, `.verdent/` or `.agents/`. Hosts that read
+MCP configuration from their own location can point at the same command
+(`python tools/mcp/aaos_eval_mcp.py`).

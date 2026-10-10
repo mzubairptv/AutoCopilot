@@ -49,4 +49,24 @@ class EvalReportNamingTest {
             setOf(shipped, preambleBefore, decodeShapeBefore, rowSet1, rowSet2).size,
         )
     }
+
+    @Test
+    fun `an experimental preamble is named by its content hash and never collides with a measured iteration`() {
+        // Plan Phase 2 (dev MCP): prompt experiments get their own filename axis.
+        val tag = RealSlmEvalMain.preambleTagOf("Answer with JSON only.")
+        kotlin.test.assertTrue(Regex("^x[0-9a-f]{8}$").matches(tag), tag)
+        kotlin.test.assertEquals(tag, RealSlmEvalMain.preambleTagOf("Answer with JSON only."), "deterministic")
+        kotlin.test.assertTrue(tag != RealSlmEvalMain.preambleTagOf("Answer with JSON only!"))
+        val name = RealSlmEvalMain.reportFileName(modelId = "m", preambleTag = tag)
+        kotlin.test.assertEquals("slm_eval_m_iter${tag}_grammar2_set3.json", name)
+        kotlin.test.assertTrue(name != RealSlmEvalMain.reportFileName(modelId = "m"))
+    }
+
+    @Test
+    fun `a limited smoke run is tagged and never named like a full run`() {
+        kotlin.test.assertEquals(
+            "slm_eval_m_iter2_grammar2_set3_limit3.json",
+            RealSlmEvalMain.reportFileName(modelId = "m", limit = 3),
+        )
+    }
 }

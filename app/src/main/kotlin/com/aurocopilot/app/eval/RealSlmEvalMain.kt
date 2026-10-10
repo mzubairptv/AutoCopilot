@@ -179,6 +179,10 @@ class RealSlmEvalMain {
         limit: Int?,
         modelId: String = LlamaServerInference.MODEL_ID,
         quantization: String = DEFAULT_QUANTIZATION,
+        // Plan Phase 2 (dev MCP): an EXPERIMENTAL system preamble. Null = the measured iteration,
+        // byte-identical to every committed run. A custom one is named by its content hash in the
+        // report's filename and provenance, so it can never overwrite — or pass for — a measured row.
+        experimentalPreamble: String? = null,
     ): Int {
         val adapter = MockVehicleAdapter()
         val capReg = CapabilityRegistry().apply { refresh(adapter.getCapabilities()) }
@@ -189,7 +193,12 @@ class RealSlmEvalMain {
             conversationManager = conversationManager,
             clock = clock,
         )
-        val engine: OnDeviceLlmInference = LlamaServerInference(baseUrl = baseUrl)
+        val engine: OnDeviceLlmInference = if (experimentalPreamble == null) {
+            LlamaServerInference(baseUrl = baseUrl)
+        } else {
+            LlamaServerInference(baseUrl = baseUrl, systemPreamble = experimentalPreamble)
+        }
+        val preambleTag = experimentalPreamble?.let { preambleTagOf(it) }
         val provider = OnDeviceSlmProvider(modelHandle = engine, idGenerator = ids, clock = clock)
         val validator = IntentValidator(ToolRegistry(), ids, clock)
 
@@ -262,7 +271,7 @@ class RealSlmEvalMain {
             )
         }
 
-        val report = summarize(scored, baseUrl, modelId, quantization)
+        val report = summarize(scored, baseUrl, modelId, quantization, preambleTag)
         Files.createDirectories(reportsDir)
         // Model-, prompt- AND decode-shape-derived filename (ADR-030, ADR-032 D2, ADR-033 D2):
         // the report names the model it measured, the prompt iteration it was measured under and
@@ -272,7 +281,8 @@ class RealSlmEvalMain {
         // ADR-033 closes it for the decode shape, which changes the decodable token space
         // WITHOUT changing the prompt — so under the iter-only name two different configurations
         // would still have collided.
-        val out = reportsDir.resolve(reportFileName(modelId = modelId))
+        // A `--limit` run is a smoke run: tagged, so a partial row set never passes for a full one.
+        val out = reportsDir.resolve(reportFileName(modelId = modelId, preambleTag = preambleTag, limit = limit))
         Files.writeString(out, report)
         println()
         println("wrote $out")
@@ -285,6 +295,7 @@ class RealSlmEvalMain {
         baseUrl: String,
         modelId: String = LlamaServerInference.MODEL_ID,
         quantization: String = DEFAULT_QUANTIZATION,
+        preambleTag: String? = null,
     ): String {
         val parsed = rows.count { it.decodeState == "PARSED" }
         val rejected = rows.count { it.decodeState == "REJECTED" }
@@ -346,7 +357,11 @@ class RealSlmEvalMain {
             // The prompt is versioned too (ADR-032): a measured row must name the prompt text
             // that produced it, or a later re-run against a changed preamble compares numbers
             // taken under a configuration that no longer exists.
-            append("    \"prompt\": \"SlmPromptRenderer + envelope preamble iteration ${LlamaServerInference.PREAMBLE_ITERATION} (ADR-028 D2 / ADR-032)\",\n")
+            if (preambleTag == null) {
+                append("    \"prompt\": \"SlmPromptRenderer + envelope preamble iteration ${LlamaServerInference.PREAMBLE_ITERATION} (ADR-028 D2 / ADR-032)\",\n")
+            } else {
+                append("    \"prompt\": \"SlmPromptRenderer + EXPERIMENTAL preamble $preambleTag (not a measured iteration)\",\n")
+            }
             // The decode shape is versioned for the same reason (ADR-033 D1): the grammar is a
             // second axis of the measured configuration, and it moves independently of the prompt.
             append("    \"grammar\": \"RESPONSE_JSON_SCHEMA iteration ${LlamaServerInference.GRAMMAR_ITERATION} (ADR-033 — requestedTool: JSON null or one of the 8 catalog ids; the string \\\"null\\\" is not a decodable token sequence)\",\n")
@@ -533,8 +548,16 @@ class RealSlmEvalMain {
             preambleIteration: Int = LlamaServerInference.PREAMBLE_ITERATION,
             grammarIteration: Int = LlamaServerInference.GRAMMAR_ITERATION,
             evalSetVersion: Int = EVAL_SET_VERSION,
+            preambleTag: String? = null,
+            limit: Int? = null,
         ): String =
-            "slm_eval_${modelId}_iter${preambleIteration}_grammar${grammarIteration}_set${evalSetVersion}.json"
+            "slm_eval_${modelId}_iter${preambleTag ?: preambleIteration}_grammar${grammarIteration}_set${evalSetVersion}" +
+                (if (limit != null) "_limit$limit" else "") + ".json"
+
+        /** `x` + the first 8 hex of the preamble's SHA-256: an experimental prompt's name. */
+        fun preambleTagOf(preamble: String): String =
+            "x" + java.security.MessageDigest.getInstance("SHA-256")
+                .digest(preamble.toByteArray(Charsets.UTF_8)).take(4).joinToString("") { "%02x".format(it) }
 
         /** The quantization provenance of the BOUND artifact (ADR-030) — a report naming a
          *  different model must not inherit this line (ADR-034 D2: the file names what it measured). */
@@ -543,13 +566,19 @@ class RealSlmEvalMain {
     }
 }
 
-/** CLI entry: --base-url=... --reports-dir=... --limit=N --model-id=... */
+/** CLI entry: --base-url=... --reports-dir=... --limit=N --model-id=... --quantization=... --preamble-file=... */
 fun main(args: Array<String>) {
+    // Dev MCP: the exact measured preamble, so an experiment starts from what is actually measured.
+    if ("--print-preamble" in args) {
+        print(LlamaServerInference.ENVELOPE_PREAMBLE)
+        exitProcess(0)
+    }
     var reportsDir: Path = Paths.get("build/eval")
     var baseUrl = LlamaServerInference.DEFAULT_BASE_URL
     var limit: Int? = null
     var modelId = LlamaServerInference.MODEL_ID
     var quantization = RealSlmEvalMain.DEFAULT_QUANTIZATION
+    var preamble: String? = null
     for (arg in args) {
         when {
             arg.startsWith("--reports-dir=") -> reportsDir = Paths.get(arg.substringAfter('='))
@@ -561,8 +590,9 @@ fun main(args: Array<String>) {
             // mislabeled-row shape ADR-034 D2 exists to prevent.
             arg.startsWith("--model-id=") -> modelId = arg.substringAfter('=')
             arg.startsWith("--quantization=") -> quantization = arg.substringAfter('=')
+            arg.startsWith("--preamble-file=") -> preamble = Files.readString(Paths.get(arg.substringAfter('=')))
         }
     }
-    val code = RealSlmEvalMain().run(reportsDir, baseUrl, limit, modelId, quantization)
+    val code = RealSlmEvalMain().run(reportsDir, baseUrl, limit, modelId, quantization, preamble)
     exitProcess(code)
 }

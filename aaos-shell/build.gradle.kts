@@ -25,7 +25,7 @@ val buildLogger = logger
  * misconfigured release artifact look like a working one — the fail-open shape this platform
  * bans (spec §0; the closed-enum rule).
  */
-val slmBindingNames = setOf("FAKE", "LLAMA_SERVER_DEVICE", "LLAMA_SERVER_JVM")
+val slmBindingNames = setOf("FAKE", "LLAMA_SERVER_DEVICE", "LLAMA_SERVER_JVM", "IN_PROCESS_GGUF")
 val asrBindingNames = setOf("FAKE", "LOCAL_SERVER")
 fun transportProperty(name: String, allowed: Set<String>, default: String): String {
     val raw = (findProperty(name) as String?) ?: default
@@ -82,6 +82,9 @@ android {
         buildConfigField("String", "SLM_BINDING", "\"$resolvedSlmBinding\"")
         buildConfigField("String", "ASR_BINDING", "\"$resolvedAsrBinding\"")
         buildConfigField("String", "VEHICLE_SOURCE", "\"$resolvedVehicleSource\"")
+        // Plan Phase 2: the side-loaded model FILE NAME for IN_PROCESS_GGUF (blank = the engine's
+        // measured default). A bare file name only — it always resolves under files/models/.
+        buildConfigField("String", "SLM_MODEL_FILE", "\"${(findProperty("aaos.slmModelFile") as String? ?: "").substringAfterLast('/').substringAfterLast('\\')}\"")
         // Empty means "use the transport's own default"; a non-empty value is the loopback
         // endpoint the caller started. Never a source literal (ADR-046 D8).
         buildConfigField("String", "SLM_BASE_URL", "\"${findProperty("aaos.slmBaseUrl") ?: ""}\"")
@@ -186,6 +189,30 @@ android {
         // result"; it never proves a test was hung rather than merely slow, and it is never
         // a pass.
         animationsDisabled = true
+    }
+
+    // Plan Phase 2 (J-1): the in-process engine's native library — llama.cpp (third_party/
+    // llama.cpp, a submodule pinned to a release tag) plus a small JNI bridge. Built ONLY when the
+    // build selects IN_PROCESS_GGUF: every other build (the default FAKE one, the JVM gate, the
+    // device proofs) stays free of a 15-minute C++ compile and of the native dependency. The
+    // binding and its library travel together, so a build can never select the engine without
+    // packaging it (and a build that packaged nothing states NATIVE_ENGINE_ABSENT at the turn).
+    if (resolvedSlmBinding == "IN_PROCESS_GGUF") {
+        ndkVersion = "28.2.13676358"
+        defaultConfig {
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+            externalNativeBuild {
+                cmake {
+                    arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release")
+                }
+            }
+        }
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.31.6"
+            }
+        }
     }
 
     compileOptions {

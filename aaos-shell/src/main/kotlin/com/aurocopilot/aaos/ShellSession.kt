@@ -93,7 +93,9 @@ internal class ShellSession : ViewModel() {
      *  release CarService (plan I-07) — the only place the graph is closed. */
     override fun onCleared() {
         scope.cancel()
-        graph?.close()
+        // Off the main thread (guardian, Phase 2 D3): closing the in-process model engine waits for
+        // an inference in flight, which can be a whole decode — never a wait on the UI thread.
+        graph?.let { closing -> Thread({ closing.close() }, "graph-close").start() }
         graph = null
         conversationSession = null
     }

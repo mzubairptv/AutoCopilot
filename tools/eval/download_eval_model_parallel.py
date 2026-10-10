@@ -21,10 +21,19 @@ import sys
 import urllib.request
 from pathlib import Path
 
+# Defaults are the ADR-030 bound model; --repo/--file select another candidate (plan Phase 2:
+# Qwen2.5-1.5B-Instruct for the in-process runtime). The sha256 check below is unchanged.
 REPO = "lmstudio-community/gemma-2-2b-it-GGUF"
 FILENAME = "gemma-2-2b-it-Q4_K_M.gguf"
 TREE = f"https://huggingface.co/api/models/{REPO}/tree/main"
 URL = f"https://huggingface.co/{REPO}/resolve/main/{FILENAME}"
+
+
+def select(repo: str, filename: str) -> None:
+    global REPO, FILENAME, TREE, URL
+    REPO, FILENAME = repo, filename
+    TREE = f"https://huggingface.co/api/models/{REPO}/tree/main"
+    URL = f"https://huggingface.co/{REPO}/resolve/main/{FILENAME}"
 
 
 def meta() -> dict:
@@ -64,7 +73,10 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dest", default=str(Path.home() / "aaos-eval"))
     ap.add_argument("--parts", type=int, default=16)
+    ap.add_argument("--repo", default=REPO)
+    ap.add_argument("--file", default=FILENAME)
     args = ap.parse_args()
+    select(args.repo, args.file)
 
     entry = meta()
     total = entry["lfs"]["size"]

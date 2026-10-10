@@ -17,6 +17,13 @@ enum class SlmBinding {
 
     /** llama-server over `java.net.http` — the JVM-host eval transport, unchanged. */
     LLAMA_SERVER_JVM,
+
+    /**
+     * Plan Phase 2 (J-1): llama.cpp IN the APK over JNI ([InProcessGgufInference]) — no server
+     * process, no socket. Needs the side-loaded GGUF at the build-supplied path and a build that
+     * packaged the native library; either absence is a stated MODEL_FAILURE, never a crash.
+     */
+    IN_PROCESS_GGUF,
     ;
 
     companion object {

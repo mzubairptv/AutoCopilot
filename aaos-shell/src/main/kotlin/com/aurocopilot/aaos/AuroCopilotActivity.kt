@@ -1128,6 +1128,10 @@ class AuroCopilotActivity : ComponentActivity() {
                 platformTtsWorkDirectory = app.cacheDir.resolve("tts").toPath(),
                 slmBinding = SLM_BINDING,
                 slmBaseUrl = SLM_BASE_URL,
+                // Plan Phase 2: where the side-loaded model lives (`adb push` target, see
+                // tools/eval/README.md); only the IN_PROCESS_GGUF binding reads it.
+                slmModelDirectory = app.filesDir.toPath().resolve(MODEL_DIRECTORY_NAME),
+                slmModelFile = BuildConfig.SLM_MODEL_FILE,
                 asrBinding = ASR_BINDING,
                 asrServerBaseUrl = ASR_BASE_URL,
                 // The analytics pipeline + dashboard; the metrics that appear are exactly the
@@ -1168,6 +1172,9 @@ class AuroCopilotActivity : ComponentActivity() {
 
         /** The durable-memory directory under the app's private files area (ADR-035 D6). */
         const val MEMORY_DIRECTORY_NAME = "l4-memory"
+
+        /** Plan Phase 2: the side-loaded model's directory under the app's private files area. */
+        const val MODEL_DIRECTORY_NAME = "models"
 
         /**
          * A3 startup-crash closure: the bounded CarService-handshake retry window. The
