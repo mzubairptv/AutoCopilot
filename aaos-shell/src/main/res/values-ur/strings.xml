@@ -67,6 +67,8 @@
     <!-- "گاڑی چل رہی سمجھی جائے گی" (treated as driving) is the natural phrasing for the
          fail-closed UNKNOWN posture; the earlier "گاڑی چلنے والا سلوک" was a calque. -->
     <string name="shell_a11y_driving_mode_unknown">ڈرائیونگ موڈ: نامعلوم، گاڑی چل رہی سمجھی جائے گی۔ ٹائپنگ دستیاب نہیں؛ آواز دستیاب ہے۔</string>
+    <string name="shell_data_simulated">مصنوعی ڈیٹا</string>
+    <string name="shell_a11y_data_simulated">گاڑی کا ڈیٹا مصنوعی ہے۔ دکھائی گئی کوئی قدر اصل گاڑی سے نہیں، اور کنٹرول صرف سمولیشن بدلتے ہیں۔</string>
 
     <!-- ================================================================== microphone -->
     <string name="shell_mic_error">مائیک — %1$s</string>

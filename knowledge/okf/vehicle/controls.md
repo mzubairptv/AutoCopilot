@@ -10,7 +10,7 @@ source: AuroCopilot repository
 source_ref: tooling/src/main/kotlin/com/aurocopilot/tooling/CommandExecutor.kt
 vehicle_scope: generic
 safety_critical: false
-version: 1
+version: 2
 ---
 
 # Vehicle controls
@@ -27,6 +27,11 @@ Success is reported only when the read-back value matches the request. A value w
 tolerance of the request is reported as "close to" the requested value, not as an exact match. If the
 vehicle refuses, does not answer, or reports a different value, AuroCopilot says so and does not
 claim success.
+
+## On a simulated build
+
+When AuroCopilot runs on its drive simulator, a change updates the simulated vehicle only, and the
+screen shows a SIMULATED DATA label throughout.
 
 ## Controls AuroCopilot does not have
 

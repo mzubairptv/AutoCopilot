@@ -54,3 +54,18 @@ fun Value.matches(dataType: MetricDataType): Boolean = when (dataType) {
     MetricDataType.BOOLEAN -> this is Value.BooleanValue
     MetricDataType.ENUM, MetricDataType.STRING -> this is Value.StringValue
 }
+
+/**
+ * Plan Phase 5: where the bound vehicle's data comes from — declared by whoever BINDS the adapter,
+ * because the frozen `VehicleState` wire shape carries no provenance (adding one is an ACR) and a
+ * simulated value must never be presented as a measurement.
+ *
+ * Closed set (spec §0): an origin this enum does not name is rejected, never coerced.
+ */
+enum class VehicleDataOrigin {
+    /** Read from the platform's vehicle property service (on an emulator: its VHAL simulation). */
+    PLATFORM,
+
+    /** Produced by AuroCopilot's own deterministic drive simulator — every value is synthetic. */
+    SIMULATED,
+}

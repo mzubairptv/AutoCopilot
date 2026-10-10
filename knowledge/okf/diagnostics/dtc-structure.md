@@ -46,4 +46,5 @@ information or a qualified technician.
 ## Where codes come from
 
 Android Automotive does not give ordinary apps access to the vehicle's stored fault codes, so
-AuroCopilot does not read codes from the vehicle. It can explain a code you read elsewhere.
+AuroCopilot does not read codes from the vehicle. It can explain the structure of a code you read
+elsewhere.

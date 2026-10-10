@@ -46,6 +46,7 @@ import com.aurocopilot.aaos.ui.theme.urduAdjustedLineHeight
 import com.aurocopilot.domain.DenyReason
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.UxMode
+import com.aurocopilot.domain.analytics.VehicleDataOrigin
 import com.aurocopilot.domain.VerificationState
 import com.aurocopilot.memory.MemoryStoreId
 import com.aurocopilot.ui.UiCommandOutcome
@@ -104,6 +105,9 @@ internal const val VEHICLE_BIND_FAILURE_CAUSE = "VehicleBindFailed"
 /** Tag on the reconnect control (the degraded-bind surface), for the device proofs. */
 internal const val VEHICLE_RECONNECT_TEST_TAG = "vehicle-reconnect"
 
+/** Plan Phase 5: the simulated-data chip, for the device proof that it renders on a SIMULATED build. */
+internal const val SIMULATED_DATA_CHIP_TEST_TAG = "simulated-data-chip"
+
 /**
  * Sprint 16 (ADR-029 D4): the Compose-for-Automotive shell — deliberately THIN. AAOS
  * constraints honored: glanceable cards, large touch target (~76dp button height),
@@ -126,6 +130,11 @@ internal fun AuroCopilotScreen(
      * UNKNOWN is the deliberate default: before the first observation the surface is restrictive.
      */
     drivingMode: UxMode,
+    /**
+     * Plan Phase 5: the declared vehicle data origin. SIMULATED renders a chip in the badge row,
+     * always — never collapsible — so a simulated figure is never read as a measurement.
+     */
+    dataOrigin: VehicleDataOrigin,
     turnPhase: UiTurnPhase,
     partialTokenCount: Int,
     turnFailure: UiTurnFailure?,
@@ -195,6 +204,10 @@ internal fun AuroCopilotScreen(
             // The badge is never weighted: the mode is the load-bearing half, so the language
             // indicator takes the remaining width and is the one that may ellipsize.
             DrivingModeBadge(drivingMode)
+            // Plan Phase 5: the simulated-data chip SHARES this row, for the measured reason the
+            // badge does (an extra row costs conversation height under the device floors). Like
+            // the badge it is never weighted, so the language indicator is the one that ellipsizes.
+            if (dataOrigin == VehicleDataOrigin.SIMULATED) SimulatedDataChip()
             // Response-language indicator: which register the car is answering in, derived from the
             // last reply because the pipeline picks the register per turn.
             Text(
@@ -1089,6 +1102,24 @@ private fun DrivingModeBadge(mode: UxMode) {
         // No vertical padding of its own: the row that hosts it owns the spacing, which is what
         // keeps the badge's cost at zero lines of new chrome (see the call site).
         modifier = Modifier.semantics { this.stateDescription = stateDescription },
+    )
+}
+
+/**
+ * Plan Phase 5: the simulated-data chip. Same typography as the driving-mode badge it sits beside
+ * (line-height neutral — see that badge's measured note), the tertiary role so it never reads as a
+ * warning about the car, and a spoken description that states the consequence.
+ */
+@Composable
+private fun SimulatedDataChip() {
+    val description = labelText(LabelSpec(R.string.shell_a11y_data_simulated))
+    Text(
+        labelText(LabelSpec(R.string.shell_data_simulated)),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.tertiary,
+        modifier = Modifier
+            .testTag(SIMULATED_DATA_CHIP_TEST_TAG)
+            .semantics { contentDescription = description },
     )
 }
 

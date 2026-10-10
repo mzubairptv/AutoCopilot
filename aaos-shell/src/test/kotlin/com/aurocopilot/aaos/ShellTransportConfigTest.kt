@@ -2,6 +2,7 @@ package com.aurocopilot.aaos
 
 import com.aurocopilot.app.engine.AsrBinding
 import com.aurocopilot.app.engine.SlmBinding
+import com.aurocopilot.domain.analytics.VehicleDataOrigin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -42,5 +43,18 @@ class ShellTransportConfigTest {
         // build.gradle.kts: those are what the build validates against.
         setOf("FAKE", "LLAMA_SERVER_DEVICE", "LLAMA_SERVER_JVM").forEach { SlmBinding.parseWire(it) }
         setOf("FAKE", "LOCAL_SERVER").forEach { AsrBinding.parseWire(it) }
+    }
+
+    @Test
+    fun `the default build reads the vehicle from the platform, never the simulator`() {
+        // Plan Phase 5 (J-2): a build that names no aaos.vehicleSource is the CarService build.
+        assertEquals("PLATFORM", BuildConfig.VEHICLE_SOURCE)
+        assertEquals(VehicleDataOrigin.PLATFORM, VehicleDataOrigin.valueOf(BuildConfig.VEHICLE_SOURCE))
+    }
+
+    @Test
+    fun `every buildable vehicle source is a member of the closed origin enum`() {
+        // Must stay equal to `vehicleSourceNames` in build.gradle.kts.
+        setOf("PLATFORM", "SIMULATED").forEach { VehicleDataOrigin.valueOf(it) }
     }
 }

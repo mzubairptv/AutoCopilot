@@ -62,6 +62,7 @@ data class AnalyticsRegisterTexts(
         freshnessNote = ", {age} pehle",
         listSeparator = ", ",
         clauseSeparator = ", aur ",
+        simulatedSuffix = " (Yeh simulated data hai, asli gaari ka nahi.)",
         // The trend window is prose, not a number the narrator supplies: leaving it on the
         // English default would drop "30 minutes" into the middle of a Roman-Urdu sentence.
         trendWindow = "30 minute",
@@ -109,6 +110,7 @@ data class AnalyticsRegisterTexts(
         freshnessNote = "، {age} پہلے",
         listSeparator = "، ",
         clauseSeparator = "، اور ",
+        simulatedSuffix = " (یہ مصنوعی ڈیٹا ہے، اصل گاڑی کا نہیں۔)",
         // Same rule as the Roman-Urdu table: the window phrase is authored, not inherited
         // from the English default.
         trendWindow = "30 منٹ",
@@ -174,6 +176,12 @@ data class RegisterTexts(
     val coverageNote: String = "full",
     val freshnessNote: String = ", as of {age}",
     val listSeparator: String = ", ",
+    /**
+     * Plan Phase 5: appended to every GROUNDED answer while the bound vehicle is the simulator, so a
+     * simulated figure is never spoken or shown as a measurement (the frozen VehicleState has no
+     * provenance field; the origin is declared at the binding — `VehicleDataOrigin`).
+     */
+    val simulatedSuffix: String = " (Simulated data, not from a real vehicle.)",
     val clauseSeparator: String = ", and ",
     val trendWindow: String = "30 minutes",
 ) {

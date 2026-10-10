@@ -38,6 +38,8 @@ import com.aurocopilot.ui.UiTurnPhase
 import com.aurocopilot.ui.analytics.AnalyticsDashboard
 import com.aurocopilot.ui.analytics.AnalyticsUiState
 import com.aurocopilot.ui.analytics.DefaultAnalyticsUiState
+import com.aurocopilot.domain.analytics.VehicleDataOrigin
+import com.aurocopilot.vehicleintegration.ScriptedDriveVehicleAdapter
 import com.aurocopilot.vehicleintegration.aaos.aaosVehicleAdapterFromContext
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -149,6 +151,9 @@ class AuroCopilotActivity : ComponentActivity() {
 
     /** The analytics collectors' parent job; replaced (not stacked) on a graph rebind. */
     private var analyticsScopeJob: Job? = null
+
+    /** Plan Phase 5: the drive simulator's clock on a SIMULATED build; replaced on a rebind. */
+    private var simulatorJob: Job? = null
 
     /**
      * ADR-045: the last push-to-talk outcome, as a driver-facing status line. Null after a
@@ -566,6 +571,7 @@ class AuroCopilotActivity : ComponentActivity() {
                     AuroCopilotScreen(
                         state = screenState,
                         drivingMode = drivingMode,
+                        dataOrigin = VEHICLE_SOURCE,
                         turnPhase = turnPhase,
                         partialTokenCount = partialTokenCount,
                         turnFailure = turnFailure,
@@ -620,14 +626,19 @@ class AuroCopilotActivity : ComponentActivity() {
 
     private fun bindGraph() {
         val directory = filesDir.resolve(MEMORY_DIRECTORY_NAME).toPath()
-        val adapter = aaosVehicleAdapterFromContext(this, PlatformShellPermissionState(this))
+        // Plan Phase 5 (J-2): a SIMULATED build binds the deterministic drive simulator instead of
+        // CarService, and DECLARES that origin to the graph (`dataOrigin` below), which is what
+        // every surface reads to say so. A PLATFORM build is exactly the pre-existing path.
+        simulatorJob?.cancel()
+        val simulator = if (VEHICLE_SOURCE == VehicleDataOrigin.SIMULATED) ScriptedDriveVehicleAdapter() else null
+        val adapter = simulator ?: aaosVehicleAdapterFromContext(this, PlatformShellPermissionState(this))
         // A3 startup-crash closure: the adapter resolves the CarService connection lazily per
         // operation, and the FIRST such operation is the graph's capability discovery. On a
         // cold boot that handshake can briefly fail — the discovered crash was exactly that
         // window (a null `Car` handle while the car service was still coming up). Wait out a
         // short, bounded window BEFORE the first construction attempt; the handshake itself
-        // runs on Default, never the main thread.
-        for (attempt in 1..CONNECTION_RETRY_COUNT) {
+        // runs on Default, never the main thread. (No handshake exists for the simulator.)
+        for (attempt in 1..(if (simulator != null) 0 else CONNECTION_RETRY_COUNT)) {
             try {
                 // The handshake is a synchronous binder call either way; the Default hop keeps
                 // the blocking work off the main worker while onCreate is still parked here —
@@ -728,6 +739,7 @@ class AuroCopilotActivity : ComponentActivity() {
                 // refused read is stated as unavailable — never fabricated).
                 enableAnalytics = true,
                 analyticsTripHistoryFile = analyticsTripHistoryFile(),
+                dataOrigin = VEHICLE_SOURCE,
             )
         } catch (e: Exception) {
             // A3 startup-crash closure: the memory fallback shares the PRIMARY attempt's
@@ -761,6 +773,7 @@ class AuroCopilotActivity : ComponentActivity() {
             // TTS/model): a shell that lost its durable store must not lose its dashboard.
             enableAnalytics = true,
             analyticsTripHistoryFile = analyticsTripHistoryFile(),
+            dataOrigin = VEHICLE_SOURCE,
             )
             } catch (e: Exception) {
                 // The fallback construction itself failed too: DEGRADED bind — the expression
@@ -781,6 +794,11 @@ class AuroCopilotActivity : ComponentActivity() {
         if (graph != null) {
             observeDrivingState()
             initializeAnalytics()
+            // The simulator's clock: one advance per second, so its telemetry streams behave
+            // like a continuous property and its driving state follows the scripted drive.
+            if (simulator != null) {
+                simulatorJob = uiScope.launch(Dispatchers.Default) { simulator.run() }
+            }
         }
     }
 
@@ -1208,6 +1226,13 @@ class AuroCopilotActivity : ComponentActivity() {
          * started (the repo ships none).
          */
         val ASR_BINDING: AsrBinding = AsrBinding.parseWire(BuildConfig.ASR_BINDING)
+
+        /**
+         * Plan Phase 5 (J-2): the vehicle data source, from the build's `aaos.vehicleSource`.
+         * `valueOf` on the closed enum: the build already validated the name, and an unknown one
+         * throws here rather than being coerced to either source.
+         */
+        val VEHICLE_SOURCE: VehicleDataOrigin = VehicleDataOrigin.valueOf(BuildConfig.VEHICLE_SOURCE)
 
         /**
          * The loopback endpoints, when the build names them. Blank means "use the transport's

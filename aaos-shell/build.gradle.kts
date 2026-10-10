@@ -35,7 +35,7 @@ fun transportProperty(name: String, allowed: Set<String>, default: String): Stri
     val value = raw.substringAfterLast('.').trim()
     if (value !in allowed) {
         throw GradleException(
-            "$name='$raw' is not a valid transport — expected one of ${allowed.joinToString(", ")}. " +
+            "$name='$raw' is not a valid value — expected one of ${allowed.joinToString(", ")}. " +
                 "An unknown transport is rejected at build time rather than coerced to a default.",
         )
     }
@@ -44,6 +44,14 @@ fun transportProperty(name: String, allowed: Set<String>, default: String): Stri
 
 val resolvedSlmBinding = transportProperty("aaos.slmBinding", slmBindingNames, "FAKE")
 val resolvedAsrBinding = transportProperty("aaos.asrBinding", asrBindingNames, "FAKE")
+
+// Plan Phase 5 (decision J-2): the vehicle DATA SOURCE, same closed, build-validated seam. PLATFORM
+// (the default) binds CarService exactly as before; SIMULATED binds the deterministic drive
+// simulator and declares the data origin SIMULATED, which the shell states on every surface.
+// A build is one or the other — there is no runtime switch that could quietly turn a simulated
+// value into a claimed measurement.
+val vehicleSourceNames = setOf("PLATFORM", "SIMULATED")
+val resolvedVehicleSource = transportProperty("aaos.vehicleSource", vehicleSourceNames, "PLATFORM")
 
 android {
     namespace = "com.aurocopilot.aaos"
@@ -73,6 +81,7 @@ android {
         // byte-identical to the artifact rungs 12–28 shipped.
         buildConfigField("String", "SLM_BINDING", "\"$resolvedSlmBinding\"")
         buildConfigField("String", "ASR_BINDING", "\"$resolvedAsrBinding\"")
+        buildConfigField("String", "VEHICLE_SOURCE", "\"$resolvedVehicleSource\"")
         // Empty means "use the transport's own default"; a non-empty value is the loopback
         // endpoint the caller started. Never a source literal (ADR-046 D8).
         buildConfigField("String", "SLM_BASE_URL", "\"${findProperty("aaos.slmBaseUrl") ?: ""}\"")
@@ -140,6 +149,18 @@ android {
             applicationIdSuffix = null
         }
         getByName("release") {
+            // Plan Phase 5 (guardian review, finding 2): a RELEASE artifact always reads the real
+            // vehicle. The simulator owns its own driving state (PARKED ~2 min of every loop), so
+            // on a real head unit a simulated release would relax the in-app driving lock while
+            // the car moves. The simulator is a debug/demo instrument; asking for it here is
+            // overridden, and said so on every build that asks.
+            if (resolvedVehicleSource != "PLATFORM") {
+                buildLogger.warn(
+                    "aaos-shell: aaos.vehicleSource=$resolvedVehicleSource applies to DEBUG only — " +
+                        "the release variant is always PLATFORM.",
+                )
+            }
+            buildConfigField("String", "VEHICLE_SOURCE", "\"PLATFORM\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

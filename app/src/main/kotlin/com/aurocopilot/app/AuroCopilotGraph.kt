@@ -62,6 +62,8 @@ import com.aurocopilot.rag.QueryCoverageReranker
 import com.aurocopilot.rag.RAGOrchestratorPort
 import com.aurocopilot.rag.RagOrchestrator
 import com.aurocopilot.rag.OkfMarkdownBundle
+import com.aurocopilot.domain.analytics.VehicleDataOrigin
+import com.aurocopilot.vehicleintegration.ScriptedDriveVehicleAdapter
 import com.aurocopilot.agent.conversation.KnowledgeTurnLeg
 import com.aurocopilot.agent.conversation.RagKnowledgeTurnLeg
 import com.aurocopilot.rag.RawDocument
@@ -382,7 +384,40 @@ class AuroCopilotGraph(
      * `implementation` and cannot name a `:vehicle-integration-analytics` type.
      */
     analyticsTripHistoryFile: java.nio.file.Path? = null,
+    /**
+     * Plan Phase 5: where [adapter]'s data comes from, DECLARED by the caller that chose the
+     * adapter — the frozen `VehicleState` carries no provenance, so the binding is the only place
+     * the fact exists. SIMULATED makes every grounded analytics answer say so and is what the
+     * shell's simulated-data strip reads.
+     *
+     * Null (the default) = undeclared: nothing is labelled, so every pre-existing construction
+     * site — the §28 demo's scored transcript included — is byte-for-byte unchanged. The shipped
+     * shell always declares one.
+     */
+    val dataOrigin: com.aurocopilot.domain.analytics.VehicleDataOrigin? = null,
 ) {
+
+    init {
+        // Plan Phase 5 (guardian review, finding 3): the drive simulator is only ever bound with
+        // its origin DECLARED. An undeclared simulator would put synthetic figures on every
+        // surface with nothing saying so — the one thing the origin declaration exists to prevent.
+        require(adapter !is ScriptedDriveVehicleAdapter || dataOrigin == VehicleDataOrigin.SIMULATED) {
+            "ScriptedDriveVehicleAdapter bound with dataOrigin=$dataOrigin — a simulated vehicle " +
+                "must be declared VehicleDataOrigin.SIMULATED"
+        }
+    }
+
+    /**
+     * Where completed trips persist. Plan Phase 5 (guardian review, BLOCKER 1): a SIMULATED
+     * graph never shares its history with a PLATFORM one — the trip format carries no origin, so
+     * synthetic trips written by a demo build and read back by a vehicle build (same package, same
+     * files directory, `adb install -r` keeps app data) would present as real driving history.
+     * The separation is enforced HERE, at the one place every caller passes through, rather than
+     * trusted to each caller's choice of path: a SIMULATED graph appends `.simulated` to the name.
+     */
+    private val tripHistoryFile: java.nio.file.Path? = analyticsTripHistoryFile?.let { path ->
+        if (dataOrigin == VehicleDataOrigin.SIMULATED) simulatedSibling(path) else path
+    }
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
     val auditLog = InMemoryBoundedAuditLog(capacity = 256)
@@ -422,7 +457,7 @@ class AuroCopilotGraph(
                 config = VehicleRepositoryConfig(),
                 clock = clock,
                 analyticsEngine = analyticsEngine,
-                tripHistoryStore = analyticsTripHistoryFile?.let { JsonTripHistoryStore(it) },
+                tripHistoryStore = tripHistoryFile?.let { JsonTripHistoryStore(it) },
             )
         } else null
 
@@ -562,7 +597,12 @@ class AuroCopilotGraph(
      * other utterance does.
      */
     val analyticsNarrator: AnalyticsNarrator? = analyticsQueries?.let { queries ->
-        AnalyticsNarrator(queries = queries, units = analyticsUnits, clock = clock)
+        AnalyticsNarrator(
+            queries = queries,
+            units = analyticsUnits,
+            clock = clock,
+            simulatedData = dataOrigin == com.aurocopilot.domain.analytics.VehicleDataOrigin.SIMULATED,
+        )
     }
 
     // P7 (ADR-052): the resolved platform-TTS binding — the explicit binding wins; when only
@@ -626,7 +666,13 @@ class AuroCopilotGraph(
             // for the `Reranker` port. Ingestion is all-or-nothing here: a refused bundle stops
             // construction instead of yielding a corpus that is quietly not what was asked for.
             val corpus = KnowledgeCorpus.empty()
-            val report = OpenKnowledgeIngestor(corpus, Chunker(), ragEmbeddingProvider, ids)
+            // Deterministic chunk ids, sequenced in bundle order: retrieval breaks score TIES by
+            // chunk id (HybridRetriever.fuse, QueryCoverageReranker), so random ids made the same
+            // question cite different sections on different launches — measured: the knowledge
+            // eval flipped between 0.700 and 0.667 across identical runs. Same bundle, same ids.
+            var chunkSequence = 0L
+            val corpusIds: () -> UUID = { UUID(OKF_CHUNK_ID_MSB, chunkSequence++) }
+            val report = OpenKnowledgeIngestor(corpus, Chunker(), ragEmbeddingProvider, corpusIds)
                 .ingestAndReplace(bundle, corpusVersion = 1)
             require(report.problem == null) {
                 "the supplied OKF bundle cannot seed the knowledge corpus: ${report.problem}"
@@ -924,6 +970,16 @@ class AuroCopilotGraph(
     )
 
     companion object {
+        /** High bits of the shipped corpus's deterministic chunk ids ("0KF" + chunk). */
+        private const val OKF_CHUNK_ID_MSB: Long = 0x0_0CF_C4C0_0000_0000L
+
+        /** `trips.json` → `trips.simulated.json`: the SIMULATED graph's own trip-history file. */
+        internal fun simulatedSibling(path: java.nio.file.Path): java.nio.file.Path {
+            val name = path.fileName.toString()
+            val stem = name.substringBeforeLast(".", name)
+            val extension = if ("." in name) "." + name.substringAfterLast(".") else ""
+            return path.resolveSibling("$stem.simulated$extension")
+        }
 
         /**
          * P6 (ADR-056): the vehicle-memory scope the graph reads and writes. Same literal as

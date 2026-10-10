@@ -184,3 +184,17 @@ When you return this sheet (marked deltas or "OK as reviewed"), the next rung ap
 delta, re-runs the resource guard + full JVM gate, re-measures the UR-chrome device floors in
 the same device session, and records your sign-off in the ADR ledger — which closes the
 ADR-049 native-review caveat for the whole surface.
+
+## Addendum (2026-10-10) — strings added after the ADR-069 sign-off (NOT yet reviewed)
+
+ADR-069 closed the native-review caveat for the strings reviewed on the sheet above. These were
+added later (plan Phase 5, the simulated-data label; plus the analytics rung's unknown-code key)
+and are **outside that sign-off** until marked here.
+
+| Key | English | Urdu / Roman Urdu | Your mark |
+|---|---|---|---|
+| `shell_data_simulated` | SIMULATED DATA | مصنوعی ڈیٹا | |
+| `shell_a11y_data_simulated` | Vehicle data is simulated. No value shown comes from a real vehicle, and controls change the simulation only. | گاڑی کا ڈیٹا مصنوعی ہے۔ دکھائی گئی کوئی قدر اصل گاڑی سے نہیں، اور کنٹرول صرف سمولیشن بدلتے ہیں۔ | (review note: "…اصل گاڑی سے نہیں…" may read elliptical) |
+| `RegisterTexts.simulatedSuffix` (Urdu script, `AnalyticsRegisterTexts.kt`) | (Simulated data, not from a real vehicle.) | (یہ مصنوعی ڈیٹا ہے، اصل گاڑی کا نہیں۔) | |
+| `RegisterTexts.simulatedSuffix` (Roman Urdu) | (Simulated data, not from a real vehicle.) | (Yeh simulated data hai, asli gaari ka nahi.) | |
+| `analytics_unknown_code` (`ui-analytics/values-ur`) | Unknown code %1$s | نامعلوم کوڈ %1$s | |

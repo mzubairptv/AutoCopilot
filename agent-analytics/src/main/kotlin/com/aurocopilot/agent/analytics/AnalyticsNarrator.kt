@@ -44,6 +44,11 @@ class AnalyticsNarrator(
     private val matcher: AnalyticsIntentMatcher = AnalyticsIntentMatcher(),
     private val texts: AnalyticsRegisterTexts = AnalyticsRegisterTexts(),
     private val clock: () -> Instant = { Instant.now() },
+    /**
+     * Plan Phase 5: true when the bound vehicle is the simulator. Every grounded answer then carries
+     * the register's [RegisterTexts.simulatedSuffix]; false (the default) changes nothing.
+     */
+    private val simulatedData: Boolean = false,
 ) : AnalyticsTurnLeg {
 
     override fun answer(utterance: String, language: Language?): AnalyticsTurnAnswer? {
@@ -51,7 +56,9 @@ class AnalyticsNarrator(
         // An explicit register wins (voice LangID / validated decode); otherwise the
         // utterance's own script decides. Never coerced from Urdu into English.
         val register = language ?: matcher.detectRegister(utterance)
-        return narrate(kind, register, utterance).copy(language = register)
+        val answer = narrate(kind, register, utterance).copy(language = register)
+        if (!simulatedData || !answer.grounded) return answer
+        return answer.copy(text = answer.text + texts.forRegister(register).simulatedSuffix)
     }
 
     private fun narrate(

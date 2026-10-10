@@ -5,6 +5,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -53,6 +54,7 @@ class KnowledgeAnswerEvalTest {
         Row("en-lights", "can it control the lights or wipers", "vehicle/controls"),
         Row("en-change-confirmed", "how is a climate change confirmed", "vehicle/controls"),
         Row("en-obd", "do I need an OBD-II adapter", "vehicle/data-origin"),
+        Row("en-simulated", "what does simulated data mean", "vehicle/data-origin"),
         // --- diagnostics, warnings, maintenance --------------------------------------------
         Row("en-dtc", "what does P0301 mean", "diagnostics/dtc-structure"),
         Row("en-dtc-letter", "what does the first letter of a trouble code mean", "diagnostics/dtc-structure"),
@@ -108,16 +110,33 @@ class KnowledgeAnswerEvalTest {
         assertTrue(liveProbes.all { it.third }, "a live-state question must never be answered from documents: ${liveProbes.filter { !it.third }.map { it.first.id }}")
     }
 
+    /**
+     * Two independently constructed graphs must answer every row identically. Retrieval breaks
+     * score ties by chunk id; before the shipped corpus got deterministic ids, this eval flipped
+     * between 0.700 and 0.667 across identical runs.
+     */
+    @Test
+    fun `knowledge answers are reproducible across graph constructions`() {
+        val bundle = Files.readString(repoRoot.resolve("aaos-shell/src/main/assets/okf/knowledge.okf.json"))
+        fun answers() = AuroCopilotGraph(modelScript = DemoSlmScripts.standard(), okfBundleJson = bundle).let { g ->
+            val session = g.textTurns.openSession()
+            rows.map { row -> g.textTurns.process(session, row.question).let { it.response.text to it.knowledge?.sources } }
+        }
+        assertEquals(answers(), answers())
+    }
+
     private companion object {
         const val ABSTAIN = "(abstain)"
         const val NOT_KNOWLEDGE = "(no knowledge answer)"
-        const val EVAL_SET_VERSION = 1
-        // Measured 2026-10-09 on v1 as committed: 20/29 answerable rows cite the labelled concept
-        // first (0.690), 5/5 unanswerable rows abstain, 2/2 live-state probes stay with the leg-free
+        const val EVAL_SET_VERSION = 2
+        // v1 (committed c946906): 20/29 = 0.690 — measured over RANDOM chunk ids, i.e. one draw of a
+        // tie order (see the determinism test below). v2 (Phase 5: the simulator row returns with the
+        // simulator itself; corpus chunk ids now deterministic): 20/30 answerable rows cite the
+        // labelled concept first (0.667, identical across runs), 5/5 unanswerable rows abstain, 2/2 live-state probes stay with the leg-free
         // chain. Misses are recorded, not relabelled: lexical retrieval has no stemming ("range" vs
         // "ranges") and no semantic match (ADR-039: embedding cell OPEN), and several misses cite a
         // defensible neighbour (e.g. "can it control the lights" → the features page's "What it cannot do").
-        const val CITATION_FLOOR = 0.68
+        const val CITATION_FLOOR = 0.66
         const val ABSTAIN_FLOOR = 1.0
     }
 }

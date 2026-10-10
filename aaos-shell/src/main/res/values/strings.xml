@@ -96,6 +96,9 @@
     <string name="shell_a11y_driving_mode_driving">Driving mode: driving. Text input is unavailable; voice input still works.</string>
     <string name="shell_a11y_driving_mode_parked">Driving mode: parked. All controls are available.</string>
     <string name="shell_a11y_driving_mode_unknown">Driving mode: unknown, treated as driving. Text input is unavailable; voice input still works.</string>
+    <!-- Plan Phase 5: the simulated-data chip, shown on a SIMULATED build only. -->
+    <string name="shell_data_simulated">SIMULATED DATA</string>
+    <string name="shell_a11y_data_simulated">Vehicle data is simulated. No value shown comes from a real vehicle, and controls change the simulation only.</string>
 
     <!-- ================================================================== microphone -->
     <string name="shell_mic_error">MIC — %1$s</string>
