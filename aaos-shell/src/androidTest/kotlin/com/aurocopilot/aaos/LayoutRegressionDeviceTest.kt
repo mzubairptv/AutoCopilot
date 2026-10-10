@@ -151,7 +151,8 @@ class LayoutRegressionDeviceTest {
 
     @Test(timeout = 60_000)
     fun `the conversation list is usable at launch with the first-run card`() {
-        composeTestRule.waitForIdle()
+        // Plan Phase 1: the floor is the BOUND launch surface, not the pre-bind frame.
+        composeTestRule.awaitBindSettled()
         // The launch surface is present — this is not measuring an empty slot by accident.
         composeTestRule.onNodeWithText(FIRST_RUN_TITLE).assertExists()
         assertListIsUsable(ListState.LAUNCH)
@@ -251,7 +252,7 @@ class LayoutRegressionDeviceTest {
      */
     @Test(timeout = 60_000)
     fun `opening the memory card costs the list height without collapsing it`() {
-        composeTestRule.waitForIdle()
+        composeTestRule.awaitBindSettled()
         val collapsed = assertListIsUsable(ListState.LAUNCH)
 
         composeTestRule.activityRule.scenario.onActivity { activity ->

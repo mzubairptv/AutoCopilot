@@ -11,4 +11,12 @@ package android.content
  *
  * Minimal shape: only what AaosCarConnection's signature needs.
  */
-open class Context
+open class Context {
+    /**
+     * Plan I-20: declared so `:vehicle-integration` can retain the APPLICATION context instead
+     * of an Activity. Compiles to the platform's `getApplicationContext()Landroid/content/Context;`,
+     * which the real class satisfies at runtime; the stub body throws like every other stub.
+     */
+    open val applicationContext: Context?
+        get() = throw UnsupportedOperationException("android.content stub: no application context off an Android image")
+}

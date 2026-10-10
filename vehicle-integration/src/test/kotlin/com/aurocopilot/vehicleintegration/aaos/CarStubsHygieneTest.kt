@@ -84,6 +84,14 @@ class CarStubsHygieneTest {
     }
 
     @Test
+    fun `the Context applicationContext stub throws - plan I-20's new stub entry point cannot fake one`() {
+        // Guardian review (Phase 1, A4): the ADR-063 D4 lesson — every new stub entry point is
+        // pinned the day it lands. Car.isConnected / Car.disconnect are unreachable on the JVM
+        // (no Car instance can exist here), so this is the one new body a test can reach.
+        assertFailsWith<UnsupportedOperationException> { Context().applicationContext }
+    }
+
+    @Test
     fun `openUxRestrictionsManagerWithLifecycle reports LOST on the JVM - never a silent source`() {
         // ADR-063: off an AAOS image the connection cannot exist, and the fail-closed answer
         // is onLost (a source we never had) — NOT silence. A silent no-op here would leave

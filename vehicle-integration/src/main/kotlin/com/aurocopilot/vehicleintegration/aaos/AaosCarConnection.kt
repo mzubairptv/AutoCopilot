@@ -31,7 +31,38 @@ import java.util.UUID
  *    on a locally-built emulator/AOSP image and must never be mistaken for a production
  *    deployment path (a locked commercial vehicle will deny these writes).
  */
-class AaosCarConnection(private val context: Context) {
+class AaosCarConnection(private val context: Context) : AutoCloseable {
+
+    /**
+     * Plan I-20: ONE `Car` for every operation of this connection, reused while it reports
+     * connected and replaced (after a disconnect of the dead one) when it does not — the
+     * "never a stale handle" contract, without the old shape's `Car.createCar` per read/write/
+     * subscription and no `disconnect()` anywhere. A `createCar` that throws or returns null
+     * caches nothing, so the next operation retries (the cold-boot window ADR-068 A3 met).
+     */
+    private val car = ReusableHandle(
+        open = { Car.createCar(context) ?: throw IllegalStateException("Car.createCar returned null") },
+        isAlive = { it.isConnected() },
+        release = { it.disconnect() },
+    )
+
+    /** ADR-063's lifecycle connection, held so [close] can release it. */
+    @Volatile
+    private var lifecycleCar: Car? = null
+
+    @Volatile
+    private var closed = false
+
+    /**
+     * Releases both CarService connections. Idempotent; operations after it fail with the
+     * adapter's structured error rather than silently reconnecting.
+     */
+    override fun close() {
+        closed = true
+        car.close()
+        lifecycleCar?.let { runCatching { it.disconnect() } }
+        lifecycleCar = null
+    }
 
     /**
      * Opens the CarService property connection. Throws [VehicleAdapterException] with a
@@ -39,7 +70,7 @@ class AaosCarConnection(private val context: Context) {
      */
     fun open(): CarPropertyManager {
         val car = try {
-            Car.createCar(context)
+            car.get()
         } catch (error: Exception) {
             throw VehicleAdapterException(
                 errorAtL8(
@@ -79,8 +110,7 @@ class AaosCarConnection(private val context: Context) {
      * both calls hit the build-time-only stubs and this returns null.
      */
     fun openUxRestrictionsManager(): CarUxRestrictionsManager? = try {
-        val car = Car.createCar(context)
-        car.getCarManager(Car.CAR_UX_RESTRICTION_SERVICE) as? CarUxRestrictionsManager
+        car.get().getCarManager(Car.CAR_UX_RESTRICTION_SERVICE) as? CarUxRestrictionsManager
     } catch (error: Exception) {
         null
     }
@@ -105,6 +135,11 @@ class AaosCarConnection(private val context: Context) {
         onReady: (CarUxRestrictionsManager) -> Unit,
         onLost: () -> Unit,
     ) {
+        // Guardian A3: a closed connection opens nothing — it answers the restrictive member.
+        if (closed) {
+            onLost()
+            return
+        }
         val car = try {
             Car.createCar(
                 context,
@@ -131,6 +166,16 @@ class AaosCarConnection(private val context: Context) {
             // DO_NOT_WAIT can decline outright when the service is not up; a connection we
             // never got is a source we never had — restrictive, not silent.
             onLost()
+        } else {
+            // Plan I-20: remembered so close() releases it — the listener registered on its
+            // manager dies with it, which is the teardown ADR-063 D5 named owed.
+            lifecycleCar?.let { runCatching { it.disconnect() } }
+            lifecycleCar = car
+            // A close() that raced this attach must not leave the new connection behind.
+            if (closed) {
+                runCatching { car.disconnect() }
+                lifecycleCar = null
+            }
         }
     }
 

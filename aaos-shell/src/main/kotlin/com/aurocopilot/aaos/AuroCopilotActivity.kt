@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -73,14 +74,18 @@ import kotlinx.coroutines.withContext
  */
 class AuroCopilotActivity : ComponentActivity() {
 
-    private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /** Plan Phase 1: the retained session — see [ShellSession]. Resolved on first use, after onCreate began. */
+    private val shell: ShellSession by lazy { ViewModelProvider(this)[ShellSession::class.java] }
+
+    /** Plan Phase 1: the turn scope is the retained session's, so a recreation does not cancel a turn. */
+    private val uiScope: CoroutineScope get() = shell.scope
 
     /** Presentation state observed by the Compose surface (ADR-025 D1's L1 contract). */
-    private var screenState by mutableStateOf<com.aurocopilot.ui.UiScreenState?>(null)
+    private var screenState by retained(ShellSession::screenState)
 
-    private var graph: AuroCopilotGraph? = null
-    private var session: UUID? = null
-    private val visibleTurns = ArrayList<Pair<String, com.aurocopilot.agent.respond.TurnResponse>>()
+    private var graph by retained(ShellSession::graph)
+    private var session by retained(ShellSession::conversationSession)
+    private val visibleTurns get() = shell.visibleTurns
     private val mapper = UiStateMapper()
 
     /**
@@ -93,7 +98,7 @@ class AuroCopilotActivity : ComponentActivity() {
      * stale exactly when a driver is moving. The default is UNKNOWN, which the surface treats as
      * the restrictive mode, so the pre-observation window is fail-closed rather than open.
      */
-    private var drivingMode: UxMode by mutableStateOf(UxMode.UNKNOWN)
+    private var drivingMode by retained(ShellSession::drivingMode)
 
     /**
      * Port-ladder rung 2 (ADR-064) device-proof seam: forces the rendered mode.
@@ -105,10 +110,10 @@ class AuroCopilotActivity : ComponentActivity() {
      * stimulus ran, which is the one thing this seam must not be read as proving. A forced mode
      * also wins over the live stream so the proof cannot race a StateFlow re-emit.
      */
-    private var forcedDrivingMode: UxMode? = null
+    private var forcedDrivingMode by retained(ShellSession::forcedDrivingMode)
 
     /** The live collection of the adapter's stream; replaced (not stacked) on a graph rebind. */
-    private var drivingObservation: Job? = null
+    private var drivingObservation by retained(ShellSession::drivingObservation)
 
     /**
      * Starts observing the driving-state stream after the graph exists.
@@ -119,17 +124,21 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     private fun observeDrivingState() {
         val g = graph ?: return
-        drivingObservation?.cancel()
-        drivingObservation = uiScope.launch {
+        // Plan Phase 1 (guardian B1): this collector lives as long as the RETAINED session, so it
+        // must close over the session, never over this Activity — reading the delegated fields
+        // through `this` kept the first Activity (window, composition) reachable until onCleared.
+        val s = shell
+        s.drivingObservation?.cancel()
+        s.drivingObservation = s.scope.launch {
             g.adapter.drivingStateUpdates.collect { mode ->
-                if (forcedDrivingMode == null) {
-                    drivingMode = mode
+                if (s.forcedDrivingMode == null) {
+                    s.drivingMode = mode
                     // The analytics dashboard reads its OWN mode copy (its banner and any
                     // gated interaction derive from it), so the live stream must reach it
                     // too — measured on emulator-5554, 2026-10-03: with only the init-time
                     // push, the shell badge said PARKED while the dashboard still said
                     // "Driving state unknown", a stale mode presented to the driver.
-                    analyticsUiState?.updateDrivingMode(mode)
+                    s.analyticsUiState?.updateDrivingMode(mode)
                 }
             }
         }
@@ -147,13 +156,13 @@ class AuroCopilotActivity : ComponentActivity() {
      * Post-Sprint-27 extension rung: analytics UI state — collects live vehicle telemetry
      * for the dashboard. Initialized after graph bind when analytics is enabled.
      */
-    private var analyticsUiState: AnalyticsUiState? = null
+    private var analyticsUiState by retained(ShellSession::analyticsUiState)
 
     /** The analytics collectors' parent job; replaced (not stacked) on a graph rebind. */
-    private var analyticsScopeJob: Job? = null
+    private var analyticsScopeJob by retained(ShellSession::analyticsScopeJob)
 
     /** Plan Phase 5: the drive simulator's clock on a SIMULATED build; replaced on a rebind. */
-    private var simulatorJob: Job? = null
+    private var simulatorJob by retained(ShellSession::simulatorJob)
 
     /**
      * ADR-045: the last push-to-talk outcome, as a driver-facing status line. Null after a
@@ -163,7 +172,7 @@ class AuroCopilotActivity : ComponentActivity() {
      * P2 (ADR-049): a resource-backed spec rather than resolved prose — the shell no longer knows
      * what language the status line is in, which is the point.
      */
-    private var pushToTalkStatusLabel: LabelSpec? by mutableStateOf(null)
+    private var pushToTalkStatusLabel by retained(ShellSession::pushToTalkStatusLabel)
 
     /**
      * P2 (ADR-049): the language of the chrome, held here and restored from the store in
@@ -190,7 +199,7 @@ class AuroCopilotActivity : ComponentActivity() {
      * inside it still starts REVOKED. It is deliberately NOT persisted across launches — a card
      * that remembered being open would restore the very layout the driver dismissed.
      */
-    private var memoryExpanded: Boolean by mutableStateOf(false)
+    private var memoryExpanded by retained(ShellSession::memoryExpanded)
 
     /**
      * Sprint 30: whether the analytics dashboard is open.
@@ -200,7 +209,7 @@ class AuroCopilotActivity : ComponentActivity() {
      * (ADR-046 D2's measurement). The dashboard is glanceable (ADR-029 D4) so it renders even
      * when driving, but interactions are gated by DrivingModeLayout.
      */
-    private var analyticsExpanded: Boolean by mutableStateOf(false)
+    private var analyticsExpanded by retained(ShellSession::analyticsExpanded)
 
     /**
      * P2 (ADR-049): where the chrome language is remembered. A `SharedPreferences`-backed store —
@@ -431,8 +440,8 @@ class AuroCopilotActivity : ComponentActivity() {
      * press runs until the capture's §19 bound (30 s of silence) and then reports the honest
      * no-speech outcome. A real press-and-hold control replaces this model, not this seam.
      */
-    @Volatile
-    private var pushToTalkPressHeld: Boolean = false
+    // @Volatile lives on the retained field (ShellSession.pushToTalkPressHeld).
+    private var pushToTalkPressHeld by retained(ShellSession::pushToTalkPressHeld)
 
     /**
      * Rung 27 (ADR-038 D4 route): the graph-injection seam the instrumented device proofs use.
@@ -449,7 +458,7 @@ class AuroCopilotActivity : ComponentActivity() {
      * Every scope starts REVOKED (Phase 0.5 §20 + the fail-closed invariant "missing
      * authorization → DENY"): the app records nothing until the driver grants a scope here.
      */
-    private val memoryPersistence = MemoryPersistenceSettings()
+    private val memoryPersistence get() = shell.memoryPersistence
 
     /**
      * Sprint 21 (ADR-037): the §13.2 pending confirmation this shell is holding, and the register
@@ -461,8 +470,8 @@ class AuroCopilotActivity : ComponentActivity() {
      * synthesized its own "user approved" signal would be an out-of-band authorization route —
      * the exact class of thing §13.2 correlation exists to prevent (ADR-027).
      */
-    private var pending: PendingConfirmation? = null
-    private var pendingLanguage: Language? = null
+    private var pending by retained(ShellSession::pending)
+    private var pendingLanguage by retained(ShellSession::pendingLanguage)
 
     /**
      * P8 (ADR-057): the DISPLAY-ONLY prompt facts of a §13.2 pending raised by a SPOKEN turn.
@@ -471,9 +480,9 @@ class AuroCopilotActivity : ComponentActivity() {
      * WORD through the session-backed authority. The shell can only ASK; it can never submit
      * an answer for a token it invented (ADR-027's out-of-band rule, held by construction).
      */
-    private var voicePendingToolName: String? = null
-    private var voicePendingArgumentsSummary: String? = null
-    private var voicePendingLanguage: Language? = null
+    private var voicePendingToolName by retained(ShellSession::voicePendingToolName)
+    private var voicePendingArgumentsSummary by retained(ShellSession::voicePendingArgumentsSummary)
+    private var voicePendingLanguage by retained(ShellSession::voicePendingLanguage)
 
     /**
      * P4 (ADR-051): the turn-phase state the surface renders — IN_FLIGHT from dispatch to
@@ -483,16 +492,16 @@ class AuroCopilotActivity : ComponentActivity() {
      * driver dismisses it, because a notice that vanishes on the next success is how "the
      * last one failed" becomes "everything is fine".
      */
-    private var turnPhase by mutableStateOf(UiTurnPhase.IDLE)
-    private var partialTokenCount by mutableStateOf(0)
-    private var turnFailure by mutableStateOf<UiTurnFailure?>(null)
+    private var turnPhase by retained(ShellSession::turnPhase)
+    private var partialTokenCount by retained(ShellSession::partialTokenCount)
+    private var turnFailure by retained(ShellSession::turnFailure)
 
     /**
      * Sprint 21 (ADR-037): non-null when the durable store could not be READ and the graph fell
      * back to the in-memory rung. The failure is stated to the driver rather than swallowed, and
      * carries the recovery action (see [resetStoredMemory]).
      */
-    private var memoryError: UiMemoryError? = null
+    private var memoryError by retained(ShellSession::memoryError)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -502,14 +511,19 @@ class AuroCopilotActivity : ComponentActivity() {
         // driver) before the platform's own handler runs, so a crash leaves evidence instead
         // of a silent process death. The default handler still terminates: swallowing
         // uncaught throws would trade a diagnosable crash for a corrupted half-state.
-        val platformHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            android.util.Log.e(
-                "AAOS_CRASH",
-                "uncaught on ${thread.name}: ${throwable.javaClass.name}",
-                throwable,
-            )
-            platformHandler?.uncaughtException(thread, throwable)
+        // Plan I-13: once per PROCESS — installing it per Activity instance chained a new wrapper
+        // around the previous one on every recreation (duplicate crash logs).
+        if (!crashSurfaceInstalled) {
+            crashSurfaceInstalled = true
+            val platformHandler = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+                android.util.Log.e(
+                    "AAOS_CRASH",
+                    "uncaught on ${thread.name}: ${throwable.javaClass.name}",
+                    throwable,
+                )
+                platformHandler?.uncaughtException(thread, throwable)
+            }
         }
 
         // P1 (ADR-048): a prior process already asked for the microphone — see
@@ -524,42 +538,17 @@ class AuroCopilotActivity : ComponentActivity() {
             .also { chromeLanguageStore = it }
         chromeLanguage = languageStore.read()
 
-        // The frozen graph on the REAL CarService rung. The adapter resolves the
-        // CarService connection lazily per operation (no cached stale handle); the
-        // android.car-free factory keeps every android.car type inside
-        // :vehicle-integration (freeze principle 8).
-        //
-        // Sprint 20 (ADR-035): the shell is the app that must REMEMBER, so it opts in to
-        // durable memory by handing the graph a directory under the app's private files
-        // area. It passes a java.nio Path rather than a :memory type on purpose — the shell
-        // reaches :app through `implementation(project(":app"))`, so :memory is not on this
-        // module's compile classpath and naming its port here would widen the dependency
-        // graph for no benefit. The composition root picks the engine (freeze principle 10).
-        bindGraph()
-
-        // P6 (ADR-056): the durable conversation store is the record of past turns — read it
-        // back so a restart does not present as a fresh install. Reads are deliberately NOT
-        // consent-gated (ADR-037 D3: gating reads would cause silent data loss), so the
-        // restored history appears regardless of the current persistence toggles; the
-        // toggles govern WRITES.
-        restoreVisibleHistory()
-        // P6 (ADR-056): the vehicle-memory writer gets its first production observation —
-        // the capability snapshot the graph's registry already consumed at construction.
-        // Behind the §20 gate: a revoked scope refuses the write at the byte seam (counted,
-        // never silent).
-        // A3: on a degraded bind there is no registry to observe — the snapshot is simply not
-        // taken this launch; the bind failure already stated remains the visible surface.
-        try {
-            graph?.vehicleMemoryWriter?.recordCapabilitySnapshot(graph?.capabilityRegistry?.all ?: emptyList())
-        } catch (e: Exception) {
-            // A failed observation must not brick the bind — the surface states store failures
-            // through [MemoryErrorSurface], and this writer's failures are the same class.
-            memoryError = UiMemoryError(cause = e.javaClass.simpleName, recoverable = false)
+        // Plan Phase 1: bind ONCE per retained session, off the main thread (see [bindGraph]). A
+        // recreation (day/night, locale, font scale) finds the session bound — or binding — and
+        // simply renders it: no CarService rebind, no cancelled turn, no lost confirmation. A
+        // degraded bind is NOT retried automatically; the driver's Reconnect does that.
+        if (graph == null && shell.bindJob?.isActive != true && memoryError == null) {
+            bindGraph()
         }
 
         // Render the control surface BEFORE the first turn, so what the app may record — and
-        // how much it already holds — is visible at launch. That launch render is also where
-        // a RESTART shows its restored turn count.
+        // how much it already holds — is visible at launch. The bind re-renders when it lands,
+        // which is where a RESTART shows its restored turn count.
         refreshScreen(lastResult = null)
 
         setContent {
@@ -602,81 +591,28 @@ class AuroCopilotActivity : ComponentActivity() {
     }
 
     /**
-     * Constructs the frozen graph on the REAL CarService rung, opting in to durable memory.
+     * Plan Phase 1 (I-05): binds the graph OFF the main thread. The CarService handshake (with its
+     * bounded retry), the asset read, OKF ingestion, the embedding fit, durable-store decryption and
+     * the Keystore unwrap all ran inside `onCreate` on the main thread before this — the launch
+     * window was blocked for all of it. Now [constructGraph] runs on Default and [applyBind] lands
+     * the result on Main; a turn entry that arrives meanwhile waits for it ([awaitBindThen]) rather
+     * than stating a failure.
      *
-     * Sprint 21 (ADR-037) error surface: ADR-035 D5 makes an undecodable payload FATAL at
-     * construction by design — a wiped history must never present as a fresh install — which also
-     * left an unreadable snapshot as an app that could not start (the gap ADR-035 N7 recorded).
-     * The STORE keeps its fail-closed behaviour; the SHELL refuses to brick. It falls back to the
-     * in-memory rung, states the failure, and offers the erase-and-rebind recovery action.
+     * The rung-27 injection seam stays SYNCHRONOUS on purpose: a test graph is cheap, and the
+     * device proofs drive the entry right after injecting.
      */
-    /**
-     * Rung 29 (ADR-065, D7 as amended): reads the shipped knowledge corpus out of the APK's
-     * assets. Read-only — no copy, no directory, no write. The corpus does not need to exist as a
-     * file for the graph to ingest it, which is why the seam carries content rather than a path:
-     * nothing is written, and nothing can go stale across an APK upgrade.
-     *
-     * Deliberately NOT inside a fallback: an asset that cannot be read is a corrupt install rather
-     * than a driver condition, and the content is guarded at BUILD time (`ShippedKnowledgeBundleTest`
-     * ingests this exact asset on every JVM gate run). The failure mode this therefore cannot have
-     * is the one that matters — an app that quietly started with a smaller knowledge base.
-     */
-    private fun readKnowledgeBundle(): String =
-        assets.open(KNOWLEDGE_BUNDLE_ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }
-
     private fun bindGraph() {
-        val directory = filesDir.resolve(MEMORY_DIRECTORY_NAME).toPath()
-        // Plan Phase 5 (J-2): a SIMULATED build binds the deterministic drive simulator instead of
-        // CarService, and DECLARES that origin to the graph (`dataOrigin` below), which is what
-        // every surface reads to say so. A PLATFORM build is exactly the pre-existing path.
+        // Plan Phase 1 (guardian B2): a new bind SUPERSEDES any bind still in flight — a
+        // Reconnect double-tap or a test injection right after launch used to let the earlier
+        // construction land afterwards, overwrite the current graph and leak its own (CarService
+        // connection and telemetry collector included). The generation token decides who lands.
+        val generation = ++shell.bindGeneration
+        shell.bindJob?.cancel()
+        shell.bindJob = null
         simulatorJob?.cancel()
-        val simulator = if (VEHICLE_SOURCE == VehicleDataOrigin.SIMULATED) ScriptedDriveVehicleAdapter() else null
-        val adapter = simulator ?: aaosVehicleAdapterFromContext(this, PlatformShellPermissionState(this))
-        // A3 startup-crash closure: the adapter resolves the CarService connection lazily per
-        // operation, and the FIRST such operation is the graph's capability discovery. On a
-        // cold boot that handshake can briefly fail — the discovered crash was exactly that
-        // window (a null `Car` handle while the car service was still coming up). Wait out a
-        // short, bounded window BEFORE the first construction attempt; the handshake itself
-        // runs on Default, never the main thread. (No handshake exists for the simulator.)
-        for (attempt in 1..(if (simulator != null) 0 else CONNECTION_RETRY_COUNT)) {
-            try {
-                // The handshake is a synchronous binder call either way; the Default hop keeps
-                // the blocking work off the main worker while onCreate is still parked here —
-                // the whole window is bounded by the retry constants below.
-                runBlocking {
-                    withContext(Dispatchers.Default) { adapter.getCapabilities() }
-                }
-                break
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (attempt == CONNECTION_RETRY_COUNT) {
-                    // Stated, never crashed: the shell renders the degraded surface and the
-                    // driver can retry the bind from it. The marker cause is what the memory-
-                    // error surface branches on to offer RECONNECT (not the memory-erase
-                    // action); the detail lives in logcat, never in driver-facing prose (§22).
-                    memoryError = UiMemoryError(cause = VEHICLE_BIND_FAILURE_CAUSE, recoverable = true)
-                    graph = null
-                    session = null
-                    pending = null
-                    pendingLanguage = null
-                    return
-                }
-                Thread.sleep(CONNECTION_RETRY_DELAY_MS)
-            }
-        }
-        // P7 (ADR-052): the device-capable rung — the model transport that survives Android
-        // (no java.net.http) and platform TTS built over THIS context. Both are opt-in
-        // seams on the graph; a device with no engine process running fails closed at the
-        // first turn exactly as the JVM eval rung always has.
-        //
-        // P13 (ADR-060) NOTE: this comment is where the release-shell guard (ADR-046 D8)
-        // bit. It scans source TEXT, comments included, and it is right to: the endpoint's
-        // name has no business in the installed artifact's sources even as prose, and this
-        // one slipped past because Gradle's up-to-date check served a cached green after
-        // P7 edited the line. The transport is now selected by name through the config seam
-        // and its endpoint arrives as a build fact — see SLM_BINDING/SLM_BASE_URL below.
-        val ttsFactory = TextToSpeechEngineFactory(this)
+        // A rebind replaces the graph: release the old one's CarService connection first (I-07).
+        graph?.close()
+        graph = null
         // Rung 27 test seam first (ADR-038 D4): an injected graph IS the graph — no fallback,
         // no custody override of the factory's own choices.
         graphFactoryOverride?.let { injected ->
@@ -688,102 +624,28 @@ class AuroCopilotActivity : ComponentActivity() {
             pendingLanguage = null
             return
         }
-        // Rung 29 (ADR-065, D7 as amended): the L4 knowledge corpus ships as a read-only ASSET
-        // (ADR-005 leaves no network route, and the APK is the only delivery channel) and crosses
-        // the boundary as its JSON CONTENT, because `:app` is pure JVM and can never read an asset
-        // while this module cannot name a `:rag` type.
-        //
-        // Read ONCE, before either construction attempt, so the memory fallback below is a
-        // fallback for the durable STORE only: a shell that lost its store must not also silently
-        // trade its shipped corpus for the fixture one. A failure here is a corrupt install rather
-        // than a driver condition, and it is prevented upstream anyway — the guard test
-        // `ShippedKnowledgeBundleTest` ingests THIS asset on every `gradlew test` run, so a
-        // bundle that cannot load fails the gate instead of a launch.
-        val knowledgeBundle = readKnowledgeBundle()
-        graph = try {
-            AuroCopilotGraph(
-                adapter = adapter,
-                permissions = PlatformShellPermissionState(this),
-                modelScript = DemoSlmScripts.standard(),
-                okfBundleJson = knowledgeBundle,
-                memoryDirectory = directory,
-                memoryPersistence = memoryPersistence,
-                // Rung 27 (ADR-040 D2/D3 closure): the key material is wrapped under a
-                // non-exportable AndroidKeyStore key and stored beside the payloads. The
-                // cipher is untouched — only the custody half changed. A Keystore refusal
-                // throws here, which the catch below turns into the stated in-memory fallback
-                // (fail-closed at the same place, for the same reason, as an unreadable store).
-                atRestKeySourceOverride = AndroidKeystoreKeySource(directory),
-                // Rung 27 (ADR-045 D4 discharge): the capture window the mic press drives —
-                // see [pushToTalkPressHeld] for the click-modelled-as-held consequence.
-                pushToTalkHeld = { pushToTalkPressHeld },
-                // P4 (ADR-051): the decode-progress mirror — the production caller the
-                // streaming seam never had. It ticks the in-flight counter only; the FINAL
-                // token's envelope feeds the identical chain, so this can never alter a
-                // turn's outcome (ADR-042 D4). Streaming TRANSPORT stays unbound.
-                decodeProgress = { _, partial ->
-                    if (!partial.isFinal) partialTokenCount = partial.index + 1
-                },
-                // P7 (ADR-052): platform TTS + the device-capable SLM transport.
-                platformTtsFactory = ttsFactory,
-                platformTtsWorkDirectory = cacheDir.resolve("tts").toPath(),
-                slmBinding = SLM_BINDING,
-                // P13/P14 (ADR-060, ADR-061): the transport endpoints + the ASR half, all
-                // resolved from the build seam above.
-                slmBaseUrl = SLM_BASE_URL,
-                asrBinding = ASR_BINDING,
-                asrServerBaseUrl = ASR_BASE_URL,
-                // Post-Sprint-27 extension rung: the analytics pipeline + dashboard. Enabled
-                // on the device rung; the metrics that appear are exactly the capabilities
-                // the bound adapter discovers (a signal the image lacks has no card, and a
-                // refused read is stated as unavailable — never fabricated).
-                enableAnalytics = true,
-                analyticsTripHistoryFile = analyticsTripHistoryFile(),
-                dataOrigin = VEHICLE_SOURCE,
-            )
-        } catch (e: Exception) {
-            // A3 startup-crash closure: the memory fallback shares the PRIMARY attempt's
-            // adapter, so when the failure was capability discovery (the discovered crash),
-            // the fallback's construction repeated the identical failing discovery — which
-            // was uncaught, and killed the process at launch. A bind that fails here now
-            // DEGRADES instead: the graph stays null, the failure is stated through the
-            // memory-error surface, and every turn entry no-ops safely on a null graph.
-            memoryError = UiMemoryError(cause = e.javaClass.simpleName, recoverable = true)
-            try {
-            AuroCopilotGraph(
-                adapter = adapter,
-                permissions = PlatformShellPermissionState(this),
-                modelScript = DemoSlmScripts.standard(),
-                // The corpus is NOT part of the memory fallback: the same shipped bundle seeds
-                // both attempts, so losing durable memory cannot change what the app KNOWS.
-                okfBundleJson = knowledgeBundle,
-                memoryDirectory = null,
-                memoryPersistence = memoryPersistence,            // The capture window survives the memory fallback: a shell that lost its durable
-            // store must not also lose its microphone.
-            pushToTalkHeld = { pushToTalkPressHeld },
-            // P7 (ADR-052): the fallback graph binds the same config seams — a shell that
-            // lost its durable store must not silently lose TTS or the model either.
-            platformTtsFactory = ttsFactory,
-            platformTtsWorkDirectory = cacheDir.resolve("tts").toPath(),
-            slmBinding = SLM_BINDING,
-            slmBaseUrl = SLM_BASE_URL,
-            asrBinding = ASR_BINDING,
-            asrServerBaseUrl = ASR_BASE_URL,
-            // The analytics pipeline survives the memory fallback too (same discipline as
-            // TTS/model): a shell that lost its durable store must not lose its dashboard.
-            enableAnalytics = true,
-            analyticsTripHistoryFile = analyticsTripHistoryFile(),
-            dataOrigin = VEHICLE_SOURCE,
-            )
-            } catch (e: Exception) {
-                // The fallback construction itself failed too: DEGRADED bind — the expression
-                // evaluates to null, the failure is stated on the surface, and the session/
-                // pending resets below run unconditionally. The memory-error marker is what
-                // the surface branches on to offer RECONNECT rather than the erase action.
-                memoryError = UiMemoryError(cause = VEHICLE_BIND_FAILURE_CAUSE, recoverable = true)
-                null
-            }
+        // The APPLICATION context only: the graph built here outlives the Activity (it lives in
+        // the retained session), so nothing it holds may reference a destroyed screen.
+        val app = applicationContext
+        val retainedSession = shell
+        shell.bindJob = uiScope.launch {
+            // The construction always runs to completion; a result nobody will use — this bind was
+            // superseded, or the session cleared mid-bind — is CLOSED, never dropped with its
+            // CarService connection open (see [constructUnlessSuperseded]).
+            val result = constructUnlessSuperseded(
+                context = Dispatchers.Default,
+                build = { constructGraph(app, retainedSession) },
+                close = { it.graph?.close() },
+                isCurrent = { generation == retainedSession.bindGeneration },
+            ) ?: return@launch
+            applyBind(result)
         }
+    }
+
+    /** Lands a background construction on Main: the post-bind steps the synchronous bind ran. */
+    private fun applyBind(result: ShellBindResult) {
+        graph = result.graph
+        memoryError = result.memoryError
         session = graph?.textTurns?.openSession()
         pending = null
         pendingLanguage = null
@@ -796,10 +658,42 @@ class AuroCopilotActivity : ComponentActivity() {
             initializeAnalytics()
             // The simulator's clock: one advance per second, so its telemetry streams behave
             // like a continuous property and its driving state follows the scripted drive.
-            if (simulator != null) {
+            result.simulator?.let { simulator ->
                 simulatorJob = uiScope.launch(Dispatchers.Default) { simulator.run() }
             }
+            // P6 (ADR-056): the durable conversation store is the record of past turns — read it
+            // back so a restart does not present as a fresh install. Reads are deliberately NOT
+            // consent-gated (ADR-037 D3); the toggles govern WRITES.
+            restoreVisibleHistory()
+            // P6 (ADR-056): the vehicle-memory writer's first production observation — behind the
+            // §20 gate (a revoked scope refuses at the byte seam, counted, never silent).
+            try {
+                graph?.vehicleMemoryWriter?.recordCapabilitySnapshot(graph?.capabilityRegistry?.all ?: emptyList())
+            } catch (e: Exception) {
+                memoryError = UiMemoryError(cause = e.javaClass.simpleName, recoverable = false)
+            }
         }
+        refreshScreen(lastResult = null)
+    }
+
+    /**
+     * Plan Phase 1: true when a bind is in flight — [action] then runs once it lands, which is how
+     * a press made during the (now asynchronous) launch window still reaches the chain.
+     */
+    private fun awaitBindThen(action: () -> Unit): Boolean {
+        val job = shell.bindJob ?: return false
+        if (!job.isActive) return false
+        // Plan Phase 1 (guardian B5): never a silent wait — the press shows as in flight for the
+        // bind's whole span (ADR-051), and IN_FLIGHT disables the controls, so repeated presses
+        // during the window cannot queue up into concurrent turns once the bind lands.
+        turnPhase = UiTurnPhase.IN_FLIGHT
+        uiScope.launch {
+            job.join()
+            // The deferred entry sets its own phase; a failed bind states VehicleNotBound instead.
+            turnPhase = UiTurnPhase.IDLE
+            action()
+        }
+        return true
     }
 
     /**
@@ -828,9 +722,16 @@ class AuroCopilotActivity : ComponentActivity() {
         g.startAnalytics()
     }
 
-    /** Where completed trips are persisted; a single file, deliberately not a database. */
-    private fun analyticsTripHistoryFile(): java.nio.file.Path =
-        java.nio.file.Path.of(filesDir.absolutePath, "analytics_trips.json")
+    /**
+     * Plan Phase 1 device-proof seam: true once no graph construction is in flight. The bind is
+     * asynchronous now, so a proof that measures the BOUND surface (restored history, the store's
+     * count, the layout floors) waits for this instead of measuring the pre-bind frame.
+     */
+    internal val isBindSettled: Boolean get() = shell.bindJob?.isActive != true
+
+    /** Plan Phase 1: a field stored in the retained [ShellSession] (see [RetainedProperty]). */
+    private fun <T> retained(field: kotlin.reflect.KMutableProperty1<ShellSession, T>) =
+        RetainedProperty({ shell }, field)
 
     /**
      * One turn through the production chain; result mapped into the L1 screen state.
@@ -841,8 +742,10 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     internal fun submitUtterance(text: String) {
         // A3 startup-closure: on a degraded bind there is no pipeline to run — the press is
-        // STATED as the connection failure it is, never a silent dead control.
+        // STATED as the connection failure it is, never a silent dead control. Plan Phase 1: a
+        // bind still in flight is not a failure — the press runs when it lands.
         val g = graph ?: run {
+            if (awaitBindThen { submitUtterance(text) }) return
             turnFailure = UiTurnFailure(cause = VEHICLE_NOT_BOUND_CAUSE)
             refreshScreen(lastResult = null)
             return
@@ -899,6 +802,7 @@ class AuroCopilotActivity : ComponentActivity() {
         // A3 startup-closure: a degraded bind leaves no capture window — the press is STATED,
         // never a silent dead control (same rule as [submitUtterance]).
         val g = graph ?: run {
+            if (awaitBindThen { beginPushToTalk() }) return
             turnFailure = UiTurnFailure(cause = VEHICLE_NOT_BOUND_CAUSE)
             refreshScreen(lastResult = null)
             return
@@ -976,6 +880,7 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     internal fun answerConfirmation(answer: String) {
         val g = graph ?: run {
+            if (awaitBindThen { answerConfirmation(answer) }) return
             turnFailure = UiTurnFailure(cause = VEHICLE_NOT_BOUND_CAUSE)
             refreshScreen(lastResult = null)
             return
@@ -1155,6 +1060,101 @@ class AuroCopilotActivity : ComponentActivity() {
     }
 
     private companion object {
+        /** Plan I-13: the crash surface is installed once per process. */
+        @Volatile
+        var crashSurfaceInstalled: Boolean = false
+
+        /**
+         * Plan Phase 1: the whole graph construction, run on Default. A COMPANION function on
+         * purpose: it cannot reach the Activity, so nothing the graph keeps — its callbacks, its
+         * contexts — can hold a screen the retained session outlives. Callbacks close over
+         * [session]; contexts are the application's.
+         *
+         * Behaviour is the pre-Phase-1 bind, moved: the bounded CarService handshake (A3), the
+         * shipped OKF corpus read once for both attempts (ADR-065 D7), the durable-store attempt
+         * with Keystore custody (ADR-040), the in-memory fallback, and the degraded result.
+         */
+        fun constructGraph(app: android.content.Context, session: ShellSession): ShellBindResult {
+            val directory = app.filesDir.resolve(MEMORY_DIRECTORY_NAME).toPath()
+            // Plan Phase 5 (J-2): a SIMULATED build binds the deterministic drive simulator and
+            // DECLARES that origin to the graph; a PLATFORM build binds CarService.
+            val simulator = if (VEHICLE_SOURCE == VehicleDataOrigin.SIMULATED) ScriptedDriveVehicleAdapter() else null
+            val adapter = simulator ?: aaosVehicleAdapterFromContext(app, PlatformShellPermissionState(app))
+            // A3: wait out the cold-boot window BEFORE the first construction attempt — bounded,
+            // and on a background thread now, so the sleep blocks nothing the driver sees.
+            for (attempt in 1..(if (simulator != null) 0 else CONNECTION_RETRY_COUNT)) {
+                try {
+                    adapter.getCapabilities()
+                    break
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (attempt == CONNECTION_RETRY_COUNT) {
+                        (adapter as? AutoCloseable)?.close()
+                        return ShellBindResult(
+                            graph = null,
+                            memoryError = UiMemoryError(cause = VEHICLE_BIND_FAILURE_CAUSE, recoverable = true),
+                            simulator = null,
+                        )
+                    }
+                    Thread.sleep(CONNECTION_RETRY_DELAY_MS)
+                }
+            }
+            // P7 (ADR-052): platform TTS + the device-capable SLM transport, from the build seam.
+            val ttsFactory = TextToSpeechEngineFactory(app)
+            // Rung 29 (ADR-065, D7 as amended): read ONCE, before either attempt, so the memory
+            // fallback is a fallback for the durable STORE only. Off the main thread now — the
+            // asset is ~39 KB since plan Phase 3 (ADR-065 D9's owed item).
+            val knowledgeBundle = app.assets.open(KNOWLEDGE_BUNDLE_ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val tripFile = java.nio.file.Path.of(app.filesDir.absolutePath, "analytics_trips.json")
+            fun build(durable: Boolean) = AuroCopilotGraph(
+                adapter = adapter,
+                permissions = PlatformShellPermissionState(app),
+                modelScript = DemoSlmScripts.standard(),
+                okfBundleJson = knowledgeBundle,
+                memoryDirectory = if (durable) directory else null,
+                memoryPersistence = session.memoryPersistence,
+                // Rung 27 (ADR-040 D2/D3): key material wrapped under a non-exportable
+                // AndroidKeyStore key; a Keystore refusal throws into the stated fallback.
+                atRestKeySourceOverride = if (durable) AndroidKeystoreKeySource(directory) else null,
+                // Rung 27 (ADR-045 D4): the capture window the mic press drives.
+                pushToTalkHeld = { session.pushToTalkPressHeld },
+                // P4 (ADR-051): the decode-progress mirror — ticks the in-flight counter only.
+                // Kept in the fallback too (plan I-14: the old fallback silently dropped it).
+                decodeProgress = { _, partial ->
+                    if (!partial.isFinal) session.partialTokenCount = partial.index + 1
+                },
+                platformTtsFactory = ttsFactory,
+                platformTtsWorkDirectory = app.cacheDir.resolve("tts").toPath(),
+                slmBinding = SLM_BINDING,
+                slmBaseUrl = SLM_BASE_URL,
+                asrBinding = ASR_BINDING,
+                asrServerBaseUrl = ASR_BASE_URL,
+                // The analytics pipeline + dashboard; the metrics that appear are exactly the
+                // capabilities the bound adapter discovers. A SIMULATED graph keeps its own trip
+                // file (AuroCopilotGraph enforces that).
+                enableAnalytics = true,
+                analyticsTripHistoryFile = tripFile,
+                dataOrigin = VEHICLE_SOURCE,
+            )
+            var memoryError: UiMemoryError? = null
+            val graph = try {
+                build(durable = true)
+            } catch (e: Exception) {
+                // A3: the memory fallback shares the adapter; a fallback that fails too DEGRADES
+                // (null graph, stated failure, RECONNECT offered) instead of killing the process.
+                memoryError = UiMemoryError(cause = e.javaClass.simpleName, recoverable = true)
+                try {
+                    build(durable = false)
+                } catch (e: Exception) {
+                    memoryError = UiMemoryError(cause = VEHICLE_BIND_FAILURE_CAUSE, recoverable = true)
+                    null
+                }
+            }
+            if (graph == null) (adapter as? AutoCloseable)?.close()
+            return ShellBindResult(graph = graph, memoryError = memoryError, simulator = if (graph != null) simulator else null)
+        }
+
         /**
          * The §20 scopes this shell wires. `agent_checkpoint_store` is deliberately absent:
          * nothing consumes a checkpoint yet (ADR-035 D7), so offering its toggle would be a
@@ -1198,12 +1198,6 @@ class AuroCopilotActivity : ComponentActivity() {
         /** P6 (ADR-056): how much stored history a launch restores — bounded for glanceability. */
         const val HISTORY_RESTORE_LIMIT = 40
 
-        /**
-         * P12 (ADR-059): the restore cap for the recentTurns read at bind — kept for the
-         * restore path; the §20 count no longer reads records at all (see countAll). The old
-         * STORED_TURN_VIEW_LIMIT = 500 is retired with the read that needed it.
-         */
-        const val STORED_TURN_VIEW_LIMIT = 500
 
         /**
          * P7 (ADR-052) / P13 (ADR-060): the shell's SLM transport, now RESOLVED from the
@@ -1275,15 +1269,9 @@ class AuroCopilotActivity : ComponentActivity() {
         outState.putBoolean(KEY_MIC_REQUESTED, hasRequestedMicPermission)
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        // Stop telemetry before the scope goes: one collector per bound graph, and a
-        // destroyed screen must not keep polling the adapter.
-        graph?.stopAnalytics()
-        uiScope.cancel()
-        graph = null
-        session = null
-    }
+    // Plan Phase 1: no onDestroy teardown. A recreation must keep the graph, its collectors and
+    // any in-flight turn; a screen finishing for good clears its ShellSession, whose onCleared
+    // cancels the scope and closes the graph (CarService included, plan I-07).
 }
 
 /**

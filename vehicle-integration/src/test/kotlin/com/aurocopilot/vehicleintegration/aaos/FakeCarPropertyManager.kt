@@ -58,6 +58,9 @@ class FakeCarPropertyManager(
 
     private val registrations: MutableList<Registration> = mutableListOf()
 
+    /** Plan I-07/I-20: how many callbacks are registered right now — the teardown proof reads it. */
+    val registrationCount: Int get() = synchronized(lock) { registrations.size }
+
     private val hardwareListener: (propertyId: Int, areaId: Int, value: Any, timestampNanos: Long) -> Unit =
         { propertyId, areaId, value, timestampNanos ->
             val targets = synchronized(lock) {

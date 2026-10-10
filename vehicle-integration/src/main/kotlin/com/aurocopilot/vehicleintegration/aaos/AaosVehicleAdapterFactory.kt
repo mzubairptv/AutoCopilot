@@ -24,25 +24,32 @@ import com.aurocopilot.domain.VehicleAdapter
  * classpath outside this module. Callers that need the concrete type must be inside
  * `:vehicle-integration` — which is the point.
  *
- * @param context the Android entry point's context (an Activity works)
+ * @param context any context; only its application context is retained (plan I-20)
  * @param permissionState on-device runtime permission truth (fail-closed: unknown ->
  *   not grantable; see [com.aurocopilot.domain.computeGrantability])
  */
 fun aaosVehicleAdapterFromContext(
     context: Context,
     permissionState: PermissionState,
-): VehicleAdapter = AaosVehicleAdapter(
-    // The adapter resolves the manager per operation (its contract: the CarService
-    // connection surfaces as a per-operation error, never as a cached stale handle).
-    managerProvider = { AaosCarConnection(context).open() },
-    permissionState = permissionState,
-    // ADR-062: driving-state awareness comes from the same per-operation connection — a
-    // UX-restrictions read that cannot resolve (JVM, missing service, refused service)
-    // answers UxMode.UNKNOWN, never PARKED.
-    uxManagerProvider = { AaosCarConnection(context).openUxRestrictionsManager() },
-    // ADR-063: the transition stream binds through the lifecycle connection —
-    // read-then-register on ready, drop to UNKNOWN on ready=false / a declined connection.
-    uxLifecycleSource = UxModeLifecycleSource { onReady, onLost ->
-        AaosCarConnection(context).openUxRestrictionsManagerWithLifecycle(onReady, onLost)
-    },
-)
+): VehicleAdapter {
+    // Plan I-20: ONE connection for the adapter's whole life, over the APPLICATION context —
+    // the previous shape built a new `AaosCarConnection` (and so a new `Car.createCar`) on every
+    // read, write, subscription and telemetry sample, disconnected none of them, and held the
+    // Activity. The connection still never hands out a stale handle (it re-checks
+    // `isConnected` per operation and reconnects), and the adapter's `close()` releases it.
+    val connection = AaosCarConnection(context.applicationContext ?: context)
+    return AaosVehicleAdapter(
+        managerProvider = { connection.open() },
+        permissionState = permissionState,
+        // ADR-062: driving-state awareness reads through the same connection — a
+        // UX-restrictions read that cannot resolve (JVM, missing service, refused service)
+        // answers UxMode.UNKNOWN, never PARKED.
+        uxManagerProvider = { connection.openUxRestrictionsManager() },
+        // ADR-063: the transition stream binds through the lifecycle connection —
+        // read-then-register on ready, drop to UNKNOWN on ready=false / a declined connection.
+        uxLifecycleSource = UxModeLifecycleSource { onReady, onLost ->
+            connection.openUxRestrictionsManagerWithLifecycle(onReady, onLost)
+        },
+        onClose = { connection.close() },
+    )
+}

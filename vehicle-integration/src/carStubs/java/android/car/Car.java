@@ -127,4 +127,26 @@ public class Car {
                         + "(feasibility §13-14); drive :vehicle-integration tests via the Fake "
                         + "VHAL path");
     }
+
+    /**
+     * STUB semantics: always throws. Real semantics: whether this {@code Car} is connected to
+     * CarService. Plan I-20: what the reused connection checks before every operation. Public
+     * {@code android.car.Car} API ({@code ()Z}); NOT yet dexdump-verified against the API-35
+     * image's own jar — the device session must confirm the descriptor, as ADR-063 did for
+     * the lifecycle overload.
+     */
+    public boolean isConnected() {
+        throw new UnsupportedOperationException(
+                "android.car stub: Car.isConnected has no implementation off an AAOS image");
+    }
+
+    /**
+     * STUB semantics: always throws. Real semantics: releases the CarService connection.
+     * Plan I-20: called when a dead connection is replaced and when the adapter closes. Public
+     * {@code android.car.Car} API ({@code ()V}); same verification note as {@link #isConnected}.
+     */
+    public void disconnect() {
+        throw new UnsupportedOperationException(
+                "android.car stub: Car.disconnect has no implementation off an AAOS image");
+    }
 }

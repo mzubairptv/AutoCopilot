@@ -60,6 +60,9 @@ class ShellOnDeviceProofTest {
      */
     @Test(timeout = 120_000)
     fun `the persistence control renders with every scope revoked once opened`() {
+        // Plan Phase 1: "Stored turns: 0" must be the BOUND store's count — before the bind lands
+        // the surface reports 0 trivially (no graph), which would pass for the wrong reason.
+        composeTestRule.awaitBindSettled()
         composeTestRule.activityRule.scenario.onActivity { activity ->
             activity.toggleMemoryExpanded()
         }

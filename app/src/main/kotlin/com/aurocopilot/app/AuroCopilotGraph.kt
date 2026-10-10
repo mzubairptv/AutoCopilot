@@ -500,6 +500,17 @@ class AuroCopilotGraph(
         telemetryCollector?.stop()
     }
 
+    /**
+     * Plan I-07: releases what this graph holds open — telemetry collection, and the bound
+     * adapter when it is closeable (the AAOS adapter unregisters its CarProperty callbacks and
+     * disconnects CarService). The `VehicleAdapter` port itself is frozen and has no close, so
+     * this is a capability check, not a port change. Idempotent; the graph is not usable after.
+     */
+    fun close() {
+        stopAnalytics()
+        (adapter as? AutoCloseable)?.let { runCatching { it.close() } }
+    }
+
     /** L3 conversation lifecycle (spec §10). */
     val conversationManager = ConversationManager(ids, clock)
 

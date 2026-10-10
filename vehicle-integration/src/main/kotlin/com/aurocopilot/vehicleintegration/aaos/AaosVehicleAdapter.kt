@@ -100,7 +100,12 @@ class AaosVehicleAdapter(
     private val tryEmitSubscriptionErrorOverride: ((VehicleError) -> Boolean)? = null,
     uxManagerProvider: () -> CarUxRestrictionsManager? = { null },
     uxLifecycleSource: UxModeLifecycleSource? = null,
-) : VehicleAdapter {
+    /**
+     * Plan I-07/I-20: what [close] releases after unregistering this adapter's callbacks — the
+     * factory binds it to the shared CarService connection. Default: nothing to release.
+     */
+    private val onClose: () -> Unit = {},
+) : VehicleAdapter, AutoCloseable {
 
     /**
      * ADR-062: the driving-state binding. Per-call read, never throws; every absence or
@@ -166,6 +171,30 @@ class AaosVehicleAdapter(
     )
 
     private val subscriptions: MutableMap<String, Subscription> = mutableMapOf()
+
+    @Volatile
+    private var closed = false
+
+    /**
+     * Plan I-07/I-20 (ADR-063 D5's "owed and named" teardown): unregisters every property
+     * callback this adapter registered, then releases its CarService connection ([onClose]).
+     * Idempotent and best-effort — a teardown failure (CarService already gone) is not a reason
+     * to keep the rest alive. A subscription flow already handed out simply stops emitting.
+     */
+    override fun close() {
+        val registered = synchronized(lock) {
+            if (closed) return
+            closed = true
+            subscriptions.values.toList().also { subscriptions.clear() }
+        }
+        if (registered.isNotEmpty()) {
+            runCatching {
+                val manager = managerProvider()
+                registered.forEach { runCatching { manager.unregisterCallback(it.managerCallback) } }
+            }
+        }
+        runCatching(onClose)
+    }
 
     // ---- capability discovery ----
 

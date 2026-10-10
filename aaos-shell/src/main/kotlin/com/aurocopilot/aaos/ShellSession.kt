@@ -1,0 +1,152 @@
+package com.aurocopilot.aaos
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import com.aurocopilot.agent.conversation.PendingConfirmation
+import com.aurocopilot.agent.respond.TurnResponse
+import com.aurocopilot.app.AuroCopilotGraph
+import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.UxMode
+import com.aurocopilot.memory.MemoryPersistenceSettings
+import com.aurocopilot.ui.UiMemoryError
+import com.aurocopilot.ui.UiScreenState
+import com.aurocopilot.ui.UiTurnFailure
+import com.aurocopilot.ui.UiTurnPhase
+import com.aurocopilot.ui.analytics.AnalyticsUiState
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KMutableProperty1
+import kotlin.reflect.KProperty
+
+/**
+ * Plan Phase 1 (I-05/I-06): everything the shell must NOT lose when the Activity is recreated.
+ *
+ * Before this, the Activity owned the graph, the visible conversation, the §13.2 pending
+ * confirmation and every turn coroutine, and `onDestroy` cancelled and nulled all of it — so an
+ * AAOS day/night switch (`uiMode`, not in the manifest's `configChanges`), a locale change or a
+ * font-scale change re-bound CarService, cancelled an in-flight turn, dropped a pending
+ * confirmation the driver was about to answer, and (with conversation consent REVOKED, the
+ * default) erased the visible conversation. A [ViewModel] outlives recreation and is cleared only
+ * when the screen truly finishes; [onCleared] is where the graph is closed.
+ *
+ * What lives here is STATE and its scope, not policy: the Activity still owns permissions, the
+ * chrome language and the platform launchers, and drives every entry. Nothing here may capture
+ * the Activity — the graph's callbacks close over THIS object, which is exactly why they moved.
+ *
+ * Compose snapshot state is used for everything the surface renders, so a change made while the
+ * Activity is being recreated is still rendered by the next one.
+ */
+internal class ShellSession : ViewModel() {
+
+    /** The turn and collector scope. Main-dispatched; outlives the Activity, dies in [onCleared]. */
+    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** The in-flight graph construction, when one is running (entries wait on it). */
+    var bindJob: Job? = null
+
+    /** Bumped by every bind; a construction that lands under an older generation closes its graph. */
+    var bindGeneration: Long = 0
+
+    var graph: AuroCopilotGraph? = null
+    var conversationSession: UUID? = null
+    val visibleTurns = ArrayList<Pair<String, TurnResponse>>()
+
+    var screenState by mutableStateOf<UiScreenState?>(null)
+    var drivingMode: UxMode by mutableStateOf(UxMode.UNKNOWN)
+    var forcedDrivingMode: UxMode? = null
+    var drivingObservation: Job? = null
+
+    /** State, not a plain field: an async bind sets it AFTER the first composition. */
+    var analyticsUiState: AnalyticsUiState? by mutableStateOf(null)
+    var analyticsScopeJob: Job? = null
+    var simulatorJob: Job? = null
+
+    var pushToTalkStatusLabel: LabelSpec? by mutableStateOf(null)
+    var memoryExpanded: Boolean by mutableStateOf(false)
+    var analyticsExpanded: Boolean by mutableStateOf(false)
+
+    /** Sprint 21 (ADR-037): every scope starts REVOKED; the driver's grants survive recreation. */
+    val memoryPersistence = MemoryPersistenceSettings()
+
+    var pending: PendingConfirmation? = null
+    var pendingLanguage: Language? = null
+    var voicePendingToolName: String? = null
+    var voicePendingArgumentsSummary: String? = null
+    var voicePendingLanguage: Language? = null
+
+    var turnPhase by mutableStateOf(UiTurnPhase.IDLE)
+    var partialTokenCount by mutableStateOf(0)
+    var turnFailure by mutableStateOf<UiTurnFailure?>(null)
+    var memoryError: UiMemoryError? = null
+
+    @Volatile
+    var pushToTalkPressHeld: Boolean = false
+
+    /** The screen is finishing for good: stop the turns, the collectors and the simulator, then
+     *  release CarService (plan I-07) — the only place the graph is closed. */
+    override fun onCleared() {
+        scope.cancel()
+        graph?.close()
+        graph = null
+        conversationSession = null
+    }
+}
+
+/**
+ * Plan Phase 1: an Activity property whose storage is a [ShellSession] field. The session is
+ * resolved on every access (never captured at construction, when no ViewModelStore exists yet),
+ * so the Activity's existing code reads and writes retained state without being rewritten.
+ */
+internal class RetainedProperty<T>(
+    private val session: () -> ShellSession,
+    private val field: KMutableProperty1<ShellSession, T>,
+) : ReadWriteProperty<Any?, T> {
+    override fun getValue(thisRef: Any?, property: KProperty<*>): T = field.get(session())
+    override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) = field.set(session(), value)
+}
+
+/** What a background graph construction hands back to the main thread. */
+internal data class ShellBindResult(
+    val graph: AuroCopilotGraph?,
+    val memoryError: UiMemoryError?,
+    val simulator: com.aurocopilot.vehicleintegration.ScriptedDriveVehicleAdapter?,
+)
+
+/**
+ * Plan Phase 1 (guardian B2, second pass): runs a blocking construction on [context] to
+ * completion and hands its result back ONLY to a caller that still wants it.
+ *
+ * `withContext` across a dispatcher switch has a prompt-cancellation guarantee: a caller cancelled
+ * while the block ran never receives the result — it gets a `CancellationException` instead, and
+ * the result is silently dropped. For a graph that holds an open CarService connection, "dropped"
+ * is a leak. So the result is captured INSIDE the block and [close]d on the cancellation path, and
+ * also when [isCurrent] says a newer bind superseded this one. Returns null in both cases.
+ */
+internal suspend fun <R : Any> constructUnlessSuperseded(
+    context: kotlin.coroutines.CoroutineContext,
+    build: () -> R,
+    close: (R) -> Unit,
+    isCurrent: () -> Boolean,
+): R? {
+    var built: R? = null
+    try {
+        val result = kotlinx.coroutines.withContext(context + kotlinx.coroutines.NonCancellable) {
+            build().also { built = it }
+        }
+        if (!isCurrent()) {
+            close(result)
+            return null
+        }
+        return result
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        built?.let(close)
+        throw e
+    }
+}
