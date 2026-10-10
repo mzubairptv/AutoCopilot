@@ -56,6 +56,12 @@ data class DrivingSurfaceLock(
     val memoryControl: Boolean,
     val pushToTalk: Boolean,
     val confirmationControls: Boolean,
+    /**
+     * Plan Phase 6: the cockpit's destination rail. Restrictive modes show the conversation
+     * surface only — where the mic, a pending confirmation and every stated failure live — the
+     * aaos-monitor discipline ADR-064 ported (its tab bar hides and the main tab is forced).
+     */
+    val navigation: Boolean,
 )
 
 /**
@@ -75,6 +81,7 @@ private val RESTRICTED = DrivingSurfaceLock(
     memoryControl = false,
     pushToTalk = true,
     confirmationControls = true,
+    navigation = false,
 )
 
 /** The parked posture: everything the shell has, including the two controls the lock never touches. */
@@ -83,4 +90,5 @@ private val OPEN = DrivingSurfaceLock(
     memoryControl = true,
     pushToTalk = true,
     confirmationControls = true,
+    navigation = true,
 )

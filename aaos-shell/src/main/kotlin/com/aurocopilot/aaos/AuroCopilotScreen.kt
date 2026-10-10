@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -104,6 +105,9 @@ internal const val VEHICLE_BIND_FAILURE_CAUSE = "VehicleBindFailed"
 
 /** Tag on the reconnect control (the degraded-bind surface), for the device proofs. */
 internal const val VEHICLE_RECONNECT_TEST_TAG = "vehicle-reconnect"
+
+/** Plan Phase 6: the citation line under a knowledge answer. */
+internal const val TURN_SOURCES_TEST_TAG = "turn-sources"
 
 /** Plan Phase 5: the simulated-data chip, for the device proof that it renders on a SIMULATED build. */
 internal const val SIMULATED_DATA_CHIP_TEST_TAG = "simulated-data-chip"
@@ -450,14 +454,18 @@ internal fun AuroCopilotScreen(
             // default, control in the input row). The dashboard is glanceable (ADR-029 D4) so it
             // renders even when driving; interactions are gated by DrivingModeLayout inside the
             // dashboard itself.
-            val analyticsDescription = labelText(analyticsToggleA11yLabel(analyticsExpanded))
-            Button(
-                onClick = onToggleAnalyticsExpanded,
-                modifier = Modifier
-                    .heightIn(min = 76.dp)
-                    .semantics { contentDescription = analyticsDescription },
-            ) {
-                Text(labelText(LabelSpec(R.string.shell_analytics_toggle)))
+            // Plan I-15: offered only when there IS a dashboard to open — on a degraded bind (or
+            // before the bind lands) the toggle used to open nothing at all, a dead control.
+            if (analyticsUiState != null) {
+                val analyticsDescription = labelText(analyticsToggleA11yLabel(analyticsExpanded))
+                Button(
+                    onClick = onToggleAnalyticsExpanded,
+                    modifier = Modifier
+                        .heightIn(min = 76.dp)
+                        .semantics { contentDescription = analyticsDescription },
+                ) {
+                    Text(labelText(LabelSpec(R.string.shell_analytics_toggle)))
+                }
             }
         }
 
@@ -536,7 +544,30 @@ private fun TurnReply(reply: UiReply) {
     } else {
         CompositionLocalProvider(LocalLayoutDirection provides direction) { text() }
     }
+    // Plan Phase 6: where a knowledge answer came from — the corpus sections it quoted, so the
+    // driver can tell sourced reference text from anything else. Rendered only when there ARE
+    // sources (never a placeholder), in the chrome's direction: the titles are corpus text.
+    if (reply.sources.isNotEmpty()) {
+        Text(
+            sourcesText(sourcesLabel(reply.sources)),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.padding(top = 4.dp).testTag(TURN_SOURCES_TEST_TAG),
+        )
+    }
 }
+
+/** Plan Phase 6: the citation line — one or more `Concept › Section` titles, in order. */
+internal fun sourcesLabel(sources: List<String>): LabelSpec =
+    LabelSpec(R.string.shell_reply_sources, sources)
+
+/**
+ * Guardian F5: the separator is a resource (Urdu uses `؛`), so the titles are joined at render time
+ * in the chrome's language rather than with a hard-coded English separator.
+ */
+@Composable
+private fun sourcesText(label: LabelSpec): String =
+    stringResource(label.id, label.args.joinToString(stringResource(R.string.shell_reply_sources_separator)))
 
 /**
  * Sprint 21 (ADR-037): the Phase 0.5 §20 memory-persistence control.
@@ -548,7 +579,7 @@ private fun TurnReply(reply: UiReply) {
  * because deletion is never consent-gated ([com.aurocopilot.memory.MemoryPersistenceControl]).
  */
 @Composable
-private fun MemoryControlSection(
+internal fun MemoryControlSection(
     scopes: List<UiMemoryScope>,
     storedTurns: Int,
     writeFailure: UiMemoryWriteFailure?,
@@ -1079,7 +1110,7 @@ internal fun turnFailureLabel(failure: UiTurnFailure): LabelSpec =
  * renders a state name, while a screen reader needs the consequence.
  */
 @Composable
-private fun DrivingModeBadge(mode: UxMode) {
+internal fun DrivingModeBadge(mode: UxMode) {
     val color = when (mode) {
         // Restrictive and measured: the warning role.
         UxMode.DRIVING -> MaterialTheme.colorScheme.error
@@ -1111,7 +1142,7 @@ private fun DrivingModeBadge(mode: UxMode) {
  * warning about the car, and a spoken description that states the consequence.
  */
 @Composable
-private fun SimulatedDataChip() {
+internal fun SimulatedDataChip() {
     val description = labelText(LabelSpec(R.string.shell_a11y_data_simulated))
     Text(
         labelText(LabelSpec(R.string.shell_data_simulated)),

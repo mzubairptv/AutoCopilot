@@ -13,6 +13,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.aurocopilot.aaos.ui.theme.AuroCopilotTheme
 import com.aurocopilot.aaos.ui.theme.ChromeLanguage
 import com.aurocopilot.aaos.ui.theme.ChromeLanguageProvider
@@ -557,7 +561,16 @@ class AuroCopilotActivity : ComponentActivity() {
             // own composition — and the chrome's layout direction follows the same value.
             ChromeLanguageProvider(chromeLanguage) {
                 AuroCopilotTheme {
-                    AuroCopilotScreen(
+                    // Plan Phase 6: the cockpit frame around the unchanged Copilot surface.
+                    CockpitScreen(
+                        destination = shell.destination,
+                        onNavigate = { navigateTo(it) },
+                        systemStatus = shell.systemStatus,
+                        needsAttention = needsAttention(),
+                        drivingMode = drivingMode,
+                        analyticsUiState = analyticsUiState,
+                        systemControls = { SystemControls() },
+                        copilot = { AuroCopilotScreen(
                         state = screenState,
                         drivingMode = drivingMode,
                         dataOrigin = VEHICLE_SOURCE,
@@ -584,6 +597,7 @@ class AuroCopilotActivity : ComponentActivity() {
                         onResetMemory = { resetStoredMemory() },
                         onRetryVehicleBind = { retryVehicleBind() },
                         onDismissTurnFailure = { turnFailure = null },
+                    ) },
                     )
                 }
             }
@@ -729,6 +743,78 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     internal val isBindSettled: Boolean get() = shell.bindJob?.isActive != true
 
+    /**
+     * Plan Phase 6: moves the cockpit to [destination]. `internal` for the device proofs, which drive
+     * the entry the rail calls (the rung-22 discipline: no test presses a button).
+     */
+    internal fun navigateTo(destination: ShellDestination) {
+        shell.destination = destination
+    }
+
+    /**
+     * Plan Phase 6: what the System surface states, read from the bound graph at composition time.
+     * The graph and the bind job are retained-session state, and every bind re-renders the screen
+     * (refreshScreen), so the status follows the bind without a separate observer.
+     */
+    private fun systemStatus(): UiSystemStatus {
+        val g = graph
+        return UiSystemStatus(
+            vehicle = when {
+                g != null -> VehicleLink.CONNECTED
+                shell.bindJob?.isActive == true -> VehicleLink.CONNECTING
+                else -> VehicleLink.NOT_CONNECTED
+            },
+            // Guardian F3b: the bound graph's DECLARED origin, not the build constant.
+            dataOrigin = g?.dataOrigin,
+            model = g?.modelStatus(),
+            // Guardian F3c: a section count is stated only when the knowledge leg is wired to use it.
+            knowledgeSections = g?.takeIf { it.knowledgeLeg != null }?.knowledgeSectionCount,
+        )
+    }
+
+    /**
+     * Guardian F1/N1: something only the conversation surface lets the driver ACT on is standing —
+     * a pending confirmation (typed or spoken), a turn failure to dismiss, or a recoverable memory or
+     * vehicle-bind error (Reconnect / reset). Sticky, non-actionable facts (a past write failure, an
+     * unrecoverable read error) do NOT pin the cockpit: they stay stated on the conversation surface,
+     * and pinning on them made the other destinations unreachable for the rest of the session.
+     */
+    private fun needsAttention(): Boolean {
+        val state = screenState
+        return state?.confirmation != null || turnFailure != null || state?.memoryError?.recoverable == true
+    }
+
+    /** Plan Phase 6: the System destination's controls — the existing memory card and language toggle. */
+    @androidx.compose.runtime.Composable
+    private fun SystemControls() {
+        val state = screenState
+        // Port-ladder rung 2 (ADR-064): the §20 controls stay unavailable while restrictive.
+        if (com.aurocopilot.ui.drivingSurfaceLockFor(drivingMode).memoryControl) {
+            MemoryControlSection(
+                scopes = state?.memoryPersistence ?: emptyList(),
+                storedTurns = state?.storedTurns ?: 0,
+                writeFailure = state?.memoryWriteFailure,
+                onToggle = { store, allowed -> setPersistence(store, allowed) },
+                onClear = { clearConversation() },
+            )
+        }
+        // Guardian F5: the same spoken description the Copilot surface's toggle carries.
+        val languageDescription = labelText(LabelSpec(R.string.shell_a11y_language_toggle))
+        androidx.compose.material3.Button(
+            onClick = { toggleChromeLanguage() },
+            modifier = androidx.compose.ui.Modifier
+                .heightIn(min = 76.dp)
+                .semantics { contentDescription = languageDescription },
+        ) {
+            androidx.compose.material3.Text(
+                labelText(
+                    if (chromeLanguage == ChromeLanguage.EN) LabelSpec(R.string.shell_language_switch_to_ur)
+                    else LabelSpec(R.string.shell_language_switch_to_en),
+                ),
+            )
+        }
+    }
+
     /** Plan Phase 1: a field stored in the retained [ShellSession] (see [RetainedProperty]). */
     private fun <T> retained(field: kotlin.reflect.KMutableProperty1<ShellSession, T>) =
         RetainedProperty({ shell }, field)
@@ -759,7 +845,7 @@ class AuroCopilotActivity : ComponentActivity() {
             partialTokenCount = 0
             try {
                 val outcome = withContext(Dispatchers.Default) { g.textTurns.process(s, text) }
-                visibleTurns += text to outcome.response
+                visibleTurns += ShellTurn(text, outcome.response, outcome.knowledge?.sources.orEmpty().map { it.title })
                 // A turn that did not ask for a confirmation clears any pending token, which
                 // mirrors the §13.2 registry's own consume-once state instead of tracking it
                 // separately.
@@ -814,7 +900,7 @@ class AuroCopilotActivity : ComponentActivity() {
             try {
                 val outcome = withContext(Dispatchers.Default) { g.pushToTalkController().beginPushToTalk() }
                 outcome.reply?.let { reply ->
-                    visibleTurns += (outcome.utteranceText ?: "(spoken)") to reply
+                    visibleTurns += ShellTurn(outcome.utteranceText ?: "(spoken)", reply)
                 }
                 // P8 (ADR-057): a SPOKEN command that asked for confirmation is ANSWERABLE — the
                 // DISPLAY-ONLY prompt facts cross the `:ui` seam (tool + argument summary + the
@@ -899,7 +985,7 @@ class AuroCopilotActivity : ComponentActivity() {
                     val outcome = withContext(Dispatchers.Default) {
                         g.voiceAnswerConfirmation(answer, voicePendingLanguage)
                     }
-                    visibleTurns += answer to outcome.reply
+                    visibleTurns += ShellTurn(answer, outcome.reply)
                     voicePendingToolName = null
                     voicePendingArgumentsSummary = null
                     voicePendingLanguage = null
@@ -922,7 +1008,7 @@ class AuroCopilotActivity : ComponentActivity() {
                 val outcome = withContext(Dispatchers.Default) {
                     g.textTurns.processConfirmation(s, answer, awaiting, pendingLanguage)
                 }
-                visibleTurns += answer to outcome.response
+                visibleTurns += ShellTurn(answer, outcome.response, outcome.knowledge?.sources.orEmpty().map { it.title })
                 pending = null
                 pendingLanguage = null
                 refreshScreen(outcome.result)
@@ -1009,7 +1095,14 @@ class AuroCopilotActivity : ComponentActivity() {
             val record = records[i]
             val reply = records.getOrNull(i + 1)
             if (record.speaker.name == "USER" && reply != null && reply.speaker.name == "ASSISTANT") {
-                val language = runCatching { Language.valueOf(reply.language) }.getOrDefault(Language.EN)
+                // Plan I-12: a stored register this build does not know is SKIPPED, never coerced
+                // to English (spec §0: closed enums reject, never default) — rendering an Urdu reply
+                // left-to-right in the English style would misstate what was said.
+                val language = runCatching { Language.valueOf(reply.language) }.getOrNull()
+                if (language == null) {
+                    i += 2
+                    continue
+                }
                 pairs += record.text to com.aurocopilot.agent.respond.TurnResponse(
                     text = reply.text,
                     language = language,
@@ -1023,18 +1116,21 @@ class AuroCopilotActivity : ComponentActivity() {
         }
         if (pairs.isNotEmpty()) {
             visibleTurns.clear()
-            visibleTurns.addAll(pairs)
+            visibleTurns.addAll(pairs.map { (utterance, response) -> ShellTurn(utterance, response) })
         }
     }
 
     /** Re-maps the L1 state from the visible turns + the live §20 control surface. */
     private fun refreshScreen(lastResult: CommandResult?) {
+        shell.systemStatus = systemStatus()
         // A3: a degraded bind still renders — with the stated bind failure. The graph-backed
         // facts (§20 counts, recorder failures) do not exist without a graph, so they fall to
         // the mapper's own defaults; a successful rebind re-renders them from the real rung.
         val g = graph
         screenState = mapper.map(
-            turns = visibleTurns.toList(),
+            turns = visibleTurns.map { it.utterance to it.response },
+            // Plan Phase 6: each knowledge answer's cited sections, index-aligned with the turns.
+            sources = visibleTurns.map { it.sources },
             lastResult = lastResult,
             persistence = memoryPersistence.snapshot().filterKeys { it in WIRED_SCOPES },
             // P12 (ADR-059): the count comes from the recorder's own accounting instead of

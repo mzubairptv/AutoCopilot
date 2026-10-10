@@ -68,6 +68,29 @@
          fail-closed UNKNOWN posture; the earlier "گاڑی چلنے والا سلوک" was a calque. -->
     <string name="shell_a11y_driving_mode_unknown">ڈرائیونگ موڈ: نامعلوم، گاڑی چل رہی سمجھی جائے گی۔ ٹائپنگ دستیاب نہیں؛ آواز دستیاب ہے۔</string>
     <string name="shell_data_simulated">مصنوعی ڈیٹا</string>
+    <string name="shell_reply_sources">ماخذ: %1$s</string>
+    <string name="shell_reply_sources_separator">"؛ "</string>
+    <!-- Plan Phase 6: the cockpit rail and the System surface. -->
+    <string name="shell_nav_copilot">معاون</string>
+    <string name="shell_nav_vehicle">گاڑی</string>
+    <string name="shell_nav_system">سسٹم</string>
+    <string name="shell_status_title">سسٹم کی حالت</string>
+    <string name="shell_status_vehicle_platform">گاڑی کا ڈیٹا: گاڑی سے</string>
+    <string name="shell_status_vehicle_simulated">گاڑی کا ڈیٹا: مصنوعی (ڈیمو بلڈ)</string>
+    <string name="shell_status_vehicle_connected">گاڑی: منسلک</string>
+    <string name="shell_status_vehicle_connecting">گاڑی: رابطہ ہو رہا ہے…</string>
+    <string name="shell_status_vehicle_not_connected">گاڑی: رابطہ نہیں</string>
+    <string name="shell_status_model_demo">زبان کا ماڈل: صرف نمونہ جملے (اس بلڈ میں آلے پر ماڈل نہیں)</string>
+    <string name="shell_status_model_server">زبان کا ماڈل: مقامی ڈیولپمنٹ سرور</string>
+    <string name="shell_status_model_overridden">زبان کا ماڈل: ٹیسٹ انجن</string>
+    <string name="shell_status_model_ready">زبان کا ماڈل: اسی آلے پر، تیار</string>
+    <string name="shell_status_model_not_loaded">زبان کا ماڈل: اسی آلے پر، پہلی بار استعمال پر لوڈ ہوگا</string>
+    <string name="shell_status_model_absent">زبان کا ماڈل: ماڈل فائل انسٹال نہیں</string>
+    <string name="shell_status_model_engine_absent">زبان کا ماڈل: یہ انجن اس بلڈ میں شامل نہیں</string>
+    <string name="shell_status_model_unavailable">زبان کا ماڈل: دستیاب نہیں</string>
+    <string name="shell_status_knowledge">معلومات: %1$s حصے، آف لائن دستیاب</string>
+    <string name="shell_status_knowledge_unavailable">معلومات: لوڈ نہیں</string>
+    <string name="shell_vehicle_unavailable">گاڑی کا ڈیٹا منسلک نہیں۔</string>
     <string name="shell_a11y_data_simulated">گاڑی کا ڈیٹا مصنوعی ہے۔ دکھائی گئی کوئی قدر اصل گاڑی سے نہیں، اور کنٹرول صرف سمولیشن بدلتے ہیں۔</string>
 
     <!-- ================================================================== microphone -->

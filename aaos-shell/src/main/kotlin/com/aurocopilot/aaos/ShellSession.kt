@@ -56,7 +56,7 @@ internal class ShellSession : ViewModel() {
 
     var graph: AuroCopilotGraph? = null
     var conversationSession: UUID? = null
-    val visibleTurns = ArrayList<Pair<String, TurnResponse>>()
+    val visibleTurns = ArrayList<ShellTurn>()
 
     var screenState by mutableStateOf<UiScreenState?>(null)
     var drivingMode: UxMode by mutableStateOf(UxMode.UNKNOWN)
@@ -70,6 +70,16 @@ internal class ShellSession : ViewModel() {
 
     var pushToTalkStatusLabel: LabelSpec? by mutableStateOf(null)
     var memoryExpanded: Boolean by mutableStateOf(false)
+    /** Plan Phase 6: the cockpit destination; COPILOT (the device-proven surface) at launch. */
+    var destination: ShellDestination by mutableStateOf(ShellDestination.COPILOT)
+    /**
+     * Guardian F3a: the System status as SNAPSHOT state, refreshed with every screen refresh and
+     * at each bind's start and end — read from plain fields at composition time, a failed bind
+     * could leave "connecting…" standing with no way to see it end.
+     */
+    var systemStatus: UiSystemStatus by mutableStateOf(
+        UiSystemStatus(VehicleLink.CONNECTING, dataOrigin = null, model = null, knowledgeSections = null),
+    )
     var analyticsExpanded: Boolean by mutableStateOf(false)
 
     /** Sprint 21 (ADR-037): every scope starts REVOKED; the driver's grants survive recreation. */
@@ -113,6 +123,17 @@ internal class RetainedProperty<T>(
     override fun getValue(thisRef: Any?, property: KProperty<*>): T = field.get(session())
     override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) = field.set(session(), value)
 }
+
+/**
+ * Plan Phase 6: one visible exchange — utterance, reply, and the corpus sections the reply quoted
+ * (empty for every non-knowledge reply). Kept together so a citation can never drift onto another
+ * turn's reply.
+ */
+internal data class ShellTurn(
+    val utterance: String,
+    val response: TurnResponse,
+    val sources: List<String> = emptyList(),
+)
 
 /** What a background graph construction hands back to the main thread. */
 internal data class ShellBindResult(

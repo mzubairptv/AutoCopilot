@@ -703,6 +703,36 @@ class AuroCopilotGraph(
         }
     }
 
+    private val modelOverridden: Boolean = slmOverride != null
+    private val boundSlm: SlmBinding = slmBinding
+
+    /**
+     * Plan Phase 6: what the language model can do right now, for the System surface — a closed
+     * vocabulary so the shell renders it without naming any engine type. Never blocks on an
+     * inference in flight.
+     */
+    fun modelStatus(): ModelStatus {
+        if (modelOverridden) return ModelStatus.OVERRIDDEN
+        inProcessEngine?.let { engine ->
+            return when (engine.availability()) {
+                InProcessGgufInference.Availability.READY -> ModelStatus.ON_DEVICE_READY
+                InProcessGgufInference.Availability.NOT_LOADED -> ModelStatus.ON_DEVICE_NOT_LOADED
+                InProcessGgufInference.Availability.MODEL_FILE_ABSENT -> ModelStatus.ON_DEVICE_MODEL_ABSENT
+                InProcessGgufInference.Availability.NATIVE_ENGINE_ABSENT -> ModelStatus.ON_DEVICE_ENGINE_ABSENT
+                InProcessGgufInference.Availability.LOAD_FAILED,
+                InProcessGgufInference.Availability.CLOSED -> ModelStatus.ON_DEVICE_UNAVAILABLE
+            }
+        }
+        return when (boundSlm) {
+            SlmBinding.FAKE -> ModelStatus.DEMO_SCRIPT
+            SlmBinding.LLAMA_SERVER_DEVICE, SlmBinding.LLAMA_SERVER_JVM -> ModelStatus.LOCAL_SERVER
+            SlmBinding.IN_PROCESS_GGUF -> ModelStatus.ON_DEVICE_UNAVAILABLE
+        }
+    }
+
+    /** Plan Phase 6: how many knowledge sections the corpus holds — the System surface's line. */
+    val knowledgeSectionCount: Int get() = ragCorpus.currentDocuments.size
+
     val ragOrchestrator: RAGOrchestratorPort =
         RagOrchestrator(ragCorpus, ragEmbeddingProvider, reranker = ragReranker)
 
@@ -1131,4 +1161,26 @@ open class RecordingSpeaker : Speaker {
     override suspend fun play(chunk: AudioChunk) {
         chunks += chunk
     }
+}
+
+/**
+ * Plan Phase 6: the language model's state as the System surface states it. Closed (spec §0): a
+ * state this enum does not name is not rendered as some other one.
+ */
+enum class ModelStatus {
+    /** The scripted demo model — understands only the demo phrases (no on-device model in this build). */
+    DEMO_SCRIPT,
+    /** A local model server the developer started (dev/eval transport). */
+    LOCAL_SERVER,
+    /** An explicit engine override (tests, eval). */
+    OVERRIDDEN,
+    ON_DEVICE_READY,
+    /** On-device engine present; the model loads on the first turn. */
+    ON_DEVICE_NOT_LOADED,
+    /** On-device engine selected, but the model file has not been side-loaded. */
+    ON_DEVICE_MODEL_ABSENT,
+    /** On-device engine selected, but this build did not package the native library. */
+    ON_DEVICE_ENGINE_ABSENT,
+    /** The model failed to load, or the engine was closed. */
+    ON_DEVICE_UNAVAILABLE,
 }

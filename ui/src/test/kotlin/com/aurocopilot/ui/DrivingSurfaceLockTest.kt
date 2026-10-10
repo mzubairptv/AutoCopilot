@@ -69,4 +69,13 @@ class DrivingSurfaceLockTest {
         val unlocked = UxMode.entries.filter { drivingSurfaceLockFor(it).textInput }
         assertEquals(listOf(UxMode.PARKED), unlocked, "PARKED is the only mode that unlocks typing")
     }
+
+    @Test
+    fun `the cockpit rail is offered only while parked - restrictive modes keep the conversation surface`() {
+        // Plan Phase 6 (guardian F1): navigation away from the surface that carries the mic, the
+        // §13.2 controls and every stated failure is a parked-only affordance; UNKNOWN fails closed.
+        assertTrue(drivingSurfaceLockFor(UxMode.PARKED).navigation)
+        assertFalse(drivingSurfaceLockFor(UxMode.DRIVING).navigation)
+        assertFalse(drivingSurfaceLockFor(UxMode.UNKNOWN).navigation)
+    }
 }

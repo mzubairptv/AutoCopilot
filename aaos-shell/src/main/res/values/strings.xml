@@ -98,6 +98,30 @@
     <string name="shell_a11y_driving_mode_unknown">Driving mode: unknown, treated as driving. Text input is unavailable; voice input still works.</string>
     <!-- Plan Phase 5: the simulated-data chip, shown on a SIMULATED build only. -->
     <string name="shell_data_simulated">SIMULATED DATA</string>
+    <!-- Plan Phase 6: where a knowledge answer came from (one or more `Concept › Section`). -->
+    <string name="shell_reply_sources">Source: %1$s</string>
+    <string name="shell_reply_sources_separator">"; "</string>
+    <!-- Plan Phase 6: the cockpit rail and the System surface. -->
+    <string name="shell_nav_copilot">Copilot</string>
+    <string name="shell_nav_vehicle">Vehicle</string>
+    <string name="shell_nav_system">System</string>
+    <string name="shell_status_title">System status</string>
+    <string name="shell_status_vehicle_platform">Vehicle data: from the car</string>
+    <string name="shell_status_vehicle_simulated">Vehicle data: simulated (demo build)</string>
+    <string name="shell_status_vehicle_connected">Vehicle: connected</string>
+    <string name="shell_status_vehicle_connecting">Vehicle: connecting…</string>
+    <string name="shell_status_vehicle_not_connected">Vehicle: not connected</string>
+    <string name="shell_status_model_demo">Language model: demo phrases only (no on-device model in this build)</string>
+    <string name="shell_status_model_server">Language model: local development server</string>
+    <string name="shell_status_model_overridden">Language model: test engine</string>
+    <string name="shell_status_model_ready">Language model: on this device, ready</string>
+    <string name="shell_status_model_not_loaded">Language model: on this device, loads on first use</string>
+    <string name="shell_status_model_absent">Language model: model file not installed</string>
+    <string name="shell_status_model_engine_absent">Language model: engine not included in this build</string>
+    <string name="shell_status_model_unavailable">Language model: unavailable</string>
+    <string name="shell_status_knowledge">Knowledge: %1$s sections, available offline</string>
+    <string name="shell_status_knowledge_unavailable">Knowledge: not loaded</string>
+    <string name="shell_vehicle_unavailable">Vehicle data is not connected.</string>
     <string name="shell_a11y_data_simulated">Vehicle data is simulated. No value shown comes from a real vehicle, and controls change the simulation only.</string>
 
     <!-- ================================================================== microphone -->

@@ -198,3 +198,26 @@ and are **outside that sign-off** until marked here.
 | `RegisterTexts.simulatedSuffix` (Urdu script, `AnalyticsRegisterTexts.kt`) | (Simulated data, not from a real vehicle.) | (یہ مصنوعی ڈیٹا ہے، اصل گاڑی کا نہیں۔) | |
 | `RegisterTexts.simulatedSuffix` (Roman Urdu) | (Simulated data, not from a real vehicle.) | (Yeh simulated data hai, asli gaari ka nahi.) | |
 | `analytics_unknown_code` (`ui-analytics/values-ur`) | Unknown code %1$s | نامعلوم کوڈ %1$s | |
+| `shell_reply_sources` | Source: %1$s | ماخذ: %1$s | |
+| `analytics_distance_km` | %1$s km | %1$s کلومیٹر | |
+| `shell_nav_copilot` | Copilot | معاون | |
+| `shell_nav_vehicle` | Vehicle | گاڑی | |
+| `shell_nav_system` | System | سسٹم | |
+| `shell_status_title` | System status | سسٹم کی حالت | |
+| `shell_status_vehicle_platform` | Vehicle data: from the car | گاڑی کا ڈیٹا: گاڑی سے | |
+| `shell_status_vehicle_simulated` | Vehicle data: simulated (demo build) | گاڑی کا ڈیٹا: مصنوعی (ڈیمو بلڈ) | |
+| `shell_status_vehicle_connecting` | Vehicle: connecting… | گاڑی: رابطہ ہو رہا ہے… | |
+| `shell_status_vehicle_not_connected` | Vehicle: not connected | گاڑی: رابطہ نہیں | |
+| `shell_status_model_demo` | Language model: demo phrases only (no on-device model in this build) | زبان کا ماڈل: صرف نمونہ جملے (اس بلڈ میں آلے پر ماڈل نہیں) | |
+| `shell_status_model_server` | Language model: local development server | زبان کا ماڈل: مقامی ڈیولپمنٹ سرور | |
+| `shell_status_model_overridden` | Language model: test engine | زبان کا ماڈل: ٹیسٹ انجن | |
+| `shell_status_model_ready` | Language model: on this device, ready | زبان کا ماڈل: اسی آلے پر، تیار | |
+| `shell_status_model_not_loaded` | Language model: on this device, loads on first use | زبان کا ماڈل: اسی آلے پر، پہلی بار استعمال پر لوڈ ہوگا | |
+| `shell_status_model_absent` | Language model: model file not installed | زبان کا ماڈل: ماڈل فائل انسٹال نہیں | |
+| `shell_status_model_engine_absent` | Language model: engine not included in this build | زبان کا ماڈل: یہ انجن اس بلڈ میں شامل نہیں | |
+| `shell_status_model_unavailable` | Language model: unavailable | زبان کا ماڈل: دستیاب نہیں | |
+| `shell_status_knowledge` | Knowledge: %1$s sections, available offline | معلومات: %1$s حصے، آف لائن دستیاب | |
+| `shell_status_knowledge_unavailable` | Knowledge: not loaded | معلومات: لوڈ نہیں | |
+| `shell_vehicle_unavailable` | Vehicle data is not connected. | گاڑی کا ڈیٹا منسلک نہیں۔ | |
+| `shell_status_vehicle_connected` | Vehicle: connected | گاڑی: منسلک | |
+| `shell_reply_sources_separator` | "; " | "؛ " | |

@@ -157,12 +157,18 @@ data class UiReply(
     val text: String,
     val language: Language,
     val mode: ResponseMode,
+    /**
+     * Plan Phase 6: the corpus sections a knowledge answer quoted (`Concept › Section` titles), so
+     * the surface shows where it came from. Empty on every other reply — never invented for one.
+     */
+    val sources: List<String> = emptyList(),
 ) {
     companion object {
-        fun from(response: TurnResponse): UiReply = UiReply(
+        fun from(response: TurnResponse, sources: List<String> = emptyList()): UiReply = UiReply(
             text = response.text,
             language = response.language,
             mode = response.mode,
+            sources = sources,
         )
     }
 }
@@ -244,9 +250,11 @@ class UiStateMapper {
         writeFailure: ConversationRecorder.WriteFailure? = null,
         pendingConfirmation: PendingConfirmation? = null,
         memoryError: UiMemoryError? = null,
+        /** Plan Phase 6: per-turn cited sections, aligned with [turns] by index (missing = none). */
+        sources: List<List<String>> = emptyList(),
     ): UiScreenState = UiScreenState(
-        conversation = turns.map { (utterance, reply) ->
-            UiConversationTurn(utterance = utterance, reply = UiReply.from(reply))
+        conversation = turns.mapIndexed { index, (utterance, reply) ->
+            UiConversationTurn(utterance = utterance, reply = UiReply.from(reply, sources.getOrNull(index).orEmpty()))
         },
         lastOutcome = lastResult?.let(::toUiOutcome),
         memoryPersistence = persistence.map { (store, allowed) ->

@@ -224,7 +224,7 @@ private fun OverviewCard(
 
 @Composable
 private fun tripHeadline(trip: TripSummary): String {
-    val distance = trip.distanceKm?.let { formatNumber(it, MetricDataType.FLOAT) + " km" } ?: DASH
+    val distance = trip.distanceKm?.let { stringResource(R.string.analytics_distance_km, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH
     val duration = trip.durationSeconds?.let { durationText(it) } ?: DASH
     return "$distance · $duration"
 }

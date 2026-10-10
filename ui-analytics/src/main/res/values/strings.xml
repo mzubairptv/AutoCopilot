@@ -42,6 +42,8 @@
     <string name="analytics_distance">Distance</string>
     <string name="analytics_duration">Duration</string>
     <string name="analytics_duration_seconds">%1$d s</string>
+    <!-- Plan I-17: the trip headline's distance, localized (was a hard-coded " km"). -->
+    <string name="analytics_distance_km">%1$s km</string>
     <string name="analytics_duration_minutes">%1$d min</string>
     <string name="analytics_duration_hours">%1$d h %2$d min</string>
     <string name="analytics_avg_speed">Average speed</string>

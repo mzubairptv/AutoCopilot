@@ -30,6 +30,13 @@ internal enum class CarPermissionProtection {
             "android.car.permission.CAR_INFO" to NORMAL,
             "android.car.permission.CONTROL_CAR_CLIMATE" to SIGNATURE_PRIVILEGED,
             "android.car.permission.CAR_SPEED" to DANGEROUS,
+            // Plan I-11: the analytics device pass declared these in the manifest without adding
+            // them here, so the shell's own gate answered "granted" (the absent-id default) for
+            // permissions the install may not hold. Tiers as read off the API-35 image
+            // (`dumpsys package android`, recorded in the manifest comment).
+            "android.car.permission.CAR_ENERGY" to DANGEROUS,
+            "android.car.permission.CAR_POWERTRAIN" to SIGNATURE_PRIVILEGED,
+            "android.car.permission.CAR_ENGINE_DETAILED" to SIGNATURE_PRIVILEGED,
         )
 
         /** The protection tier, or null when the id is not a permission this shell declares. */

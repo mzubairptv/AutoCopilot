@@ -47,11 +47,12 @@ class InProcessGgufInference(
     /** What the engine can do right now — the System screen's model line. */
     enum class Availability { MODEL_FILE_ABSENT, NATIVE_ENGINE_ABSENT, NOT_LOADED, READY, LOAD_FAILED, CLOSED }
 
-    private var handle: Long = 0
-    private var loadFailure: String? = null
-    private var closed = false
+    // Volatile, so [availability] reads them WITHOUT the lock: the lock is held for a whole decode,
+    // and a status line must never wait behind an inference (plan Phase 6, the System surface).
+    @Volatile private var handle: Long = 0
+    @Volatile private var loadFailure: String? = null
+    @Volatile private var closed = false
 
-    @Synchronized
     fun availability(): Availability = when {
         closed -> Availability.CLOSED
         handle != 0L -> Availability.READY

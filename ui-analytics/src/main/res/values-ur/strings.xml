@@ -40,6 +40,7 @@
     <string name="analytics_trip_none">ابھی کوئی سفر ریکارڈ نہیں ہوا</string>
     <string name="analytics_distance">فاصلہ</string>
     <string name="analytics_duration">دورانیہ</string>
+    <string name="analytics_distance_km">%1$s کلومیٹر</string>
     <string name="analytics_duration_seconds">%1$d سیکنڈ</string>
     <string name="analytics_duration_minutes">%1$d منٹ</string>
     <string name="analytics_duration_hours">%1$d گھنٹے %2$d منٹ</string>
