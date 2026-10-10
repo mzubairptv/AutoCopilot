@@ -22,22 +22,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.app.ModelStatus
 import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.analytics.VehicleDataOrigin
 import com.aurocopilot.ui.drivingSurfaceLockFor
-import com.aurocopilot.ui.analytics.AnalyticsDashboard
+import com.aurocopilot.ui.analytics.DiagnosticsSurface
+import com.aurocopilot.ui.analytics.LiveSurface
+import com.aurocopilot.ui.analytics.TripsSurface
 import com.aurocopilot.ui.analytics.AnalyticsUiState
 
 /**
- * Plan Phase 6: the cockpit's three destinations. COPILOT is the device-proven conversation
- * surface, unchanged, and the launch destination — so every instrumented proof starts exactly
- * where it always did. VEHICLE gives the analytics dashboard the full height instead of a share of
- * the conversation column; SYSTEM states what the car, the model and the knowledge base can do.
- * There are no vehicle controls here by decision (plan J-3: a tap-to-command path is an ACR).
+ * Plan Phase 6, widened by OBD-UI plan P3: the cockpit's five destinations. COPILOT is the
+ * device-proven conversation surface, unchanged, and the launch destination — so every instrumented
+ * proof starts exactly where it always did. LIVE carries the gauges and every discovered signal with
+ * its data status; DIAGNOSTICS the stored codes (or the stated reason there are none) and data
+ * health; TRIPS the trip history and the score; SYSTEM states what the car, the model and the
+ * knowledge base can do. There are no vehicle controls here by decision (plan J-3: a tap-to-command
+ * path is an ACR) — climate and audio appear on LIVE as read-only signals.
  */
-internal enum class ShellDestination { COPILOT, VEHICLE, SYSTEM }
+internal enum class ShellDestination { COPILOT, LIVE, DIAGNOSTICS, TRIPS, SYSTEM }
 
 /** Whether the vehicle side is bound — the System surface's first line. */
 internal enum class VehicleLink { CONNECTED, CONNECTING, NOT_CONNECTED }
@@ -101,11 +106,16 @@ internal fun railOffered(drivingMode: UxMode, needsAttention: Boolean): Boolean 
 
 internal fun destinationLabel(destination: ShellDestination): LabelSpec = when (destination) {
     ShellDestination.COPILOT -> LabelSpec(R.string.shell_nav_copilot)
-    ShellDestination.VEHICLE -> LabelSpec(R.string.shell_nav_vehicle)
+    ShellDestination.LIVE -> LabelSpec(R.string.shell_nav_live)
+    ShellDestination.DIAGNOSTICS -> LabelSpec(R.string.shell_nav_diagnostics)
+    ShellDestination.TRIPS -> LabelSpec(R.string.shell_nav_trips)
     ShellDestination.SYSTEM -> LabelSpec(R.string.shell_nav_system)
 }
 
 internal const val NAV_RAIL_TEST_TAG = "nav-rail"
+
+/** One stable tag per rail item, for the device proofs and the Maestro flows. */
+internal fun navItemTestTag(destination: ShellDestination): String = "nav-${destination.name.lowercase()}"
 internal const val SYSTEM_STATUS_TEST_TAG = "system-status"
 
 /**
@@ -124,7 +134,9 @@ internal fun CockpitScreen(
     systemControls: @Composable () -> Unit,
 ) {
     val shown = effectiveDestination(destination, drivingMode, needsAttention)
-    Row(modifier = Modifier.fillMaxSize()) {
+    // OBD-UI plan P6: test tags become resource ids, so UIAutomator and Maestro flows address the
+    // same stable tags the Compose device tests use instead of bilingual on-screen text.
+    Row(modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         // Guardian N1: offered only when navigating is possible — never a rail whose taps the
         // forced destination would ignore (the dead-control shape P1/P4 removed).
         if (railOffered(drivingMode, needsAttention)) Column(
@@ -134,7 +146,7 @@ internal fun CockpitScreen(
             ShellDestination.entries.forEach { item ->
                 val label = labelText(destinationLabel(item))
                 val chosen = item == shown
-                val modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).semantics { selected = chosen }
+                val modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).testTag(navItemTestTag(item)).semantics { selected = chosen }
                 if (chosen) {
                     Button(onClick = { onNavigate(item) }, modifier = modifier) { Text(label) }
                 } else {
@@ -145,9 +157,9 @@ internal fun CockpitScreen(
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
             when (shown) {
                 ShellDestination.COPILOT -> copilot()
-                ShellDestination.VEHICLE -> Column(Modifier.fillMaxSize()) {
+                ShellDestination.LIVE, ShellDestination.DIAGNOSTICS, ShellDestination.TRIPS -> Column(Modifier.fillMaxSize()) {
                     FrameHeader(drivingMode, systemStatus.dataOrigin)
-                    VehicleSurface(analyticsUiState, systemStatus.vehicle)
+                    VehicleSurface(shown, analyticsUiState, systemStatus.vehicle)
                 }
                 ShellDestination.SYSTEM -> Column(Modifier.fillMaxSize()) {
                     FrameHeader(drivingMode, systemStatus.dataOrigin)
@@ -175,11 +187,17 @@ private fun FrameHeader(drivingMode: UxMode, dataOrigin: VehicleDataOrigin?) {
 }
 
 @Composable
-private fun VehicleSurface(analyticsUiState: AnalyticsUiState?, link: VehicleLink) {
+private fun VehicleSurface(destination: ShellDestination, analyticsUiState: AnalyticsUiState?, link: VehicleLink) {
     if (analyticsUiState != null) {
-        // Full height: the dashboard scrolls internally (DrivingModeLayout) and gates its own
-        // interactions while driving.
-        AnalyticsDashboard(uiState = analyticsUiState, modifier = Modifier.fillMaxSize().padding(24.dp))
+        // Full height: each surface scrolls internally (DrivingModeLayout) and gates its own
+        // content while driving.
+        val modifier = Modifier.fillMaxSize().padding(24.dp)
+        when (destination) {
+            ShellDestination.LIVE -> LiveSurface(analyticsUiState, modifier)
+            ShellDestination.DIAGNOSTICS -> DiagnosticsSurface(analyticsUiState, modifier)
+            ShellDestination.TRIPS -> TripsSurface(analyticsUiState, modifier)
+            ShellDestination.COPILOT, ShellDestination.SYSTEM -> error("not a vehicle surface: $destination")
+        }
     } else {
         Text(
             labelText(

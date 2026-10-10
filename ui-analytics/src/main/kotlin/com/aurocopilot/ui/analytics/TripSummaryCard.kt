@@ -51,7 +51,7 @@ fun TripSummaryCard(
             )
             TripRow(
                 label = stringResource(R.string.analytics_distance),
-                value = trip.distanceKm?.let { "${formatNumber(it, MetricDataType.FLOAT)} km" } ?: DASH,
+                value = trip.distanceKm?.let { stringResource(R.string.analytics_distance_km, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH,
             )
             TripRow(
                 label = stringResource(R.string.analytics_duration),
@@ -59,11 +59,11 @@ fun TripSummaryCard(
             )
             TripRow(
                 label = stringResource(R.string.analytics_avg_speed),
-                value = trip.avgSpeedKph?.let { "${formatNumber(it, MetricDataType.FLOAT)} km/h" } ?: DASH,
+                value = trip.avgSpeedKph?.let { stringResource(R.string.analytics_speed_kph, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH,
             )
             TripRow(
                 label = stringResource(R.string.analytics_max_speed),
-                value = trip.maxSpeedKph?.let { "${formatNumber(it, MetricDataType.FLOAT)} km/h" } ?: DASH,
+                value = trip.maxSpeedKph?.let { stringResource(R.string.analytics_speed_kph, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH,
             )
             TripRow(
                 label = stringResource(R.string.analytics_idle_time),

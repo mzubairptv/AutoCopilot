@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.analytics.MetricCategory
 import com.aurocopilot.domain.analytics.MetricDescriptor
+import com.aurocopilot.ui.analytics.theme.categoryColor
 import java.time.Instant
 
 /**
@@ -64,14 +65,5 @@ internal fun durationText(seconds: Long): String = when {
     )
 }
 
-/** Category accent colors — one palette shared by the metric cards and the sparklines. */
-internal fun categoryAccentColor(category: MetricCategory): Color = when (category) {
-    MetricCategory.POWERTRAIN -> Color(0xFFEF5350)
-    MetricCategory.ENERGY -> Color(0xFF66BB6A)
-    MetricCategory.HVAC -> Color(0xFF64B5F6)
-    MetricCategory.AUDIO -> Color(0xFFBA68C8)
-    MetricCategory.CHASSIS -> Color(0xFFFFA726)
-    MetricCategory.TRIP -> Color(0xFF4DB6AC)
-    MetricCategory.ENVIRONMENT -> Color(0xFF81C784)
-    MetricCategory.OTHER -> Color(0xFF9E9E9E)
-}
+/** Category accent colors — the token table (OBD-UI plan P1), shared by cards, tiles and sparklines. */
+internal fun categoryAccentColor(category: MetricCategory): Color = categoryColor(category)

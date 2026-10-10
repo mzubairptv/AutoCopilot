@@ -1,0 +1,19 @@
+appId: com.aurocopilot.aaos
+name: "05 knowledge - a typed question is answered with its source"
+tags:
+  - parked
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Ask the car…"
+    timeout: 20000
+- tapOn: "Ask the car…"
+- inputText: "how is idle time calculated"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible:
+      id: "turn-sources"
+    timeout: 20000
+- assertVisible:
+    text: "Source: .*"

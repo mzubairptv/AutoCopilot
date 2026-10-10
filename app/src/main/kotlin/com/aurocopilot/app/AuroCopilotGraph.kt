@@ -63,6 +63,7 @@ import com.aurocopilot.rag.QueryCoverageReranker
 import com.aurocopilot.rag.RAGOrchestratorPort
 import com.aurocopilot.rag.RagOrchestrator
 import com.aurocopilot.rag.OkfMarkdownBundle
+import com.aurocopilot.domain.analytics.DiagnosticsSource
 import com.aurocopilot.domain.analytics.VehicleDataOrigin
 import com.aurocopilot.vehicleintegration.ScriptedDriveVehicleAdapter
 import com.aurocopilot.agent.conversation.KnowledgeTurnLeg
@@ -86,6 +87,8 @@ import com.aurocopilot.vehicleintegration.analytics.AdapterVehicleDataProvider
 import com.aurocopilot.vehicleintegration.analytics.DeterministicAnalyticsEngine
 import com.aurocopilot.vehicleintegration.analytics.InMemoryVehicleRepository
 import com.aurocopilot.vehicleintegration.analytics.JsonTripHistoryStore
+import com.aurocopilot.vehicleintegration.analytics.PlatformDiagnosticsSource
+import com.aurocopilot.vehicleintegration.analytics.ScriptedDiagnosticsSource
 import com.aurocopilot.vehicleintegration.analytics.TelemetryCollector
 import com.aurocopilot.voice.AudioCaptureProvider
 import com.aurocopilot.voice.AudioChunk
@@ -470,6 +473,18 @@ class AuroCopilotGraph(
                 tripHistoryStore = tripHistoryFile?.let { JsonTripHistoryStore(it) },
             )
         } else null
+
+    /**
+     * OBD-UI plan P4: diagnostics follow the DECLARED origin. The platform binding states that
+     * app-level AAOS exposes no stored codes; the simulator reports its fixed demo scenario (always
+     * origin SIMULATED); an undeclared binding has no diagnostics surface at all. Read-only — no
+     * tool reaches it.
+     */
+    val diagnosticsSource: DiagnosticsSource? = when (dataOrigin) {
+        VehicleDataOrigin.SIMULATED -> ScriptedDiagnosticsSource(clock = clock)
+        VehicleDataOrigin.PLATFORM -> PlatformDiagnosticsSource
+        null -> null
+    }
 
     /** The typed deterministic query surface (agent-ready; ACR gating applies to tools). */
     val analyticsQueries: AnalyticsQueries? = run {

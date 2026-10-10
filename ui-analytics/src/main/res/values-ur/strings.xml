@@ -41,6 +41,7 @@
     <string name="analytics_distance">فاصلہ</string>
     <string name="analytics_duration">دورانیہ</string>
     <string name="analytics_distance_km">%1$s کلومیٹر</string>
+    <string name="analytics_speed_kph">%1$s کلومیٹر فی گھنٹہ</string>
     <string name="analytics_duration_seconds">%1$d سیکنڈ</string>
     <string name="analytics_duration_minutes">%1$d منٹ</string>
     <string name="analytics_duration_hours">%1$d گھنٹے %2$d منٹ</string>
@@ -113,4 +114,40 @@
     <string name="analytics_component_idle_time">رکی ہوئی مدت</string>
     <string name="analytics_component_efficiency">کفایت</string>
 
+    <!-- ============================================================ data status (OBD-UI plan P1) -->
+    <string name="analytics_status_live">براہِ راست</string>
+    <string name="analytics_status_simulated">مصنوعی</string>
+    <string name="analytics_status_current">موجودہ</string>
+    <string name="analytics_status_stale">پرانا</string>
+    <string name="analytics_status_waiting">منتظر</string>
+    <string name="analytics_status_unavailable">دستیاب نہیں</string>
+    <string name="analytics_status_unsupported">اس ایپ کو دستیاب نہیں</string>
+
+    <!-- ============================================================ cockpit surfaces (OBD-UI plan P2-P4) -->
+    <string name="analytics_gauges">گیجز</string>
+    <string name="analytics_all_signals">تمام سگنلز</string>
+    <string name="analytics_glance">ایک نظر میں</string>
+    <string name="analytics_gauge_beyond_scale">گیج کے پیمانے سے باہر</string>
+    <string name="analytics_signals_summary">%2$d معلوم سگنلز میں سے %1$d یہ گاڑی فراہم کرتی ہے</string>
+    <string name="analytics_recent_trips">حالیہ سفر</string>
+    <string name="analytics_trips_none">ابھی کوئی مکمل سفر نہیں</string>
+
+    <!-- ============================================================ diagnostics (OBD-UI plan P4) -->
+    <string name="analytics_diagnostics">تشخیصی خرابی کوڈز</string>
+    <string name="analytics_dtc_none">کوئی کوڈ محفوظ نہیں</string>
+    <string name="analytics_dtc_not_available">اس گاڑی کے انٹرفیس سے تشخیصی کوڈز دستیاب نہیں۔</string>
+    <string name="analytics_dtc_no_source">کوئی تشخیصی ذریعہ منسلک نہیں۔</string>
+    <string name="analytics_dtc_demo">ڈیمو کوڈ — حقیقی تشخیص نہیں</string>
+    <string name="analytics_dtc_system_powertrain">پاور ٹرین</string>
+    <string name="analytics_dtc_system_body">باڈی</string>
+    <string name="analytics_dtc_system_chassis">چیسس</string>
+    <string name="analytics_dtc_system_network">نیٹ ورک</string>
+    <string name="analytics_dtc_manufacturer">مینوفیکچرر کا مخصوص</string>
+    <string name="analytics_dtc_generic">عمومی</string>
+    <string name="analytics_dtc_meaning_hint">کوڈز کے مطالب شامل نہیں۔ کوڈ کی ساخت کے بارے میں کو پائلٹ سے پوچھیں۔</string>
+
+    <string name="analytics_list_separator">"، "</string>
+    <string name="analytics_dtc_kind">%1$s · %2$s</string>
+    <string name="analytics_trip_headline">%1$s · %2$s</string>
+    <string name="analytics_trip_score_line">ڈرائیونگ اسکور %1$s · %2$s</string>
 </resources>

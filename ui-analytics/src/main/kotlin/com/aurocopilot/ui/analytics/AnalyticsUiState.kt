@@ -2,11 +2,14 @@ package com.aurocopilot.ui.analytics
 
 import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.Value
+import com.aurocopilot.domain.analytics.DiagnosticsReading
+import com.aurocopilot.domain.analytics.DiagnosticsSource
 import com.aurocopilot.domain.analytics.DrivingScore
 import com.aurocopilot.domain.analytics.MetricAggregates
 import com.aurocopilot.domain.analytics.MetricDescriptor
 import com.aurocopilot.domain.analytics.MetricValue
 import com.aurocopilot.domain.analytics.TripSummary
+import com.aurocopilot.domain.analytics.VehicleDataOrigin
 import com.aurocopilot.domain.analytics.VehicleDataProvider
 import com.aurocopilot.domain.analytics.VehicleRepository
 import java.time.Duration
@@ -58,6 +61,15 @@ interface AnalyticsUiState {
     /** The adapter's driving-state answer (UNKNOWN is the restrictive default). */
     val drivingMode: StateFlow<UxMode>
 
+    /**
+     * OBD-UI plan P1: the binding's DECLARED data origin (null = undeclared). Every value status
+     * derives from it, so a simulated value is labelled on the card that shows it.
+     */
+    val dataOrigin: VehicleDataOrigin?
+
+    /** OBD-UI plan P4: the latest diagnostics answer; null when the binding has no source. */
+    val diagnostics: StateFlow<DiagnosticsReading?>
+
     /** The shell feeds the live driving mode here (single writer). */
     fun updateDrivingMode(mode: UxMode)
 }
@@ -70,6 +82,8 @@ class DefaultAnalyticsUiState(
     private val repository: VehicleRepository,
     private val provider: VehicleDataProvider,
     private val scope: CoroutineScope,
+    override val dataOrigin: VehicleDataOrigin?,
+    private val diagnosticsSource: DiagnosticsSource? = null,
     private val clock: () -> Instant = { Instant.now() },
 ) : AnalyticsUiState {
 
@@ -99,6 +113,9 @@ class DefaultAnalyticsUiState(
 
     private val _drivingMode = MutableStateFlow(UxMode.UNKNOWN)
     override val drivingMode: StateFlow<UxMode> = _drivingMode
+
+    private val _diagnostics = MutableStateFlow(diagnosticsSource?.readDiagnostics())
+    override val diagnostics: StateFlow<DiagnosticsReading?> = _diagnostics
 
     override val isAnalyticsActive: Boolean = true
 
@@ -148,6 +165,7 @@ class DefaultAnalyticsUiState(
                 delay(AGGREGATE_REFRESH_MS)
                 refreshAggregates()
                 _tripHistoryProblem.value = repository.getTripHistoryProblem()
+                diagnosticsSource?.let { _diagnostics.value = it.readDiagnostics() }
             }
         }
     }

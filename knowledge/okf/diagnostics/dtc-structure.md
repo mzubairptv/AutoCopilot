@@ -2,15 +2,15 @@
 type: dtc
 title: Diagnostic trouble code structure
 description: How a five-character diagnostic trouble code (DTC) such as P0301 is put together, and what AuroCopilot can and cannot tell you about one.
-tags: [dtc, trouble code, diagnostic, check engine, obd, p code, fault code]
-timestamp: 2026-10-09
+tags: [dtc, trouble code, diagnostic, check engine, obd, p code, fault code, demo code]
+timestamp: 2026-10-10
 language: EN
 trust_level: curated_technical
 source: SAE J2012 / ISO 15031-6 code format (general structure only)
 source_ref: SAE J2012 code-format convention, as commonly documented; no code definitions imported
 vehicle_scope: generic
 safety_critical: false
-version: 1
+version: 2
 ---
 
 # Diagnostic trouble code structure
@@ -46,5 +46,12 @@ information or a qualified technician.
 ## Where codes come from
 
 Android Automotive does not give ordinary apps access to the vehicle's stored fault codes, so
-AuroCopilot does not read codes from the vehicle. It can explain the structure of a code you read
-elsewhere.
+AuroCopilot does not read codes from the vehicle. Its Diagnostics screen says so instead of showing
+an empty list. It can explain the structure of a code you read elsewhere.
+
+## Demo codes
+
+On a demonstration build with simulated data, the Diagnostics screen lists three fixed demo codes:
+P1001, B1002 and U1003. Each is marked as a demo code, not a real diagnosis. They are deliberately
+manufacturer-specific codes, so none of them has a generic meaning that could be mistaken for a
+diagnosis of a real vehicle.

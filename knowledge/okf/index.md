@@ -24,7 +24,7 @@ It is compiled at build time into the app's offline knowledge asset; nothing is 
 - [App features](/app/features.md), [supported commands](/app/commands.md),
   [languages and voice](/app/voice-and-languages.md), [offline operation and privacy](/app/offline-and-privacy.md)
 - [Vehicle data fields](/vehicle/data-fields.md), [vehicle controls](/vehicle/controls.md),
-  [where vehicle data comes from](/vehicle/data-origin.md)
+  [where vehicle data comes from](/vehicle/data-origin.md), [data status labels and gauges](/vehicle/data-status.md)
 - [Trip metrics](/analytics/trip-metrics.md) and the [driving score](/analytics/driving-score.md)
 - [Diagnostic trouble code structure](/diagnostics/dtc-structure.md)
 - [Warning lights](/warnings/warning-lights.md) and [general maintenance](/maintenance/general.md)

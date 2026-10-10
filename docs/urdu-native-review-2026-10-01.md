@@ -201,7 +201,7 @@ and are **outside that sign-off** until marked here.
 | `shell_reply_sources` | Source: %1$s | ماخذ: %1$s | |
 | `analytics_distance_km` | %1$s km | %1$s کلومیٹر | |
 | `shell_nav_copilot` | Copilot | معاون | |
-| `shell_nav_vehicle` | Vehicle | گاڑی | |
+| ~~`shell_nav_vehicle`~~ (removed 2026-10-10, OBD-UI plan P3: split into Live / Diagnostics / Trips) | Vehicle | گاڑی | |
 | `shell_nav_system` | System | سسٹم | |
 | `shell_status_title` | System status | سسٹم کی حالت | |
 | `shell_status_vehicle_platform` | Vehicle data: from the car | گاڑی کا ڈیٹا: گاڑی سے | |
@@ -221,3 +221,38 @@ and are **outside that sign-off** until marked here.
 | `shell_vehicle_unavailable` | Vehicle data is not connected. | گاڑی کا ڈیٹا منسلک نہیں۔ | |
 | `shell_status_vehicle_connected` | Vehicle: connected | گاڑی: منسلک | |
 | `shell_reply_sources_separator` | "; " | "؛ " | |
+| _OBD-UI plan P1–P4 (2026-10-10), `ui-analytics/values-ur` and `aaos-shell/values-ur`:_ | | | |
+| `shell_nav_live` | Live | براہِ راست | |
+| `shell_nav_diagnostics` | Diagnostics | تشخیص | |
+| `shell_nav_trips` | Trips | سفر | |
+| `analytics_status_live` | Live | براہِ راست | |
+| `analytics_status_simulated` | Simulated | مصنوعی | |
+| `analytics_status_current` | Current | موجودہ | |
+| `analytics_status_stale` | Stale | پرانا | |
+| `analytics_status_waiting` | Waiting | منتظر | |
+| `analytics_status_unavailable` | Unavailable | دستیاب نہیں | |
+| `analytics_status_unsupported` | Not available to this app | اس ایپ کو دستیاب نہیں | |
+| `analytics_gauges` | Gauges | گیجز | |
+| `analytics_all_signals` | All signals | تمام سگنلز | |
+| `analytics_glance` | At a glance | ایک نظر میں | |
+| `analytics_gauge_beyond_scale` | Beyond the gauge scale | گیج کے پیمانے سے باہر | |
+| `analytics_signals_summary` | %1$d of %2$d known signals published by this vehicle | %2$d معلوم سگنلز میں سے %1$d یہ گاڑی فراہم کرتی ہے | |
+| `analytics_recent_trips` | Recent trips | حالیہ سفر | |
+| `analytics_trips_none` | No completed trips yet | ابھی کوئی مکمل سفر نہیں | |
+| `analytics_speed_kph` | %1$s km/h | %1$s کلومیٹر فی گھنٹہ | |
+| `analytics_diagnostics` | Diagnostic trouble codes | تشخیصی خرابی کوڈز | |
+| `analytics_dtc_none` | No codes stored | کوئی کوڈ محفوظ نہیں | |
+| `analytics_dtc_not_available` | Diagnostic codes are not available from this vehicle interface. | اس گاڑی کے انٹرفیس سے تشخیصی کوڈز دستیاب نہیں۔ | |
+| `analytics_dtc_no_source` | No diagnostics source is connected. | کوئی تشخیصی ذریعہ منسلک نہیں۔ | |
+| `analytics_dtc_demo` | Demo code — not a real diagnosis | ڈیمو کوڈ — حقیقی تشخیص نہیں | |
+| `analytics_dtc_system_powertrain` | Powertrain | پاور ٹرین | |
+| `analytics_dtc_system_body` | Body | باڈی | |
+| `analytics_dtc_system_chassis` | Chassis | چیسس | |
+| `analytics_dtc_system_network` | Network | نیٹ ورک | |
+| `analytics_dtc_manufacturer` | Manufacturer-specific | مینوفیکچرر کا مخصوص | |
+| `analytics_dtc_generic` | Generic | عمومی | |
+| `analytics_dtc_meaning_hint` | Code meanings are not included. Ask the copilot how a code is structured. | کوڈز کے مطالب شامل نہیں۔ کوڈ کی ساخت کے بارے میں کو پائلٹ سے پوچھیں۔ | |
+| `analytics_list_separator` | ", " | "، " | |
+| `analytics_dtc_kind` | %1$s · %2$s | %1$s · %2$s | |
+| `analytics_trip_headline` | %1$s · %2$s | %1$s · %2$s | |
+| `analytics_trip_score_line` | Driving score %1$s · %2$s | ڈرائیونگ اسکور %1$s · %2$s | |

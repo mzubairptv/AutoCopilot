@@ -72,7 +72,9 @@
     <string name="shell_reply_sources_separator">"؛ "</string>
     <!-- Plan Phase 6: the cockpit rail and the System surface. -->
     <string name="shell_nav_copilot">معاون</string>
-    <string name="shell_nav_vehicle">گاڑی</string>
+    <string name="shell_nav_live">براہِ راست</string>
+    <string name="shell_nav_diagnostics">تشخیص</string>
+    <string name="shell_nav_trips">سفر</string>
     <string name="shell_nav_system">سسٹم</string>
     <string name="shell_status_title">سسٹم کی حالت</string>
     <string name="shell_status_vehicle_platform">گاڑی کا ڈیٹا: گاڑی سے</string>

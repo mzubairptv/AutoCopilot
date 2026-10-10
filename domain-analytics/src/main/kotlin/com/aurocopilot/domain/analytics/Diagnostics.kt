@@ -1,0 +1,60 @@
+package com.aurocopilot.domain.analytics
+
+import java.time.Instant
+
+/**
+ * OBD-UI plan P4: the diagnostics read model and its port.
+ *
+ * What a source may say is deliberately narrow: a set of five-character trouble codes, where they
+ * came from, and when — or a stated reason it has none. A code's MEANING is not part of this model:
+ * meanings must come from an authoritative source (SAE J2012 is licensed; plan J-4), and until one
+ * is supplied the shell explains only a code's STRUCTURE, from the knowledge base.
+ *
+ * Read-only by design: nothing here clears, resets or writes a code, and no tool reaches it.
+ */
+data class TroubleCode(val code: String) {
+    init {
+        require(TROUBLE_CODE_PATTERN.matches(code)) { "not a five-character trouble code: '$code'" }
+    }
+
+    /** The system the first character names. */
+    val system: DtcSystem get() = DtcSystem.entries.first { it.letter == code[0] }
+
+    /** True for a code a manufacturer defines (second character 1) — its meaning differs per maker. */
+    val isManufacturerSpecific: Boolean get() = code[1] == '1'
+}
+
+/** The closed system set of a trouble code's first character. */
+enum class DtcSystem(val letter: Char) {
+    POWERTRAIN('P'),
+    BODY('B'),
+    CHASSIS('C'),
+    NETWORK('U'),
+}
+
+/** `[PBCU][0-3][0-9A-F]{3}` — the SAE J2012 / ISO 15031-6 code shape. */
+val TROUBLE_CODE_PATTERN: Regex = Regex("[PBCU][0-3][0-9A-F]{3}")
+
+/** Why a source reports no codes at all (distinct from "no codes stored"). Closed set. */
+enum class DiagnosticsUnavailableReason {
+    /** The platform gives ordinary apps no access to stored codes (true of app-level AAOS). */
+    NO_APP_LEVEL_API,
+}
+
+/** One diagnostics answer. */
+sealed interface DiagnosticsReading {
+    /** The source's codes — possibly empty, which means "none stored", not "unknown". */
+    data class Codes(
+        val codes: List<TroubleCode>,
+        val origin: VehicleDataOrigin,
+        val timestamp: Instant,
+    ) : DiagnosticsReading
+
+    /** The source cannot report codes at all; the reason is stated, never a clean bill of health. */
+    data class NotAvailable(val reason: DiagnosticsUnavailableReason) : DiagnosticsReading
+}
+
+/** The port a vehicle binding provides for diagnostics. */
+fun interface DiagnosticsSource {
+    fun readDiagnostics(): DiagnosticsReading
+}

@@ -1,0 +1,15 @@
+appId: com.aurocopilot.aaos
+name: "01 launch - the conversation surface comes up"
+tags:
+  - smoke
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "conversation-list"
+    timeout: 20000
+- assertVisible:
+    text: "Ask the car…"
+    label: "the text field is offered (needs PARKED; UNKNOWN hides it - plan V-1)"
+    optional: true

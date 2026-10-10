@@ -1,6 +1,7 @@
 package com.aurocopilot.aaos.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.aurocopilot.ui.analytics.theme.AuroColors
 
 /**
  * P2 (ADR-049): the shell's palette, as Compose colours.
@@ -22,19 +23,21 @@ import androidx.compose.ui.graphics.Color
  * time — would add a build step for four values.
  */
 internal object ShellColors {
-    val Background = Color(0xFF101418)
-    val Surface = Color(0xFF1A1F24)
-    val SurfaceVariant = Color(0xFF232A31)
-    val OnSurface = Color(0xFFE6E9EC)
-    val OnSurfaceVariant = Color(0xFFB9C1C9)
-    val Outline = Color(0xFF8A949E)
+    // OBD-UI plan P1: the values live in ONE place now — `:ui-analytics`' AuroColors — so the shell
+    // chrome and the dashboard cannot drift. `colors.xml` is pinned equal by CockpitTokensTest.
+    val Background: Color = AuroColors.Background
+    val Surface: Color = AuroColors.Surface
+    val SurfaceVariant: Color = AuroColors.SurfaceVariant
+    val OnSurface: Color = AuroColors.OnSurface
+    val OnSurfaceVariant: Color = AuroColors.OnSurfaceVariant
+    val Outline: Color = AuroColors.Outline
 
     /** Success-licensable verification only. */
-    val ShellVerified = Color(0xFF7FC4A8)
+    val ShellVerified: Color = AuroColors.Verified
 
     /** `CLOSE_MATCH` and other qualified states — a caveat, never a success and never a failure. */
-    val ShellCaveat = Color(0xFFE0B25C)
+    val ShellCaveat: Color = AuroColors.Caveat
 
     /** A stated failure, denial or refusal. */
-    val ShellError = Color(0xFFE06C75)
+    val ShellError: Color = AuroColors.Error
 }

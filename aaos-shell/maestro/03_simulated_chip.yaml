@@ -1,0 +1,35 @@
+appId: com.aurocopilot.aaos
+name: "03 simulated build - the chip is on every vehicle surface"
+# Run only against a build made with -Paaos.vehicleSource=SIMULATED (debug).
+tags:
+  - parked
+  - simulated
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "nav-rail"
+    timeout: 20000
+- tapOn:
+    id: "nav-live"
+- assertVisible:
+    id: "simulated-data-chip"
+- assertVisible:
+    id: "data-status-simulated"
+    index: 0
+- assertNotVisible:
+    id: "data-status-live"
+- tapOn:
+    id: "nav-diagnostics"
+- assertVisible:
+    id: "simulated-data-chip"
+- assertVisible:
+    id: "dtc-P1001"
+- assertVisible:
+    text: "Demo code — not a real diagnosis"
+    index: 0
+- tapOn:
+    id: "nav-trips"
+- assertVisible:
+    id: "simulated-data-chip"

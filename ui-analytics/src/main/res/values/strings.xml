@@ -44,6 +44,7 @@
     <string name="analytics_duration_seconds">%1$d s</string>
     <!-- Plan I-17: the trip headline's distance, localized (was a hard-coded " km"). -->
     <string name="analytics_distance_km">%1$s km</string>
+    <string name="analytics_speed_kph">%1$s km/h</string>
     <string name="analytics_duration_minutes">%1$d min</string>
     <string name="analytics_duration_hours">%1$d h %2$d min</string>
     <string name="analytics_avg_speed">Average speed</string>
@@ -115,4 +116,42 @@
     <string name="analytics_component_idle_time">Idle time</string>
     <string name="analytics_component_efficiency">Efficiency</string>
 
+    <!-- ============================================================ data status (OBD-UI plan P1) -->
+    <!-- One word per status; every chip carries its word, never a colour alone. -->
+    <string name="analytics_status_live">Live</string>
+    <string name="analytics_status_simulated">Simulated</string>
+    <string name="analytics_status_current">Current</string>
+    <string name="analytics_status_stale">Stale</string>
+    <string name="analytics_status_waiting">Waiting</string>
+    <string name="analytics_status_unavailable">Unavailable</string>
+    <string name="analytics_status_unsupported">Not available to this app</string>
+
+    <!-- ============================================================ cockpit surfaces (OBD-UI plan P2-P4) -->
+    <string name="analytics_gauges">Gauges</string>
+    <string name="analytics_all_signals">All signals</string>
+    <string name="analytics_glance">At a glance</string>
+    <string name="analytics_gauge_beyond_scale">Beyond the gauge scale</string>
+    <string name="analytics_signals_summary">%1$d of %2$d known signals published by this vehicle</string>
+    <string name="analytics_recent_trips">Recent trips</string>
+    <string name="analytics_trips_none">No completed trips yet</string>
+
+    <!-- ============================================================ diagnostics (OBD-UI plan P4) -->
+    <string name="analytics_diagnostics">Diagnostic trouble codes</string>
+    <string name="analytics_dtc_none">No codes stored</string>
+    <string name="analytics_dtc_not_available">Diagnostic codes are not available from this vehicle interface.</string>
+    <string name="analytics_dtc_no_source">No diagnostics source is connected.</string>
+    <string name="analytics_dtc_demo">Demo code — not a real diagnosis</string>
+    <string name="analytics_dtc_system_powertrain">Powertrain</string>
+    <string name="analytics_dtc_system_body">Body</string>
+    <string name="analytics_dtc_system_chassis">Chassis</string>
+    <string name="analytics_dtc_system_network">Network</string>
+    <string name="analytics_dtc_manufacturer">Manufacturer-specific</string>
+    <string name="analytics_dtc_generic">Generic</string>
+    <string name="analytics_dtc_meaning_hint">Code meanings are not included. Ask the copilot how a code is structured.</string>
+
+    <!-- Guardian F6: joins are resources, so their order and punctuation follow the locale. -->
+    <string name="analytics_list_separator">", "</string>
+    <string name="analytics_dtc_kind">%1$s · %2$s</string>
+    <string name="analytics_trip_headline">%1$s · %2$s</string>
+    <string name="analytics_trip_score_line">Driving score %1$s · %2$s</string>
 </resources>

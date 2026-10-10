@@ -1,0 +1,282 @@
+package com.aurocopilot.ui.analytics
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.aurocopilot.domain.analytics.DiagnosticsReading
+import com.aurocopilot.domain.analytics.MetricDataType
+import com.aurocopilot.domain.analytics.MetricDescriptor
+import com.aurocopilot.domain.analytics.MetricValue
+import com.aurocopilot.domain.analytics.TripSummary
+import com.aurocopilot.domain.analytics.TroubleCode
+import com.aurocopilot.domain.analytics.VehicleDataOrigin
+import com.aurocopilot.ui.analytics.theme.AuroShape
+import com.aurocopilot.ui.analytics.theme.AuroSpacing
+import java.time.Instant
+import kotlinx.coroutines.delay
+
+/**
+ * OBD-UI plan P3/P4: the cockpit's vehicle surfaces — Live, Diagnostics, Trips — built from the
+ * dashboard's existing cards plus the gauges and tiles. Like [AnalyticsDashboard] they read the
+ * state holder's ports only, collect each flow once, and hand plain data to the cards.
+ *
+ * Every value is drawn with its [DataStatus]; a metric the vehicle does not publish is listed as
+ * "not available to this app", never drawn as zero. Unless the car is PARKED, Live shows only the
+ * glance tiles: no gauges and no charts ([liveShowsFullView]).
+ */
+@Composable
+fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
+    val readings by uiState.latestReadings.collectAsState()
+    val series by uiState.series.collectAsState()
+    val drivingMode by uiState.drivingMode.collectAsState()
+    val descriptors = uiState.availableMetrics
+    val now = rememberTickingNow()
+    val status = { d: MetricDescriptor -> dataStatusOf(true, readings[d.id], uiState.dataOrigin, now) }
+
+    DrivingModeLayout(drivingMode = drivingMode, modifier = modifier.testTag(LIVE_SURFACE_TEST_TAG)) {
+        if (descriptors.isEmpty()) {
+            SectionScaffold(R.string.analytics_all_signals, stringResource(R.string.analytics_no_signals)) {}
+            return@DrivingModeLayout
+        }
+        if (!liveShowsFullView(drivingMode)) {
+            SectionScaffold(R.string.analytics_glance, null) {
+                TileGrid(glanceMetrics(descriptors), readings, status, columns = MAX_GLANCE_TILES)
+            }
+            return@DrivingModeLayout
+        }
+
+        val gauges = gaugeMetrics(descriptors)
+        SectionScaffold(R.string.analytics_gauges, if (gauges.isEmpty()) stringResource(R.string.analytics_no_signals) else null) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val perRow = if (maxWidth >= WIDE_LAYOUT) MAX_GAUGES else 2
+                Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
+                    gauges.chunked(perRow).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
+                            row.forEach { d ->
+                                val scale = gaugeScaleFor(d) ?: return@forEach
+                                if (d.unit == "%") {
+                                    LinearGauge(d, scale, readings[d.id], status(d), Modifier.weight(1f))
+                                } else {
+                                    RadialGauge(d, scale, readings[d.id], status(d), Modifier.weight(1f))
+                                }
+                            }
+                            repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+        }
+
+        SectionScaffold(R.string.analytics_all_signals, null) {
+            val discoveredIds = descriptors.map { it.id }.toSet()
+            Text(
+                text = stringResource(
+                    R.string.analytics_signals_summary,
+                    KNOWN_VEHICLE_METRICS.count { it in discoveredIds },
+                    KNOWN_VEHICLE_METRICS.size,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                TileGrid(descriptors, readings, status, columns = if (maxWidth >= WIDE_LAYOUT) 3 else 2)
+            }
+            val missing = unsupportedMetricIds(discoveredIds)
+            if (missing.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+                    DataStatusChip(DataStatus.UNSUPPORTED)
+                    Text(
+                        // Every known signal has a label (CockpitPresentationTest), so no raw id is shown.
+                        text = missing.mapNotNull { id -> metricLabelRes(id)?.let { stringResource(it) } }
+                            .joinToString(stringResource(R.string.analytics_list_separator)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        AnalyticsSectionHeader(R.string.analytics_live_charts)
+        ChartsSection(descriptors = descriptors, series = series)
+    }
+}
+
+@Composable
+private fun TileGrid(
+    metrics: List<MetricDescriptor>,
+    readings: Map<String, MetricValue>,
+    status: (MetricDescriptor) -> DataStatus,
+    columns: Int,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
+        metrics.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
+                row.forEach { d -> MetricTile(d, readings[d.id], status(d), Modifier.weight(1f)) }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Diagnostics: the stored codes (or the stated reason there are none) and the data-health card. */
+@Composable
+fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
+    val diagnostics by uiState.diagnostics.collectAsState()
+    val readings by uiState.latestReadings.collectAsState()
+    val latestScore by uiState.latestScore.collectAsState()
+    val tripHistoryProblem by uiState.tripHistoryProblem.collectAsState()
+    val drivingMode by uiState.drivingMode.collectAsState()
+    val descriptors = uiState.availableMetrics
+    val now = rememberTickingNow()
+    val health = remember(descriptors, readings, latestScore, tripHistoryProblem, now) {
+        buildVehicleHealth(descriptors, readings, latestScore, tripHistoryProblem, now)
+    }
+
+    DrivingModeLayout(drivingMode = drivingMode, modifier = modifier.testTag(DIAGNOSTICS_SURFACE_TEST_TAG)) {
+        val reading = diagnostics
+        val empty = when (reading) {
+            null -> stringResource(R.string.analytics_dtc_no_source)
+            is DiagnosticsReading.NotAvailable -> stringResource(R.string.analytics_dtc_not_available)
+            is DiagnosticsReading.Codes -> if (reading.codes.isEmpty()) stringResource(R.string.analytics_dtc_none) else null
+        }
+        SectionScaffold(R.string.analytics_diagnostics, empty) {
+            val codes = reading as DiagnosticsReading.Codes
+            codes.codes.forEach { DtcRow(it, codes.origin) }
+            Text(
+                text = stringResource(R.string.analytics_dtc_meaning_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        AnalyticsSectionHeader(R.string.analytics_health)
+        VehicleHealthCard(health)
+    }
+}
+
+/** One stored code: the code, its system and definer — and, on simulated data, the demo statement. */
+@Composable
+fun DtcRow(code: TroubleCode, origin: VehicleDataOrigin, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.fillMaxWidth().testTag(dtcTestTag(code)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(AuroShape.CardRadius),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(AuroSpacing.L),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AuroSpacing.L),
+        ) {
+            Text(
+                text = code.code,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
+                Text(
+                    text = stringResource(
+                        R.string.analytics_dtc_kind,
+                        stringResource(dtcSystemLabelRes(code.system)),
+                        stringResource(if (code.isManufacturerSpecific) R.string.analytics_dtc_manufacturer else R.string.analytics_dtc_generic),
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (origin == VehicleDataOrigin.SIMULATED) {
+                    Text(
+                        text = stringResource(R.string.analytics_dtc_demo),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            DataStatusChip(if (origin == VehicleDataOrigin.SIMULATED) DataStatus.SIMULATED else DataStatus.LIVE)
+        }
+    }
+}
+
+/** Trips: the open or latest trip, the recent trip list, and the score breakdown. */
+@Composable
+fun TripsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
+    val currentTrip by uiState.currentTrip.collectAsState()
+    val recentTrips by uiState.recentTrips.collectAsState()
+    val latestScore by uiState.latestScore.collectAsState()
+    val drivingMode by uiState.drivingMode.collectAsState()
+    val trip = currentTrip ?: recentTrips.firstOrNull()
+
+    DrivingModeLayout(drivingMode = drivingMode, modifier = modifier.testTag(TRIPS_SURFACE_TEST_TAG)) {
+        SectionScaffold(R.string.analytics_trip_summary, if (trip == null) stringResource(R.string.analytics_trip_none) else null) {
+            trip?.let { TripSummaryCard(trip = it, isInProgress = it.isInProgress) }
+        }
+        val older = recentTrips.filter { it.tripId != trip?.tripId }.take(RECENT_TRIP_ROWS)
+        SectionScaffold(R.string.analytics_recent_trips, if (older.isEmpty()) stringResource(R.string.analytics_trips_none) else null) {
+            older.forEach { RecentTripRow(it) }
+        }
+        AnalyticsSectionHeader(R.string.analytics_insights)
+        DrivingInsightsCard(latestScore)
+    }
+}
+
+@Composable
+private fun RecentTripRow(trip: TripSummary) {
+    val distance = trip.distanceKm?.let { stringResource(R.string.analytics_distance_km, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH
+    val duration = trip.durationSeconds?.let { durationText(it) } ?: DASH
+    val score = trip.drivingScore?.overall?.let {
+        stringResource(R.string.analytics_trip_score_line, formatNumber(it, MetricDataType.INT), stringResource(scoreBandLabelRes(scoreBand(it))))
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(AuroShape.CardRadius),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(AuroSpacing.L), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
+            Text(stringResource(R.string.analytics_trip_headline, distance, duration), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            score?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+}
+
+/**
+ * Guardian F2: the "now" every status is judged against, re-read every [NOW_TICK_MS]. Without it a
+ * vehicle that stops sending values would never trigger a recomposition, and a value past
+ * [STALE_AFTER] would keep its "Live" chip indefinitely.
+ */
+@Composable
+internal fun rememberTickingNow(): Instant {
+    val now by produceState(Instant.now()) {
+        while (true) {
+            delay(NOW_TICK_MS)
+            value = Instant.now()
+        }
+    }
+    return now
+}
+
+/** Stable per-code test tag for the device and Maestro flows. */
+fun dtcTestTag(code: TroubleCode): String = "dtc-${code.code}"
+
+const val LIVE_SURFACE_TEST_TAG: String = "live-surface"
+const val DIAGNOSTICS_SURFACE_TEST_TAG: String = "diagnostics-surface"
+const val TRIPS_SURFACE_TEST_TAG: String = "trips-surface"
+private const val RECENT_TRIP_ROWS = 5
+private val WIDE_LAYOUT = 900.dp

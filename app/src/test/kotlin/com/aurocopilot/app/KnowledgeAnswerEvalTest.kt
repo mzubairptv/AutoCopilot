@@ -55,6 +55,12 @@ class KnowledgeAnswerEvalTest {
         Row("en-change-confirmed", "how is a climate change confirmed", "vehicle/controls"),
         Row("en-obd", "do I need an OBD-II adapter", "vehicle/data-origin"),
         Row("en-simulated", "what does simulated data mean", "vehicle/data-origin"),
+        // --- data status & gauges (OBD-UI plan P5, eval set v3) ----------------------------
+        Row("en-status-stale", "what does the stale label mean", "vehicle/data-status"),
+        Row("en-status-unavailable-app", "what does not available to this app mean", "vehicle/data-status"),
+        Row("en-gauge-scale", "what does beyond the gauge scale mean", "vehicle/data-status"),
+        Row("ru-status-waiting", "waiting label ka matlab kya hai", "vehicle/data-status"),
+        Row("en-demo-code", "what is the demo code P1001", "diagnostics/dtc-structure"),
         // --- diagnostics, warnings, maintenance --------------------------------------------
         Row("en-dtc", "what does P0301 mean", "diagnostics/dtc-structure"),
         Row("en-dtc-letter", "what does the first letter of a trouble code mean", "diagnostics/dtc-structure"),
@@ -128,7 +134,7 @@ class KnowledgeAnswerEvalTest {
     private companion object {
         const val ABSTAIN = "(abstain)"
         const val NOT_KNOWLEDGE = "(no knowledge answer)"
-        const val EVAL_SET_VERSION = 2
+        const val EVAL_SET_VERSION = 4
         // v1 (committed c946906): 20/29 = 0.690 — measured over RANDOM chunk ids, i.e. one draw of a
         // tie order (see the determinism test below). v2 (Phase 5: the simulator row returns with the
         // simulator itself; corpus chunk ids now deterministic): 20/30 answerable rows cite the
@@ -136,7 +142,13 @@ class KnowledgeAnswerEvalTest {
         // chain. Misses are recorded, not relabelled: lexical retrieval has no stemming ("range" vs
         // "ranges") and no semantic match (ADR-039: embedding cell OPEN), and several misses cite a
         // defensible neighbour (e.g. "can it control the lights" → the features page's "What it cannot do").
-        const val CITATION_FLOOR = 0.66
+        // v3 (OBD-UI plan P5: five rows for the new data-status/gauge concept and the demo codes):
+        // 26/35 = 0.743. The 30 v2 rows did not regress (the new concept also moved en-simulated to
+        // its labelled concept); 5/5 new rows cite their concept; 5/5 abstain; 2/2 live probes.
+        // v4 (guardian F3: the unsupported label became "Not available to this app"; its row asks
+        // about the new wording, and each status label is now its own section): 26/35 = 0.743,
+        // the same nine v2 misses, 5/5 new rows, 5/5 abstain, 2/2 live probes.
+        const val CITATION_FLOOR = 0.74
         const val ABSTAIN_FLOOR = 1.0
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.analytics.DrivingScore
+import com.aurocopilot.ui.analytics.theme.scoreBandColor
 import com.aurocopilot.domain.analytics.DrivingScoreComponent
 import com.aurocopilot.domain.analytics.MetricDataType
 import kotlin.math.roundToInt
@@ -172,9 +173,4 @@ private fun ScoreBar(fraction: Float, color: Color) {
 }
 
 /** Band colors: green → blue → amber → red, aligned with the band labels. */
-private fun bandColor(band: ScoreBand): Color = when (band) {
-    ScoreBand.EXCELLENT -> Color(0xFF2E7D32)
-    ScoreBand.GOOD -> Color(0xFF1565C0)
-    ScoreBand.FAIR -> Color(0xFFEF6C00)
-    ScoreBand.POOR -> Color(0xFFC62828)
-}
+private fun bandColor(band: ScoreBand): Color = scoreBandColor(band)

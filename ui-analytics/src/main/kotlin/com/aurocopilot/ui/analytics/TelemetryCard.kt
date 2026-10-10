@@ -138,7 +138,7 @@ private fun MetricReading(
 }
 
 @Composable
-private fun successText(value: Value, descriptor: MetricDescriptor): String {
+internal fun successText(value: Value, descriptor: MetricDescriptor): String {
     // An enum-coded signal reads as a NAME, not a quantity: the code is decoded through the
     // closed table, and a code the table does not know is SHOWN as such rather than
     // rounded into the nearest gear.
@@ -169,7 +169,7 @@ private fun successText(value: Value, descriptor: MetricDescriptor): String {
  * be noise.
  */
 @Composable
-private fun numberUnit(value: Value, descriptor: MetricDescriptor): String? {
+internal fun numberUnit(value: Value, descriptor: MetricDescriptor): String? {
     val number = value as? Value.NumberValue ?: return null
     if (descriptor.unit == ENUM_CODE_UNIT) return null
     return displayNumber(number.v, descriptor.unit).unit

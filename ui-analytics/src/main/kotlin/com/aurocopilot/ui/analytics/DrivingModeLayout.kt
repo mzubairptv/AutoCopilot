@@ -20,11 +20,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.UxMode
+import com.aurocopilot.ui.analytics.theme.drivingModeColor
 import com.aurocopilot.ui.drivingSurfaceLockFor
 
 /**
@@ -75,11 +75,7 @@ private fun DrivingModeBanner(drivingMode: UxMode) {
         UxMode.UNKNOWN -> R.string.analytics_mode_locked_unknown
         UxMode.PARKED -> null
     }
-    val accent = when (drivingMode) {
-        UxMode.DRIVING -> Color(0xFFEF5350)
-        UxMode.UNKNOWN -> Color(0xFFBA68C8)
-        UxMode.PARKED -> Color(0xFF66BB6A)
-    }
+    val accent = drivingModeColor(drivingMode)
 
     Card(
         modifier = Modifier

@@ -1,0 +1,27 @@
+appId: com.aurocopilot.aaos
+name: "04 platform build - absent signals and codes are stated, never zero"
+tags:
+  - parked
+  - platform
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "nav-rail"
+    timeout: 20000
+- tapOn:
+    id: "nav-live"
+- assertNotVisible:
+    id: "simulated-data-chip"
+- assertNotVisible:
+    id: "data-status-simulated"
+# The stock image publishes only part of the known signal set; the rest are listed as unsupported.
+- scrollUntilVisible:
+    element:
+      id: "data-status-unsupported"
+    direction: DOWN
+- tapOn:
+    id: "nav-diagnostics"
+- assertVisible:
+    text: "Diagnostic codes are not available from this vehicle interface."

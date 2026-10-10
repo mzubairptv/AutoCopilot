@@ -145,7 +145,7 @@ private fun MetricsSection(
 }
 
 @Composable
-private fun ChartsSection(
+internal fun ChartsSection(
     descriptors: List<MetricDescriptor>,
     series: Map<String, MetricSeries>,
 ) {

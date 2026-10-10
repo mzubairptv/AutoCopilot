@@ -731,6 +731,8 @@ class AuroCopilotActivity : ComponentActivity() {
             repository = repository,
             provider = provider,
             scope = CoroutineScope(uiScope.coroutineContext + job),
+            dataOrigin = g.dataOrigin,
+            diagnosticsSource = g.diagnosticsSource,
         )
         analyticsUiState?.updateDrivingMode(drivingMode)
         g.startAnalytics()

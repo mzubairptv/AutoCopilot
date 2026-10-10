@@ -1,0 +1,45 @@
+appId: com.aurocopilot.aaos
+name: "02 rail - every destination is reachable while parked"
+tags:
+  - parked
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "conversation-list"
+    timeout: 20000
+# The rail is offered only while PARKED and nothing needs the driver (ADR-075 D2). On an image that
+# reports UNKNOWN at launch (plan V-1) it is absent, and that absence is itself the asserted outcome.
+- runFlow:
+    when:
+      notVisible:
+        id: "nav-rail"
+    commands:
+      - assertNotVisible:
+          id: "nav-live"
+- runFlow:
+    when:
+      visible:
+        id: "nav-rail"
+    commands:
+      - tapOn:
+          id: "nav-live"
+      - assertVisible:
+          id: "live-surface"
+      - tapOn:
+          id: "nav-diagnostics"
+      - assertVisible:
+          id: "diagnostics-surface"
+      - tapOn:
+          id: "nav-trips"
+      - assertVisible:
+          id: "trips-surface"
+      - tapOn:
+          id: "nav-system"
+      - assertVisible:
+          id: "system-status"
+      - tapOn:
+          id: "nav-copilot"
+      - assertVisible:
+          id: "conversation-list"

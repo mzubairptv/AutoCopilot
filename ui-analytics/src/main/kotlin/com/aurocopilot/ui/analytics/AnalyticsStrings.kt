@@ -1,5 +1,6 @@
 package com.aurocopilot.ui.analytics
 
+import com.aurocopilot.domain.analytics.DtcSystem
 import com.aurocopilot.domain.analytics.MetricCategory
 import com.aurocopilot.domain.analytics.MetricIds
 import com.aurocopilot.domain.analytics.ScoreComponentIds
@@ -56,3 +57,35 @@ fun scoreBandLabelRes(band: ScoreBand): Int = when (band) {
     ScoreBand.FAIR -> R.string.analytics_band_fair
     ScoreBand.POOR -> R.string.analytics_band_poor
 }
+
+/** OBD-UI plan P4: the system a trouble code's first character names; exhaustive over [DtcSystem]. */
+fun dtcSystemLabelRes(system: DtcSystem): Int = when (system) {
+    DtcSystem.POWERTRAIN -> R.string.analytics_dtc_system_powertrain
+    DtcSystem.BODY -> R.string.analytics_dtc_system_body
+    DtcSystem.CHASSIS -> R.string.analytics_dtc_system_chassis
+    DtcSystem.NETWORK -> R.string.analytics_dtc_system_network
+}
+
+/**
+ * OBD-UI plan P3: the vehicle signals this dashboard knows how to label. A known signal that the
+ * bound vehicle does not publish is listed as "not available to this app" instead of silently missing — on AAOS discovery omits
+ * both a signal the car lacks and one this app may not read, so the label claims neither.
+ */
+val KNOWN_VEHICLE_METRICS: List<String> = listOf(
+    MetricIds.VEHICLE_SPEED,
+    MetricIds.ENGINE_RPM,
+    MetricIds.COOLANT_TEMP,
+    MetricIds.ENGINE_LOAD,
+    MetricIds.THROTTLE_POSITION,
+    MetricIds.FUEL_LEVEL,
+    MetricIds.ODOMETER,
+    MetricIds.AMBIENT_TEMP,
+    MetricIds.HVAC_TEMPERATURE,
+    MetricIds.HVAC_POWER,
+    MetricIds.HVAC_FAN_SPEED,
+    MetricIds.AUDIO_VOLUME,
+)
+
+/** The known signals absent from discovery, in [KNOWN_VEHICLE_METRICS] order. */
+fun unsupportedMetricIds(discoveredIds: Set<String>): List<String> =
+    KNOWN_VEHICLE_METRICS.filter { it !in discoveredIds }

@@ -1,0 +1,22 @@
+appId: com.aurocopilot.aaos
+name: "07 Urdu chrome - the rail relabels and mirrors"
+tags:
+  - parked
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "nav-rail"
+    timeout: 20000
+- tapOn:
+    id: "nav-system"
+- tapOn: "اردو"
+- assertVisible:
+    id: "nav-live"
+    text: "براہِ راست"
+- assertVisible:
+    id: "nav-diagnostics"
+    text: "تشخیص"
+- takeScreenshot: "07_urdu_rail"
+- tapOn: "English"

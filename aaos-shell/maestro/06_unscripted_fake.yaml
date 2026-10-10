@@ -1,0 +1,19 @@
+appId: com.aurocopilot.aaos
+name: "06 unscripted phrase on the demo model - stated limitation, no success wording"
+tags:
+  - parked
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Ask the car…"
+    timeout: 20000
+- tapOn: "Ask the car…"
+- inputText: "please make the seats warmer"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible:
+      id: "turn-reply"
+    timeout: 20000
+- assertNotVisible:
+    text: "Done.*"
