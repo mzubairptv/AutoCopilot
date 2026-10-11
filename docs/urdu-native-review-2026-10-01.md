@@ -225,33 +225,33 @@ and are **outside that sign-off** until marked here.
 | `shell_nav_live` | Live | براہِ راست | |
 | `shell_nav_diagnostics` | Diagnostics | تشخیص | |
 | `shell_nav_trips` | Trips | سفر | |
-| `analytics_status_live` | Live | براہِ راست | |
+| `analytics_status_live` | Live | براہِ راست | same word as `shell_nav_live`; confirm it reads as "live data" on a chip |
 | `analytics_status_simulated` | Simulated | مصنوعی | |
 | `analytics_status_current` | Current | موجودہ | |
 | `analytics_status_stale` | Stale | پرانا | |
-| `analytics_status_waiting` | Waiting | منتظر | |
+| `analytics_status_waiting` | Waiting | انتظار | matches `shell_a11y_state_confirmation` |
 | `analytics_status_unavailable` | Unavailable | دستیاب نہیں | |
 | `analytics_status_unsupported` | Not available to this app | اس ایپ کو دستیاب نہیں | |
 | `analytics_gauges` | Gauges | گیجز | |
 | `analytics_all_signals` | All signals | تمام سگنلز | |
 | `analytics_glance` | At a glance | ایک نظر میں | |
 | `analytics_gauge_beyond_scale` | Beyond the gauge scale | گیج کے پیمانے سے باہر | |
-| `analytics_signals_summary` | %1$d of %2$d known signals published by this vehicle | %2$d معلوم سگنلز میں سے %1$d یہ گاڑی فراہم کرتی ہے | |
+| `analytics_signals_summary` | %1$d of %2$d known signals available to this app | %2$d معلوم سگنلز میں سے %1$d اس ایپ کو دستیاب ہیں | |
 | `analytics_recent_trips` | Recent trips | حالیہ سفر | |
 | `analytics_trips_none` | No completed trips yet | ابھی کوئی مکمل سفر نہیں | |
 | `analytics_speed_kph` | %1$s km/h | %1$s کلومیٹر فی گھنٹہ | |
-| `analytics_diagnostics` | Diagnostic trouble codes | تشخیصی خرابی کوڈز | |
-| `analytics_dtc_none` | No codes stored | کوئی کوڈ محفوظ نہیں | |
+| `analytics_diagnostics` | Diagnostic trouble codes | تشخیصی خرابی کوڈز | suggest خرابی کے تشخیصی کوڈز |
+| `analytics_dtc_none` | No codes stored | کوئی کوڈ درج نہیں | was محفوظ (also reads "safe") |
 | `analytics_dtc_not_available` | Diagnostic codes are not available from this vehicle interface. | اس گاڑی کے انٹرفیس سے تشخیصی کوڈز دستیاب نہیں۔ | |
 | `analytics_dtc_no_source` | No diagnostics source is connected. | کوئی تشخیصی ذریعہ منسلک نہیں۔ | |
 | `analytics_dtc_demo` | Demo code — not a real diagnosis | ڈیمو کوڈ — حقیقی تشخیص نہیں | |
 | `analytics_dtc_system_powertrain` | Powertrain | پاور ٹرین | |
 | `analytics_dtc_system_body` | Body | باڈی | |
-| `analytics_dtc_system_chassis` | Chassis | چیسس | |
+| `analytics_dtc_system_chassis` | Chassis | چیسیس | matches `analytics_category_chassis` |
 | `analytics_dtc_system_network` | Network | نیٹ ورک | |
-| `analytics_dtc_manufacturer` | Manufacturer-specific | مینوفیکچرر کا مخصوص | |
+| `analytics_dtc_manufacturer` | Manufacturer-specific | مینوفیکچرر کا مخصوص | suggest مینوفیکچرر کے لیے مخصوص |
 | `analytics_dtc_generic` | Generic | عمومی | |
-| `analytics_dtc_meaning_hint` | Code meanings are not included. Ask the copilot how a code is structured. | کوڈز کے مطالب شامل نہیں۔ کوڈ کی ساخت کے بارے میں کو پائلٹ سے پوچھیں۔ | |
+| `analytics_dtc_meaning_hint` | Code meanings are not included. Ask the copilot how a code is structured. | کوڈز کے معنی شامل نہیں۔ کوڈ کی ساخت کے بارے میں معاون سے پوچھیں۔ | |
 | `analytics_list_separator` | ", " | "، " | |
 | `analytics_dtc_kind` | %1$s · %2$s | %1$s · %2$s | |
 | `analytics_trip_headline` | %1$s · %2$s | %1$s · %2$s | |

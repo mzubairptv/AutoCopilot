@@ -131,7 +131,7 @@
     <string name="analytics_all_signals">All signals</string>
     <string name="analytics_glance">At a glance</string>
     <string name="analytics_gauge_beyond_scale">Beyond the gauge scale</string>
-    <string name="analytics_signals_summary">%1$d of %2$d known signals published by this vehicle</string>
+    <string name="analytics_signals_summary">%1$d of %2$d known signals available to this app</string>
     <string name="analytics_recent_trips">Recent trips</string>
     <string name="analytics_trips_none">No completed trips yet</string>
 
