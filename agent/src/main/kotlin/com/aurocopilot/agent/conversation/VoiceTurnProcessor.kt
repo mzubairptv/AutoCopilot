@@ -151,6 +151,7 @@ class VoiceTurnProcessor(
                 response = outcome.response,
                 result = outcome.result,
                 pendingConfirmation = outcome.pendingConfirmation,
+                knowledge = outcome.knowledge,
             )
         }
 
@@ -211,4 +212,10 @@ data class VoiceTurnOutcome(
     val result: CommandResult? = null,
     /** Sprint 14 (ADR-027): non-null when the turn ended §13.2 confirmation-pending. */
     val pendingConfirmation: com.aurocopilot.agent.conversation.PendingConfirmation? = null,
+    /**
+     * ADR-075 limit closed: the knowledge answer a spoken turn produced (null when it produced
+     * none), carried exactly as the text channel's outcome carries it, so a spoken answer is
+     * cited on screen like a typed one. Additive with a default.
+     */
+    val knowledge: KnowledgeTurnAnswer? = null,
 )

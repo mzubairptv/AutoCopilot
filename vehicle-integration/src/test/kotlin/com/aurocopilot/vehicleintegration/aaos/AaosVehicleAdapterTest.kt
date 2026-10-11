@@ -60,6 +60,8 @@ class AaosVehicleAdapterTest {
                 "FUEL_LEVEL",
                 "GEAR_SELECTION",
                 "IGNITION_STATE",
+                // OBD-UI warnings: the platform's own low-fuel indicator (read-only boolean).
+                "FUEL_LEVEL_LOW",
             ),
             capabilities.map { it.id }.toSet(),
         )

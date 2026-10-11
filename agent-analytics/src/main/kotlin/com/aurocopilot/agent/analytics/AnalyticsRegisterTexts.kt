@@ -1,6 +1,7 @@
 package com.aurocopilot.agent.analytics
 
 import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.analytics.MetricIds
 
 /**
  * Per-register prose for the analytics narrator.
@@ -214,4 +215,34 @@ object MetricLabels {
     const val ODOMETER = "odometer"
     const val AMBIENT_TEMP = "outside temperature"
     const val COOLANT_TEMP = "coolant temperature"
+
+    // Guardian F1 (2026-10-11): every vehicle signal the provider can bind gets a name, so no reply
+    // ever speaks a raw metric id ("FUEL_LEVEL_LOW off") — pinned by MetricLabelsCoverageTest.
+    const val ENGINE_LOAD = "engine load"
+    const val THROTTLE_POSITION = "throttle position"
+    const val HVAC_TEMPERATURE = "cabin temperature setting"
+    const val HVAC_POWER = "climate power"
+    const val HVAC_FAN_SPEED = "fan speed"
+    const val AUDIO_VOLUME = "audio volume"
+    const val FUEL_LEVEL_LOW = "low-fuel warning"
+
+    /** The reply name for a vehicle metric id; null for an id this table does not know. */
+    fun forMetric(id: String): String? = when (id) {
+        MetricIds.VEHICLE_SPEED -> VEHICLE_SPEED
+        MetricIds.ENGINE_RPM -> ENGINE_RPM
+        MetricIds.FUEL_LEVEL -> FUEL_LEVEL
+        MetricIds.GEAR_SELECTION -> GEAR_SELECTION
+        MetricIds.IGNITION_STATE -> IGNITION_STATE
+        MetricIds.ODOMETER -> ODOMETER
+        MetricIds.AMBIENT_TEMP -> AMBIENT_TEMP
+        MetricIds.COOLANT_TEMP -> COOLANT_TEMP
+        MetricIds.ENGINE_LOAD -> ENGINE_LOAD
+        MetricIds.THROTTLE_POSITION -> THROTTLE_POSITION
+        MetricIds.HVAC_TEMPERATURE -> HVAC_TEMPERATURE
+        MetricIds.HVAC_POWER -> HVAC_POWER
+        MetricIds.HVAC_FAN_SPEED -> HVAC_FAN_SPEED
+        MetricIds.AUDIO_VOLUME -> AUDIO_VOLUME
+        MetricIds.FUEL_LEVEL_LOW -> FUEL_LEVEL_LOW
+        else -> null
+    }
 }

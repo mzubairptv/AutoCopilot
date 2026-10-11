@@ -35,10 +35,13 @@ object PushToTalkControllerFactory {
                 // display-only facts; the token itself never crosses the `:ui` seam.
                 val pending = session.lastPendingConfirmation
                 val pendingLanguage = session.lastPendingLanguage
-                mapOutcome(result).copy(
+                val outcome = mapOutcome(result)
+                outcome.copy(
                     pendingToolName = pending?.toolName,
                     pendingArgumentsSummary = pending?.argumentsSummary,
                     pendingLanguage = pendingLanguage,
+                    // Only a press that produced a reply this time carries the session's citations.
+                    sources = if (outcome.reply != null) session.lastKnowledgeSources else emptyList(),
                 )
             }
         } catch (e: VoiceSessionException) {

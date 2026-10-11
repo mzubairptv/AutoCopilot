@@ -25,6 +25,7 @@ fun metricLabelRes(metricId: String): Int? = when (metricId) {
     MetricIds.HVAC_POWER -> R.string.analytics_metric_hvac_power
     MetricIds.HVAC_FAN_SPEED -> R.string.analytics_metric_hvac_fan
     MetricIds.AUDIO_VOLUME -> R.string.analytics_metric_audio_volume
+    MetricIds.FUEL_LEVEL_LOW -> R.string.analytics_warning_fuel_low
     else -> null
 }
 
@@ -84,6 +85,7 @@ val KNOWN_VEHICLE_METRICS: List<String> = listOf(
     MetricIds.HVAC_POWER,
     MetricIds.HVAC_FAN_SPEED,
     MetricIds.AUDIO_VOLUME,
+    MetricIds.FUEL_LEVEL_LOW,
 )
 
 /** The known signals absent from discovery, in [KNOWN_VEHICLE_METRICS] order. */

@@ -81,6 +81,12 @@ internal fun defaultFakeVhalConfigs(): List<FakeVhalProperty> = listOf(
         valueType = FakeVhalValueType.INT,
         access = FakeVhalAccess.READ,
     ),
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.FUEL_LEVEL_LOW,
+        areaId = AaosAreaIds.GLOBAL,
+        valueType = FakeVhalValueType.BOOLEAN,
+        access = FakeVhalAccess.READ,
+    ),
 )
 
 /** Deterministic seed values (22.0 Celsius-equivalent, power off, fan 3, speed 0). */
@@ -119,6 +125,11 @@ internal fun defaultFakeVhalValues(): Map<FakeVehicleHardware.AreaKey, Any> = ma
         VehiclePropertyIds.IGNITION_STATE,
         AaosAreaIds.GLOBAL,
     ) to 2,
+    // The platform's own low-fuel warning, not raised at 62%.
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.FUEL_LEVEL_LOW,
+        AaosAreaIds.GLOBAL,
+    ) to false,
 )
 
 /**

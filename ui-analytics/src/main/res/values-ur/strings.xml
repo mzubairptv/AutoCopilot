@@ -150,4 +150,11 @@
     <string name="analytics_dtc_kind">%1$s · %2$s</string>
     <string name="analytics_trip_headline">%1$s · %2$s</string>
     <string name="analytics_trip_score_line">ڈرائیونگ اسکور %1$s · %2$s</string>
+    <!-- ============================================================ warnings (OBD-UI) -->
+    <string name="analytics_warnings">گاڑی کی وارننگز</string>
+    <string name="analytics_warnings_no_signals">یہ گاڑی اس ایپ کو کوئی وارننگ سگنل فراہم نہیں کرتی۔</string>
+    <string name="analytics_warning_fuel_low">ایندھن کم ہونے کی وارننگ</string>
+    <string name="analytics_warning_active">گاڑی نے رپورٹ کی ہے</string>
+    <string name="analytics_warning_clear">رپورٹ نہیں ہوئی</string>
+    <string name="analytics_warning_unknown">کوئی موجودہ قدر نہیں</string>
 </resources>

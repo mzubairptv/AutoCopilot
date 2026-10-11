@@ -902,7 +902,7 @@ class AuroCopilotActivity : ComponentActivity() {
             try {
                 val outcome = withContext(Dispatchers.Default) { g.pushToTalkController().beginPushToTalk() }
                 outcome.reply?.let { reply ->
-                    visibleTurns += ShellTurn(outcome.utteranceText ?: "(spoken)", reply)
+                    visibleTurns += ShellTurn(outcome.utteranceText ?: "(spoken)", reply, outcome.sources)
                 }
                 // P8 (ADR-057): a SPOKEN command that asked for confirmation is ANSWERABLE — the
                 // DISPLAY-ONLY prompt facts cross the `:ui` seam (tool + argument summary + the
@@ -1176,7 +1176,9 @@ class AuroCopilotActivity : ComponentActivity() {
             val directory = app.filesDir.resolve(MEMORY_DIRECTORY_NAME).toPath()
             // Plan Phase 5 (J-2): a SIMULATED build binds the deterministic drive simulator and
             // DECLARES that origin to the graph; a PLATFORM build binds CarService.
-            val simulator = if (VEHICLE_SOURCE == VehicleDataOrigin.SIMULATED) ScriptedDriveVehicleAdapter() else null
+            val simulator = if (VEHICLE_SOURCE == VehicleDataOrigin.SIMULATED) {
+                ScriptedDriveVehicleAdapter(scenario = com.aurocopilot.vehicleintegration.DriveScenario.valueOf(BuildConfig.SIM_SCENARIO))
+            } else null
             val adapter = simulator ?: aaosVehicleAdapterFromContext(app, PlatformShellPermissionState(app))
             // A3: wait out the cold-boot window BEFORE the first construction attempt — bounded,
             // and on a background thread now, so the sleep blocks nothing the driver sees.

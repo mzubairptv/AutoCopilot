@@ -169,8 +169,48 @@ fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier)
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        val warnings = warningLines(descriptors, readings, uiState.dataOrigin, now)
+        SectionScaffold(R.string.analytics_warnings, if (warnings.isEmpty()) stringResource(R.string.analytics_warnings_no_signals) else null) {
+            warnings.forEach { WarningRow(it) }
+        }
         AnalyticsSectionHeader(R.string.analytics_health)
         VehicleHealthCard(health)
+    }
+}
+
+/** One vehicle-raised warning: its name, what the vehicle says, and the value's status. */
+@Composable
+private fun WarningRow(line: WarningLine) {
+    Card(
+        modifier = Modifier.fillMaxWidth().testTag("warning-${line.metricId}"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(AuroShape.CardRadius),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(AuroSpacing.L),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AuroSpacing.L),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
+                Text(
+                    text = warningLabelRes(line.metricId)?.let { stringResource(it) } ?: line.metricId,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(
+                        when (line.state) {
+                            WarningState.ACTIVE -> R.string.analytics_warning_active
+                            WarningState.CLEAR -> R.string.analytics_warning_clear
+                            WarningState.UNKNOWN -> R.string.analytics_warning_unknown
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (line.state == WarningState.ACTIVE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            DataStatusChip(line.status)
+        }
     }
 }
 

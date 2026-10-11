@@ -17,6 +17,7 @@ exists (the input field, Send) and assume English chrome.
 | `05_knowledge_cited.yaml` | any | typed knowledge question shows a "Source:" line |
 | `06_unscripted_fake.yaml` | default (demo model) | an unscripted phrase never gets success wording |
 | `07_urdu_rtl.yaml` | any | Urdu chrome relabels the rail (screenshot for the RTL check) |
+| `08_low_fuel_warning.yaml` | `-Paaos.vehicleSource=SIMULATED -Paaos.simScenario=LOW_FUEL` | the vehicle-raised low-fuel warning appears on Diagnostics, marked simulated |
 
 Run (device already connected): `maestro test aaos-shell/maestro --include-tags=parked`.
 Parked flows need the image to report PARKED (plan V-1).

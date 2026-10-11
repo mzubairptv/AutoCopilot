@@ -6,6 +6,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.aurocopilot.ui.analytics.DIAGNOSTICS_SURFACE_TEST_TAG
+import com.aurocopilot.ui.analytics.DataStatus
+import com.aurocopilot.ui.analytics.LIVE_SURFACE_TEST_TAG
+import com.aurocopilot.ui.analytics.TRIPS_SURFACE_TEST_TAG
+import com.aurocopilot.ui.analytics.dataStatusTestTag
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,6 +19,9 @@ import org.junit.runner.RunWith
  * Plan Phase 6 device proofs (written with the rung; RUN in the device window): the cockpit rail,
  * the System surface, and a knowledge answer's citation on the rendered tree. Driven through the
  * entries the controls call (the rung-22 discipline: no test presses a button).
+ *
+ * OBD-UI plan (ADR-076 owed list): every vehicle destination renders its surface while parked, and a
+ * PLATFORM build never shows a simulated status. Written without a device; RUN in the device window.
  */
 @RunWith(AndroidJUnit4::class)
 class CockpitDeviceTest {
@@ -62,5 +70,43 @@ class CockpitDeviceTest {
             composeTestRule.onAllNodesWithTag(TURN_SOURCES_TEST_TAG).fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithTag(TURN_SOURCES_TEST_TAG).assertIsDisplayed()
+    }
+
+    private fun showAndAwait(destination: ShellDestination, tag: String) {
+        composeTestRule.activityRule.scenario.onActivity { it.navigateTo(destination) }
+        composeTestRule.waitUntil(timeoutMillis = 30_000) {
+            composeTestRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag(tag).assertIsDisplayed()
+    }
+
+    @Test(timeout = 180_000)
+    fun `every vehicle destination renders its surface while parked`() {
+        composeTestRule.awaitBindSettled()
+        forceMode(com.aurocopilot.domain.UxMode.PARKED)
+        showAndAwait(ShellDestination.LIVE, LIVE_SURFACE_TEST_TAG)
+        showAndAwait(ShellDestination.DIAGNOSTICS, DIAGNOSTICS_SURFACE_TEST_TAG)
+        showAndAwait(ShellDestination.TRIPS, TRIPS_SURFACE_TEST_TAG)
+    }
+
+    @Test(timeout = 180_000)
+    fun `a platform build never labels a value as simulated`() {
+        // The shipped default (aaos.vehicleSource=PLATFORM). A SIMULATED build is proven by Maestro flow 03.
+        org.junit.Assume.assumeTrue(BuildConfig.VEHICLE_SOURCE == "PLATFORM")
+        composeTestRule.awaitBindSettled()
+        forceMode(com.aurocopilot.domain.UxMode.PARKED)
+        showAndAwait(ShellDestination.LIVE, LIVE_SURFACE_TEST_TAG)
+        composeTestRule.onAllNodesWithTag(dataStatusTestTag(DataStatus.SIMULATED)).assertCountEquals(0)
+        composeTestRule.onAllNodesWithTag(SIMULATED_DATA_CHIP_TEST_TAG).assertCountEquals(0)
+    }
+
+    @Test(timeout = 120_000)
+    fun `while driving a selected vehicle destination yields to the conversation surface`() {
+        composeTestRule.awaitBindSettled()
+        forceMode(com.aurocopilot.domain.UxMode.PARKED)
+        composeTestRule.activityRule.scenario.onActivity { it.navigateTo(ShellDestination.LIVE) }
+        forceMode(com.aurocopilot.domain.UxMode.DRIVING)
+        composeTestRule.onAllNodesWithTag(LIVE_SURFACE_TEST_TAG).assertCountEquals(0)
+        composeTestRule.onNodeWithTag(CONVERSATION_LIST_TEST_TAG).assertIsDisplayed()
     }
 }

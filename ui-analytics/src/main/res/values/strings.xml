@@ -154,4 +154,12 @@
     <string name="analytics_dtc_kind">%1$s · %2$s</string>
     <string name="analytics_trip_headline">%1$s · %2$s</string>
     <string name="analytics_trip_score_line">Driving score %1$s · %2$s</string>
+    <!-- ============================================================ warnings (OBD-UI) -->
+    <!-- Only warnings the VEHICLE raises; the app applies no threshold of its own. -->
+    <string name="analytics_warnings">Vehicle warnings</string>
+    <string name="analytics_warnings_no_signals">This vehicle offers no warning signals to this app.</string>
+    <string name="analytics_warning_fuel_low">Low-fuel warning</string>
+    <string name="analytics_warning_active">Reported by the vehicle</string>
+    <string name="analytics_warning_clear">Not reported</string>
+    <string name="analytics_warning_unknown">No current value</string>
 </resources>

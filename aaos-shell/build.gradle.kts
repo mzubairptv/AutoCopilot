@@ -53,6 +53,11 @@ val resolvedAsrBinding = transportProperty("aaos.asrBinding", asrBindingNames, "
 val vehicleSourceNames = setOf("PLATFORM", "SIMULATED")
 val resolvedVehicleSource = transportProperty("aaos.vehicleSource", vehicleSourceNames, "PLATFORM")
 
+// OBD-UI warnings: the simulator's demo scenario (same closed, build-validated seam). Meaningful only
+// with aaos.vehicleSource=SIMULATED; the simulator is a debug instrument, so release ignores it.
+val simScenarioNames = setOf("STANDARD", "LOW_FUEL")
+val resolvedSimScenario = transportProperty("aaos.simScenario", simScenarioNames, "STANDARD")
+
 android {
     namespace = "com.aurocopilot.aaos"
     // compileSdk 37: Compose BOM 2026.09 artifacts (runtime 1.12.x) require APIs 37+ at
@@ -82,6 +87,7 @@ android {
         buildConfigField("String", "SLM_BINDING", "\"$resolvedSlmBinding\"")
         buildConfigField("String", "ASR_BINDING", "\"$resolvedAsrBinding\"")
         buildConfigField("String", "VEHICLE_SOURCE", "\"$resolvedVehicleSource\"")
+        buildConfigField("String", "SIM_SCENARIO", "\"$resolvedSimScenario\"")
         // Plan Phase 2: the side-loaded model FILE NAME for IN_PROCESS_GGUF (blank = the engine's
         // measured default). A bare file name only — it always resolves under files/models/.
         buildConfigField("String", "SLM_MODEL_FILE", "\"${(findProperty("aaos.slmModelFile") as String? ?: "").substringAfterLast('/').substringAfterLast('\\')}\"")
@@ -164,6 +170,9 @@ android {
                 )
             }
             buildConfigField("String", "VEHICLE_SOURCE", "\"PLATFORM\"")
+            // Guardian (2026-10-11): the scenario is inert without the simulator; pinned anyway so
+            // the release BuildConfig states nothing a release cannot do.
+            buildConfigField("String", "SIM_SCENARIO", "\"STANDARD\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

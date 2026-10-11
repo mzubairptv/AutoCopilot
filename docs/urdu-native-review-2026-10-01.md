@@ -256,3 +256,10 @@ and are **outside that sign-off** until marked here.
 | `analytics_dtc_kind` | %1$s · %2$s | %1$s · %2$s | |
 | `analytics_trip_headline` | %1$s · %2$s | %1$s · %2$s | |
 | `analytics_trip_score_line` | Driving score %1$s · %2$s | ڈرائیونگ اسکور %1$s · %2$s | |
+| _Vehicle warnings (2026-10-11), `ui-analytics/values-ur`:_ | | | |
+| `analytics_warnings` | Vehicle warnings | گاڑی کی وارننگز | |
+| `analytics_warnings_no_signals` | This vehicle offers no warning signals to this app. | یہ گاڑی اس ایپ کو کوئی وارننگ سگنل فراہم نہیں کرتی۔ | |
+| `analytics_warning_fuel_low` | Low-fuel warning | ایندھن کم ہونے کی وارننگ | |
+| `analytics_warning_active` | Reported by the vehicle | گاڑی نے رپورٹ کی ہے | |
+| `analytics_warning_clear` | Not reported | رپورٹ نہیں ہوئی | |
+| `analytics_warning_unknown` | No current value | کوئی موجودہ قدر نہیں | |

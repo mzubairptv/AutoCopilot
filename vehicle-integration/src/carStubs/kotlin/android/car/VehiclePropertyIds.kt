@@ -89,4 +89,11 @@ object VehiclePropertyIds {
 
     /** AOSP value: IGNITION_STATE = 289408269 (Integer enum, global area, powertrain read). */
     const val IGNITION_STATE: Int = 289408269
+
+    /**
+     * AOSP value: FUEL_LEVEL_LOW = 287310597 (0x11200305 — SYSTEM | BOOLEAN | GLOBAL, id 0x0305).
+     * The platform's OWN low-fuel warning: the vehicle decides when fuel is low, this app never
+     * does. Read permission CAR_ENERGY (dangerous) — AAOS DEPENDENT: re-confirm on the image.
+     */
+    const val FUEL_LEVEL_LOW: Int = 287310597
 }

@@ -2,7 +2,7 @@
 type: help
 title: Data status labels and gauges
 description: What the Live, Simulated, Current, Stale, Waiting, Unavailable and Not available to this app labels mean, and how the gauges on the Live screen are drawn.
-tags: [status, label, live, simulated, stale, waiting, unavailable, not available, gauge, dial, scale, beyond scale]
+tags: [warning, low fuel, status, label, live, simulated, stale, waiting, unavailable, not available, gauge, dial, scale, beyond scale]
 timestamp: 2026-10-10
 language: EN
 trust_level: project_authored
@@ -10,7 +10,7 @@ source: AuroCopilot repository
 source_ref: ui-analytics/src/main/kotlin/com/aurocopilot/ui/analytics/DataStatus.kt; ui-analytics/src/main/kotlin/com/aurocopilot/ui/analytics/GaugeModel.kt
 vehicle_scope: generic
 safety_critical: false
-version: 1
+version: 2
 ---
 
 # Data status labels and gauges
@@ -57,6 +57,15 @@ The dial's range is a drawing scale, not a normal operating range for your vehic
 up to 240 km/h, engine speed up to 8000 rpm, coolant temperature up to 150 °C, and percentages from
 0 to 100. No warning band is drawn. A value outside the scale is still printed exactly, and the
 gauge says it is beyond the scale.
+
+## Vehicle warnings
+
+The Diagnostics screen lists only warnings the car itself reports. Today that is the low-fuel
+warning, when the car offers it to the app. AuroCopilot never decides on its own that a value is
+too high or too low. If the car offers no warning signal, the screen says so instead of saying
+there are no warnings. A warning that has not been read recently is shown as having no current
+value. On a demonstration build, the simulated car raises its low-fuel warning below 15 percent
+fuel, and that warning is marked as simulated.
 
 ## While driving
 

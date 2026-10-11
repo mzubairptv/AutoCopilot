@@ -69,6 +69,8 @@ class ScriptedDriveVehicleAdapter(
     private val clock: () -> Instant = { Instant.now() },
     private val profile: DriveProfile = DriveProfile.STANDARD_LOOP,
     idGenerator: () -> UUID = { UUID.randomUUID() },
+    /** OBD-UI warnings: the demo scenario — where the simulated tank starts. */
+    private val scenario: DriveScenario = DriveScenario.STANDARD,
 ) : VehicleAdapter {
 
     private val comfort = MockVehicleAdapter(clock = clock, idGenerator = idGenerator)
@@ -103,10 +105,14 @@ class ScriptedDriveVehicleAdapter(
             lastAdvance = now
             val travelledKm = odometerKm - INITIAL_ODOMETER_KM
             val parked = profile.isParkedAt(t)
+            val fuel = (scenario.initialFuelPercent - travelledKm * FUEL_PERCENT_PER_KM).coerceAtLeast(0.0)
             current = mapOf(
                 SPEED to NumberValue(speed),
                 RPM to NumberValue(rpmFor(speed, parked)),
-                FUEL to NumberValue((INITIAL_FUEL_PERCENT - travelledKm * FUEL_PERCENT_PER_KM).coerceAtLeast(0.0)),
+                FUEL to NumberValue(fuel),
+                // The SIMULATED vehicle's own warning rule — this simulator plays the platform, so
+                // it is the one place a threshold may live. A real car's warning is the car's.
+                FUEL_LOW to Value.BooleanValue(fuel < LOW_FUEL_WARNING_PERCENT),
                 ODOMETER to NumberValue(odometerKm),
                 GEAR to NumberValue(if (parked) GEAR_PARK else GEAR_DRIVE),
                 IGNITION to NumberValue(IGNITION_ON),
@@ -167,6 +173,10 @@ class ScriptedDriveVehicleAdapter(
         const val IGNITION = "IGNITION_STATE"
         const val COOLANT = "COOLANT_TEMP"
         const val AMBIENT = "AMBIENT_TEMP"
+        const val FUEL_LOW = "FUEL_LEVEL_LOW"
+
+        /** The simulated vehicle's low-fuel warning point (a simulation constant). */
+        const val LOW_FUEL_WARNING_PERCENT = 15.0
 
         /** AAOS `VehicleGear` codes — the same codes a real image reports for this property. */
         const val GEAR_PARK = 4.0
@@ -178,6 +188,7 @@ class ScriptedDriveVehicleAdapter(
         const val DEFAULT_TICK_MS = 1_000L
         const val INITIAL_ODOMETER_KM = 12_000.0
         const val INITIAL_FUEL_PERCENT = 72.0
+        const val LOW_FUEL_SCENARIO_PERCENT = 12.0
         /** Simulation constant (≈ 7 L/100 km on a 50 L tank), not a vehicle specification. */
         const val FUEL_PERCENT_PER_KM = 0.14
         const val IDLE_RPM = 800.0
@@ -229,8 +240,19 @@ class ScriptedDriveVehicleAdapter(
             telemetry(IGNITION, "POWERTRAIN", CapabilityDataType.INT, null),
             telemetry(COOLANT, "POWERTRAIN", CapabilityDataType.FLOAT, "°C", SafetyLevel.NON_CRITICAL),
             telemetry(AMBIENT, "ENVIRONMENT", CapabilityDataType.FLOAT, "°C", SafetyLevel.NON_CRITICAL),
+            telemetry(FUEL_LOW, "POWERTRAIN", CapabilityDataType.BOOLEAN, null),
         )
     }
+}
+
+/**
+ * OBD-UI warnings: the closed set of simulator demo scenarios (selected at build time with
+ * `-Paaos.simScenario`, debug only). Every value stays SIMULATED; a scenario only moves where the
+ * simulated tank starts, so the low-fuel warning can be demonstrated without driving for an hour.
+ */
+enum class DriveScenario(val initialFuelPercent: Double) {
+    STANDARD(ScriptedDriveVehicleAdapter.INITIAL_FUEL_PERCENT),
+    LOW_FUEL(ScriptedDriveVehicleAdapter.LOW_FUEL_SCENARIO_PERCENT),
 }
 
 /**

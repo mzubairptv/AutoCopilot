@@ -101,6 +101,13 @@ object MetricBindings {
             conceptualObd2Pid = "012F",
         ),
         MetricBinding(
+            metricId = MetricIds.FUEL_LEVEL_LOW,
+            capabilityId = MetricIds.FUEL_LEVEL_LOW,
+            label = "Low-fuel warning",
+            category = MetricCategory.ENERGY,
+            unit = null,
+        ),
+        MetricBinding(
             metricId = MetricIds.ODOMETER,
             capabilityId = MetricIds.ODOMETER,
             label = "Odometer",

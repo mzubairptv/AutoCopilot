@@ -72,6 +72,11 @@ data class UiPushToTalkOutcome(
     val pendingToolName: String? = null,
     val pendingArgumentsSummary: String? = null,
     val pendingLanguage: Language? = null,
+    /**
+     * ADR-075 limit closed: the `Concept › Section` titles the spoken answer was grounded in —
+     * plain strings, display-only, rendered as the same "Source: …" line a typed answer gets.
+     */
+    val sources: List<String> = emptyList(),
 ) {
     companion object {
         /** The stated failure for a session with no capture provider bound (ADR-041 D2). */

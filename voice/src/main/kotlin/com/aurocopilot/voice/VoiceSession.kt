@@ -128,6 +128,14 @@ class VoiceSession(
     var lastPendingLanguage: com.aurocopilot.domain.Language? = null
         private set
 
+    /**
+     * ADR-075 limit closed: the `Concept › Section` titles the LAST spoken answer was grounded
+     * in — display-only, read by the push-to-talk seam exactly like [lastPendingConfirmation], so
+     * a spoken knowledge answer is cited on screen. Empty after a turn that cited nothing.
+     */
+    var lastKnowledgeSources: List<String> = emptyList()
+        private set
+
     // Active speech bookkeeping (only one speech at a time — the §22 model).
     private var activePlayback: Job? = null
     private var activeSpeech: SpeechOutput? = null
@@ -358,6 +366,7 @@ class VoiceSession(
         // it; the token's consume-once registry stays the one authority.
         lastPendingConfirmation = outcome.pendingConfirmation
         lastPendingLanguage = if (outcome.pendingConfirmation != null) outcome.response.language else null
+        lastKnowledgeSources = outcome.knowledge?.takeIf { it.grounded }?.sources.orEmpty().map { it.title }
         startPlayback(speech)
         return InteractionResult.Speaking(
             transcript = transcription,

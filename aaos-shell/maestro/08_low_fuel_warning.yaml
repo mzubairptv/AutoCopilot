@@ -1,0 +1,23 @@
+appId: com.aurocopilot.aaos
+name: "08 low-fuel scenario - the vehicle-raised warning is shown, marked simulated"
+# Build: -Paaos.vehicleSource=SIMULATED -Paaos.simScenario=LOW_FUEL (debug).
+tags:
+  - parked
+  - simulated
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "nav-rail"
+    timeout: 20000
+- tapOn:
+    id: "nav-diagnostics"
+- scrollUntilVisible:
+    element:
+      id: "warning-FUEL_LEVEL_LOW"
+    direction: DOWN
+- assertVisible:
+    text: "Reported by the vehicle"
+- assertVisible:
+    id: "simulated-data-chip"

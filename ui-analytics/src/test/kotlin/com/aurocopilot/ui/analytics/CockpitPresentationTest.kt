@@ -199,4 +199,24 @@ class CockpitPresentationTest {
         assertFalse(liveShowsFullView(UxMode.DRIVING))
         assertFalse(liveShowsFullView(UxMode.UNKNOWN))
     }
+
+    // ------------------------------------------------------------------ warnings
+
+    @Test
+    fun `only vehicle-raised warnings are listed, and an absent signal is no line at all`() {
+        val low = descriptor(MetricIds.FUEL_LEVEL_LOW, null, MetricDataType.BOOLEAN)
+        val active = MetricValue.Success(Value.BooleanValue(true), now.minusSeconds(5))
+        val clear = MetricValue.Success(Value.BooleanValue(false), now.minusSeconds(5))
+        val staleActive = MetricValue.Success(Value.BooleanValue(true), now.minus(STALE_AFTER).minusSeconds(1))
+
+        assertTrue(warningLines(emptyList(), emptyMap(), VehicleDataOrigin.PLATFORM, now).isEmpty())
+        assertEquals(WarningState.ACTIVE, warningLines(listOf(low), mapOf(low.id to active), VehicleDataOrigin.PLATFORM, now).single().state)
+        assertEquals(WarningState.CLEAR, warningLines(listOf(low), mapOf(low.id to clear), VehicleDataOrigin.PLATFORM, now).single().state)
+        assertEquals(WarningState.UNKNOWN, warningLines(listOf(low), emptyMap(), VehicleDataOrigin.PLATFORM, now).single().state)
+        val stale = warningLines(listOf(low), mapOf(low.id to staleActive), VehicleDataOrigin.PLATFORM, now).single()
+        assertEquals(WarningState.UNKNOWN, stale.state, "a stale warning is not a current fact")
+        assertEquals(DataStatus.STALE, stale.status)
+        assertEquals(DataStatus.SIMULATED, warningLines(listOf(low), mapOf(low.id to active), VehicleDataOrigin.SIMULATED, now).single().status)
+        KNOWN_WARNING_METRICS.forEach { assertTrue(warningLabelRes(it) != null, "$it has no label") }
+    }
 }

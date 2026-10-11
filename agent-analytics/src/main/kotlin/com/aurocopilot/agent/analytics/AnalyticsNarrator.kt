@@ -719,17 +719,9 @@ class AnalyticsNarrator(
         else -> key
     }
 
-    private fun labelFor(id: String): String = when (id) {
-        MetricIds.VEHICLE_SPEED -> MetricLabels.VEHICLE_SPEED
-        MetricIds.ENGINE_RPM -> MetricLabels.ENGINE_RPM
-        MetricIds.FUEL_LEVEL -> MetricLabels.FUEL_LEVEL
-        MetricIds.GEAR_SELECTION -> MetricLabels.GEAR_SELECTION
-        MetricIds.IGNITION_STATE -> MetricLabels.IGNITION_STATE
-        MetricIds.ODOMETER -> MetricLabels.ODOMETER
-        MetricIds.AMBIENT_TEMP -> MetricLabels.AMBIENT_TEMP
-        MetricIds.COOLANT_TEMP -> MetricLabels.COOLANT_TEMP
-        else -> id
-    }
+    // An id the table does not know still renders (a future signal is not silenced), but every
+    // id the provider can bind is named — MetricLabelsCoverageTest pins that.
+    private fun labelFor(id: String): String = MetricLabels.forMetric(id) ?: id
 
     private fun componentLabel(id: String): String = when (id) {
         ScoreComponentIds.SMOOTH_ACCELERATION -> "acceleration"

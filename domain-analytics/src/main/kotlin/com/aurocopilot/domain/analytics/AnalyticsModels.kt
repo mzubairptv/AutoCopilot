@@ -41,6 +41,9 @@ object MetricIds {
     const val GEAR_SELECTION: String = "GEAR_SELECTION"
     const val IGNITION_STATE: String = "IGNITION_STATE"
 
+    /** The vehicle's OWN low-fuel warning (a boolean the platform raises; never computed here). */
+    const val FUEL_LEVEL_LOW: String = "FUEL_LEVEL_LOW"
+
     // Derived metrics — computed by [AnalyticsEngine], never read from the vehicle.
     const val DERIVED_TRIP_DISTANCE: String = "DERIVED_TRIP_DISTANCE"
     const val DERIVED_TRIP_DURATION: String = "DERIVED_TRIP_DURATION"
