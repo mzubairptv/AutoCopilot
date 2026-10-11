@@ -30,6 +30,7 @@ import com.aurocopilot.domain.analytics.VehicleDataOrigin
 import com.aurocopilot.ui.drivingSurfaceLockFor
 import com.aurocopilot.ui.analytics.DiagnosticsSurface
 import com.aurocopilot.ui.analytics.LiveSurface
+import com.aurocopilot.ui.analytics.MaintenanceSurface
 import com.aurocopilot.ui.analytics.TripsSurface
 import com.aurocopilot.ui.analytics.AnalyticsUiState
 
@@ -42,7 +43,7 @@ import com.aurocopilot.ui.analytics.AnalyticsUiState
  * knowledge base can do. There are no vehicle controls here by decision (plan J-3: a tap-to-command
  * path is an ACR) — climate and audio appear on LIVE as read-only signals.
  */
-internal enum class ShellDestination { COPILOT, LIVE, DIAGNOSTICS, TRIPS, SYSTEM }
+internal enum class ShellDestination { COPILOT, LIVE, DIAGNOSTICS, TRIPS, SERVICE, SYSTEM }
 
 /** Whether the vehicle side is bound — the System surface's first line. */
 internal enum class VehicleLink { CONNECTED, CONNECTING, NOT_CONNECTED }
@@ -109,6 +110,7 @@ internal fun destinationLabel(destination: ShellDestination): LabelSpec = when (
     ShellDestination.LIVE -> LabelSpec(R.string.shell_nav_live)
     ShellDestination.DIAGNOSTICS -> LabelSpec(R.string.shell_nav_diagnostics)
     ShellDestination.TRIPS -> LabelSpec(R.string.shell_nav_trips)
+    ShellDestination.SERVICE -> LabelSpec(R.string.shell_nav_service)
     ShellDestination.SYSTEM -> LabelSpec(R.string.shell_nav_system)
 }
 
@@ -130,6 +132,7 @@ internal fun CockpitScreen(
     drivingMode: UxMode,
     analyticsUiState: AnalyticsUiState?,
     needsAttention: Boolean,
+    maintenance: com.aurocopilot.ui.analytics.MaintenanceController? = null,
     copilot: @Composable () -> Unit,
     systemControls: @Composable () -> Unit,
 ) {
@@ -159,7 +162,15 @@ internal fun CockpitScreen(
                 ShellDestination.COPILOT -> copilot()
                 ShellDestination.LIVE, ShellDestination.DIAGNOSTICS, ShellDestination.TRIPS -> Column(Modifier.fillMaxSize()) {
                     FrameHeader(drivingMode, systemStatus.dataOrigin)
-                    VehicleSurface(shown, analyticsUiState, systemStatus.vehicle)
+                    VehicleSurface(shown, analyticsUiState, systemStatus.vehicle, maintenance)
+                }
+                ShellDestination.SERVICE -> Column(Modifier.fillMaxSize()) {
+                    FrameHeader(drivingMode, systemStatus.dataOrigin)
+                    if (maintenance != null) {
+                        MaintenanceSurface(maintenance, analyticsUiState, Modifier.fillMaxSize().padding(24.dp))
+                    } else {
+                        Text(labelText(LabelSpec(R.string.shell_service_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
+                    }
                 }
                 ShellDestination.SYSTEM -> Column(Modifier.fillMaxSize()) {
                     FrameHeader(drivingMode, systemStatus.dataOrigin)
@@ -187,16 +198,21 @@ private fun FrameHeader(drivingMode: UxMode, dataOrigin: VehicleDataOrigin?) {
 }
 
 @Composable
-private fun VehicleSurface(destination: ShellDestination, analyticsUiState: AnalyticsUiState?, link: VehicleLink) {
+private fun VehicleSurface(
+    destination: ShellDestination,
+    analyticsUiState: AnalyticsUiState?,
+    link: VehicleLink,
+    maintenance: com.aurocopilot.ui.analytics.MaintenanceController?,
+) {
     if (analyticsUiState != null) {
         // Full height: each surface scrolls internally (DrivingModeLayout) and gates its own
         // content while driving.
         val modifier = Modifier.fillMaxSize().padding(24.dp)
         when (destination) {
             ShellDestination.LIVE -> LiveSurface(analyticsUiState, modifier)
-            ShellDestination.DIAGNOSTICS -> DiagnosticsSurface(analyticsUiState, modifier)
+            ShellDestination.DIAGNOSTICS -> DiagnosticsSurface(analyticsUiState, modifier, maintenance)
             ShellDestination.TRIPS -> TripsSurface(analyticsUiState, modifier)
-            ShellDestination.COPILOT, ShellDestination.SYSTEM -> error("not a vehicle surface: $destination")
+            ShellDestination.COPILOT, ShellDestination.SERVICE, ShellDestination.SYSTEM -> error("not a vehicle surface: $destination")
         }
     } else {
         Text(

@@ -65,6 +65,9 @@ internal class ShellSession : ViewModel() {
 
     /** State, not a plain field: an async bind sets it AFTER the first composition. */
     var analyticsUiState: AnalyticsUiState? by mutableStateOf(null)
+
+    /** Dashboard-features rung: the driver's maintenance schedule (null when the graph has no store). */
+    var maintenance: com.aurocopilot.ui.analytics.MaintenanceController? by mutableStateOf(null)
     var analyticsScopeJob: Job? = null
     var simulatorJob: Job? = null
 

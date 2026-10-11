@@ -161,6 +161,7 @@ class AuroCopilotActivity : ComponentActivity() {
      * for the dashboard. Initialized after graph bind when analytics is enabled.
      */
     private var analyticsUiState by retained(ShellSession::analyticsUiState)
+    private var maintenance by retained(ShellSession::maintenance)
 
     /** The analytics collectors' parent job; replaced (not stacked) on a graph rebind. */
     private var analyticsScopeJob by retained(ShellSession::analyticsScopeJob)
@@ -569,6 +570,7 @@ class AuroCopilotActivity : ComponentActivity() {
                         needsAttention = needsAttention(),
                         drivingMode = drivingMode,
                         analyticsUiState = analyticsUiState,
+                        maintenance = maintenance,
                         systemControls = { SystemControls() },
                         copilot = { AuroCopilotScreen(
                         state = screenState,
@@ -735,6 +737,8 @@ class AuroCopilotActivity : ComponentActivity() {
             diagnosticsSource = g.diagnosticsSource,
         )
         analyticsUiState?.updateDrivingMode(drivingMode)
+        // Dashboard-features rung: the schedule loads from the graph's store (user data only).
+        maintenance = g.maintenanceStore?.let { com.aurocopilot.ui.analytics.MaintenanceController(it) }
         g.startAnalytics()
     }
 
@@ -1238,6 +1242,7 @@ class AuroCopilotActivity : ComponentActivity() {
                 enableAnalytics = true,
                 analyticsTripHistoryFile = tripFile,
                 dataOrigin = VEHICLE_SOURCE,
+                maintenanceFile = java.nio.file.Path.of(app.filesDir.absolutePath, "maintenance.json"),
             )
             var memoryError: UiMemoryError? = null
             val graph = try {

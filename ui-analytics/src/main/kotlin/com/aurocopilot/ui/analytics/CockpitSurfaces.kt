@@ -15,6 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,6 +56,9 @@ fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
     val descriptors = uiState.availableMetrics
     val now = rememberTickingNow()
     val status = { d: MetricDescriptor -> dataStatusOf(true, readings[d.id], uiState.dataOrigin, now) }
+    val aggregates by uiState.aggregates.collectAsState()
+    // Dashboard-features rung: the tile the driver opened (by id, so it survives recreation).
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
 
     DrivingModeLayout(drivingMode = drivingMode, modifier = modifier.testTag(LIVE_SURFACE_TEST_TAG)) {
         if (descriptors.isEmpty()) {
@@ -63,6 +69,21 @@ fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
             SectionScaffold(R.string.analytics_glance, null) {
                 TileGrid(glanceMetrics(descriptors), readings, status, columns = MAX_GLANCE_TILES)
             }
+            return@DrivingModeLayout
+        }
+        // A detail is a parked-only reading surface: it opens only from the full view above.
+        val selected = descriptors.firstOrNull { it.id == selectedId }
+        if (selected != null) {
+            SensorDetail(
+                descriptor = selected,
+                reading = readings[selected.id],
+                status = status(selected),
+                aggregate = aggregates[selected.id],
+                series = series[selected.id],
+                origin = uiState.dataOrigin,
+                now = now,
+                onBack = { selectedId = null },
+            )
             return@DrivingModeLayout
         }
 
@@ -100,7 +121,7 @@ fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                TileGrid(descriptors, readings, status, columns = if (maxWidth >= WIDE_LAYOUT) 3 else 2)
+                TileGrid(descriptors, readings, status, columns = if (maxWidth >= WIDE_LAYOUT) 3 else 2, onOpen = { selectedId = it })
             }
             val missing = unsupportedMetricIds(discoveredIds)
             if (missing.isNotEmpty()) {
@@ -128,11 +149,14 @@ private fun TileGrid(
     readings: Map<String, MetricValue>,
     status: (MetricDescriptor) -> DataStatus,
     columns: Int,
+    onOpen: ((String) -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
         metrics.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
-                row.forEach { d -> MetricTile(d, readings[d.id], status(d), Modifier.weight(1f)) }
+                row.forEach { d ->
+                    MetricTile(d, readings[d.id], status(d), Modifier.weight(1f), onClick = onOpen?.let { open -> { open(d.id) } })
+                }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -141,7 +165,7 @@ private fun TileGrid(
 
 /** Diagnostics: the stored codes (or the stated reason there are none) and the data-health card. */
 @Composable
-fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
+fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier, maintenance: MaintenanceController? = null) {
     val diagnostics by uiState.diagnostics.collectAsState()
     val readings by uiState.latestReadings.collectAsState()
     val latestScore by uiState.latestScore.collectAsState()
@@ -156,7 +180,18 @@ fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier)
         )
     }
 
+    val maintenanceLog = maintenance?.log?.collectAsState()?.value
+    val report = healthReport(
+        descriptors, readings, uiState.dataOrigin, now, diagnostics,
+        maintenanceLog?.items.orEmpty().map {
+            com.aurocopilot.domain.analytics.maintenanceStatus(it, currentOdometerKm(readings, now), java.time.LocalDate.now())
+        },
+    )
+
     DrivingModeLayout(drivingMode = drivingMode, modifier = modifier.testTag(DIAGNOSTICS_SURFACE_TEST_TAG)) {
+        // Dashboard-features rung: the one-glance report first, then the evidence it summarises.
+        AnalyticsSectionHeader(R.string.analytics_report_title)
+        HealthReportCard(report)
         val reading = diagnostics
         val empty = when (reading) {
             null -> stringResource(R.string.analytics_dtc_no_source)
@@ -275,6 +310,9 @@ fun TripsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
         SectionScaffold(R.string.analytics_recent_trips, if (older.isEmpty()) stringResource(R.string.analytics_trips_none) else null) {
             older.forEach { RecentTripRow(it) }
         }
+        // Dashboard-features rung: trip-computer totals over the recorded trips (the open trip excluded).
+        AnalyticsSectionHeader(R.string.analytics_totals_header)
+        TripTotalsCard(tripTotals(recentTrips))
         AnalyticsSectionHeader(R.string.analytics_insights)
         DrivingInsightsCard(latestScore)
     }

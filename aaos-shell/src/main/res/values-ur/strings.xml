@@ -75,6 +75,8 @@
     <string name="shell_nav_live">براہِ راست</string>
     <string name="shell_nav_diagnostics">تشخیص</string>
     <string name="shell_nav_trips">سفر</string>
+    <string name="shell_nav_service">سروس</string>
+    <string name="shell_service_unavailable">اس سیشن میں سروس شیڈول دستیاب نہیں۔</string>
     <string name="shell_nav_system">سسٹم</string>
     <string name="shell_status_title">سسٹم کی حالت</string>
     <string name="shell_status_vehicle_platform">گاڑی کا ڈیٹا: گاڑی سے</string>

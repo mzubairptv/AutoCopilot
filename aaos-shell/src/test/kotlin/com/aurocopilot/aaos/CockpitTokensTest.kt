@@ -60,9 +60,10 @@ class CockpitTokensTest {
     }
 
     @Test
-    fun `the five-item rail still fits the measured window with the touch floor`() {
-        // 5 targets at the 76 dp floor + 4 gaps of 12 dp + 2 x 12 dp padding, against the 792 dp
-        // automotive window measured in Sprint 30. A sixth destination must re-measure this.
+    fun `the rail still fits the measured window with the touch floor`() {
+        // N targets at the 76 dp floor + (N-1) gaps of 12 dp + 2 x 12 dp padding, against the 792 dp
+        // automotive window measured in Sprint 30. ARITHMETIC ONLY: the six-item rail (Service added,
+        // dashboard-features rung) is owed a LayoutRegressionDeviceTest re-measurement on a device.
         val railHeight = ShellDestination.entries.size * 76 + (ShellDestination.entries.size - 1) * 12 + 24
         assertTrue(railHeight <= 792, "rail needs $railHeight dp")
     }

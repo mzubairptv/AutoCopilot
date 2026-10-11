@@ -69,12 +69,25 @@ fun MetricTile(
     reading: MetricValue?,
     status: DataStatus,
     modifier: Modifier = Modifier,
+    /** Dashboard-features rung: opens the signal's detail view; null = a read-only tile. */
+    onClick: (() -> Unit)? = null,
 ) {
-    Card(
-        modifier = modifier.heightIn(min = AuroShape.MinTouchTarget),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = RoundedCornerShape(AuroShape.CardRadius),
-    ) {
+    val tileModifier = modifier.heightIn(min = AuroShape.MinTouchTarget).testTag(metricTileTestTag(descriptor.id))
+    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    val shape = RoundedCornerShape(AuroShape.CardRadius)
+    if (onClick != null) {
+        Card(onClick = onClick, modifier = tileModifier, colors = colors, shape = shape) { MetricTileBody(descriptor, reading, status) }
+    } else {
+        Card(modifier = tileModifier, colors = colors, shape = shape) { MetricTileBody(descriptor, reading, status) }
+    }
+}
+
+/** Stable per-metric tile tag (the detail-view tests and flows open a tile by it). */
+fun metricTileTestTag(metricId: String): String = "metric-tile-$metricId"
+
+@Composable
+private fun MetricTileBody(descriptor: MetricDescriptor, reading: MetricValue?, status: DataStatus) {
+    run {
         Row(modifier = Modifier.fillMaxWidth().padding(AuroSpacing.M), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier.size(width = 4.dp, height = 48.dp)

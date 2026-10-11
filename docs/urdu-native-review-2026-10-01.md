@@ -263,3 +263,67 @@ and are **outside that sign-off** until marked here.
 | `analytics_warning_active` | Reported by the vehicle | گاڑی نے رپورٹ کی ہے | |
 | `analytics_warning_clear` | Not reported | رپورٹ نہیں ہوئی | |
 | `analytics_warning_unknown` | No current value | کوئی موجودہ قدر نہیں | |
+| _Dashboard features (2026-10-11), `ui-analytics/values-ur` + `aaos-shell/values-ur`:_ | | | |
+| `analytics_detail_back` | Back to all signals | تمام سگنلز پر واپس | |
+| `analytics_detail_source_platform` | Source: the car's vehicle property service | ماخذ: گاڑی کی وہیکل پراپرٹی سروس | |
+| `analytics_detail_source_simulated` | Source: the built-in drive simulator (demo data) | ماخذ: بلٹ اِن ڈرائیو سمیولیٹر (ڈیمو ڈیٹا) | |
+| `analytics_detail_source_undeclared` | Source: not stated by this build | ماخذ: اس بلڈ نے نہیں بتایا | |
+| `analytics_detail_window` | Last 5 minutes — min %1$s · average %2$s · max %3$s · readings: %4$d | آخری 5 منٹ — کم از کم %1$s · اوسط %2$s · زیادہ سے زیادہ %3$s · ریڈنگز: %4$d | |
+| `analytics_detail_window_none` | No 5-minute history recorded for this signal yet. | اس سگنل کی ابھی 5 منٹ کی تاریخ ریکارڈ نہیں ہوئی۔ | |
+| `analytics_report_title` | Health report | صحت کی رپورٹ | |
+| `analytics_report_attention` | Needs attention | توجہ درکار ہے | |
+| `analytics_report_review` | Some items need a look | کچھ چیزیں دیکھنے کی ضرورت ہے | |
+| `analytics_report_nothing` | Nothing reported | کچھ رپورٹ نہیں ہوا | |
+| `analytics_report_warnings_none_offered` | Vehicle warnings: none offered to this app | گاڑی کی وارننگز: اس ایپ کو کوئی فراہم نہیں | |
+| `analytics_report_warnings` | Vehicle warnings reported: %1$d · warning signals offered: %2$d | رپورٹ شدہ گاڑی کی وارننگز: %1$d · فراہم کردہ وارننگ سگنلز: %2$d | |
+| `analytics_report_codes` | Stored codes: %1$d | محفوظ کوڈز: %1$d | |
+| `analytics_report_codes_unavailable` | Stored codes: not available from this vehicle interface | محفوظ کوڈز: اس گاڑی کے انٹرفیس سے دستیاب نہیں | |
+| `analytics_report_signals` | Signals — current: %1$d · stale: %2$d · no value: %3$d | سگنلز — موجودہ: %1$d · پرانے: %2$d · بغیر قدر: %3$d | |
+| `analytics_report_services` | Your services — overdue: %1$d · due soon: %2$d | آپ کی سروسز — تاخیر شدہ: %1$d · جلد واجب: %2$d | |
+| `analytics_report_scope` | This report covers only what the car offers this app and your own service schedule. It is not a mechanical inspection. | یہ رپورٹ صرف اس پر مشتمل ہے جو گاڑی اس ایپ کو فراہم کرتی ہے اور آپ کا اپنا سروس شیڈول۔ یہ مکینیکل معائنہ نہیں ہے۔ | |
+| `analytics_totals_header` | Trip computer | ٹرپ کمپیوٹر | |
+| `analytics_totals_title` | Recorded trips: %1$d | ریکارڈ شدہ سفر: %1$d | |
+| `analytics_totals_distance` | Total distance: %1$s km · trips with a distance: %2$d | کل فاصلہ: %1$s کلومیٹر · فاصلے والے سفر: %2$d | |
+| `analytics_totals_distance_none` | Total distance: no trip distance recorded yet | کل فاصلہ: ابھی کسی سفر کا فاصلہ ریکارڈ نہیں ہوا | |
+| `analytics_totals_time` | Total driving time: %1$s | کل ڈرائیونگ وقت: %1$s | |
+| `analytics_totals_idle` | Total idle time: %1$s | کل آئیڈل وقت: %1$s | |
+| `analytics_totals_score` | Average driving score: %1$s · scored trips: %2$d of %3$d | اوسط ڈرائیونگ اسکور: %1$s · اسکور شدہ سفر: %3$d میں سے %2$d | |
+| `analytics_totals_score_none` | Average driving score: no scored trip yet | اوسط ڈرائیونگ اسکور: ابھی کوئی اسکور شدہ سفر نہیں | |
+| `analytics_service_problem` | Service schedule problem: %1$s | سروس شیڈول کا مسئلہ: %1$s | |
+| `analytics_service_odometer` | Current odometer from the car: %1$s km | گاڑی سے موجودہ اوڈومیٹر: %1$s کلومیٹر | |
+| `analytics_service_odometer_none` | The car offers no current odometer reading, so distance-based items cannot be judged. | گاڑی موجودہ اوڈومیٹر ریڈنگ فراہم نہیں کرتی، اس لیے فاصلے پر مبنی آئٹمز کا اندازہ نہیں لگایا جا سکتا۔ | |
+| `analytics_service_schedule` | Your service schedule | آپ کا سروس شیڈول | |
+| `analytics_service_empty` | No service items yet. Add one below. | ابھی کوئی سروس آئٹم نہیں۔ نیچے شامل کریں۔ | |
+| `analytics_service_own_intervals` | Intervals are the ones you enter. AuroCopilot has no manufacturer service schedule — check your owner's manual. | وقفے وہی ہیں جو آپ درج کرتے ہیں۔ AuroCopilot کے پاس مینوفیکچرر کا سروس شیڈول نہیں — اپنی گاڑی کا مینول دیکھیں۔ | |
+| `analytics_service_history` | Service history | سروس کی تاریخ | |
+| `analytics_service_history_empty` | No services logged yet. | ابھی کوئی سروس درج نہیں ہوئی۔ | |
+| `analytics_service_record_km` | %1$s — %2$s at %3$s km | %1$s — %2$s، %3$s کلومیٹر پر | |
+| `analytics_service_record` | %1$s — %2$s | %1$s — %2$s | |
+| `analytics_service_overdue` | Overdue | تاخیر شدہ | |
+| `analytics_service_due_soon` | Due soon | جلد واجب | |
+| `analytics_service_ok` | Not due yet | ابھی واجب نہیں | |
+| `analytics_service_unknown` | Cannot be judged yet | ابھی اندازہ نہیں لگایا جا سکتا | |
+| `analytics_service_km_left` | Distance left: %1$s km | باقی فاصلہ: %1$s کلومیٹر | |
+| `analytics_service_km_over` | Distance over: %1$s km | زائد فاصلہ: %1$s کلومیٹر | |
+| `analytics_service_km_unknown` | Distance unknown — needs a current odometer reading and the odometer at the last service. | فاصلہ نامعلوم — موجودہ اوڈومیٹر ریڈنگ اور پچھلی سروس کے وقت کا اوڈومیٹر درکار ہے۔ | |
+| `analytics_service_days_left` | Days left: %1$d | باقی دن: %1$d | |
+| `analytics_service_days_over` | Days over: %1$d | زائد دن: %1$d | |
+| `analytics_service_last` | Last service: %1$s | پچھلی سروس: %1$s | |
+| `analytics_service_mark_done` | Mark done today | آج مکمل درج کریں | |
+| `analytics_service_delete` | Remove | ہٹائیں | |
+| `analytics_service_add_title` | Add a service item | سروس آئٹم شامل کریں | |
+| `analytics_service_field_name` | Name, e.g. Oil change | نام، مثلاً تیل کی تبدیلی | |
+| `analytics_service_field_km` | Every km | ہر کلومیٹر | |
+| `analytics_service_field_months` | Every months | ہر مہینے | |
+| `analytics_service_field_last_km` | Odometer at last service (km) | پچھلی سروس پر اوڈومیٹر (کلومیٹر) | |
+| `analytics_service_add` | Add item | آئٹم شامل کریں | |
+| `analytics_service_error_name` | Enter a name. | نام درج کریں۔ | |
+| `analytics_service_error_name_long` | The name is too long (60 characters at most). | نام بہت لمبا ہے (زیادہ سے زیادہ 60 حروف)۔ | |
+| `analytics_service_error_interval` | Enter a distance interval, a time interval, or both. | فاصلے کا وقفہ، وقت کا وقفہ، یا دونوں درج کریں۔ | |
+| `analytics_service_error_km` | Enter the distance interval as a positive number of km. | فاصلے کا وقفہ کلومیٹر میں مثبت عدد کے طور پر درج کریں۔ | |
+| `analytics_service_error_months` | Enter the time interval as a whole number of months (1 to 120). | وقت کا وقفہ مہینوں کے پورے عدد میں درج کریں (1 سے 120)۔ | |
+| `analytics_service_error_last_km` | Enter the odometer as a number of km, or leave it empty. | اوڈومیٹر کلومیٹر میں عدد کے طور پر درج کریں، یا خالی چھوڑ دیں۔ | |
+| `shell_nav_service` | Service | سروس | |
+| `shell_service_unavailable` | The service schedule is not available in this session. | اس سیشن میں سروس شیڈول دستیاب نہیں۔ | |
+| `analytics_report_service_due` | A service of yours is overdue | آپ کی ایک سروس میں تاخیر ہو گئی ہے | |
+| `analytics_service_form_locked` | Adding service items is available while parked. | سروس آئٹمز گاڑی کھڑی ہونے پر شامل کیے جا سکتے ہیں۔ | |

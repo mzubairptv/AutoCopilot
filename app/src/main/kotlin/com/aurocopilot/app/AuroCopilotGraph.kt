@@ -408,6 +408,12 @@ class AuroCopilotGraph(
     slmModelDirectory: java.nio.file.Path? = null,
     /** Plan Phase 2: a bare model file name overriding the measured default; null/blank = default. */
     slmModelFile: String? = null,
+    /**
+     * Dashboard-features rung: where the driver's maintenance schedule persists (null = none). A
+     * SIMULATED graph keeps its own `.simulated` file, exactly like the trip history, so demo service
+     * entries never mix with a real car's log.
+     */
+    maintenanceFile: java.nio.file.Path? = null,
 ) {
 
     init {
@@ -430,6 +436,13 @@ class AuroCopilotGraph(
      */
     private val tripHistoryFile: java.nio.file.Path? = analyticsTripHistoryFile?.let { path ->
         if (dataOrigin == VehicleDataOrigin.SIMULATED) simulatedSibling(path) else path
+    }
+
+    /** Dashboard-features rung: the driver's own maintenance schedule (user-entered, never vehicle data). */
+    val maintenanceStore: com.aurocopilot.domain.analytics.MaintenanceStore? = maintenanceFile?.let { path ->
+        com.aurocopilot.vehicleintegration.analytics.JsonMaintenanceStore(
+            if (dataOrigin == VehicleDataOrigin.SIMULATED) simulatedSibling(path) else path,
+        )
     }
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */

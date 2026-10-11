@@ -12,6 +12,14 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.aurocopilot.domain.analytics.MaintenanceItem
+import com.aurocopilot.domain.analytics.MaintenanceLoadResult
+import com.aurocopilot.domain.analytics.MaintenanceLog
+import com.aurocopilot.domain.analytics.MaintenanceStore
+import java.time.LocalDate
 import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.Value
 import com.aurocopilot.domain.analytics.DiagnosticsReading
@@ -231,7 +239,143 @@ class CockpitSurfacesHostTest {
         compose.onNodeWithText(str(R.string.analytics_trip_latest)).assertExists()
         compose.onNodeWithText(str(R.string.analytics_recent_trips)).assertExists()
         compose.onAllNodesWithText(str(R.string.analytics_trips_none)).assertCountEquals(0)
+        // Trip computer: three completed trips, all with a distance (6.4 + 12.1 + 3.2 = 21.7 km).
+        compose.onNodeWithTag(TRIP_TOTALS_TEST_TAG).assertExists()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_totals_title, 3)).assertExists()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_totals_distance, "21.7", 3)).assertExists()
         capture("cockpit_trips")
+        compose.onNodeWithTag(TRIP_TOTALS_TEST_TAG).performScrollTo()
+        capture("cockpit_trips_computer")
+    }
+    // ------------------------------------------------------------------ dashboard features
+
+    @Test
+    fun `a tile opens the sensor detail with its value, status, source and 5-minute window, and back returns`() {
+        val agg = MetricAggregates(coolant.id, now.minusSeconds(300), now, count = 42, min = 84.0, max = 91.5, avg = 88.2)
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(speed, coolant, fuel),
+            readings = mapOf(speed.id to n(13.9), coolant.id to n(88.0), fuel.id to n(41.0)),
+            origin = VehicleDataOrigin.PLATFORM,
+            aggregates = mapOf(coolant.id to agg),
+            series = mapOf(coolant.id to MetricSeries(coolant.id, "°C", (0 until 30).map { MetricPoint(now.minusSeconds(30L - it).toEpochMilli(), 84.0 + it * (4.0 / 29)) })),
+        )
+        render(state) { LiveSurface(it) }
+        compose.onNodeWithTag(metricTileTestTag(coolant.id)).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(SENSOR_DETAIL_TEST_TAG).assertExists()
+        compose.onNodeWithText(str(R.string.analytics_detail_source_platform)).assertExists()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_detail_window, "84 °C", "88.2 °C", "91.5 °C", 42)).assertExists()
+        compose.onAllNodesWithText(str(R.string.analytics_gauges)).assertCountEquals(0)
+        capture("cockpit_live_sensor_detail")
+
+        compose.onNodeWithText(str(R.string.analytics_detail_back)).performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(SENSOR_DETAIL_TEST_TAG).assertCountEquals(0)
+        compose.onNodeWithText(str(R.string.analytics_gauges)).assertExists()
+    }
+
+    @Test
+    fun `a sensor with no history says so instead of drawing an empty window`() {
+        val state = FakeAnalyticsUiState(metrics = listOf(cabin), readings = mapOf(cabin.id to n(21.0)), origin = VehicleDataOrigin.SIMULATED)
+        render(state) { LiveSurface(it) }
+        compose.onNodeWithTag(metricTileTestTag(cabin.id)).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(str(R.string.analytics_detail_window_none)).assertExists()
+        compose.onNodeWithText(str(R.string.analytics_detail_source_simulated)).assertExists()
+    }
+
+    @Test
+    fun `diagnostics opens with the health report - attention for a vehicle-raised warning, codes stated as unavailable`() {
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(speed, fuel, fuelLow),
+            readings = mapOf(speed.id to n(0.0), fuel.id to n(9.0), fuelLow.id to b(true)),
+            origin = VehicleDataOrigin.PLATFORM,
+            diagnostics = DiagnosticsReading.NotAvailable(DiagnosticsUnavailableReason.NO_APP_LEVEL_API),
+        )
+        render(state) { DiagnosticsSurface(it) }
+        compose.onNodeWithTag(HEALTH_REPORT_TEST_TAG).assertExists()
+        compose.onNodeWithTag("health-headline-attention").assertExists()
+        compose.onNodeWithText(str(R.string.analytics_report_codes_unavailable)).assertExists()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_report_warnings, 1, 1)).assertExists()
+        capture("cockpit_diagnostics_health_report")
+    }
+
+    @Test
+    fun `a platform car with fresh data and no warning signal reads 'nothing reported', never an all-clear`() {
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(speed), readings = mapOf(speed.id to n(0.0)), origin = VehicleDataOrigin.PLATFORM,
+            diagnostics = DiagnosticsReading.NotAvailable(DiagnosticsUnavailableReason.NO_APP_LEVEL_API),
+        )
+        render(state) { DiagnosticsSurface(it) }
+        compose.onNodeWithTag("health-headline-nothing_reported").assertExists()
+        compose.onNodeWithText(str(R.string.analytics_report_warnings_none_offered)).assertExists()
+        compose.onNodeWithText(str(R.string.analytics_report_scope)).assertExists()
+    }
+
+    @Test
+    fun `the service form is never composed unless parked - and an unbound mode counts as not parked`() {
+        val controller = MaintenanceController(MemoryStore(MaintenanceLog()))
+        val state = FakeAnalyticsUiState(metrics = emptyList(), readings = emptyMap(), origin = VehicleDataOrigin.PLATFORM, mode = UxMode.PARKED)
+        render(state) { MaintenanceSurface(controller, it) }
+        compose.onNodeWithTag(MAINTENANCE_FORM_TEST_TAG).assertExists() // parked: offered
+        for (mode in listOf(UxMode.DRIVING, UxMode.UNKNOWN)) {
+            state.updateDrivingMode(mode)
+            compose.waitForIdle()
+            compose.onAllNodesWithTag(MAINTENANCE_FORM_TEST_TAG).assertCountEquals(0)
+            compose.onNodeWithText(str(R.string.analytics_service_form_locked)).assertExists()
+        }
+    }
+
+    @Test
+    fun `with no analytics state bound the surface locks the form (fails closed)`() {
+        render(FakeAnalyticsUiState(emptyList(), emptyMap(), null)) { MaintenanceSurface(MaintenanceController(MemoryStore(MaintenanceLog())), null) }
+        compose.onAllNodesWithTag(MAINTENANCE_FORM_TEST_TAG).assertCountEquals(0)
+    }
+
+    private class MemoryStore(var saved: MaintenanceLog) : MaintenanceStore {
+        override fun load() = MaintenanceLoadResult(saved, null)
+        override fun save(log: MaintenanceLog) { saved = log }
+    }
+
+    @Test
+    fun `the service schedule states each item's due state and adds an item through the form`() {
+        val today = LocalDate.of(2026, 10, 11)
+        val store = MemoryStore(
+            MaintenanceLog(
+                items = listOf(
+                    MaintenanceItem(UUID.nameUUIDFromBytes("oil".toByteArray()), "Oil change", 10_000.0, 12, 52_000.0, today.minusMonths(4)),
+                    MaintenanceItem(UUID.nameUUIDFromBytes("cabin".toByteArray()), "Cabin air filter", null, 12, null, today.minusMonths(11).minusDays(20)),
+                    MaintenanceItem(UUID.nameUUIDFromBytes("tyres".toByteArray()), "Tyre rotation", 8_000.0, null, null, today.minusMonths(2)),
+                ),
+            ),
+        )
+        val controller = MaintenanceController(store, today = { today }, idGenerator = { UUID.nameUUIDFromBytes("new".toByteArray()) })
+        val odometer = metric(MetricIds.ODOMETER, MetricCategory.CHASSIS, MetricDataType.FLOAT, "km")
+        val state = FakeAnalyticsUiState(metrics = listOf(odometer), readings = mapOf(odometer.id to n(62_400.0)), origin = VehicleDataOrigin.SIMULATED)
+        render(state) { MaintenanceSurface(controller, it, today = { today }) }
+
+        compose.onNodeWithTag(MAINTENANCE_SURFACE_TEST_TAG).assertExists()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_service_odometer, "62400")).assertExists()
+        compose.onNodeWithTag("service-due-overdue").assertExists()   // oil: 10,400 km since the last service
+        compose.onNodeWithTag("service-due-due_soon").assertExists()  // cabin filter: 10 days left of 12 months
+        compose.onNodeWithTag("service-due-unknown").assertExists()   // tyres: no odometer recorded at the last service
+        compose.onNodeWithText(str(R.string.analytics_service_own_intervals)).assertExists()
+        capture("cockpit_service_schedule")
+
+        // An empty name is refused with its stated reason; nothing is saved.
+        compose.onNodeWithTag("service-add").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(str(R.string.analytics_service_error_name)).assertExists()
+        check(store.saved.items.size == 3)
+
+        compose.onNodeWithTag("service-field-name").performScrollTo().performTextInput("Brake fluid")
+        compose.onNodeWithTag("service-field-months").performTextInput("24")
+        compose.onNodeWithTag("service-add").performScrollTo().performClick()
+        compose.waitForIdle()
+        check(store.saved.items.map { it.name } == listOf("Oil change", "Cabin air filter", "Tyre rotation", "Brake fluid")) { store.saved.items.map { it.name }.toString() }
+        compose.onAllNodesWithTag("service-form-error").assertCountEquals(0)
+        compose.onNodeWithText("Brake fluid").assertExists()
     }
 }
 
@@ -249,12 +393,14 @@ private class FakeAnalyticsUiState(
     mode: UxMode = UxMode.PARKED,
     trips: List<TripSummary> = emptyList(),
     score: DrivingScore? = null,
+    aggregates: Map<String, MetricAggregates> = emptyMap(),
+    series: Map<String, MetricSeries> = emptyMap(),
 ) : AnalyticsUiState {
     override val isAnalyticsActive: Boolean = true
     override val availableMetrics: List<MetricDescriptor> = metrics
     override val latestReadings: StateFlow<Map<String, MetricValue>> = MutableStateFlow(readings)
-    override val series: StateFlow<Map<String, MetricSeries>> = MutableStateFlow(emptyMap())
-    override val aggregates: StateFlow<Map<String, MetricAggregates>> = MutableStateFlow(emptyMap())
+    override val series: StateFlow<Map<String, MetricSeries>> = MutableStateFlow(series)
+    override val aggregates: StateFlow<Map<String, MetricAggregates>> = MutableStateFlow(aggregates)
     override val currentTrip: StateFlow<TripSummary?> = MutableStateFlow(null)
     override val recentTrips: StateFlow<List<TripSummary>> = MutableStateFlow(trips)
     override val latestScore: StateFlow<DrivingScore?> = MutableStateFlow(score)
