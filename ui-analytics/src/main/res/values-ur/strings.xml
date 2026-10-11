@@ -219,4 +219,34 @@
     <string name="analytics_service_error_km">فاصلے کا وقفہ کلومیٹر میں مثبت عدد کے طور پر درج کریں۔</string>
     <string name="analytics_service_error_months">وقت کا وقفہ مہینوں کے پورے عدد میں درج کریں (1 سے 120)۔</string>
     <string name="analytics_service_error_last_km">اوڈومیٹر کلومیٹر میں عدد کے طور پر درج کریں، یا خالی چھوڑ دیں۔</string>
+    <!-- ============================================================ favourites and trip trends -->
+    <string name="analytics_pinned">پن کیے گئے سگنلز</string>
+    <string name="analytics_pinned_absent">پن کیے گئے مگر اس ایپ کو دستیاب نہیں: %1$d</string>
+    <string name="analytics_pin">براہِ راست اسکرین کے اوپر پن کریں</string>
+    <string name="analytics_unpin">پن ہٹائیں</string>
+    <string name="analytics_pin_too_many">پن کیے گئے سگنلز مکمل ہیں (زیادہ سے زیادہ: %1$d)۔ پہلے ایک کا پن ہٹائیں۔</string>
+    <string name="analytics_pin_save_failed">پن محفوظ نہیں ہو سکا (%1$s)۔</string>
+    <string name="analytics_pin_load_problem">پن کیے گئے سگنلز لوڈ نہیں ہو سکے: %1$s</string>
+    <string name="analytics_trend_header">سفر کے رجحانات</string>
+    <string name="analytics_trend_score">اسکور</string>
+    <string name="analytics_trend_distance">فاصلہ</string>
+    <string name="analytics_trend_fuel">ایندھن کا استعمال</string>
+    <string name="analytics_trend_energy">توانائی کا استعمال</string>
+    <string name="analytics_trend_no_trips">ابھی کوئی مکمل سفر ریکارڈ نہیں ہوا۔</string>
+    <string name="analytics_trend_axis">سب سے پرانا سفر بائیں طرف، تازہ ترین دائیں طرف۔ بنیادی لکیر پر سرمئی نشان کا مطلب ہے کہ اس سفر کی کوئی قدر نہیں؛ رنگین لکیر کا مطلب صفر ہے۔</string>
+    <string name="analytics_trend_no_value">کوئی قدر نہیں</string>
+    <string name="analytics_trend_a11y">ہر سفر کا %1$s، پرانے سے نئے: %2$s</string>
+    <string name="analytics_trend_range">کم ترین %1$s · زیادہ ترین %2$s · تازہ ترین %3$s</string>
+    <string name="analytics_trend_coverage">اس اعداد والے سفر: %2$d میں سے %1$d</string>
+    <string name="analytics_trip_detail_back">سفروں پر واپس</string>
+    <string name="analytics_trip_detail_title">سفر کی تفصیلات</string>
+    <string name="analytics_trip_detail_started">شروع %1$s</string>
+    <!-- ============================================================ store problems and trend units -->
+    <string name="analytics_unit_km">کلومیٹر</string>
+    <string name="analytics_unit_l_per_100km">لیٹر/100 کلومیٹر</string>
+    <string name="analytics_unit_wh_per_km">واٹ آور/کلومیٹر</string>
+    <string name="analytics_store_unreadable">محفوظ فائل پڑھی نہیں جا سکی؛ اگلی بار محفوظ کرنے پر اسے بیک اپ کے طور پر رکھا جائے گا</string>
+    <string name="analytics_store_unsupported_version">محفوظ فائل ایپ کے کسی دوسرے ورژن کی ہے اور پڑھی نہیں گئی</string>
+    <string name="analytics_store_entries_skipped">کچھ محفوظ اندراجات پڑھے نہیں جا سکے اور چھوڑ دیے گئے</string>
+    <string name="analytics_service_save_failed">تبدیلی محفوظ نہیں ہو سکی (%1$s)۔</string>
 </resources>

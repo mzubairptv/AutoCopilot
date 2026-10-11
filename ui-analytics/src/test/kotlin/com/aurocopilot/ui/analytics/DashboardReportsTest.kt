@@ -141,8 +141,13 @@ class DashboardReportsTest {
 
     // ------------------------------------------------------------------ controller
 
-    private class MemoryStore(var saved: MaintenanceLog = MaintenanceLog(), var failNext: Boolean = false, val loadProblem: String? = null) : MaintenanceStore {
-        override fun load() = MaintenanceLoadResult(saved, loadProblem)
+    private class MemoryStore(
+        var saved: MaintenanceLog = MaintenanceLog(),
+        var failNext: Boolean = false,
+        val loadProblem: String? = null,
+        val kind: com.aurocopilot.domain.analytics.StoreProblem? = loadProblem?.let { com.aurocopilot.domain.analytics.StoreProblem.UNREADABLE },
+    ) : MaintenanceStore {
+        override fun load() = MaintenanceLoadResult(saved, loadProblem, kind)
         override fun save(log: MaintenanceLog) {
             if (failNext) { failNext = false; throw java.io.IOException("disk full at /data/x") }
             saved = log
@@ -165,8 +170,8 @@ class DashboardReportsTest {
         val before = c.log.value
         assertFalse(c.delete(id))
         assertEquals(before, c.log.value, "the screen must not show a change the file does not hold")
-        val problem = assertNotNull(c.problem.value)
-        assertFalse("/data" in problem, "no path or message may leak into the UI: $problem")
+        // Only the exception CLASS reaches the screen — never its message (which holds a path here).
+        assertEquals(StoreIssue.SaveFailed("IOException"), c.problem.value)
 
         assertTrue(c.delete(id))
         assertTrue(c.log.value.items.isEmpty())
@@ -174,10 +179,10 @@ class DashboardReportsTest {
     }
 
     @Test
-    fun `a load problem is stated on screen and stays stated after the next save`() {
-        val c = MaintenanceController(MemoryStore(loadProblem = "1 unreadable maintenance entry was skipped"))
-        assertEquals("1 unreadable maintenance entry was skipped", c.problem.value)
+    fun `a load problem is stated as its closed kind and stays stated after the next save`() {
+        val c = MaintenanceController(MemoryStore(loadProblem = "1 unreadable maintenance entry was skipped", kind = com.aurocopilot.domain.analytics.StoreProblem.ENTRIES_SKIPPED))
+        assertEquals(StoreIssue.Load(com.aurocopilot.domain.analytics.StoreProblem.ENTRIES_SKIPPED), c.problem.value)
         assertTrue(c.add(MaintenanceInput.Valid("Oil", 1_000.0, null, null)))
-        assertEquals("1 unreadable maintenance entry was skipped", c.problem.value)
+        assertEquals(StoreIssue.Load(com.aurocopilot.domain.analytics.StoreProblem.ENTRIES_SKIPPED), c.problem.value)
     }
 }

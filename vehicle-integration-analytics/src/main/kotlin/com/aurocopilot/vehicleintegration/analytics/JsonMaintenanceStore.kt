@@ -5,6 +5,7 @@ import com.aurocopilot.domain.analytics.MaintenanceLoadResult
 import com.aurocopilot.domain.analytics.MaintenanceLog
 import com.aurocopilot.domain.analytics.MaintenanceStore
 import com.aurocopilot.domain.analytics.ServiceRecord
+import com.aurocopilot.domain.analytics.StoreProblem
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -51,7 +52,7 @@ class JsonMaintenanceStore(private val file: Path) : MaintenanceStore {
             val version = root["formatVersion"]?.jsonPrimitive?.intOrNull
                 ?: return failed("maintenance file is missing its formatVersion marker")
             if (version != FORMAT_VERSION) {
-                return failed("maintenance format version $version is not supported (expected $FORMAT_VERSION) — the file was left untouched")
+                return failed("maintenance format version $version is not supported (expected $FORMAT_VERSION) — the file was left untouched", StoreProblem.UNSUPPORTED_VERSION)
             }
             var skipped = 0
             val items = root["items"]?.jsonArray.orEmpty().mapNotNull { e ->
@@ -63,6 +64,7 @@ class JsonMaintenanceStore(private val file: Path) : MaintenanceStore {
             MaintenanceLoadResult(
                 MaintenanceLog(items, history),
                 problem = if (skipped > 0) "$skipped unreadable maintenance entr${if (skipped == 1) "y was" else "ies were"} skipped" else null,
+                kind = if (skipped > 0) StoreProblem.ENTRIES_SKIPPED else null,
             )
         } catch (e: Exception) {
             failed("maintenance file could not be read: ${e.javaClass.simpleName}")
@@ -89,7 +91,7 @@ class JsonMaintenanceStore(private val file: Path) : MaintenanceStore {
         }
     }
 
-    private fun failed(problem: String) = MaintenanceLoadResult(MaintenanceLog(), problem)
+    private fun failed(problem: String, kind: StoreProblem = StoreProblem.UNREADABLE) = MaintenanceLoadResult(MaintenanceLog(), problem, kind)
 
     private fun encodeItem(i: MaintenanceItem): JsonObject = buildJsonObject {
         put("id", JsonPrimitive(i.id.toString()))

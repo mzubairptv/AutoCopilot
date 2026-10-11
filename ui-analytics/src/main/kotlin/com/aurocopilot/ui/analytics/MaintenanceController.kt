@@ -25,20 +25,20 @@ class MaintenanceController(
     private val idGenerator: () -> UUID = { UUID.randomUUID() },
 ) {
     private val _log: MutableStateFlow<MaintenanceLog>
-    private val _problem: MutableStateFlow<String?>
-    private val loadProblem: String?
+    private val _problem: MutableStateFlow<StoreIssue?>
+    private val loadProblem: StoreIssue?
 
     init {
         val loaded = store.load()
-        loadProblem = loaded.problem
+        loadProblem = loaded.kind?.let { StoreIssue.Load(it) }
         _log = MutableStateFlow(loaded.log)
-        _problem = MutableStateFlow(loaded.problem)
+        _problem = MutableStateFlow(loadProblem)
     }
 
     val log: StateFlow<MaintenanceLog> get() = _log
 
-    /** A load or save problem, stated on screen; null when the schedule is healthy. */
-    val problem: StateFlow<String?> get() = _problem
+    /** A load or save problem (closed, localised by the surface); null when the schedule is healthy. */
+    val problem: StateFlow<StoreIssue?> get() = _problem
 
     /** Adds an item last serviced today (and at [MaintenanceInput.Valid.lastServiceKm] when given). */
     fun add(input: MaintenanceInput.Valid): Boolean = commit(
@@ -66,7 +66,13 @@ class MaintenanceController(
         true
     } catch (e: Exception) {
         // Class name only — a message could carry a path (Phase 0.5 §22).
-        _problem.value = "the change could not be saved (${e.javaClass.simpleName})"
+        _problem.value = StoreIssue.SaveFailed(e.javaClass.simpleName)
         false
     }
+}
+
+/** A persistence problem, as a closed set the surfaces localise; [SaveFailed.cause] is a class name only. */
+sealed interface StoreIssue {
+    data class Load(val kind: com.aurocopilot.domain.analytics.StoreProblem) : StoreIssue
+    data class SaveFailed(val cause: String) : StoreIssue
 }

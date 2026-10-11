@@ -55,8 +55,27 @@ data class MaintenanceLog(
     val history: List<ServiceRecord> = emptyList(),
 )
 
-/** A load that may have recovered only part of the file; [problem] states what was lost. */
-data class MaintenanceLoadResult(val log: MaintenanceLog, val problem: String?)
+/**
+ * Why a saved file could not be (fully) read — a closed set the UI localises. The English [problem]
+ * strings on the load results stay as the diagnostic detail; only the kind reaches the screen.
+ */
+enum class StoreProblem {
+    /** The file could not be parsed at all, or broke the model's rules. */
+    UNREADABLE,
+
+    /** The file is from a format version this build does not read. */
+    UNSUPPORTED_VERSION,
+
+    /** Some entries were unreadable and skipped; the rest were recovered. */
+    ENTRIES_SKIPPED,
+}
+
+/** A load that may have recovered only part of the file; [problem] states what was lost (diagnostic). */
+data class MaintenanceLoadResult(
+    val log: MaintenanceLog,
+    val problem: String?,
+    val kind: StoreProblem? = problem?.let { StoreProblem.UNREADABLE },
+)
 
 /** Persistence port for the driver's maintenance schedule. */
 interface MaintenanceStore {

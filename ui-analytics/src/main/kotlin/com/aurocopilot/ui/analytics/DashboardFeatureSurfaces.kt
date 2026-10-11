@@ -40,6 +40,7 @@ import com.aurocopilot.ui.analytics.theme.AuroShape
 import com.aurocopilot.ui.analytics.theme.AuroSpacing
 import java.time.Instant
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 /**
  * Dashboard-features rung: the sensor detail view, the health report, the trip-computer totals and
@@ -93,11 +94,13 @@ internal fun SensorDetail(
     origin: VehicleDataOrigin?,
     now: Instant,
     onBack: () -> Unit,
+    pinAction: (@Composable () -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxWidth().testTag(SENSOR_DETAIL_TEST_TAG), verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
         OutlinedButton(onClick = onBack, modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget)) {
             Text(stringResource(R.string.analytics_detail_back))
         }
+        pinAction?.invoke()
         FeatureCard {
             Line(metricLabel(descriptor), strong = true)
             val success = (reading as? MetricValue.Success)?.takeIf { status.hasValue() }
@@ -198,6 +201,9 @@ fun MaintenanceSurface(
     val now = rememberTickingNow()
     val odometer = currentOdometerKm(readings, now)
     val statuses = log.items.map { maintenanceStatus(it, odometer, today()) }
+    // Store writes run off the main thread, one at a time (LocalStoreDispatcher).
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val io = LocalStoreDispatcher.current
 
     // Guardian F6: fail-closed by construction — an unmeasured mode is UNKNOWN (locks like DRIVING),
     // and the text-entry form appears only when the lock allows text input, not merely via the rail.
@@ -205,17 +211,33 @@ fun MaintenanceSurface(
     val formAllowed = com.aurocopilot.ui.drivingSurfaceLockFor(mode).textInput
 
     DrivingModeLayout(drivingMode = mode, modifier = modifier.testTag(MAINTENANCE_SURFACE_TEST_TAG)) {
-        problem?.let { Text(stringResource(R.string.analytics_service_problem, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge) }
+        problem?.let { issue ->
+            Text(
+                when (issue) {
+                    is StoreIssue.Load -> stringResource(R.string.analytics_service_problem, stringResource(storeProblemRes(issue.kind)))
+                    is StoreIssue.SaveFailed -> stringResource(R.string.analytics_service_save_failed, issue.cause)
+                },
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.testTag("service-problem"),
+            )
+        }
         Line(
             odometer?.let { stringResource(R.string.analytics_service_odometer, formatNumber(it, MetricDataType.FLOAT)) }
                 ?: stringResource(R.string.analytics_service_odometer_none),
             muted = true,
         )
         SectionScaffold(R.string.analytics_service_schedule, if (statuses.isEmpty()) stringResource(R.string.analytics_service_empty) else null) {
-            statuses.forEach { status -> MaintenanceRow(status, onDone = { controller.markServiced(status.item.id, odometer) }, onDelete = { controller.delete(status.item.id) }) }
+            statuses.forEach { status ->
+                MaintenanceRow(
+                    status,
+                    onDone = { scope.launch(io) { controller.markServiced(status.item.id, odometer) } },
+                    onDelete = { scope.launch(io) { controller.delete(status.item.id) } },
+                )
+            }
         }
         Line(stringResource(R.string.analytics_service_own_intervals), muted = true)
-        if (formAllowed) AddMaintenanceForm(onAdd = { controller.add(it) }) else Line(stringResource(R.string.analytics_service_form_locked), muted = true)
+        if (formAllowed) AddMaintenanceForm(onAdd = { input -> kotlinx.coroutines.withContext(io) { controller.add(input) } }) else Line(stringResource(R.string.analytics_service_form_locked), muted = true)
         SectionScaffold(R.string.analytics_service_history, if (log.history.isEmpty()) stringResource(R.string.analytics_service_history_empty) else null) {
             log.history.take(HISTORY_ROWS).forEach { record ->
                 Line(
@@ -271,7 +293,8 @@ private fun MaintenanceRow(status: MaintenanceStatus, onDone: () -> Unit, onDele
 }
 
 @Composable
-private fun AddMaintenanceForm(onAdd: (MaintenanceInput.Valid) -> Boolean) {
+private fun AddMaintenanceForm(onAdd: suspend (MaintenanceInput.Valid) -> Boolean) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf("") }
     var km by rememberSaveable { mutableStateOf("") }
     var months by rememberSaveable { mutableStateOf("") }
@@ -291,8 +314,11 @@ private fun AddMaintenanceForm(onAdd: (MaintenanceInput.Valid) -> Boolean) {
             onClick = {
                 when (val parsed = parseMaintenanceInput(name, km, months, lastKm)) {
                     is MaintenanceInput.Invalid -> error = parsed.error
-                    is MaintenanceInput.Valid -> if (onAdd(parsed)) {
-                        name = ""; km = ""; months = ""; lastKm = ""; error = null
+                    is MaintenanceInput.Valid -> scope.launch {
+                        // The save runs off-main; the form clears back on the main thread only on success.
+                        if (onAdd(parsed)) {
+                            name = ""; km = ""; months = ""; lastKm = ""; error = null
+                        }
                     }
                 }
             },

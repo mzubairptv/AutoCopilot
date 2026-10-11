@@ -162,6 +162,7 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     private var analyticsUiState by retained(ShellSession::analyticsUiState)
     private var maintenance by retained(ShellSession::maintenance)
+    private var pins by retained(ShellSession::pins)
 
     /** The analytics collectors' parent job; replaced (not stacked) on a graph rebind. */
     private var analyticsScopeJob by retained(ShellSession::analyticsScopeJob)
@@ -571,6 +572,7 @@ class AuroCopilotActivity : ComponentActivity() {
                         drivingMode = drivingMode,
                         analyticsUiState = analyticsUiState,
                         maintenance = maintenance,
+                        pins = pins,
                         systemControls = { SystemControls() },
                         copilot = { AuroCopilotScreen(
                         state = screenState,
@@ -738,7 +740,18 @@ class AuroCopilotActivity : ComponentActivity() {
         )
         analyticsUiState?.updateDrivingMode(drivingMode)
         // Dashboard-features rung: the schedule loads from the graph's store (user data only).
-        maintenance = g.maintenanceStore?.let { com.aurocopilot.ui.analytics.MaintenanceController(it) }
+        // The driver's stores load OFF the main thread (file I/O), inside the analytics scope so a
+        // rebind cancels a load still in flight; the surfaces state "not available" until they land.
+        val maintenanceStore = g.maintenanceStore
+        val pinsStore = g.dashboardPreferencesStore
+        CoroutineScope(uiScope.coroutineContext + job).launch {
+            val (loadedMaintenance, loadedPins) = withContext(com.aurocopilot.ui.analytics.StoreDispatcher) {
+                maintenanceStore?.let { com.aurocopilot.ui.analytics.MaintenanceController(it) } to
+                    pinsStore?.let { com.aurocopilot.ui.analytics.PinnedSignalsController(it) }
+            }
+            maintenance = loadedMaintenance
+            pins = loadedPins
+        }
         g.startAnalytics()
     }
 
@@ -1243,6 +1256,7 @@ class AuroCopilotActivity : ComponentActivity() {
                 analyticsTripHistoryFile = tripFile,
                 dataOrigin = VEHICLE_SOURCE,
                 maintenanceFile = java.nio.file.Path.of(app.filesDir.absolutePath, "maintenance.json"),
+                dashboardPreferencesFile = java.nio.file.Path.of(app.filesDir.absolutePath, "dashboard_pins.json"),
             )
             var memoryError: UiMemoryError? = null
             val graph = try {

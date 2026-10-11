@@ -133,6 +133,7 @@ internal fun CockpitScreen(
     analyticsUiState: AnalyticsUiState?,
     needsAttention: Boolean,
     maintenance: com.aurocopilot.ui.analytics.MaintenanceController? = null,
+    pins: com.aurocopilot.ui.analytics.PinnedSignalsController? = null,
     copilot: @Composable () -> Unit,
     systemControls: @Composable () -> Unit,
 ) {
@@ -162,7 +163,7 @@ internal fun CockpitScreen(
                 ShellDestination.COPILOT -> copilot()
                 ShellDestination.LIVE, ShellDestination.DIAGNOSTICS, ShellDestination.TRIPS -> Column(Modifier.fillMaxSize()) {
                     FrameHeader(drivingMode, systemStatus.dataOrigin)
-                    VehicleSurface(shown, analyticsUiState, systemStatus.vehicle, maintenance)
+                    VehicleSurface(shown, analyticsUiState, systemStatus.vehicle, maintenance, pins)
                 }
                 ShellDestination.SERVICE -> Column(Modifier.fillMaxSize()) {
                     FrameHeader(drivingMode, systemStatus.dataOrigin)
@@ -203,13 +204,14 @@ private fun VehicleSurface(
     analyticsUiState: AnalyticsUiState?,
     link: VehicleLink,
     maintenance: com.aurocopilot.ui.analytics.MaintenanceController?,
+    pins: com.aurocopilot.ui.analytics.PinnedSignalsController?,
 ) {
     if (analyticsUiState != null) {
         // Full height: each surface scrolls internally (DrivingModeLayout) and gates its own
         // content while driving.
         val modifier = Modifier.fillMaxSize().padding(24.dp)
         when (destination) {
-            ShellDestination.LIVE -> LiveSurface(analyticsUiState, modifier)
+            ShellDestination.LIVE -> LiveSurface(analyticsUiState, modifier, pins)
             ShellDestination.DIAGNOSTICS -> DiagnosticsSurface(analyticsUiState, modifier, maintenance)
             ShellDestination.TRIPS -> TripsSurface(analyticsUiState, modifier)
             ShellDestination.COPILOT, ShellDestination.SERVICE, ShellDestination.SYSTEM -> error("not a vehicle surface: $destination")

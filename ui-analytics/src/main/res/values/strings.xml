@@ -224,4 +224,34 @@
     <string name="analytics_service_error_km">Enter the distance interval as a positive number of km.</string>
     <string name="analytics_service_error_months">Enter the time interval as a whole number of months (1 to 120).</string>
     <string name="analytics_service_error_last_km">Enter the odometer as a number of km, or leave it empty.</string>
+    <!-- ============================================================ favourites and trip trends -->
+    <string name="analytics_pinned">Pinned signals</string>
+    <string name="analytics_pinned_absent">Pinned but not available to this app: %1$d</string>
+    <string name="analytics_pin">Pin to the top of Live</string>
+    <string name="analytics_unpin">Unpin</string>
+    <string name="analytics_pin_too_many">Pinned signals are full (maximum: %1$d). Unpin one first.</string>
+    <string name="analytics_pin_save_failed">The pin could not be saved (%1$s).</string>
+    <string name="analytics_pin_load_problem">Pinned signals could not be loaded: %1$s</string>
+    <string name="analytics_trend_header">Trip trends</string>
+    <string name="analytics_trend_score">Score</string>
+    <string name="analytics_trend_distance">Distance</string>
+    <string name="analytics_trend_fuel">Fuel use</string>
+    <string name="analytics_trend_energy">Energy use</string>
+    <string name="analytics_trend_no_trips">No completed trips recorded yet.</string>
+    <string name="analytics_trend_axis">Oldest trip on the left, newest on the right. A grey mark at the baseline means the trip has no value; a coloured line at the baseline means zero.</string>
+    <string name="analytics_trend_no_value">no value</string>
+    <string name="analytics_trend_a11y">%1$s per trip, oldest first: %2$s</string>
+    <string name="analytics_trend_range">Lowest %1$s · highest %2$s · latest %3$s</string>
+    <string name="analytics_trend_coverage">Trips with this figure: %1$d of %2$d</string>
+    <string name="analytics_trip_detail_back">Back to trips</string>
+    <string name="analytics_trip_detail_title">Trip details</string>
+    <string name="analytics_trip_detail_started">Started %1$s</string>
+    <!-- ============================================================ store problems and trend units -->
+    <string name="analytics_unit_km">km</string>
+    <string name="analytics_unit_l_per_100km">L/100km</string>
+    <string name="analytics_unit_wh_per_km">Wh/km</string>
+    <string name="analytics_store_unreadable">the saved file could not be read; it is kept as a backup when you next save</string>
+    <string name="analytics_store_unsupported_version">the saved file is from a different app version and was not read</string>
+    <string name="analytics_store_entries_skipped">some saved entries could not be read and were skipped</string>
+    <string name="analytics_service_save_failed">The change could not be saved (%1$s).</string>
 </resources>

@@ -48,4 +48,14 @@ class MaintenanceWiringTest {
         assertEquals(1, written.size)
         assertTrue(written.single().contains("simulated"), "$written")
     }
+
+    @Test
+    fun `the pinned-signals store is wired only when a file is named, and round-trips through the graph`() {
+        assertNull(AuroCopilotGraph(modelScript = DemoSlmScripts.standard()).dashboardPreferencesStore)
+        val pinsFile = dir.resolve("dashboard_pins.json")
+        val g = AuroCopilotGraph(modelScript = DemoSlmScripts.standard(), dashboardPreferencesFile = pinsFile)
+        assertNotNull(g.dashboardPreferencesStore).save(com.aurocopilot.domain.analytics.DashboardPreferences(listOf("COOLANT_TEMP")))
+        assertEquals(listOf("COOLANT_TEMP"), AuroCopilotGraph(modelScript = DemoSlmScripts.standard(), dashboardPreferencesFile = pinsFile)
+            .dashboardPreferencesStore!!.load().preferences.pinnedMetricIds)
+    }
 }

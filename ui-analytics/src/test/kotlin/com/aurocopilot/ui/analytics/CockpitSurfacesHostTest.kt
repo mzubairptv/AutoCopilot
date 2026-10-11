@@ -15,6 +15,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import com.aurocopilot.domain.analytics.DashboardPreferences
+import com.aurocopilot.domain.analytics.DashboardPreferencesLoadResult
+import com.aurocopilot.domain.analytics.DashboardPreferencesStore
 import com.aurocopilot.domain.analytics.MaintenanceItem
 import com.aurocopilot.domain.analytics.MaintenanceLoadResult
 import com.aurocopilot.domain.analytics.MaintenanceLog
@@ -103,7 +106,10 @@ class CockpitSurfacesHostTest {
                     error = AuroColors.Error,
                 ),
             ) {
-                Box(Modifier.fillMaxSize().background(AuroColors.Background)) { surface(state) }
+                // Store writes run inline here so the assertions see them; production uses StoreDispatcher.
+                androidx.compose.runtime.CompositionLocalProvider(LocalStoreDispatcher provides kotlinx.coroutines.Dispatchers.Unconfined) {
+                    Box(Modifier.fillMaxSize().background(AuroColors.Background)) { surface(state) }
+                }
             }
         }
         compose.waitForIdle()
@@ -247,6 +253,128 @@ class CockpitSurfacesHostTest {
         compose.onNodeWithTag(TRIP_TOTALS_TEST_TAG).performScrollTo()
         capture("cockpit_trips_computer")
     }
+    @Test
+    fun `a pins load problem is stated on Live itself, not only inside a detail`() {
+        val broken = object : DashboardPreferencesStore {
+            override fun load() = DashboardPreferencesLoadResult(DashboardPreferences(), "pinned-signals file has no pinned list")
+            override fun save(preferences: DashboardPreferences) = Unit
+        }
+        render(FakeAnalyticsUiState(listOf(speed), mapOf(speed.id to n(10.0)), VehicleDataOrigin.PLATFORM)) {
+            LiveSurface(it, pins = PinnedSignalsController(broken))
+        }
+        compose.onNodeWithTag("pin-load-problem").assertExists()
+    }
+
+    @Test
+    fun `the trend chart tells a real zero apart from no value, in words`() {
+        val trips = listOf(recordedTrip(1, 0.0, 80.0), recordedTrip(5, null, 70.0), recordedTrip(26, 5.5, 60.0))
+        render(FakeAnalyticsUiState(listOf(speed), emptyMap(), VehicleDataOrigin.PLATFORM, trips = trips)) { TripsSurface(it) }
+        compose.onNodeWithTag("trend-distance").performScrollTo().performClick()
+        compose.waitForIdle()
+        val app = RuntimeEnvironment.getApplication()
+        val expected = app.getString(
+            R.string.analytics_trend_a11y,
+            app.getString(R.string.analytics_trend_distance),
+            listOf("5.5 km", app.getString(R.string.analytics_trend_no_value), "0 km").joinToString(app.getString(R.string.analytics_list_separator)),
+        )
+        compose.onNode(androidx.compose.ui.test.hasContentDescription(expected)).assertExists()
+    }
+
+    // ------------------------------------------------------------------ favourites and trip trends
+
+    private class MemoryPins(var saved: DashboardPreferences) : DashboardPreferencesStore {
+        override fun load() = DashboardPreferencesLoadResult(saved, null)
+        override fun save(preferences: DashboardPreferences) { saved = preferences }
+    }
+
+    @Test
+    fun `pinned signals come first, an absent pin is counted, and the detail view pins and unpins`() {
+        val store = MemoryPins(DashboardPreferences(listOf(coolant.id, MetricIds.ODOMETER)))
+        val pins = PinnedSignalsController(store)
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(speed, coolant, fuel, cabin),
+            readings = mapOf(speed.id to n(13.9), coolant.id to n(88.0), fuel.id to n(41.0), cabin.id to n(21.5)),
+            origin = VehicleDataOrigin.PLATFORM,
+        )
+        render(state) { LiveSurface(it, pins = pins) }
+
+        compose.onNodeWithTag(PINNED_SECTION_TEST_TAG).assertExists()
+        // ODOMETER is pinned but this car does not offer it: counted, not drawn.
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_pinned_absent, 1)).assertExists()
+        capture("cockpit_live_pinned")
+
+        // Open cabin temperature from the all-signals grid and pin it from its detail.
+        compose.onAllNodesWithTag(metricTileTestTag(cabin.id)).fetchSemanticsNodes().let { check(it.size == 1) { "cabin is not pinned yet" } }
+        compose.onNodeWithTag(metricTileTestTag(cabin.id)).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(str(R.string.analytics_pin)).performClick()
+        compose.waitForIdle()
+        check(store.saved.pinnedMetricIds == listOf(coolant.id, MetricIds.ODOMETER, cabin.id)) { store.saved.pinnedMetricIds.toString() }
+        compose.onNodeWithText(str(R.string.analytics_unpin)).assertExists()
+        compose.onNodeWithText(str(R.string.analytics_unpin)).performClick()
+        compose.waitForIdle()
+        check(store.saved.pinnedMetricIds == listOf(coolant.id, MetricIds.ODOMETER))
+    }
+
+    @Test
+    fun `pins never change the driving glance`() {
+        val pins = PinnedSignalsController(MemoryPins(DashboardPreferences(listOf(cabin.id))))
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(speed, fuel, coolant, cabin),
+            readings = mapOf(speed.id to n(16.7), fuel.id to n(40.0), coolant.id to n(90.0), cabin.id to n(21.0)),
+            origin = VehicleDataOrigin.PLATFORM, mode = UxMode.DRIVING,
+        )
+        render(state) { LiveSurface(it, pins = pins) }
+        compose.onAllNodesWithTag(PINNED_SECTION_TEST_TAG).assertCountEquals(0)
+        compose.onAllNodesWithTag(metricTileTestTag(cabin.id)).assertCountEquals(0)
+    }
+
+    private fun recordedTrip(hoursAgo: Long, km: Double?, score: Double?) = TripSummary(
+        tripId = UUID.nameUUIDFromBytes("rt-$hoursAgo".toByteArray()), vehicleScope = "default_vehicle",
+        startTime = now.minusSeconds(hoursAgo * 3600), endTime = now.minusSeconds(hoursAgo * 3600 - 900),
+        distanceKm = km, durationSeconds = 900, avgSpeedKph = 31.0, maxSpeedKph = 58.0, idleSeconds = 60,
+        hardAccelerationEvents = 0, hardBrakingEvents = 1,
+        drivingScore = score?.let { DrivingScore(overall = it, components = emptyList(), coverage = 1.0, unavailableReason = null) },
+    )
+
+    @Test
+    fun `a recent trip opens its detail and back returns to the list`() {
+        val trips = listOf(recordedTrip(1, 7.2, 84.0), recordedTrip(5, 3.9, 71.0), recordedTrip(26, 15.4, null))
+        render(FakeAnalyticsUiState(listOf(speed), emptyMap(), VehicleDataOrigin.PLATFORM, trips = trips)) { TripsSurface(it) }
+
+        compose.onNodeWithTag("trip-row-${trips[1].tripId}").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(TRIP_DETAIL_TEST_TAG).assertExists()
+        compose.onNodeWithText(str(R.string.analytics_trip_detail_back)).assertExists()
+        compose.onAllNodesWithText(str(R.string.analytics_recent_trips)).assertCountEquals(0)
+        // An older trip is never titled "Latest trip".
+        compose.onAllNodesWithText(str(R.string.analytics_trip_latest)).assertCountEquals(0)
+        compose.onNodeWithText(str(R.string.analytics_trip_detail_title)).assertExists()
+        capture("cockpit_trip_detail")
+
+        compose.onNodeWithText(str(R.string.analytics_trip_detail_back)).performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(TRIP_DETAIL_TEST_TAG).assertCountEquals(0)
+        compose.onNodeWithText(str(R.string.analytics_recent_trips)).assertExists()
+    }
+
+    @Test
+    fun `the trend chart states its coverage, switches metric, and offers no efficiency chart without fuel data`() {
+        val trips = listOf(recordedTrip(1, 7.2, 84.0), recordedTrip(5, 3.9, null), recordedTrip(26, 15.4, 62.0), recordedTrip(50, 2.1, 90.0))
+        render(FakeAnalyticsUiState(listOf(speed), emptyMap(), VehicleDataOrigin.PLATFORM, trips = trips)) { TripsSurface(it) }
+
+        compose.onNodeWithTag(TRIP_TREND_TEST_TAG).performScrollTo()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_trend_coverage, 3, 4)).assertExists()
+        compose.onAllNodesWithTag("trend-fuel_efficiency").assertCountEquals(0)
+        compose.onAllNodesWithTag("trend-energy_efficiency").assertCountEquals(0)
+        capture("cockpit_trip_trends_score")
+
+        compose.onNodeWithTag("trend-distance").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_trend_coverage, 4, 4)).assertExists()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_trend_range, "2.1 km", "15.4 km", "7.2 km")).assertExists()
+    }
+
     // ------------------------------------------------------------------ dashboard features
 
     @Test
@@ -410,4 +538,5 @@ private class FakeAnalyticsUiState(
     override val dataOrigin: VehicleDataOrigin? = origin
     override val diagnostics: StateFlow<DiagnosticsReading?> = MutableStateFlow(diagnostics)
     override fun updateDrivingMode(mode: UxMode) { _mode.value = mode }
+
 }

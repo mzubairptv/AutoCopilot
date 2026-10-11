@@ -47,6 +47,7 @@ class JsonMaintenanceStoreTest {
         Files.writeString(file, """{"formatVersion": 9, "items": []}""")
         val loaded = JsonMaintenanceStore(file).load()
         assertTrue(assertNotNull(loaded.problem).contains("version 9"))
+        assertEquals(com.aurocopilot.domain.analytics.StoreProblem.UNSUPPORTED_VERSION, loaded.kind)
         assertEquals(MaintenanceLog(), loaded.log)
         assertEquals("""{"formatVersion": 9, "items": []}""", Files.readString(file))
     }
@@ -89,5 +90,6 @@ class JsonMaintenanceStoreTest {
         val loaded = JsonMaintenanceStore(file).load()
         assertEquals(listOf("Oil change"), loaded.log.items.map { it.name })
         assertTrue(assertNotNull(loaded.problem).contains("1 unreadable"))
+        assertEquals(com.aurocopilot.domain.analytics.StoreProblem.ENTRIES_SKIPPED, loaded.kind)
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -49,7 +50,7 @@ import kotlinx.coroutines.delay
  * glance tiles: no gauges and no charts ([liveShowsFullView]).
  */
 @Composable
-fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
+fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier, pins: PinnedSignalsController? = null) {
     val readings by uiState.latestReadings.collectAsState()
     val series by uiState.series.collectAsState()
     val drivingMode by uiState.drivingMode.collectAsState()
@@ -83,8 +84,43 @@ fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
                 origin = uiState.dataOrigin,
                 now = now,
                 onBack = { selectedId = null },
+                pinAction = pins?.let { p -> { PinToggle(p, selected.id) } },
             )
             return@DrivingModeLayout
+        }
+
+        // Favourites rung: the driver's pinned signals first (parked view only; the driving glance
+        // above stays the fixed safety set). A pin of a signal this car does not offer shows nothing
+        // but is counted, so it never silently disappears.
+        if (pins != null) {
+            val pinProblem = pins.problem.collectAsState().value
+            if (pinProblem is PinProblem.Load) {
+                Text(
+                    stringResource(R.string.analytics_pin_load_problem, stringResource(storeProblemRes(pinProblem.kind))),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.testTag("pin-load-problem"),
+                )
+            }
+            val pinnedIds = pins.pins.collectAsState().value.pinnedMetricIds
+            if (pinnedIds.isNotEmpty()) {
+                val pinned = pinnedIds.mapNotNull { id -> descriptors.firstOrNull { it.id == id } }
+                SectionScaffold(R.string.analytics_pinned, null, Modifier.testTag(PINNED_SECTION_TEST_TAG)) {
+                    if (pinned.isNotEmpty()) {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            TileGrid(pinned, readings, status, columns = if (maxWidth >= WIDE_LAYOUT) 3 else 2, onOpen = { selectedId = it })
+                        }
+                    }
+                    val absent = pinnedIds.size - pinned.size
+                    if (absent > 0) {
+                        Text(
+                            stringResource(R.string.analytics_pinned_absent, absent),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
 
         val gauges = gaugeMetrics(descriptors)
@@ -301,32 +337,42 @@ fun TripsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
     val latestScore by uiState.latestScore.collectAsState()
     val drivingMode by uiState.drivingMode.collectAsState()
     val trip = currentTrip ?: recentTrips.firstOrNull()
+    // Trip-trends rung: the recorded trip the driver opened (by id, so it survives recreation).
+    var openedTripId by rememberSaveable { mutableStateOf<String?>(null) }
 
     DrivingModeLayout(drivingMode = drivingMode, modifier = modifier.testTag(TRIPS_SURFACE_TEST_TAG)) {
+        val opened = recentTrips.firstOrNull { it.tripId.toString() == openedTripId }
+        if (opened != null) {
+            TripDetail(opened, onBack = { openedTripId = null })
+            return@DrivingModeLayout
+        }
         SectionScaffold(R.string.analytics_trip_summary, if (trip == null) stringResource(R.string.analytics_trip_none) else null) {
             trip?.let { TripSummaryCard(trip = it, isInProgress = it.isInProgress) }
         }
         val older = recentTrips.filter { it.tripId != trip?.tripId }.take(RECENT_TRIP_ROWS)
         SectionScaffold(R.string.analytics_recent_trips, if (older.isEmpty()) stringResource(R.string.analytics_trips_none) else null) {
-            older.forEach { RecentTripRow(it) }
+            older.forEach { t -> RecentTripRow(t, onOpen = { openedTripId = t.tripId.toString() }) }
         }
         // Dashboard-features rung: trip-computer totals over the recorded trips (the open trip excluded).
         AnalyticsSectionHeader(R.string.analytics_totals_header)
         TripTotalsCard(tripTotals(recentTrips))
+        AnalyticsSectionHeader(R.string.analytics_trend_header)
+        TripTrendCard(recentTrips)
         AnalyticsSectionHeader(R.string.analytics_insights)
         DrivingInsightsCard(latestScore)
     }
 }
 
 @Composable
-private fun RecentTripRow(trip: TripSummary) {
+private fun RecentTripRow(trip: TripSummary, onOpen: () -> Unit) {
     val distance = trip.distanceKm?.let { stringResource(R.string.analytics_distance_km, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH
     val duration = trip.durationSeconds?.let { durationText(it) } ?: DASH
     val score = trip.drivingScore?.overall?.let {
         stringResource(R.string.analytics_trip_score_line, formatNumber(it, MetricDataType.INT), stringResource(scoreBandLabelRes(scoreBand(it))))
     }
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth().heightIn(min = AuroShape.MinTouchTarget).testTag("trip-row-${trip.tripId}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = RoundedCornerShape(AuroShape.CardRadius),
     ) {

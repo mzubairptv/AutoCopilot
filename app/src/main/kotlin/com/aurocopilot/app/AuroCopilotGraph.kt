@@ -414,6 +414,8 @@ class AuroCopilotGraph(
      * entries never mix with a real car's log.
      */
     maintenanceFile: java.nio.file.Path? = null,
+    /** Dashboard-favourites rung: where the driver's pinned signals persist (null = none). */
+    dashboardPreferencesFile: java.nio.file.Path? = null,
 ) {
 
     init {
@@ -444,6 +446,13 @@ class AuroCopilotGraph(
             if (dataOrigin == VehicleDataOrigin.SIMULATED) simulatedSibling(path) else path,
         )
     }
+
+    /**
+     * Dashboard-favourites rung: the driver's pinned signals — a presentation preference, not vehicle
+     * data, so one file serves every origin (a pin of a signal this car lacks simply shows nothing).
+     */
+    val dashboardPreferencesStore: com.aurocopilot.domain.analytics.DashboardPreferencesStore? =
+        dashboardPreferencesFile?.let { com.aurocopilot.vehicleintegration.analytics.JsonDashboardPreferencesStore(it) }
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
     val auditLog = InMemoryBoundedAuditLog(capacity = 256)

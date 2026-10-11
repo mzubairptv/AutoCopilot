@@ -68,6 +68,9 @@ internal class ShellSession : ViewModel() {
 
     /** Dashboard-features rung: the driver's maintenance schedule (null when the graph has no store). */
     var maintenance: com.aurocopilot.ui.analytics.MaintenanceController? by mutableStateOf(null)
+
+    /** Favourites rung: the driver's pinned signals (null when the graph has no store). */
+    var pins: com.aurocopilot.ui.analytics.PinnedSignalsController? by mutableStateOf(null)
     var analyticsScopeJob: Job? = null
     var simulatorJob: Job? = null
 

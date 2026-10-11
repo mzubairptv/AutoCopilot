@@ -30,6 +30,8 @@ fun TripSummaryCard(
     trip: TripSummary,
     isInProgress: Boolean,
     modifier: Modifier = Modifier,
+    /** Trip-detail rung: overrides the "Latest trip" title when the card shows an older trip. */
+    titleOverride: String? = null,
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -43,7 +45,7 @@ fun TripSummaryCard(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = stringResource(
+                text = titleOverride ?: stringResource(
                     if (isInProgress) R.string.analytics_trip_in_progress else R.string.analytics_trip_latest,
                 ),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),

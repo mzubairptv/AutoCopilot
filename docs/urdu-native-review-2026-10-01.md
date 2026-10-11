@@ -327,3 +327,32 @@ and are **outside that sign-off** until marked here.
 | `shell_service_unavailable` | The service schedule is not available in this session. | اس سیشن میں سروس شیڈول دستیاب نہیں۔ | |
 | `analytics_report_service_due` | A service of yours is overdue | آپ کی ایک سروس میں تاخیر ہو گئی ہے | |
 | `analytics_service_form_locked` | Adding service items is available while parked. | سروس آئٹمز گاڑی کھڑی ہونے پر شامل کیے جا سکتے ہیں۔ | |
+| _Favourites and trip trends (2026-10-11), `ui-analytics/values-ur`:_ | | | |
+| `analytics_pinned` | Pinned signals | پن کیے گئے سگنلز | |
+| `analytics_pinned_absent` | Pinned but not available to this app: %1$d | پن کیے گئے مگر اس ایپ کو دستیاب نہیں: %1$d | |
+| `analytics_pin` | Pin to the top of Live | براہِ راست اسکرین کے اوپر پن کریں | |
+| `analytics_unpin` | Unpin | پن ہٹائیں | |
+| `analytics_pin_too_many` | Pinned signals are full (maximum: %1$d). Unpin one first. | پن کیے گئے سگنلز مکمل ہیں (زیادہ سے زیادہ: %1$d)۔ پہلے ایک کا پن ہٹائیں۔ | |
+| `analytics_pin_save_failed` | The pin could not be saved (%1$s). | پن محفوظ نہیں ہو سکا (%1$s)۔ | |
+| `analytics_pin_load_problem` | Pinned signals could not be loaded: %1$s | پن کیے گئے سگنلز لوڈ نہیں ہو سکے: %1$s | |
+| `analytics_trend_header` | Trip trends | سفر کے رجحانات | |
+| `analytics_trend_score` | Score | اسکور | |
+| `analytics_trend_distance` | Distance | فاصلہ | |
+| `analytics_trend_fuel` | Fuel use | ایندھن کا استعمال | |
+| `analytics_trend_energy` | Energy use | توانائی کا استعمال | |
+| `analytics_trend_no_trips` | No completed trips recorded yet. | ابھی کوئی مکمل سفر ریکارڈ نہیں ہوا۔ | |
+| `analytics_trend_axis` | Oldest trip on the left, newest on the right. A grey mark at the baseline means the trip has no value; a coloured line at the baseline means zero. | سب سے پرانا سفر بائیں طرف، تازہ ترین دائیں طرف۔ بنیادی لکیر پر سرمئی نشان کا مطلب ہے کہ اس سفر کی کوئی قدر نہیں؛ رنگین لکیر کا مطلب صفر ہے۔ | |
+| `analytics_trend_range` | Lowest %1$s · highest %2$s · latest %3$s | کم ترین %1$s · زیادہ ترین %2$s · تازہ ترین %3$s | |
+| `analytics_trend_coverage` | Trips with this figure: %1$d of %2$d | اس اعداد والے سفر: %2$d میں سے %1$d | |
+| `analytics_trip_detail_back` | Back to trips | سفروں پر واپس | |
+| `analytics_trip_detail_started` | Started %1$s | شروع %1$s | |
+| `analytics_trip_detail_title` | Trip details | سفر کی تفصیلات | |
+| `analytics_trend_no_value` | no value | کوئی قدر نہیں | |
+| `analytics_trend_a11y` | %1$s per trip, oldest first: %2$s | ہر سفر کا %1$s، پرانے سے نئے: %2$s | |
+| `analytics_unit_km` | km | کلومیٹر | |
+| `analytics_unit_l_per_100km` | L/100km | لیٹر/100 کلومیٹر | |
+| `analytics_unit_wh_per_km` | Wh/km | واٹ آور/کلومیٹر | |
+| `analytics_store_unreadable` | the saved file could not be read; it is kept as a backup when you next save | محفوظ فائل پڑھی نہیں جا سکی؛ اگلی بار محفوظ کرنے پر اسے بیک اپ کے طور پر رکھا جائے گا | |
+| `analytics_store_unsupported_version` | the saved file is from a different app version and was not read | محفوظ فائل ایپ کے کسی دوسرے ورژن کی ہے اور پڑھی نہیں گئی | |
+| `analytics_store_entries_skipped` | some saved entries could not be read and were skipped | کچھ محفوظ اندراجات پڑھے نہیں جا سکے اور چھوڑ دیے گئے | |
+| `analytics_service_save_failed` | The change could not be saved (%1$s). | تبدیلی محفوظ نہیں ہو سکی (%1$s)۔ | |
