@@ -67,6 +67,13 @@ fun buildVehicleHealth(
     latestScore: DrivingScore?,
     tripHistoryProblem: String?,
     now: Instant,
+    /**
+     * Host-render finding (2026-10-11): whether the binding's diagnostics source actually reported
+     * codes. Defaults to false (no source — the platform case and the dashboard's); the Diagnostics
+     * surface passes what its source said, so a simulated build listing demo codes never also says
+     * "no diagnostic-code source".
+     */
+    diagnosticSourceAvailable: Boolean = false,
 ): VehicleHealthModel {
     var fresh = 0
     var stale = 0
@@ -145,6 +152,6 @@ fun buildVehicleHealth(
         staleCount = stale,
         noDataCount = noData,
         tripHistoryProblem = tripHistoryProblem,
-        diagnosticSourceAvailable = false,
+        diagnosticSourceAvailable = diagnosticSourceAvailable,
     )
 }

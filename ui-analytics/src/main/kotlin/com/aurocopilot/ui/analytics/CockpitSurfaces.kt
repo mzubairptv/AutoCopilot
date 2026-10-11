@@ -149,8 +149,11 @@ fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier)
     val drivingMode by uiState.drivingMode.collectAsState()
     val descriptors = uiState.availableMetrics
     val now = rememberTickingNow()
-    val health = remember(descriptors, readings, latestScore, tripHistoryProblem, now) {
-        buildVehicleHealth(descriptors, readings, latestScore, tripHistoryProblem, now)
+    val health = remember(descriptors, readings, latestScore, tripHistoryProblem, now, diagnostics) {
+        buildVehicleHealth(
+            descriptors, readings, latestScore, tripHistoryProblem, now,
+            diagnosticSourceAvailable = diagnostics is DiagnosticsReading.Codes,
+        )
     }
 
     DrivingModeLayout(drivingMode = drivingMode, modifier = modifier.testTag(DIAGNOSTICS_SURFACE_TEST_TAG)) {

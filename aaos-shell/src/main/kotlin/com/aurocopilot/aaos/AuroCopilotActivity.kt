@@ -1176,9 +1176,7 @@ class AuroCopilotActivity : ComponentActivity() {
             val directory = app.filesDir.resolve(MEMORY_DIRECTORY_NAME).toPath()
             // Plan Phase 5 (J-2): a SIMULATED build binds the deterministic drive simulator and
             // DECLARES that origin to the graph; a PLATFORM build binds CarService.
-            val simulator = if (VEHICLE_SOURCE == VehicleDataOrigin.SIMULATED) {
-                ScriptedDriveVehicleAdapter(scenario = com.aurocopilot.vehicleintegration.DriveScenario.valueOf(BuildConfig.SIM_SCENARIO))
-            } else null
+            val simulator = simulatorFor(VEHICLE_SOURCE, BuildConfig.SIM_SCENARIO)
             val adapter = simulator ?: aaosVehicleAdapterFromContext(app, PlatformShellPermissionState(app))
             // A3: wait out the cold-boot window BEFORE the first construction attempt — bounded,
             // and on a background thread now, so the sleep blocks nothing the driver sees.
@@ -1425,3 +1423,13 @@ private class PlatformShellPermissionState(private val context: android.content.
 
     override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = null
 }
+
+/**
+ * The build's simulator, or null for a PLATFORM build. A PLATFORM build never constructs the
+ * simulator, whatever scenario it names — so a scenario can never stand in for real vehicle data
+ * (release forces PLATFORM in build.gradle.kts). Pure, so the JVM tests pin it.
+ */
+internal fun simulatorFor(source: VehicleDataOrigin, scenarioName: String): ScriptedDriveVehicleAdapter? =
+    if (source == VehicleDataOrigin.SIMULATED) {
+        ScriptedDriveVehicleAdapter(scenario = com.aurocopilot.vehicleintegration.DriveScenario.valueOf(scenarioName))
+    } else null

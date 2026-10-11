@@ -27,6 +27,18 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        // Host-side UI validation: Robolectric needs the merged resources to resolve strings and
+        // the test-manifest activity. Renders land in build/outputs/roborazzi (never committed
+        // over); `-Paaos.renders=false` skips writing images while still running the assertions.
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty("roborazzi.test.record", (findProperty("aaos.renders") ?: "true").toString())
+            it.systemProperty("roborazzi.outputDir", layout.buildDirectory.dir("outputs/roborazzi").get().asFile.path)
+            it.maxHeapSize = "1g"
+        }
+    }
 }
 
 dependencies {
@@ -48,4 +60,12 @@ dependencies {
     // JUnit4 binding the way a kotlin-jvm module does (same note as :aaos-shell) —
     // `kotlin.test.Test` lives in kotlin-test-junit, declared explicitly here.
     testImplementation(libs.kotlin.test.junit)
+
+    // Host-side UI validation (no emulator): Compose under Robolectric + Roborazzi captures.
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.compose.ui.test.manifest)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
 }

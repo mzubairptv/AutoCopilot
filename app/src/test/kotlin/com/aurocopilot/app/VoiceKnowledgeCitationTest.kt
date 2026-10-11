@@ -62,4 +62,17 @@ class VoiceKnowledgeCitationTest {
         session.interaction(listOf(silenceChunk(), textChunk("what is the hvac state")))
         assertTrue(session.lastKnowledgeSources.isEmpty(), "a stale citation would attach to the wrong answer")
     }
+
+    @Test
+    fun `a press that produced no reply carries no sources, even right after a cited spoken answer`() = runBlocking {
+        val g = graph()
+        g.voiceSession.interaction(listOf(silenceChunk(), textChunk("how is idle time calculated")))
+        assertTrue(g.voiceSession.lastKnowledgeSources.isNotEmpty(), "precondition: the session holds a citation")
+
+        // This graph binds no microphone, so the press fails without a reply — through the REAL
+        // factory and session. The earlier citation must not ride along onto it.
+        val outcome = g.pushToTalkController().beginPushToTalk()
+        kotlin.test.assertNull(outcome.reply)
+        assertTrue(outcome.sources.isEmpty(), "a stale citation leaked onto a press with no reply: ${outcome.sources}")
+    }
 }
