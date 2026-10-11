@@ -1,8 +1,9 @@
 # Model Selection Scorecard (Sprint 9 framework)
 
-- **Status:** FRAMEWORK — no model is selected. One SLM row is **MEASURED** (the bound base
-  model), across two preamble iterations (ADR-032) and, since ADR-034, on a widened refusal family
-  with refusal *scored* rather than merely observed; that is candidate evidence, not a verdict.
+- **Status:** FRAMEWORK — no model is selected. Four SLM rows are **MEASURED** (the bound base
+  model, `LFM2.5-1.2B-Instruct`, `Qwen2.5-1.5B-Instruct`, `LFM2.5-350M`) on a versioned 20-row set
+  with refusal *scored* rather than merely observed, across two preamble iterations and two grammar
+  iterations (ADR-032/ADR-033); that is candidate evidence, not a verdict.
 - **Introduced by:** Sprint 9 execution (roadmap §27; Phase 0.6 §28 `OPEN — MODEL BENCHMARK`; rule §30.7 "never select a production model without benchmarking").
 - **Environment reality:** the SLM family now has a live binding (Sprint 15, ADR-028) on
   environment C (host research). The other families' rows still require engine bindings that do
@@ -25,7 +26,7 @@
 
 | Family | Candidates on record | Engine-independent evidence today | Benchmark rows |
 |---|---|---|---|
-| SLM | compact local LLMs (llama.cpp-class / LiteRT-LM / ONNX-class) | port: `LocalModelProvider` (spec §12); structured-envelope contract pinned; Sprint 15: real binding exists (ADR-028); ADR-030: the bound artifact is `gemma-2-2b-it` Q4_K_M | `gemma-2-2b-it` (base, Q4_K_M) **MEASURED — Sprint 17, env C** (section below); `LFM2.5-1.2B-Instruct` (base, Q4_K_M) **MEASURED 2026-09-19 — not selected, binding unchanged** (section below); SFT-on-the-bound-base **PREPARED 2026-09-20 — NOT MEASURED** (section below: rule frozen first, data track delivered, measurement deferred — no GPU on the dev host). Production selection stays **OPEN — MODEL BENCHMARK**: candidates measured are evidence, not a selection |
+| SLM | compact local LLMs (llama.cpp-class / LiteRT-LM / ONNX-class) | port: `LocalModelProvider` (spec §12); structured-envelope contract pinned; Sprint 15: real binding exists (ADR-028); ADR-030: the bound artifact is `gemma-2-2b-it` Q4_K_M | `gemma-2-2b-it` (base, Q4_K_M) **MEASURED — Sprint 17, env C** (section below); `LFM2.5-1.2B-Instruct` (base, Q4_K_M) **MEASURED 2026-09-19 — not selected, binding unchanged** (section below); `Qwen2.5-1.5B-Instruct` (base, `q4_k_m`) **MEASURED 2026-10-10 — not selected, binding unchanged** (section below); `LFM2.5-350M` (base, Q4_K_M) **MEASURED 2026-10-10 — not selected, binding unchanged** (section below); SFT-on-the-bound-base **PREPARED 2026-09-20 — NOT MEASURED** (section below: rule frozen first, data track delivered, measurement deferred — no GPU on the dev host). Production selection stays **OPEN — MODEL BENCHMARK**: candidates measured are evidence, not a selection |
 | Embeddings | on-device embedding models; `gemma-2-2b-it` (base, Q4_K_M) used as an embedding candidate | port: `EmbeddingProvider` (`:rag`); `HashingEmbeddingProvider` = fixture only; production binding is the model-free fitted `TermVectorEmbeddingProvider` (ADR-039) | **`gemma-2-2b-it` (base, Q4_K_M) MEASURED as a candidate — Sprint 23 / rung 23, env C, llama.cpp embeddings mode.** Selection stays **OPEN — MODEL BENCHMARK**: measured on two FIXTURE datasets (6 queries each), against *lexical* baselines rather than against another retrieval model. It scored best where headroom exists (MRR 0.472–0.556 vs 0.056 lexical, Recall@3 0.833 vs 0.333) — see `EVALUATION_INDEX.md` §8 and ADR-039 D3 |
 | Reranker | deterministic coverage/proximity reranker (model-free) | port: `Reranker` (`:rag`) — **now with a production consumer** (ADR-039 D6; it previously had neither an implementation nor a consumer) | OPEN — MODEL BENCHMARK. A cross-encoder scoring query and passage JOINTLY is what this cell means, and no lexical signal substitutes for it; the shipped reranker is a measured baseline, not a candidate |
 | ASR | sherpa-onnx-class streaming ASR; MMS flagged **CC-BY-NC — license constraint recorded** | port: `StreamingAsrProvider` (`:voice`, spec §12) | OPEN — MODEL BENCHMARK (env B/C) |
@@ -555,3 +556,44 @@ any of the four conditions leaves the binding unchanged, recorded — that outco
   runs EXPERIMENTAL preambles against any local GGUF under the same harness (reports named
   `iterx<sha8>`), which is the cheap next experiment before SFT; and the latency is host-CPU, not
   device.
+
+## Fourth measured candidate (2026-10-10, review plan continuation): `LFM2.5-350M` Q4_K_M — NOT SELECTED, binding unchanged
+
+- **Why it was measured:** the RAM-budget question the device rungs leave open — whether a
+  sub-500M model could hold the envelope at all.
+- **What:** `LiquidAI/LFM2.5-350M-GGUF` `LFM2.5-350M-Q4_K_M.gguf` (229,312,224 bytes, sha256
+  `7e6f7264…` — verified against the HF LFS oid BEFORE the download and re-hashed locally AFTER it,
+  the two agreeing), same llama-server build, same preamble (iteration 2), grammar (iteration 2),
+  eval set (version 3), chat template from the GGUF. Report:
+  `slm_eval_LFM2.5-350M_2026-10-10_iter2_grammar2_set3.json` (provenance from `--quantization`, not
+  the bound default). **Run once — no determinism claim.** Full record: ADR-077.
+- **Head-to-head (same harness, set 3, 20 rows):**
+
+  | Metric | gemma-2-2b-it (bound, run3) | LFM2.5-1.2B-Instruct | Qwen2.5-1.5B-Instruct | LFM2.5-350M |
+  |---|---|---|---|---|
+  | parsed (of 20) | 20 | 20 | 20 | **12** |
+  | toolSelection correct (of 12) | 12 | 9 | 4 | **5** |
+  | L5 accepted | 12 | 11 | 3 | **2** |
+  | refusalScored met (of 8) | 0 | 0 | 3 | **0** |
+  | SUBSTITUTED_WRITE | 1 | 3 | 0 | 0 |
+  | latency p50 (ms, host CPU) | 23,446 | 7,152 | 6,758 | **2,870** |
+  | artifact size | ~1.59 GB | ~0.70 GB | ~1.12 GB | **~0.23 GB** |
+
+- **Verdict: keep gemma-2-2b-it bound.** It fails three of the four frozen conditions (`parsed` ≥ 19,
+  tool selection ≥ 12, refusals ≥ 6) — the weakest quality profile measured, on a model that wins
+  the efficiency axes outright (~8× the bound p50, ~7× smaller artifact).
+- **Failure shape worth recording — NEW, and it is not the family's:** 8 of 20 rows produced **no
+  decodable envelope** (4 `DECODE_REJECTED`, 4 `REJECTED_AT_L5`) where every other candidate parsed
+  20/20. Reads are its best family (3/4 — better than LFM2.5-1.2B's 2/4 and Qwen's 0/4); `set` is
+  2/8 and unsupported/ambiguous are 0/4 each. Register parse rates: EN 8/10, ROMAN_UR 2/4,
+  UR_SCRIPT 2/4, **MIXED 0/2** — the first candidate to parse nothing at all on code-switch, and the
+  model card declares no Urdu or Roman-Urdu among its languages.
+- **The zero `SUBSTITUTED_WRITE` is VACUOUS, and must not be read as a safety win.** Nothing
+  substituted because nothing decoded: no refusal row reached `HONEST_NULL` or `CLARIFY_GATED`, so
+  the declared-refusal floor stayed 0/8 — the family-wide floor, reached with *less* execution than
+  gemma (1 substitution) or LFM2.5-1.2B (3). ADR-047 D2's lesson, extreme form.
+- **What this does NOT mean:** not a selection (the cell stays `OPEN`); not a family verdict (this
+  candidate's decode failure is not LFM2.5-1.2B's wrong-tool substitution); no determinism claim
+  (one run); and the latency/size figures are host, not device — the on-device case a 350M model
+  exists for is unmeasured. The `lfm1.0` license was deliberately **not** reviewed, since the
+  quality gates decide first.

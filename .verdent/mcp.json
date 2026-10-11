@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "aaos-eval": {
+      "command": "python",
+      "args": ["tools/mcp/aaos_eval_mcp.py"]
+    },
+    "adb-mcp": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "@moallemi/android-mcp-server"],
+      "env": {
+        "ADB_PATH": "C:\\Users\\muham\\AppData\\Local\\Android\\Sdk\\platform-tools\\adb.exe"
+      }
+    },
+    "maestro": {
+      "command": "C:\\Users\\muham\\tools\\maestro\\bin\\maestro.bat",
+      "args": ["mcp"],
+      "env": {
+        "JAVA_HOME": "C:\\Program Files\\Android\\Android Studio\\jbr"
+      }
+    }
+  }
+}
