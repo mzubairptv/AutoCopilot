@@ -420,6 +420,37 @@ class DeterministicAnalyticsEngineTest {
     }
 
     @Test
+    fun `rolling fuel efficiency divides by the distance of the same samples, idle included`() {
+        // Fuel/range/oil rung bug fix: 6 L/h averaged over every sample, half of them stopped and
+        // half at 20 m/s (72 km/h), is 6 L/h over a mean 36 km/h = 16.67 L/100km. Averaging only the
+        // moving samples (the old code) divided by 72 km/h and stated half the real consumption.
+        val now = 300L
+        val speeds = (0..9).map { success(now - 290 + it * 30L, if (it % 2 == 0) 0.0 else 20.0) }
+        val rates = (0..9).map { success(now - 290 + it * 30L, 6.0) }
+        val snapshot = TelemetrySnapshot(vehicleScope = "test_vehicle", timestamp = t0.plusSeconds(now), metrics = emptyMap())
+        val derived = engine.computeDerivedMetrics(
+            snapshot,
+            mapOf(MetricIds.VEHICLE_SPEED to speeds, "ENGINE_FUEL_RATE" to rates),
+            null,
+        )
+        val efficiency = derived.single { it.metricId == MetricIds.DERIVED_FUEL_EFFICIENCY }
+        assertEquals(16.667, (efficiency.value as Value.NumberValue).v, 1e-3)
+    }
+
+    @Test
+    fun `a window spent stopped states no fuel efficiency`() {
+        val speeds = (0..9).map { success(10 + it * 30L, 0.0) }
+        val rates = (0..9).map { success(10 + it * 30L, 0.8) }
+        val snapshot = TelemetrySnapshot(vehicleScope = "test_vehicle", timestamp = t0.plusSeconds(300), metrics = emptyMap())
+        val derived = engine.computeDerivedMetrics(
+            snapshot,
+            mapOf(MetricIds.VEHICLE_SPEED to speeds, "ENGINE_FUEL_RATE" to rates),
+            null,
+        )
+        assertTrue(derived.none { it.metricId == MetricIds.DERIVED_FUEL_EFFICIENCY }, "idle burn has no L/100km")
+    }
+
+    @Test
     fun `finalizeTrip refuses an in-progress trip`() {
         val inProgress = trip(endTime = null, durationSeconds = null)
         assertFailsWith<IllegalArgumentException> {

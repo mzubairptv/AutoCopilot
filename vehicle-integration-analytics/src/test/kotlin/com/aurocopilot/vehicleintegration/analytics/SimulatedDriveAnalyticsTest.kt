@@ -5,6 +5,7 @@ import com.aurocopilot.domain.analytics.MetricIds
 import com.aurocopilot.domain.analytics.MetricValue
 import com.aurocopilot.domain.analytics.TelemetrySnapshot
 import com.aurocopilot.domain.analytics.TripSummary
+import com.aurocopilot.vehicleintegration.DriveScenario
 import com.aurocopilot.vehicleintegration.ScriptedDriveVehicleAdapter
 import java.time.Duration
 import java.time.Instant
@@ -89,5 +90,30 @@ class SimulatedDriveAnalyticsTest {
         val burned = fuelStart - (adapter.getProperty(ScriptedDriveVehicleAdapter.FUEL) as Value.NumberValue).v
         assertTrue(abs(travelled - 5.636) < 0.05, "travelled $travelled")
         assertEquals(travelled * ScriptedDriveVehicleAdapter.FUEL_PERCENT_PER_KM, burned, 1e-9)
+    }
+
+    @Test
+    fun `the simulated range, fuel rate and oil level come from the same fuel model`() {
+        var now = epoch
+        val adapter = ScriptedDriveVehicleAdapter(clock = { now })
+        for (s in 1..300) {
+            now = epoch.plusSeconds(s.toLong())
+            adapter.advance(now)
+        }
+        val fuel = (adapter.getProperty(ScriptedDriveVehicleAdapter.FUEL) as Value.NumberValue).v
+        val rangeM = (adapter.getProperty(ScriptedDriveVehicleAdapter.RANGE) as Value.NumberValue).v
+        assertEquals(fuel / ScriptedDriveVehicleAdapter.FUEL_PERCENT_PER_KM * 1000.0, rangeM, 1e-6)
+        assertEquals(2.0, (adapter.getProperty(ScriptedDriveVehicleAdapter.OIL) as Value.NumberValue).v, "STANDARD reports NORMAL oil")
+        val low = ScriptedDriveVehicleAdapter(clock = { epoch }, scenario = DriveScenario.LOW_OIL)
+        low.advance(epoch)
+        assertEquals(1.0, (low.getProperty(ScriptedDriveVehicleAdapter.OIL) as Value.NumberValue).v, "LOW_OIL reports LOW")
+    }
+
+    @Test
+    fun `a simulated loop now fills the trip's fuel consumption, consistent with the 7 L per 100 km model`() {
+        val (trips, _) = drive(seconds = 660)
+        val consumption = trips.first().fuelConsumptionLPer100Km
+        assertTrue(consumption != null, "the trip figure was never filled before this rung")
+        assertEquals(ScriptedDriveVehicleAdapter.LITRES_PER_KM * 100.0, consumption, 0.5)
     }
 }

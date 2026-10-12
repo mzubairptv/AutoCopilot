@@ -61,7 +61,7 @@ class ShellTransportConfigTest {
     @Test
     fun `every buildable simulator scenario is a member of the closed scenario enum, default STANDARD`() {
         // Must stay equal to `simScenarioNames` in build.gradle.kts.
-        val names = setOf("STANDARD", "LOW_FUEL")
+        val names = setOf("STANDARD", "LOW_FUEL", "LOW_OIL")
         names.forEach { com.aurocopilot.vehicleintegration.DriveScenario.valueOf(it) }
         assertEquals(names, com.aurocopilot.vehicleintegration.DriveScenario.entries.map { it.name }.toSet())
         assertEquals("STANDARD", BuildConfig.SIM_SCENARIO)

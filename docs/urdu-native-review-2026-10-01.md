@@ -362,3 +362,25 @@ and are **outside that sign-off** until marked here.
 | `analytics_trips_file_skipped` | some saved trips could not be read and were skipped | کچھ محفوظ سفر پڑھے نہیں جا سکے اور چھوڑ دیے گئے | |
 | `analytics_trips_file_save_failed` | the last completed trip could not be saved | آخری مکمل سفر محفوظ نہیں ہو سکا | |
 | `analytics_trips_file_problem` | the saved trips have a problem | محفوظ سفروں میں مسئلہ ہے | |
+| _Fuel, range, oil and ignition labels (2026-10-12), `ui-analytics/values-ur`:_ | | | |
+| `analytics_metric_range` | Range | باقی فاصلہ | |
+| `analytics_metric_engine_oil_level` | Engine oil level | انجن آئل کی سطح | |
+| `analytics_metric_fuel_rate` | Fuel use rate | ایندھن کے استعمال کی شرح | |
+| `analytics_ignition_undefined` | Undefined | غیر متعین | |
+| `analytics_ignition_lock` | Locked | لاک | |
+| `analytics_ignition_off` | Off | بند | |
+| `analytics_ignition_acc` | Accessory | ایکسیسری | |
+| `analytics_ignition_on` | On | آن | |
+| `analytics_ignition_start` | Starting | اسٹارٹ ہو رہا ہے | |
+| `analytics_oil_critically_low` | Critically low | انتہائی کم | |
+| `analytics_oil_low` | Low | کم | |
+| `analytics_oil_normal` | Normal | معمول کے مطابق | |
+| `analytics_oil_high` | High | زیادہ | |
+| `analytics_oil_error` | Sensor error | سینسر کی خرابی | |
+| `analytics_metric_gear` | Gear | گیئر | |
+| `analytics_metric_ignition` | Ignition | اگنیشن | |
+| `analytics_warning_oil_low` | Low engine oil | انجن آئل کم | |
+| _Narrator code words (2026-10-12), `agent-analytics/AnalyticsRegisterTexts.kt`:_ | | | |
+| narrator ignitionStates (romanUr / urScript) | undefined, locked, off, accessory, on, starting | ghair mutayyan, lock, band, accessory, on, start ho raha hai / غیر متعین، لاک، بند، ایکسیسری، آن، اسٹارٹ ہو رہا ہے | |
+| narrator oilLevels (romanUr / urScript) | critically low, low, normal, high, a sensor error | intehai kam, kam, theek, zyada, sensor ki kharabi / انتہائی کم، کم، معمول کے مطابق، زیادہ، سینسر کی خرابی | |
+| narrator unrecognisedCode (romanUr / urScript) | an unrecognised code {code} | na-maloom code {code} / نامعلوم کوڈ {code} | |

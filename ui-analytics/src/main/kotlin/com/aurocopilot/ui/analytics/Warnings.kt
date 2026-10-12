@@ -26,7 +26,26 @@ enum class WarningState {
 data class WarningLine(val metricId: String, val state: WarningState, val status: DataStatus)
 
 /** The vehicle warning signals this surface knows how to state, in display order. */
-val KNOWN_WARNING_METRICS: List<String> = listOf(MetricIds.FUEL_LEVEL_LOW)
+val KNOWN_WARNING_METRICS: List<String> = listOf(MetricIds.FUEL_LEVEL_LOW, MetricIds.ENGINE_OIL_LEVEL)
+
+/**
+ * How a warning signal's value maps to a state — each one the VEHICLE's own classification:
+ * the low-fuel boolean as-is; the oil-level code CRITICALLY_LOW / LOW → active, NORMAL / HIGH →
+ * clear, ERROR or a code the table does not know → no current value (never guessed).
+ */
+internal fun warningStateOf(metricId: String, value: Value?): WarningState = when (metricId) {
+    MetricIds.FUEL_LEVEL_LOW -> when ((value as? Value.BooleanValue)?.v) {
+        true -> WarningState.ACTIVE
+        false -> WarningState.CLEAR
+        null -> WarningState.UNKNOWN
+    }
+    MetricIds.ENGINE_OIL_LEVEL -> when ((value as? Value.NumberValue)?.v?.takeIf { it % 1.0 == 0.0 }?.toLong()) {
+        0L, 1L -> WarningState.ACTIVE
+        2L, 3L -> WarningState.CLEAR
+        else -> WarningState.UNKNOWN
+    }
+    else -> WarningState.UNKNOWN
+}
 
 /**
  * One line per DISCOVERED warning signal. An empty list means the vehicle offers this app no
@@ -42,17 +61,16 @@ fun warningLines(
     val reading = readings[id]
     val status = dataStatusOf(discovered = true, reading = reading, origin = origin, now = now)
     // A stale reading is not a current fact: it is stated as unknown, with its Stale status.
-    val value = (reading as? MetricValue.Success)?.value as? Value.BooleanValue
-    val state = when {
-        value == null || status == DataStatus.STALE -> WarningState.UNKNOWN
-        value.v -> WarningState.ACTIVE
-        else -> WarningState.CLEAR
-    }
+    val value = (reading as? MetricValue.Success)?.value
+    val state = if (status == DataStatus.STALE) WarningState.UNKNOWN else warningStateOf(id, value)
     WarningLine(id, state, status)
 }
 
 /** The label resource for a warning signal. */
 fun warningLabelRes(metricId: String): Int? = when (metricId) {
     MetricIds.FUEL_LEVEL_LOW -> R.string.analytics_warning_fuel_low
+    // Says what the vehicle reports (the line's state is "reported" / "not reported"), not just
+    // which signal it is — "Engine oil level: reported by the vehicle" told the reader nothing.
+    MetricIds.ENGINE_OIL_LEVEL -> R.string.analytics_warning_oil_low
     else -> null
 }

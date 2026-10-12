@@ -166,4 +166,6 @@ render paths, files changed, and limitations split into "needs a device" and "ev
 - A text replacement applied at several call sites with one fixed indent trips lint's
   `SuspiciousIndentation` — match each site's indent.
 - `./gradlew --stop` before a model run or any memory-heavy step frees about 2 GB.
+- Importing the bundled scripts writes `scripts/__pycache__/`, which git ignores but verify-setup
+  reports as mirror drift. Run edit scripts with `python -B`, or delete the folder before the gates.
 - A model evaluation never downloads a model; only files already on disk are measured.

@@ -67,6 +67,9 @@ data class AnalyticsRegisterTexts(
         // The trend window is prose, not a number the narrator supplies: leaving it on the
         // English default would drop "30 minutes" into the middle of a Roman-Urdu sentence.
         trendWindow = "30 minute",
+        ignitionStates = listOf("ghair mutayyan", "lock", "band", "accessory", "on", "start ho raha hai"),
+        oilLevels = listOf("intehai kam", "kam", "theek", "zyada", "sensor ki kharabi"),
+        unrecognisedCode = "na-maloom code {code}",
     ),
     val urScript: RegisterTexts = RegisterTexts(
         vehicleStatus = "{summary}۔ یہ آپ کی گاڑی کا موجودہ حال ہے۔",
@@ -78,6 +81,9 @@ data class AnalyticsRegisterTexts(
         tripSummary = "آپ کا {tripName} {clauses}۔",
         lastTripNoun = "پچھلا سفر",
         distance = "{value} کلومیٹر",
+        ignitionStates = listOf("غیر متعین", "لاک", "بند", "ایکسیسری", "آن", "اسٹارٹ ہو رہا ہے"),
+        oilLevels = listOf("انتہائی کم", "کم", "معمول کے مطابق", "زیادہ", "سینسر کی خرابی"),
+        unrecognisedCode = "نامعلوم کوڈ {code}",
         duration = "دورانیہ",
         averageSpeed = "اوسط رفتار {value} کلومیٹر فی گھنٹہ",
         maxSpeed = "زیادہ سے زیادہ رفتار {value} کلومیٹر فی گھنٹہ",
@@ -185,6 +191,11 @@ data class RegisterTexts(
     val simulatedSuffix: String = " (Simulated data, not from a real vehicle.)",
     val clauseSeparator: String = ", and ",
     val trendWindow: String = "30 minutes",
+    /** AOSP VehicleIgnitionState 0..5 (UNDEFINED, LOCK, OFF, ACC, ON, START), in this register. */
+    val ignitionStates: List<String> = listOf("undefined", "locked", "off", "accessory", "on", "starting"),
+    /** AOSP VehicleOilLevel 0..4 (CRITICALLY_LOW, LOW, NORMAL, HIGH, ERROR), in this register. */
+    val oilLevels: List<String> = listOf("critically low", "low", "normal", "high", "a sensor error"),
+    val unrecognisedCode: String = "an unrecognised code {code}",
 ) {
     /** Duration rendered in this register's own phrasing. */
     fun durationText(seconds: Long): String = when {
@@ -225,6 +236,9 @@ object MetricLabels {
     const val HVAC_FAN_SPEED = "fan speed"
     const val AUDIO_VOLUME = "audio volume"
     const val FUEL_LEVEL_LOW = "low-fuel warning"
+    const val RANGE_REMAINING = "range remaining"
+    const val ENGINE_OIL_LEVEL = "engine oil level"
+    const val ENGINE_FUEL_RATE = "fuel use rate"
 
     /** The reply name for a vehicle metric id; null for an id this table does not know. */
     fun forMetric(id: String): String? = when (id) {
@@ -243,6 +257,33 @@ object MetricLabels {
         MetricIds.HVAC_FAN_SPEED -> HVAC_FAN_SPEED
         MetricIds.AUDIO_VOLUME -> AUDIO_VOLUME
         MetricIds.FUEL_LEVEL_LOW -> FUEL_LEVEL_LOW
+        MetricIds.RANGE_REMAINING -> RANGE_REMAINING
+        MetricIds.ENGINE_OIL_LEVEL -> ENGINE_OIL_LEVEL
+        MetricIds.ENGINE_FUEL_RATE -> ENGINE_FUEL_RATE
         else -> null
+    }
+}
+
+/**
+ * Fuel/range/oil rung, audit DC-1: the closed code tables the narrator says code-valued signals
+ * with. Gear letters are the same in every register (the shell shows the same letters).
+ */
+internal object CodeWords {
+    val CODE_METRICS: Set<String> = setOf(MetricIds.GEAR_SELECTION, MetricIds.IGNITION_STATE, MetricIds.ENGINE_OIL_LEVEL)
+
+    /** AOSP VehicleGear: N 2, R 4, P 8, D 16, then gears 1..9 as 32..8192. */
+    private val GEARS: Map<Long, String> = mapOf(2L to "N", 4L to "R", 8L to "P", 16L to "D") +
+        (1..9).associate { (16L shl it) to it.toString() }
+
+    /** The word for [raw] in [text]'s register, or null for an unknown or non-integer code. */
+    fun wordFor(metricId: String, raw: Double, text: RegisterTexts): String? {
+        if (raw.isNaN() || raw % 1.0 != 0.0) return null
+        val code = raw.toLong()
+        return when (metricId) {
+            MetricIds.GEAR_SELECTION -> GEARS[code]
+            MetricIds.IGNITION_STATE -> if (code in 0L..5L) text.ignitionStates.getOrNull(code.toInt()) else null
+            MetricIds.ENGINE_OIL_LEVEL -> if (code in 0L..4L) text.oilLevels.getOrNull(code.toInt()) else null
+            else -> null
+        }
     }
 }

@@ -98,9 +98,9 @@ class AnalyticsNarrator(
         if (statuses.isEmpty()) {
             return unavailable(text.noLiveMetrics, noSignalReason(allStatuses), "VEHICLE_STATUS")
         }
-        val facts = statuses.map { it.toFact() }
+        val facts = statuses.map { it.toFact(text) }
         val spoken = statuses.mapNotNull { status ->
-            val rendered = renderLive(status) ?: return@mapNotNull null
+            val rendered = renderLive(status, text) ?: return@mapNotNull null
             "${labelFor(status.id)} $rendered"
         }
         if (spoken.isEmpty()) {
@@ -131,14 +131,14 @@ class AnalyticsNarrator(
                 text.noValueYet.replace("{label}", labelFor(metricId)),
                 status.unavailableReason ?: "no reading recorded yet",
                 kind.name,
-                facts = listOf(status.toFact()),
+                facts = listOf(status.toFact(text)),
             )
         }
-        val rendered = renderLive(status) ?: return unavailable(
+        val rendered = renderLive(status, text) ?: return unavailable(
             text.noValueYet.replace("{label}", labelFor(metricId)),
             status.unavailableReason ?: "value could not be rendered",
             kind.name,
-            facts = listOf(status.toFact()),
+            facts = listOf(status.toFact(text)),
         )
         return AnalyticsTurnAnswer(
             text = text.liveValue
@@ -150,7 +150,7 @@ class AnalyticsNarrator(
                 ),
             queryKind = kind.name,
             grounded = true,
-            facts = listOf(status.toFact()),
+            facts = listOf(status.toFact(text)),
         )
     }
 
@@ -483,6 +483,7 @@ class AnalyticsNarrator(
         }
         fun convert(raw: Double): Double = when (metricId) {
             MetricIds.VEHICLE_SPEED -> units.speedKphToDisplay(raw * Units.MPS_TO_KPH)
+            MetricIds.RANGE_REMAINING -> units.distanceKmToDisplay(raw / 1000.0)
             else -> raw
         }
         val unit = units.unitFor(metricId)
@@ -562,8 +563,8 @@ class AnalyticsNarrator(
     )
 
     /** One live metric rendered in display units, or null when there is nothing to render. */
-    private fun renderLive(status: MetricStatus): String? {
-        val fact = status.toFact()
+    private fun renderLive(status: MetricStatus, text: RegisterTexts): String? {
+        val fact = status.toFact(text)
         val value = fact.value ?: return null
         val unit = fact.unit
         return when (value) {
@@ -582,7 +583,7 @@ class AnalyticsNarrator(
      * never disagree — a fact that says `10` with unit `m/s` beside a reply that says
      * "36 km/h" is exactly the kind of split that makes a grounded answer untrustworthy.
      */
-    private fun MetricStatus.toFact(): AnalyticsFact {
+    private fun MetricStatus.toFact(text: RegisterTexts): AnalyticsFact {
         val reading = reading
         if (reading !is MetricValue.Success) {
             return AnalyticsFact(
@@ -593,7 +594,17 @@ class AnalyticsNarrator(
             )
         }
         val value = when (val raw = reading.value) {
-            is Value.NumberValue -> AnalyticsValue.Number(displayMagnitudeFor(id, raw.v))
+            // A code-valued signal (gear, ignition, oil level) is said as a WORD from a closed table in
+            // the reply's register (audit DC-1: "engine oil level 1 code" was the old reply); a code
+            // the table does not know, or a non-integer, is said to be unrecognised, never guessed.
+            is Value.NumberValue -> if (id in CodeWords.CODE_METRICS) {
+                AnalyticsValue.Label(
+                    CodeWords.wordFor(id, raw.v, text)
+                        ?: text.unrecognisedCode.replace("{code}", Units.formatNumber(raw.v)),
+                )
+            } else {
+                AnalyticsValue.Number(displayMagnitudeFor(id, raw.v))
+            }
             // A boolean/enum signal reads as itself; no number is implied.
             is Value.BooleanValue -> AnalyticsValue.Label(if (raw.v) "on" else "off")
             is Value.StringValue -> AnalyticsValue.Label(raw.v)
@@ -615,12 +626,15 @@ class AnalyticsNarrator(
     /** SI in, display out. Only the signals that need conversion are converted. */
     private fun displayMagnitudeFor(id: String, raw: Double): Double = when (id) {
         MetricIds.VEHICLE_SPEED -> units.speedKphToDisplay(raw * Units.MPS_TO_KPH)
+        MetricIds.RANGE_REMAINING -> units.distanceKmToDisplay(raw / 1000.0)
         else -> raw
     }
 
     /** The unit the reply shows, which is never the SI unit the source delivers. */
     private fun MetricStatus.displayUnitFor(): String? = when (id) {
         MetricIds.VEHICLE_SPEED -> units.speedUnit
+        // A decoded code is a word; the descriptor's "code" unit must never be appended to it.
+        in CodeWords.CODE_METRICS -> null
         else -> units.unitFor(id) ?: unit
     }
 

@@ -16,6 +16,14 @@ import kotlin.test.assertTrue
 class UnitsTest {
 
     @Test
+    fun `range is stated as a distance and the oil level as a code, in both unit systems`() {
+        assertEquals("km", Units.METRIC.unitFor(MetricIds.RANGE_REMAINING))
+        assertEquals("mi", Units.IMPERIAL.unitFor(MetricIds.RANGE_REMAINING))
+        assertNull(Units.METRIC.unitFor(MetricIds.ENGINE_OIL_LEVEL))
+        assertEquals("L/h", Units.METRIC.unitFor(MetricIds.ENGINE_FUEL_RATE))
+    }
+
+    @Test
     fun `metric conversion is the identity in the metric system`() {
         assertEquals(42.0, Units.METRIC.distanceKmToDisplay(42.0))
         assertEquals(42.0, Units.METRIC.speedKphToDisplay(42.0))

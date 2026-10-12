@@ -89,6 +89,9 @@ class CockpitSurfacesHostTest {
     private val fuel = metric(MetricIds.FUEL_LEVEL, MetricCategory.ENERGY, MetricDataType.FLOAT, "%")
     private val fuelLow = metric(MetricIds.FUEL_LEVEL_LOW, MetricCategory.ENERGY, MetricDataType.BOOLEAN, null)
     private val cabin = metric(MetricIds.HVAC_TEMPERATURE, MetricCategory.HVAC, MetricDataType.FLOAT, "°C")
+    private val ignition = metric(MetricIds.IGNITION_STATE, MetricCategory.POWERTRAIN, MetricDataType.INT, "code")
+    private val oil = metric(MetricIds.ENGINE_OIL_LEVEL, MetricCategory.POWERTRAIN, MetricDataType.INT, "code")
+    private val range = metric(MetricIds.RANGE_REMAINING, MetricCategory.ENERGY, MetricDataType.FLOAT, "m")
 
     private fun n(v: Double, at: Instant = fresh) = MetricValue.Success(Value.NumberValue(v), at)
     private fun b(v: Boolean, at: Instant = fresh) = MetricValue.Success(Value.BooleanValue(v), at)
@@ -137,6 +140,9 @@ class CockpitSurfacesHostTest {
         compose.onAllNodesWithTag(dataStatusTestTag(DataStatus.SIMULATED)).assertCountEquals(0)
         // Known signals this vehicle does not publish are listed, never drawn as a zero.
         compose.onAllNodesWithTag(dataStatusTestTag(DataStatus.UNSUPPORTED)).fetchSemanticsNodes().let { check(it.size == 1) { "expected one unsupported line" } }
+        // The fuel/range/oil signals this car does not publish are named in that line, by name.
+        compose.onNodeWithText(str(R.string.analytics_metric_range), substring = true).assertExists()
+        compose.onNodeWithText(str(R.string.analytics_metric_engine_oil_level), substring = true).assertExists()
         // Human-readable names, never ids.
         compose.onNodeWithText(str(R.string.analytics_warning_fuel_low)).assertExists()
         compose.onAllNodesWithText("FUEL_LEVEL_LOW", substring = true).assertCountEquals(0)
@@ -159,7 +165,40 @@ class CockpitSurfacesHostTest {
         compose.onAllNodesWithText(str(R.string.analytics_metric_engine_rpm)).assertCountEquals(0) // not a glance metric
     }
 
+    @Test
+    fun `live states ignition by its own name, the range in km and the oil level as a word`() {
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(speed, ignition, oil, range),
+            readings = mapOf(speed.id to n(0.0), ignition.id to n(4.0), oil.id to n(2.0), range.id to n(412_000.0)),
+            origin = VehicleDataOrigin.PLATFORM,
+        )
+        render(state) { LiveSurface(it) }
+        // Before this rung ignition ON (code 4) went through the gear table and read as "R".
+        compose.onAllNodesWithText(str(R.string.analytics_ignition_on)).fetchSemanticsNodes().let { check(it.isNotEmpty()) { "ignition is not stated as On" } }
+        compose.onAllNodesWithText("R").assertCountEquals(0)
+        compose.onAllNodesWithText(str(R.string.analytics_oil_normal)).fetchSemanticsNodes().let { check(it.isNotEmpty()) { "oil level not stated as a word" } }
+        compose.onAllNodesWithText("412", substring = true).fetchSemanticsNodes().let { check(it.isNotEmpty()) { "range not shown in km" } }
+        compose.onAllNodesWithText("412000", substring = true).assertCountEquals(0)
+        compose.onNodeWithText(str(R.string.analytics_metric_ignition)).assertExists()
+        compose.onAllNodesWithText("_", substring = true).assertCountEquals(0)
+        capture("cockpit_live_ignition_oil_range")
+    }
+
     // ------------------------------------------------------------------ Diagnostics
+
+    @Test
+    fun `diagnostics - the vehicle's own low oil level is a warning, an oil sensor error is no reading`() {
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(fuelLow, oil),
+            readings = mapOf(fuelLow.id to b(false), oil.id to n(1.0)),
+            origin = VehicleDataOrigin.SIMULATED,
+        )
+        render(state) { DiagnosticsSurface(it) }
+        compose.onNodeWithTag("warning-${MetricIds.ENGINE_OIL_LEVEL}").assertExists()
+        compose.onNodeWithText(str(R.string.analytics_warning_oil_low)).assertExists()
+        compose.onAllNodesWithText(str(R.string.analytics_warning_active)).assertCountEquals(1)
+        capture("cockpit_diagnostics_oil_low")
+    }
 
     @Test
     fun `diagnostics - a vehicle-reported low-fuel warning on a simulated build, with labelled demo codes`() {

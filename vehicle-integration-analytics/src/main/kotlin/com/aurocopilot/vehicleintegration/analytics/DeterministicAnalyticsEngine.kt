@@ -350,7 +350,10 @@ class DeterministicAnalyticsEngine(
         return (100.0 - (cv / config.speedConsistencyTargetCv) * 50.0).coerceIn(0.0, 100.0)
     }
 
-    /** Fuel consumption (L/100km): mean fuel rate (L/h) / distance (km) × 100. */
+    /**
+     * Fuel consumption (L/100km): litres used (mean fuel rate in L/h × trip hours) / distance (km)
+     * × 100 — the doc previously omitted the duration term the code has always applied.
+     */
     private fun fuelConsumptionLPer100Km(
         history: Map<String, List<MetricValue.Success>>,
         start: Instant,
@@ -386,8 +389,8 @@ class DeterministicAnalyticsEngine(
 
     /**
      * Rolling instantaneous efficiency from the most recent window, when the vehicle exposes
-     * the needed signals (none of the current rungs does — the formula is ready for a vehicle
-     * that does, and stays silent otherwise rather than showing a made-up number).
+     * the needed signals. No AAOS property publishes a fuel rate, so on a real car this stays
+     * silent; only the simulator publishes one (and its figure is SIMULATED by construction).
      */
     private fun rollingEfficiency(
         history: Map<String, List<MetricValue.Success>>,
@@ -397,12 +400,17 @@ class DeterministicAnalyticsEngine(
         val fuelRates = numericSamples(history, config.fuelRateMetricId)
             .filter { it.first >= windowStart }
             .map { it.second }
+        // Fuel used and distance covered must be measured over the SAME samples. The rate is averaged
+        // over every sample in the window (idle included), so the speed must be too: averaging only
+        // the moving samples divided idle-diluted litres by a moving-only distance and understated
+        // consumption whenever the car idled. A window spent (almost) stopped has no meaningful
+        // L/100km and states nothing.
         val speeds = numericSamples(history, MetricIds.VEHICLE_SPEED)
-            .filter { it.first >= windowStart && it.second > config.idleSpeedMps }
+            .filter { it.first >= windowStart }
             .map { it.second }
         if (fuelRates.size >= config.minEfficiencySamples && speeds.isNotEmpty()) {
             val meanSpeedKph = speeds.average() * MPS_TO_KPH
-            if (meanSpeedKph > 0.0) {
+            if (meanSpeedKph > config.idleSpeedMps * MPS_TO_KPH) {
                 return numberMetric(
                     id = MetricIds.DERIVED_FUEL_EFFICIENCY,
                     label = "Fuel efficiency",
@@ -421,7 +429,7 @@ class DeterministicAnalyticsEngine(
             .map { it.second }
         if (powers.size >= config.minEfficiencySamples && speeds.isNotEmpty()) {
             val meanSpeedKph = speeds.average() * MPS_TO_KPH
-            if (meanSpeedKph > 0.0) {
+            if (meanSpeedKph > config.idleSpeedMps * MPS_TO_KPH) {
                 return numberMetric(
                     id = MetricIds.DERIVED_ENERGY_EFFICIENCY,
                     label = "Energy efficiency",

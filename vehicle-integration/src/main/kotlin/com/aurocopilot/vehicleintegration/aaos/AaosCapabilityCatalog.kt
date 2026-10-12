@@ -219,6 +219,34 @@ class AaosCapabilityCatalog(val bindings: List<Binding>) {
                     unit = null,
                     source = CapabilitySource.SYSTEM,
                 ),
+                // Fuel/range/oil rung: the vehicle's own range figure and oil-level classification,
+                // read-only telemetry (not tools). The app computes neither.
+                Binding(
+                    capabilityId = "RANGE_REMAINING",
+                    category = "POWERTRAIN",
+                    propertyId = VehiclePropertyIds.RANGE_REMAINING,
+                    areaId = AaosAreaIds.GLOBAL,
+                    readable = true,
+                    writable = false,
+                    protectionLevel = ProtectionLevel.DANGEROUS,
+                    safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
+                    dataType = CapabilityDataType.FLOAT,
+                    unit = "m",
+                    source = CapabilitySource.SYSTEM,
+                ),
+                Binding(
+                    capabilityId = "ENGINE_OIL_LEVEL",
+                    category = "POWERTRAIN",
+                    propertyId = VehiclePropertyIds.ENGINE_OIL_LEVEL,
+                    areaId = AaosAreaIds.GLOBAL,
+                    readable = true,
+                    writable = false,
+                    protectionLevel = ProtectionLevel.SIGNATURE_PRIVILEGED,
+                    safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
+                    dataType = CapabilityDataType.INT,
+                    unit = null,
+                    source = CapabilitySource.SYSTEM,
+                ),
                 // OBD-UI warnings: the platform's own low-fuel indicator. A WARNING the vehicle
                 // raises, read as telemetry — the app applies no threshold of its own to a real
                 // car's fuel level. Read-only; not a tool.

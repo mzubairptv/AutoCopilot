@@ -62,6 +62,9 @@ class AaosVehicleAdapterTest {
                 "IGNITION_STATE",
                 // OBD-UI warnings: the platform's own low-fuel indicator (read-only boolean).
                 "FUEL_LEVEL_LOW",
+                // Fuel/range/oil rung: the vehicle's own range figure and oil-level classification.
+                "RANGE_REMAINING",
+                "ENGINE_OIL_LEVEL",
             ),
             capabilities.map { it.id }.toSet(),
         )

@@ -44,6 +44,15 @@ object MetricIds {
     /** The vehicle's OWN low-fuel warning (a boolean the platform raises; never computed here). */
     const val FUEL_LEVEL_LOW: String = "FUEL_LEVEL_LOW"
 
+    /** The vehicle's OWN range estimate, in metres (AOSP RANGE_REMAINING); never computed here. */
+    const val RANGE_REMAINING: String = "RANGE_REMAINING"
+
+    /** The vehicle's OWN oil-level classification (AOSP VehicleOilLevel code); a code, not a quantity. */
+    const val ENGINE_OIL_LEVEL: String = "ENGINE_OIL_LEVEL"
+
+    /** Instantaneous fuel use (L/h). No standard AAOS property: only a source that publishes it fills it. */
+    const val ENGINE_FUEL_RATE: String = "ENGINE_FUEL_RATE"
+
     // Derived metrics — computed by [AnalyticsEngine], never read from the vehicle.
     const val DERIVED_TRIP_DISTANCE: String = "DERIVED_TRIP_DISTANCE"
     const val DERIVED_TRIP_DURATION: String = "DERIVED_TRIP_DURATION"

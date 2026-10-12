@@ -25,7 +25,14 @@ fun metricLabelRes(metricId: String): Int? = when (metricId) {
     MetricIds.HVAC_POWER -> R.string.analytics_metric_hvac_power
     MetricIds.HVAC_FAN_SPEED -> R.string.analytics_metric_hvac_fan
     MetricIds.AUDIO_VOLUME -> R.string.analytics_metric_audio_volume
+    // Host-render finding (fuel/range/oil rung): gear and ignition had no name, so a simulated
+    // build's Live showed the raw ids GEAR_SELECTION / IGNITION_STATE.
+    MetricIds.GEAR_SELECTION -> R.string.analytics_metric_gear
+    MetricIds.IGNITION_STATE -> R.string.analytics_metric_ignition
     MetricIds.FUEL_LEVEL_LOW -> R.string.analytics_warning_fuel_low
+    MetricIds.RANGE_REMAINING -> R.string.analytics_metric_range
+    MetricIds.ENGINE_OIL_LEVEL -> R.string.analytics_metric_engine_oil_level
+    MetricIds.ENGINE_FUEL_RATE -> R.string.analytics_metric_fuel_rate
     else -> null
 }
 
@@ -85,7 +92,11 @@ val KNOWN_VEHICLE_METRICS: List<String> = listOf(
     MetricIds.HVAC_POWER,
     MetricIds.HVAC_FAN_SPEED,
     MetricIds.AUDIO_VOLUME,
+    MetricIds.GEAR_SELECTION,
+    MetricIds.IGNITION_STATE,
     MetricIds.FUEL_LEVEL_LOW,
+    MetricIds.RANGE_REMAINING,
+    MetricIds.ENGINE_OIL_LEVEL,
 )
 
 /** The known signals absent from discovery, in [KNOWN_VEHICLE_METRICS] order. */

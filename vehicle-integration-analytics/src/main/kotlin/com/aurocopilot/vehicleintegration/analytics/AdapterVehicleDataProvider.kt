@@ -107,6 +107,29 @@ object MetricBindings {
             category = MetricCategory.ENERGY,
             unit = null,
         ),
+        // Fuel/range/oil rung: the vehicle's OWN range figure (metres) and oil-level classification
+        // (a code), and an instantaneous fuel-use signal for sources that publish one.
+        MetricBinding(
+            metricId = MetricIds.RANGE_REMAINING,
+            capabilityId = MetricIds.RANGE_REMAINING,
+            label = "Range remaining",
+            category = MetricCategory.ENERGY,
+            unit = "m",
+        ),
+        MetricBinding(
+            metricId = MetricIds.ENGINE_OIL_LEVEL,
+            capabilityId = MetricIds.ENGINE_OIL_LEVEL,
+            label = "Engine oil level",
+            category = MetricCategory.POWERTRAIN,
+            unit = "code",
+        ),
+        MetricBinding(
+            metricId = MetricIds.ENGINE_FUEL_RATE,
+            capabilityId = MetricIds.ENGINE_FUEL_RATE,
+            label = "Fuel use rate",
+            category = MetricCategory.ENERGY,
+            unit = "L/h",
+        ),
         MetricBinding(
             metricId = MetricIds.ODOMETER,
             capabilityId = MetricIds.ODOMETER,

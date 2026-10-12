@@ -219,4 +219,55 @@ class CockpitPresentationTest {
         assertEquals(DataStatus.SIMULATED, warningLines(listOf(low), mapOf(low.id to active), VehicleDataOrigin.SIMULATED, now).single().status)
         KNOWN_WARNING_METRICS.forEach { assertTrue(warningLabelRes(it) != null, "$it has no label") }
     }
+
+    @Test
+    fun `the oil-level warning is the vehicle's own classification, and an unknown code is never guessed`() {
+        val oil = descriptor(MetricIds.ENGINE_OIL_LEVEL, "code", MetricDataType.INT)
+        fun stateFor(code: Double) = warningLines(
+            listOf(oil), mapOf(oil.id to MetricValue.Success(Value.NumberValue(code), now.minusSeconds(5))),
+            VehicleDataOrigin.PLATFORM, now,
+        ).single().state
+        assertEquals(WarningState.ACTIVE, stateFor(0.0), "CRITICALLY_LOW")
+        assertEquals(WarningState.ACTIVE, stateFor(1.0), "LOW")
+        assertEquals(WarningState.CLEAR, stateFor(2.0), "NORMAL")
+        assertEquals(WarningState.CLEAR, stateFor(3.0), "HIGH")
+        assertEquals(WarningState.UNKNOWN, stateFor(4.0), "ERROR is no reading, not a clear")
+        assertEquals(WarningState.UNKNOWN, stateFor(9.0), "a code the table does not know")
+        assertEquals(WarningState.UNKNOWN, stateFor(1.5), "a non-integer code")
+    }
+
+    @Test
+    fun `each code signal is decoded with its own table, never the gear table`() {
+        assertEquals(CodeTable.GEAR, codeTableFor(MetricIds.GEAR_SELECTION))
+        assertEquals(CodeTable.IGNITION, codeTableFor(MetricIds.IGNITION_STATE))
+        assertEquals(CodeTable.OIL_LEVEL, codeTableFor(MetricIds.ENGINE_OIL_LEVEL))
+        assertEquals(null, codeTableFor(MetricIds.VEHICLE_SPEED))
+        assertEquals(R.string.analytics_ignition_on, ignitionLabelRes(4))
+        (0L..5L).forEach { assertTrue(ignitionLabelRes(it) != null, "ignition $it") }
+        assertEquals(null, ignitionLabelRes(6))
+        assertEquals(R.string.analytics_oil_low, oilLevelLabelRes(1))
+        (0L..4L).forEach { assertTrue(oilLevelLabelRes(it) != null, "oil $it") }
+        assertEquals(null, oilLevelLabelRes(5))
+        // Audit DC-3: a non-integer or NaN is not truncated into a neighbouring gear.
+        assertEquals(null, GearLabels.labelFor(8.5))
+        assertEquals(null, GearLabels.labelFor(Double.NaN))
+        assertEquals("P", GearLabels.labelFor(8.0))
+    }
+
+    @Test
+    fun `every vehicle signal id has a display name, so no raw id reaches a tile`() {
+        val ids = MetricIds::class.java.declaredFields
+            .filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == String::class.java }
+            .map { it.isAccessible = true; it.get(null) as String }
+            .filter { !it.startsWith("DERIVED_") }
+        assertTrue(ids.size >= 18, "reflection found too few ids: $ids")
+        ids.forEach { assertTrue(metricLabelRes(it) != null, "$it has no display name") }
+        assertEquals(R.string.analytics_warning_oil_low, warningLabelRes(MetricIds.ENGINE_OIL_LEVEL))
+    }
+
+    @Test
+    fun `the vehicle's range arrives in metres and is shown in km`() {
+        assertEquals(DisplayNumber(412.0, "km"), displayNumber(412_000.0, "m"))
+        assertEquals("km", displayUnit("m"))
+    }
 }

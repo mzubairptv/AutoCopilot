@@ -87,6 +87,18 @@ internal fun defaultFakeVhalConfigs(): List<FakeVhalProperty> = listOf(
         valueType = FakeVhalValueType.BOOLEAN,
         access = FakeVhalAccess.READ,
     ),
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.RANGE_REMAINING,
+        areaId = AaosAreaIds.GLOBAL,
+        valueType = FakeVhalValueType.FLOAT,
+        access = FakeVhalAccess.READ,
+    ),
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.ENGINE_OIL_LEVEL,
+        areaId = AaosAreaIds.GLOBAL,
+        valueType = FakeVhalValueType.INT,
+        access = FakeVhalAccess.READ,
+    ),
 )
 
 /** Deterministic seed values (22.0 Celsius-equivalent, power off, fan 3, speed 0). */
@@ -130,6 +142,15 @@ internal fun defaultFakeVhalValues(): Map<FakeVehicleHardware.AreaKey, Any> = ma
         VehiclePropertyIds.FUEL_LEVEL_LOW,
         AaosAreaIds.GLOBAL,
     ) to false,
+    // The vehicle's own range estimate (metres) and oil level (VehicleOilLevel.NORMAL).
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.RANGE_REMAINING,
+        AaosAreaIds.GLOBAL,
+    ) to 412_000.0f,
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.ENGINE_OIL_LEVEL,
+        AaosAreaIds.GLOBAL,
+    ) to 2,
 )
 
 /**
@@ -144,6 +165,8 @@ internal fun emulatorDevPermissionState(): PermissionState = MockPermissionState
         "HVAC_TEMPERATURE_CONTROL" to true,
         "HVAC_POWER_CONTROL" to true,
         "HVAC_FAN_CONTROL" to true,
+        // The oil level is signature|privileged; the self-signed dev image grants it.
+        "ENGINE_OIL_LEVEL" to true,
     ),
 )
 

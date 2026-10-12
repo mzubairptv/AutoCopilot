@@ -113,6 +113,13 @@ class ScriptedDriveVehicleAdapter(
                 // The SIMULATED vehicle's own warning rule — this simulator plays the platform, so
                 // it is the one place a threshold may live. A real car's warning is the car's.
                 FUEL_LOW to Value.BooleanValue(fuel < LOW_FUEL_WARNING_PERCENT),
+                // The simulated vehicle's OWN figures, consistent with its fuel model: range is the
+                // distance the remaining fuel covers at FUEL_PERCENT_PER_KM; fuel use is the same
+                // per-km rate at the current speed (no idle burn, because the simulated level only
+                // falls with distance). The simulator plays the platform; every value is SIMULATED.
+                RANGE to NumberValue(fuel / FUEL_PERCENT_PER_KM * 1000.0),
+                FUEL_RATE to NumberValue(if (parked) 0.0 else speed * 3.6 * LITRES_PER_KM),
+                OIL to NumberValue(scenario.oilLevelCode.toDouble()),
                 ODOMETER to NumberValue(odometerKm),
                 GEAR to NumberValue(if (parked) GEAR_PARK else GEAR_DRIVE),
                 IGNITION to NumberValue(IGNITION_ON),
@@ -174,6 +181,16 @@ class ScriptedDriveVehicleAdapter(
         const val COOLANT = "COOLANT_TEMP"
         const val AMBIENT = "AMBIENT_TEMP"
         const val FUEL_LOW = "FUEL_LEVEL_LOW"
+        const val RANGE = "RANGE_REMAINING"
+        const val FUEL_RATE = "ENGINE_FUEL_RATE"
+        const val OIL = "ENGINE_OIL_LEVEL"
+
+        /** Simulated tank, so the fuel model has a volume: 0.14 %/km of 50 L = 0.07 L/km (7 L/100km). */
+        const val SIM_TANK_LITRES = 50.0
+
+        /** AOSP VehicleOilLevel codes the simulator uses. */
+        const val OIL_LOW_CODE = 1
+        const val OIL_NORMAL_CODE = 2
 
         /** The simulated vehicle's low-fuel warning point (a simulation constant). */
         const val LOW_FUEL_WARNING_PERCENT = 15.0
@@ -191,6 +208,7 @@ class ScriptedDriveVehicleAdapter(
         const val LOW_FUEL_SCENARIO_PERCENT = 12.0
         /** Simulation constant (≈ 7 L/100 km on a 50 L tank), not a vehicle specification. */
         const val FUEL_PERCENT_PER_KM = 0.14
+        const val LITRES_PER_KM = FUEL_PERCENT_PER_KM / 100.0 * SIM_TANK_LITRES
         const val IDLE_RPM = 800.0
         const val RPM_PER_MPS = 110.0
         const val MAX_RPM = 3_500.0
@@ -205,7 +223,7 @@ class ScriptedDriveVehicleAdapter(
             unit: String?,
             // Defaults to the stricter level: where the AAOS catalog binds the same id this matches
             // it, so a simulated signal is never less restricted than the real binding it stands in
-            // for; ids with no catalog binding (odometer, coolant, ambient) opt down explicitly.
+            // for; ids with no catalog binding (odometer, coolant, ambient, fuel rate) opt down explicitly.
             safetyLevel: String = SafetyLevel.SAFETY_RESTRICTED,
         ) = VehicleCapability(
             schemaVersion = CURRENT_SCHEMA_VERSION,
@@ -241,6 +259,9 @@ class ScriptedDriveVehicleAdapter(
             telemetry(COOLANT, "POWERTRAIN", CapabilityDataType.FLOAT, "°C", SafetyLevel.NON_CRITICAL),
             telemetry(AMBIENT, "ENVIRONMENT", CapabilityDataType.FLOAT, "°C", SafetyLevel.NON_CRITICAL),
             telemetry(FUEL_LOW, "POWERTRAIN", CapabilityDataType.BOOLEAN, null),
+            telemetry(RANGE, "POWERTRAIN", CapabilityDataType.FLOAT, "m"),
+            telemetry(FUEL_RATE, "POWERTRAIN", CapabilityDataType.FLOAT, "L/h", SafetyLevel.NON_CRITICAL),
+            telemetry(OIL, "POWERTRAIN", CapabilityDataType.INT, null),
         )
     }
 }
@@ -250,9 +271,12 @@ class ScriptedDriveVehicleAdapter(
  * `-Paaos.simScenario`, debug only). Every value stays SIMULATED; a scenario only moves where the
  * simulated tank starts, so the low-fuel warning can be demonstrated without driving for an hour.
  */
-enum class DriveScenario(val initialFuelPercent: Double) {
-    STANDARD(ScriptedDriveVehicleAdapter.INITIAL_FUEL_PERCENT),
-    LOW_FUEL(ScriptedDriveVehicleAdapter.LOW_FUEL_SCENARIO_PERCENT),
+enum class DriveScenario(val initialFuelPercent: Double, val oilLevelCode: Int) {
+    STANDARD(ScriptedDriveVehicleAdapter.INITIAL_FUEL_PERCENT, ScriptedDriveVehicleAdapter.OIL_NORMAL_CODE),
+    LOW_FUEL(ScriptedDriveVehicleAdapter.LOW_FUEL_SCENARIO_PERCENT, ScriptedDriveVehicleAdapter.OIL_NORMAL_CODE),
+
+    /** The simulated vehicle reports its oil level as LOW (its own classification). */
+    LOW_OIL(ScriptedDriveVehicleAdapter.INITIAL_FUEL_PERCENT, ScriptedDriveVehicleAdapter.OIL_LOW_CODE),
 }
 
 /**

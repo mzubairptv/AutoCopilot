@@ -142,6 +142,39 @@ class AnalyticsNarratorTest {
         assertFalse(answer.text.contains("fan"), "a signal with no reading must not be narrated")
     }
 
+    @Test
+    fun `the roll-up states the vehicle's range in km and the oil level as a word, never a raw code`() {
+        val repository = FakeAnalyticsRepository()
+        repository.readings[MetricIds.RANGE_REMAINING] = analyticsSuccess(412_000.0, t0.minusSeconds(1))
+        repository.readings[MetricIds.ENGINE_OIL_LEVEL] = analyticsSuccess(1.0, t0.minusSeconds(1))
+        repository.readings[MetricIds.IGNITION_STATE] = analyticsSuccess(4.0, t0.minusSeconds(1))
+        val provider = FakeAnalyticsProvider(
+            listOf(
+                analyticsDescriptor(MetricIds.RANGE_REMAINING, unit = "m"),
+                analyticsDescriptor(MetricIds.ENGINE_OIL_LEVEL, unit = "code"),
+                analyticsDescriptor(MetricIds.IGNITION_STATE, unit = "code"),
+            ),
+        )
+        val answer = assertNotNull(narrator(repository, provider).answer("how is my car performing", Language.EN))
+        assertTrue(answer.text.contains("range remaining 412 km"), answer.text)
+        assertTrue(answer.text.contains("engine oil level low"), answer.text)
+        assertTrue(answer.text.contains("ignition state on"), answer.text)
+        assertFalse(answer.text.contains("412000"), answer.text)
+        assertFalse(answer.text.contains("code"), answer.text)
+    }
+
+    @Test
+    fun `an oil code the table does not know is said to be unrecognised, never guessed`() {
+        val provider = FakeAnalyticsProvider(listOf(analyticsDescriptor(MetricIds.ENGINE_OIL_LEVEL, unit = "code")))
+        val unknown = FakeAnalyticsRepository().also { it.readings[MetricIds.ENGINE_OIL_LEVEL] = analyticsSuccess(7.0, t0.minusSeconds(1)) }
+        val en = assertNotNull(narrator(unknown, provider).answer("how is my car performing", Language.EN))
+        assertTrue(en.text.contains("an unrecognised code 7"), en.text)
+        assertFalse(en.text.contains(" low"), en.text)
+        val half = FakeAnalyticsRepository().also { it.readings[MetricIds.ENGINE_OIL_LEVEL] = analyticsSuccess(1.5, t0.minusSeconds(1)) }
+        val answer = assertNotNull(narrator(half, provider).answer("how is my car performing", Language.EN))
+        assertTrue(answer.text.contains("unrecognised"), "a non-integer code is not truncated: ${answer.text}")
+    }
+
     // ------------------------------------------------------------------ trips
 
     @Test

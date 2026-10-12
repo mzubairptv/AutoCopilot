@@ -110,13 +110,16 @@ sealed interface Units {
         MetricIds.VEHICLE_SPEED -> speedUnit
         MetricIds.AMBIENT_TEMP, MetricIds.COOLANT_TEMP -> temperatureUnit
         MetricIds.ODOMETER -> distanceUnit
+        // The vehicle's range arrives in metres and is stated as a distance.
+        MetricIds.RANGE_REMAINING -> distanceUnit
+        MetricIds.ENGINE_FUEL_RATE -> "L/h"
         // Dimensionless in every unit system: engine speed is revs per minute on both sides
         // of the Atlantic, and fuel level is a fraction of the tank.
         MetricIds.ENGINE_RPM -> "rpm"
         MetricIds.FUEL_LEVEL -> "%"
         // Gear and ignition are CODES, not quantities. Returning null is what keeps them
         // out of the charted/quantified path — a "gear 4" must never read as "4 km/h".
-        MetricIds.GEAR_SELECTION, MetricIds.IGNITION_STATE -> null
+        MetricIds.GEAR_SELECTION, MetricIds.IGNITION_STATE, MetricIds.ENGINE_OIL_LEVEL -> null
         else -> null
     }
 

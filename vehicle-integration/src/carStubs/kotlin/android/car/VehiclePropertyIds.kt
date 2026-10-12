@@ -49,6 +49,10 @@ object VehiclePropertyIds {
     // (0x11400402), ENGINE_LOAD (0x11400403), ENGINE_COOLANT_TEMP (0x11400415),
     // CURRENT_GEAR (0x11400405), PARKING_BRAKE_ON (0x1140040A), and the EV group
     // (EV_BATTERY_LEVEL / RANGE_REMAINING, 0x11DD02xx).
+    // Fuel/range/oil rung correction: the id recorded above for RANGE_REMAINING is not AOSP's —
+    // RANGE_REMAINING is 0x11600308 (291504904), so its absence was never measured for the right
+    // property. It IS bound now (below), read-only; on an image that does not publish it the
+    // binding is discovered as unsupported, which the UI states. AAOS DEPENDENT: re-measure.
     //
     // ODOMETER (0x11400401) IS published but is deliberately not bound: it is a FLOAT64
     // property and :domain's `CapabilityDataType` has no DOUBLE member, so binding it would
@@ -96,4 +100,17 @@ object VehiclePropertyIds {
      * does. Read permission CAR_ENERGY (dangerous) — AAOS DEPENDENT: re-confirm on the image.
      */
     const val FUEL_LEVEL_LOW: Int = 287310597
+
+    /**
+     * AOSP value: RANGE_REMAINING = 291504904 (0x11600308 — SYSTEM | FLOAT | GLOBAL, id 0x0308), metres.
+     * The vehicle's own range estimate; read permission CAR_ENERGY (dangerous, already declared).
+     */
+    const val RANGE_REMAINING: Int = 291504904
+
+    /**
+     * AOSP value: ENGINE_OIL_LEVEL = 289407747 (0x11400303 — SYSTEM | INT32 | GLOBAL, id 0x0303), a
+     * VehicleOilLevel code (CRITICALLY_LOW 0, LOW 1, NORMAL 2, HIGH 3, ERROR 4). Read permission
+     * CAR_ENGINE_DETAILED (signature|privileged): a normal install is expected to be denied.
+     */
+    const val ENGINE_OIL_LEVEL: Int = 289407747
 }

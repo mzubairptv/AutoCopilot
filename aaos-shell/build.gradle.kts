@@ -55,7 +55,7 @@ val resolvedVehicleSource = transportProperty("aaos.vehicleSource", vehicleSourc
 
 // OBD-UI warnings: the simulator's demo scenario (same closed, build-validated seam). Meaningful only
 // with aaos.vehicleSource=SIMULATED; the simulator is a debug instrument, so release ignores it.
-val simScenarioNames = setOf("STANDARD", "LOW_FUEL")
+val simScenarioNames = setOf("STANDARD", "LOW_FUEL", "LOW_OIL")
 val resolvedSimScenario = transportProperty("aaos.simScenario", simScenarioNames, "STANDARD")
 
 android {

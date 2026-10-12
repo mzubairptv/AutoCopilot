@@ -143,11 +143,17 @@ internal fun successText(value: Value, descriptor: MetricDescriptor): String {
     // closed table, and a code the table does not know is SHOWN as such rather than
     // rounded into the nearest gear.
     if (descriptor.unit == ENUM_CODE_UNIT && value is Value.NumberValue) {
-        return GearLabels.labelFor(value.v)
-            ?: stringResource(
-                R.string.analytics_unknown_code,
-                formatNumber(value.v, descriptor.dataType),
-            )
+        // Each code signal is decoded with ITS OWN table (fuel/range/oil rung bug fix: everything
+        // used to go through the gear table, so ignition ON read as "R").
+        // Audit DC-3: a non-integer (or NaN) code is not truncated into a neighbouring name.
+        val code = value.v.takeIf { !it.isNaN() && it % 1.0 == 0.0 }?.toLong()
+        val decoded = if (code == null) null else when (codeTableFor(descriptor.id)) {
+            CodeTable.GEAR -> GearLabels.labelFor(value.v)
+            CodeTable.IGNITION -> ignitionLabelRes(code)?.let { stringResource(it) }
+            CodeTable.OIL_LEVEL -> oilLevelLabelRes(code)?.let { stringResource(it) }
+            null -> null
+        }
+        return decoded ?: stringResource(R.string.analytics_unknown_code, formatNumber(value.v, descriptor.dataType))
     }
     return when (value) {
         is Value.NumberValue -> {

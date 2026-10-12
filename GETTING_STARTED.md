@@ -115,6 +115,7 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **Dashboard** | — (**ADR-079**) | **Sensor detail + health report + trip computer + service schedule (LANDED, JVM + host renders only).** Every figure comes from existing car signals, recorded trips or the driver's own entries; no OBD-II | **not run** | no (fakes) | `./gradlew test --rerun-tasks` 1569/0/0; demo 16/16; Robolectric renders; six-item rail floor owed |
 | **Favourites** | — (**ADR-080**) | **Pinned signals + trip detail + trip trends (LANDED, JVM + host renders only).** Store I/O moved off the main thread; store problems and trend units localised | **not run** | no (fakes) | `./gradlew test --rerun-tasks` (commit record); demo 16/16; Pinned-section and trip-row floors owed |
 | **Closure** | — (**ADR-081**) | **Trips self-gate + localised trip-history problems with backup + LFM2.5-350M run 2 (LANDED).** Model verdict unchanged (not selected, not deterministic) | **not run** | no (fakes) | `./gradlew test --rerun-tasks` 1596/0/0; demo 16/16 |
+| **Fuel/range/oil** | — (**ADR-082**) | **Efficiency formula fix + vehicle range and oil level (read-only) + per-signal code tables (LANDED).** Range and oil exposure on the image is unmeasured | **not run** | no (fakes) | `./gradlew test --rerun-tasks` 1609/0/0; demo 16/16 |
 
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
 build and self-verify with `./gradlew test` and never touch the emulator. You get a working,

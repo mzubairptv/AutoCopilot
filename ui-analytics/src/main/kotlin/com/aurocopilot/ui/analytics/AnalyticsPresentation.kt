@@ -46,12 +46,15 @@ data class DisplayNumber(val value: Double, val unit: String?)
  */
 fun displayNumber(raw: Double, sourceUnit: String?): DisplayNumber = when (sourceUnit) {
     "m/s" -> DisplayNumber(raw * MPS_TO_KPH, "km/h")
+    // Fuel/range/oil rung: AOSP RANGE_REMAINING is metres; a range is read in km.
+    "m" -> DisplayNumber(raw / 1000.0, "km")
     else -> DisplayNumber(raw, sourceUnit)
 }
 
 /** The display unit for a source unit (the unit half of [displayNumber], without a value). */
 fun displayUnit(sourceUnit: String?): String? = when (sourceUnit) {
     "m/s" -> "km/h"
+    "m" -> "km"
     else -> sourceUnit
 }
 
@@ -115,7 +118,9 @@ object GearLabels {
     val knownCodes: Set<Long> get() = LABELS.keys
 
     /** The label for [code], or null when the code is not a gear this platform knows. */
-    fun labelFor(code: Double): String? = LABELS[code.toLong()]
+    fun labelFor(code: Double): String? =
+        // A non-integer or NaN is not a gear code (audit DC-3) and is never truncated into one.
+        if (code.isNaN() || code % 1.0 != 0.0) null else LABELS[code.toLong()]
 }
 
 /**
@@ -214,3 +219,39 @@ fun chartableMetrics(descriptors: List<MetricDescriptor>): List<MetricDescriptor
 
 /** Whether a trend arrow means anything for this metric (never for an enum-coded signal). */
 fun isQuantifiable(descriptor: MetricDescriptor): Boolean = descriptor.unit != ENUM_CODE_UNIT
+
+/**
+ * Fuel/range/oil rung (bug fix): every code-valued signal used to be decoded with the GEAR table, so
+ * ignition ON (code 4) read as "R" and an oil level as a gear letter. Each code signal now names its
+ * own closed table; a code no table knows stays "unrecognised", never a neighbouring name.
+ */
+enum class CodeTable { GEAR, IGNITION, OIL_LEVEL }
+
+/** The table a code-valued metric is decoded with; null = no table (shown as an unrecognised code). */
+fun codeTableFor(metricId: String): CodeTable? = when (metricId) {
+    com.aurocopilot.domain.analytics.MetricIds.GEAR_SELECTION -> CodeTable.GEAR
+    com.aurocopilot.domain.analytics.MetricIds.IGNITION_STATE -> CodeTable.IGNITION
+    com.aurocopilot.domain.analytics.MetricIds.ENGINE_OIL_LEVEL -> CodeTable.OIL_LEVEL
+    else -> null
+}
+
+/** AOSP VehicleIgnitionState: UNDEFINED 0, LOCK 1, OFF 2, ACC 3, ON 4, START 5. */
+fun ignitionLabelRes(code: Long): Int? = when (code) {
+    0L -> R.string.analytics_ignition_undefined
+    1L -> R.string.analytics_ignition_lock
+    2L -> R.string.analytics_ignition_off
+    3L -> R.string.analytics_ignition_acc
+    4L -> R.string.analytics_ignition_on
+    5L -> R.string.analytics_ignition_start
+    else -> null
+}
+
+/** AOSP VehicleOilLevel: CRITICALLY_LOW 0, LOW 1, NORMAL 2, HIGH 3, ERROR 4. */
+fun oilLevelLabelRes(code: Long): Int? = when (code) {
+    0L -> R.string.analytics_oil_critically_low
+    1L -> R.string.analytics_oil_low
+    2L -> R.string.analytics_oil_normal
+    3L -> R.string.analytics_oil_high
+    4L -> R.string.analytics_oil_error
+    else -> null
+}

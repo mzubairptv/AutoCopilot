@@ -261,4 +261,22 @@
     <string name="analytics_trips_file_skipped">some saved trips could not be read and were skipped</string>
     <string name="analytics_trips_file_save_failed">the last completed trip could not be saved</string>
     <string name="analytics_trips_file_problem">the saved trips have a problem</string>
+    <!-- ============================================================ fuel, range, oil, ignition (code tables) -->
+    <string name="analytics_metric_range">Range</string>
+    <string name="analytics_metric_engine_oil_level">Engine oil level</string>
+    <string name="analytics_metric_fuel_rate">Fuel use rate</string>
+    <string name="analytics_ignition_undefined">Undefined</string>
+    <string name="analytics_ignition_lock">Locked</string>
+    <string name="analytics_ignition_off">Off</string>
+    <string name="analytics_ignition_acc">Accessory</string>
+    <string name="analytics_ignition_on">On</string>
+    <string name="analytics_ignition_start">Starting</string>
+    <string name="analytics_oil_critically_low">Critically low</string>
+    <string name="analytics_oil_low">Low</string>
+    <string name="analytics_oil_normal">Normal</string>
+    <string name="analytics_oil_high">High</string>
+    <string name="analytics_oil_error">Sensor error</string>
+    <string name="analytics_metric_gear">Gear</string>
+    <string name="analytics_metric_ignition">Ignition</string>
+    <string name="analytics_warning_oil_low">Low engine oil</string>
 </resources>
