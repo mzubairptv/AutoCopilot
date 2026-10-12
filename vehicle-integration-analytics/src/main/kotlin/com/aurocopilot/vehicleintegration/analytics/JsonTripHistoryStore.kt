@@ -3,6 +3,7 @@ package com.aurocopilot.vehicleintegration.analytics
 import com.aurocopilot.domain.analytics.DrivingScore
 import com.aurocopilot.domain.analytics.DrivingScoreComponent
 import com.aurocopilot.domain.analytics.TripHistoryLoadResult
+import com.aurocopilot.domain.analytics.TripHistoryProblem
 import com.aurocopilot.domain.analytics.TripHistoryStore
 import com.aurocopilot.domain.analytics.TripSummary
 import java.nio.file.AtomicMoveNotSupportedException
@@ -47,16 +48,25 @@ class JsonTripHistoryStore(
     private val maxTrips: Int = 200,
 ) : TripHistoryStore {
 
-    override fun load(): TripHistoryLoadResult {
+    /** True when the last load could not read the whole file; the next save keeps the original aside. */
+    private var lastLoadLostData = false
+
+    /** Where an unreadable or partly unreadable trip file is preserved before it is replaced. */
+    val backupFile: Path get() = file.resolveSibling("${file.fileName}.unreadable-backup")
+
+    override fun load(): TripHistoryLoadResult = loadInner().also { lastLoadLostData = it.problem != null && Files.exists(file) }
+
+    private fun loadInner(): TripHistoryLoadResult {
         if (!Files.exists(file)) return TripHistoryLoadResult(trips = emptyList(), problem = null)
         return try {
             val root = Json.parseToJsonElement(Files.readString(file)).jsonObject
             val formatVersion = root["formatVersion"]?.jsonPrimitive?.intOrNull
-                ?: return problem("trip history file is missing its formatVersion marker")
+                ?: return problem("trip history file is missing its formatVersion marker", TripHistoryProblem.UNREADABLE)
             if (formatVersion != FORMAT_VERSION) {
                 return problem(
                     "trip history format version $formatVersion is not supported " +
                         "(expected $FORMAT_VERSION) — the file was left untouched",
+                    TripHistoryProblem.UNSUPPORTED_VERSION,
                 )
             }
             val entries = root["trips"]?.jsonArray ?: emptyList<JsonElement>()
@@ -73,13 +83,20 @@ class JsonTripHistoryStore(
             } else {
                 null
             }
-            TripHistoryLoadResult(trips = decoded.sortedBy { it.startTime }, problem = problem)
+            TripHistoryLoadResult(
+                trips = decoded.sortedBy { it.startTime },
+                problem = problem,
+                kind = if (skipped > 0) TripHistoryProblem.ENTRIES_SKIPPED else null,
+            )
         } catch (e: Exception) {
-            problem("trip history file could not be read: ${e.message}")
+            // Class name only: an exception message can carry a path (Phase 0.5 §22).
+            problem("trip history file could not be read (${e.javaClass.simpleName})", TripHistoryProblem.UNREADABLE)
         }
     }
 
     override fun save(trips: List<TripSummary>) {
+        if (lastLoadLostData && Files.exists(file) && !Files.exists(backupFile)) Files.copy(file, backupFile)
+        lastLoadLostData = false
         val root = buildJsonObject {
             put("formatVersion", JsonPrimitive(FORMAT_VERSION))
             put(
@@ -227,8 +244,8 @@ class JsonTripHistoryStore(
     private fun JsonObject.double(key: String): Double? =
         this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.doubleOrNull
 
-    private fun problem(message: String): TripHistoryLoadResult =
-        TripHistoryLoadResult(trips = emptyList(), problem = message)
+    private fun problem(message: String, kind: TripHistoryProblem): TripHistoryLoadResult =
+        TripHistoryLoadResult(trips = emptyList(), problem = message, kind = kind)
 
     companion object {
         /** Bump only with a decode path for the previous version — never silently. */

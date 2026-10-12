@@ -200,4 +200,27 @@ class JsonTripHistoryStoreTest {
 
         assertEquals(listOf(replacement), store.load().trips)
     }
+
+    @Test
+    fun `problems carry a closed kind, and a read failure names no message`() {
+        val file = tempFile()
+        Files.writeString(file, """{"formatVersion": 7, "trips": []}""")
+        assertEquals(com.aurocopilot.domain.analytics.TripHistoryProblem.UNSUPPORTED_VERSION, JsonTripHistoryStore(file).load().kind)
+        Files.writeString(file, "not json at all")
+        val broken = JsonTripHistoryStore(file).load()
+        assertEquals(com.aurocopilot.domain.analytics.TripHistoryProblem.UNREADABLE, broken.kind)
+        assertTrue(broken.problem!!.endsWith(")"), "class name only: ${broken.problem}")
+    }
+
+    @Test
+    fun `the first save after a lossy load keeps the original trips as a backup`() {
+        val file = tempFile()
+        Files.writeString(file, """{"formatVersion": 7, "trips": [{"tripId":"kept"}]}""")
+        val store = JsonTripHistoryStore(file)
+        assertNotNull(store.load().problem)
+        store.save(listOf(trip("new", 1_000)))
+        assertEquals("""{"formatVersion": 7, "trips": [{"tripId":"kept"}]}""", Files.readString(store.backupFile))
+        store.save(listOf(trip("new", 1_000), trip("newer", 2_000)))
+        assertEquals("""{"formatVersion": 7, "trips": [{"tripId":"kept"}]}""", Files.readString(store.backupFile), "the backup is never overwritten")
+    }
 }

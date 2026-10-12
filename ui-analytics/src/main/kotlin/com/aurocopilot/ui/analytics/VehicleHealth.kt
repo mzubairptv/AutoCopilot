@@ -50,6 +50,8 @@ data class VehicleHealthModel(
     val noDataCount: Int,
     val tripHistoryProblem: String?,
     val diagnosticSourceAvailable: Boolean,
+    /** The closed kind of [tripHistoryProblem]; the card shows only its localised sentence. */
+    val tripHistoryProblemKind: com.aurocopilot.domain.analytics.TripHistoryProblem? = null,
 ) {
     val hasIssues: Boolean
         get() = staleCount > 0 || noDataCount > 0 || tripHistoryProblem != null
@@ -74,6 +76,7 @@ fun buildVehicleHealth(
      * "no diagnostic-code source".
      */
     diagnosticSourceAvailable: Boolean = false,
+    tripHistoryProblemKind: com.aurocopilot.domain.analytics.TripHistoryProblem? = null,
 ): VehicleHealthModel {
     var fresh = 0
     var stale = 0
@@ -153,5 +156,6 @@ fun buildVehicleHealth(
         noDataCount = noData,
         tripHistoryProblem = tripHistoryProblem,
         diagnosticSourceAvailable = diagnosticSourceAvailable,
+        tripHistoryProblemKind = tripHistoryProblemKind,
     )
 }

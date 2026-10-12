@@ -254,4 +254,11 @@
     <string name="analytics_store_unsupported_version">the saved file is from a different app version and was not read</string>
     <string name="analytics_store_entries_skipped">some saved entries could not be read and were skipped</string>
     <string name="analytics_service_save_failed">The change could not be saved (%1$s).</string>
+    <!-- ============================================================ trip history problems, Trips gate -->
+    <string name="analytics_trips_parked_only">Trip history is available while parked.</string>
+    <string name="analytics_trips_file_unreadable">the saved trips could not be read; the file is kept as a backup when the next trip is saved</string>
+    <string name="analytics_trips_file_unsupported">the saved trips are from a different app version and were not read</string>
+    <string name="analytics_trips_file_skipped">some saved trips could not be read and were skipped</string>
+    <string name="analytics_trips_file_save_failed">the last completed trip could not be saved</string>
+    <string name="analytics_trips_file_problem">the saved trips have a problem</string>
 </resources>

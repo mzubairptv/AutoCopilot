@@ -249,4 +249,11 @@
     <string name="analytics_store_unsupported_version">محفوظ فائل ایپ کے کسی دوسرے ورژن کی ہے اور پڑھی نہیں گئی</string>
     <string name="analytics_store_entries_skipped">کچھ محفوظ اندراجات پڑھے نہیں جا سکے اور چھوڑ دیے گئے</string>
     <string name="analytics_service_save_failed">تبدیلی محفوظ نہیں ہو سکی (%1$s)۔</string>
+    <!-- ============================================================ trip history problems, Trips gate -->
+    <string name="analytics_trips_parked_only">سفر کی تاریخ گاڑی کھڑی ہونے پر دستیاب ہے۔</string>
+    <string name="analytics_trips_file_unreadable">محفوظ سفر پڑھے نہیں جا سکے؛ اگلا سفر محفوظ ہونے پر فائل بیک اپ کے طور پر رکھی جائے گی</string>
+    <string name="analytics_trips_file_unsupported">محفوظ سفر ایپ کے کسی دوسرے ورژن کے ہیں اور پڑھے نہیں گئے</string>
+    <string name="analytics_trips_file_skipped">کچھ محفوظ سفر پڑھے نہیں جا سکے اور چھوڑ دیے گئے</string>
+    <string name="analytics_trips_file_save_failed">آخری مکمل سفر محفوظ نہیں ہو سکا</string>
+    <string name="analytics_trips_file_problem">محفوظ سفروں میں مسئلہ ہے</string>
 </resources>

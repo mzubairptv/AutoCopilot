@@ -280,6 +280,42 @@ class CockpitSurfacesHostTest {
         compose.onNode(androidx.compose.ui.test.hasContentDescription(expected)).assertExists()
     }
 
+    @Test
+    fun `Trips gates itself while driving or unknown - no history, detail or chart is composed`() {
+        val trips = listOf(recordedTrip(1, 7.2, 84.0), recordedTrip(5, 3.9, 71.0))
+        for (mode in listOf(UxMode.DRIVING, UxMode.UNKNOWN)) {
+            // One render per test rule: switch the mode on the same state instead of re-rendering.
+            if (mode == UxMode.DRIVING) {
+                val state = FakeAnalyticsUiState(listOf(speed), emptyMap(), VehicleDataOrigin.PLATFORM, trips = trips, mode = UxMode.DRIVING)
+                render(state) { TripsSurface(it) }
+                checkTripsLocked(trips)
+                state.updateDrivingMode(UxMode.UNKNOWN)
+                compose.waitForIdle()
+                checkTripsLocked(trips)
+            }
+        }
+    }
+
+    private fun checkTripsLocked(trips: List<TripSummary>) {
+        compose.onNodeWithText(str(R.string.analytics_trips_parked_only)).assertExists()
+        compose.onAllNodesWithTag("trip-row-${trips[1].tripId}").assertCountEquals(0)
+        compose.onAllNodesWithTag(TRIP_TREND_TEST_TAG).assertCountEquals(0)
+        compose.onAllNodesWithTag(TRIP_TOTALS_TEST_TAG).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a trip-history problem is shown in the reader's language, never as the English detail`() {
+        val state = object : AnalyticsUiState by FakeAnalyticsUiState(listOf(speed), mapOf(speed.id to n(1.0)), VehicleDataOrigin.PLATFORM) {
+            override val tripHistoryProblem: StateFlow<String?> = MutableStateFlow("completed trips could not be saved (IOException)")
+            override val tripHistoryProblemKind: StateFlow<com.aurocopilot.domain.analytics.TripHistoryProblem?> =
+                MutableStateFlow(com.aurocopilot.domain.analytics.TripHistoryProblem.SAVE_FAILED)
+        }
+        render(state) { DiagnosticsSurface(it) }
+        val app = RuntimeEnvironment.getApplication()
+        compose.onNodeWithText(app.getString(R.string.analytics_health_trip_history_problem, app.getString(R.string.analytics_trips_file_save_failed))).assertExists()
+        compose.onAllNodesWithText("IOException", substring = true).assertCountEquals(0)
+    }
+
     // ------------------------------------------------------------------ favourites and trip trends
 
     private class MemoryPins(var saved: DashboardPreferences) : DashboardPreferencesStore {

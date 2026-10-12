@@ -73,6 +73,12 @@ interface VehicleRepository {
      */
     fun getTripHistoryProblem(): String?
 
+    /**
+     * The closed kind of [getTripHistoryProblem], for the screen to localise (the string stays the
+     * diagnostic detail). Default null keeps existing implementations source-compatible.
+     */
+    fun getTripHistoryProblemKind(): TripHistoryProblem? = null
+
     /** Live successful updates for one metric (no replay beyond the latest value). */
     fun observeLatest(metricId: String): Flow<MetricValue.Success>
 
@@ -135,4 +141,20 @@ interface TripHistoryStore {
 data class TripHistoryLoadResult(
     val trips: List<TripSummary>,
     val problem: String?,
+    val kind: TripHistoryProblem? = problem?.let { TripHistoryProblem.UNREADABLE },
 )
+
+/** Why the trip history is not fully healthy — closed, localised by the UI. */
+enum class TripHistoryProblem {
+    /** The file could not be read at all; the original is kept as a backup before the next save. */
+    UNREADABLE,
+
+    /** The file is from a format version this build does not read; it is kept as a backup. */
+    UNSUPPORTED_VERSION,
+
+    /** Some trip entries were unreadable and skipped; the rest were recovered. */
+    ENTRIES_SKIPPED,
+
+    /** A completed trip could not be written to the file. */
+    SAVE_FAILED,
+}

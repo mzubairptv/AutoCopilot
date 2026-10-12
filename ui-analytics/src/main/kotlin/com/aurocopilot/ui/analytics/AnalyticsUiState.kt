@@ -58,6 +58,10 @@ interface AnalyticsUiState {
     /** Persistence disclosure from the repository — null when history is healthy. */
     val tripHistoryProblem: StateFlow<String?>
 
+    /** The closed kind of [tripHistoryProblem] the screen localises (default: none known). */
+    val tripHistoryProblemKind: StateFlow<com.aurocopilot.domain.analytics.TripHistoryProblem?>
+        get() = NO_TRIP_HISTORY_PROBLEM_KIND
+
     /** The adapter's driving-state answer (UNKNOWN is the restrictive default). */
     val drivingMode: StateFlow<UxMode>
 
@@ -111,6 +115,9 @@ class DefaultAnalyticsUiState(
     private val _tripHistoryProblem = MutableStateFlow<String?>(null)
     override val tripHistoryProblem: StateFlow<String?> = _tripHistoryProblem
 
+    private val _tripHistoryProblemKind = MutableStateFlow<com.aurocopilot.domain.analytics.TripHistoryProblem?>(null)
+    override val tripHistoryProblemKind: StateFlow<com.aurocopilot.domain.analytics.TripHistoryProblem?> = _tripHistoryProblemKind
+
     private val _drivingMode = MutableStateFlow(UxMode.UNKNOWN)
     override val drivingMode: StateFlow<UxMode> = _drivingMode
 
@@ -133,6 +140,7 @@ class DefaultAnalyticsUiState(
         _currentTrip.value = repository.getCurrentTrip()
         _latestScore.value = completed.firstOrNull { it.drivingScore != null }?.drivingScore
         _tripHistoryProblem.value = repository.getTripHistoryProblem()
+        _tripHistoryProblemKind.value = repository.getTripHistoryProblemKind()
 
         if (metricIds.isNotEmpty()) {
             scope.launch {
@@ -156,6 +164,7 @@ class DefaultAnalyticsUiState(
                     _recentTrips.value = updated
                     trip.drivingScore?.let { _latestScore.value = it }
                     _tripHistoryProblem.value = repository.getTripHistoryProblem()
+                    _tripHistoryProblemKind.value = repository.getTripHistoryProblemKind()
                 }
             }
         }
@@ -165,6 +174,7 @@ class DefaultAnalyticsUiState(
                 delay(AGGREGATE_REFRESH_MS)
                 refreshAggregates()
                 _tripHistoryProblem.value = repository.getTripHistoryProblem()
+                _tripHistoryProblemKind.value = repository.getTripHistoryProblemKind()
                 diagnosticsSource?.let { _diagnostics.value = it.readDiagnostics() }
             }
         }
@@ -224,3 +234,5 @@ class DefaultAnalyticsUiState(
         val AGGREGATE_WINDOW: Duration = Duration.ofMinutes(5)
     }
 }
+
+private val NO_TRIP_HISTORY_PROBLEM_KIND: StateFlow<com.aurocopilot.domain.analytics.TripHistoryProblem?> = MutableStateFlow(null)

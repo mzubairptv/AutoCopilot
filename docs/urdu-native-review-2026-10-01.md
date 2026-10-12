@@ -356,3 +356,9 @@ and are **outside that sign-off** until marked here.
 | `analytics_store_unsupported_version` | the saved file is from a different app version and was not read | محفوظ فائل ایپ کے کسی دوسرے ورژن کی ہے اور پڑھی نہیں گئی | |
 | `analytics_store_entries_skipped` | some saved entries could not be read and were skipped | کچھ محفوظ اندراجات پڑھے نہیں جا سکے اور چھوڑ دیے گئے | |
 | `analytics_service_save_failed` | The change could not be saved (%1$s). | تبدیلی محفوظ نہیں ہو سکی (%1$s)۔ | |
+| `analytics_trips_parked_only` | Trip history is available while parked. | سفر کی تاریخ گاڑی کھڑی ہونے پر دستیاب ہے۔ | |
+| `analytics_trips_file_unreadable` | the saved trips could not be read; the file is kept as a backup when the next trip is saved | محفوظ سفر پڑھے نہیں جا سکے؛ اگلا سفر محفوظ ہونے پر فائل بیک اپ کے طور پر رکھی جائے گی | |
+| `analytics_trips_file_unsupported` | the saved trips are from a different app version and were not read | محفوظ سفر ایپ کے کسی دوسرے ورژن کے ہیں اور پڑھے نہیں گئے | |
+| `analytics_trips_file_skipped` | some saved trips could not be read and were skipped | کچھ محفوظ سفر پڑھے نہیں جا سکے اور چھوڑ دیے گئے | |
+| `analytics_trips_file_save_failed` | the last completed trip could not be saved | آخری مکمل سفر محفوظ نہیں ہو سکا | |
+| `analytics_trips_file_problem` | the saved trips have a problem | محفوظ سفروں میں مسئلہ ہے | |

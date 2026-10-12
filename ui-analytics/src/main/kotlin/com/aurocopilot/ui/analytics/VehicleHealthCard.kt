@@ -79,9 +79,14 @@ fun VehicleHealthCard(
                 )
             }
 
-            health.tripHistoryProblem?.let { problem ->
+            // The English diagnostic string never reaches the screen: the closed kind is localised, and
+            // a problem of unknown kind gets a generic localised sentence.
+            if (health.tripHistoryProblem != null || health.tripHistoryProblemKind != null) {
                 Text(
-                    text = stringResource(R.string.analytics_health_trip_history_problem, problem),
+                    text = stringResource(
+                        R.string.analytics_health_trip_history_problem,
+                        stringResource(tripHistoryProblemRes(health.tripHistoryProblemKind)),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -121,3 +126,12 @@ private fun HealthIssueRow(entry: HealthEntry) {
 
 /** The issue list is capped so a vehicle with many absent signals cannot fill the screen. */
 private const val ISSUE_LIST_LIMIT: Int = 6
+
+/** The localised sentence for a trip-history problem; null (unknown kind) gets the generic one. */
+internal fun tripHistoryProblemRes(kind: com.aurocopilot.domain.analytics.TripHistoryProblem?): Int = when (kind) {
+    com.aurocopilot.domain.analytics.TripHistoryProblem.UNREADABLE -> R.string.analytics_trips_file_unreadable
+    com.aurocopilot.domain.analytics.TripHistoryProblem.UNSUPPORTED_VERSION -> R.string.analytics_trips_file_unsupported
+    com.aurocopilot.domain.analytics.TripHistoryProblem.ENTRIES_SKIPPED -> R.string.analytics_trips_file_skipped
+    com.aurocopilot.domain.analytics.TripHistoryProblem.SAVE_FAILED -> R.string.analytics_trips_file_save_failed
+    null -> R.string.analytics_trips_file_problem
+}

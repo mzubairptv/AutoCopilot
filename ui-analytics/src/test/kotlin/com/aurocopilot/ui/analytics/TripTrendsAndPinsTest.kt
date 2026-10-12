@@ -134,4 +134,11 @@ class TripTrendsAndPinsTest {
         assertFalse(store.overlapped, "two saves overlapped")
         assertEquals(5, order.size)
     }
+
+    @Test
+    fun `every trip-history problem kind has its own localised sentence, and an unknown kind a generic one`() {
+        val kinds = com.aurocopilot.domain.analytics.TripHistoryProblem.entries
+        val ids = kinds.map { tripHistoryProblemRes(it) } + tripHistoryProblemRes(null)
+        assertEquals(kinds.size + 1, ids.toSet().size)
+    }
 }

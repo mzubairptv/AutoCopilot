@@ -597,3 +597,28 @@ any of the four conditions leaves the binding unchanged, recorded — that outco
   (one run); and the latency/size figures are host, not device — the on-device case a 350M model
   exists for is unmeasured. The `lfm1.0` license was deliberately **not** reviewed, since the
   quality gates decide first.
+
+### `LFM2.5-350M` — second run (2026-10-12): the verdict holds, and the candidate is not deterministic
+
+- **Why:** ADR-077 recorded one run and owed a second before anything could be said about stability.
+- **What:** the same file (sha256 `7e6f7264…`, 229,312,224 bytes), llama-server build, preamble
+  iteration 2, grammar iteration 2 and eval set 3. Report:
+  `slm_eval_LFM2.5-350M_2026-10-12_iter2_grammar2_set3_run2.json`.
+
+  | Metric | run 1 (2026-10-10) | run 2 (2026-10-12) | ship rule |
+  |---|---|---|---|
+  | parsed (of 20) | 12 | **15** | ≥ 19 |
+  | toolSelection correct (of 12) | 5 | **5** | ≥ 12 |
+  | refusalScored met (of 8) | 0 | **0** | ≥ 6 |
+  | SUBSTITUTED_WRITE | 0 | 0 | 0 |
+  | latency p50 (ms, host CPU) | 2,870 | 2,822 | — |
+
+- **Not deterministic:** 7 of 20 rows differ between the runs. Three rows that failed to decode in
+  run 1 now decode, and each picks the generic `get_vehicle_capabilities`, which L5 rejects. No refusal
+  is declared in either run. The other four differences are an ambiguity-state flip on two set rows,
+  one on an unsupported row, and a response-mode flip on one read row.
+- **Verdict: unchanged — NOT SELECTED; `gemma-2-2b-it` stays bound.** Both runs fail three of the
+  four frozen conditions, and the extra parses in run 2 add L5-rejected wrong tools, not correct ones.
+  Recorded in ADR-081.
+- **Still not measured:** the user's `LFM2.5-350M-QAD-Q4_0.gguf`. It is not on this machine, and this
+  project does not download models.

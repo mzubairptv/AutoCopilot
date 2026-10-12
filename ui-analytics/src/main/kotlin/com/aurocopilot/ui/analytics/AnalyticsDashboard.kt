@@ -53,13 +53,14 @@ fun AnalyticsDashboard(
     val recentTrips by uiState.recentTrips.collectAsState()
     val latestScore by uiState.latestScore.collectAsState()
     val tripHistoryProblem by uiState.tripHistoryProblem.collectAsState()
+    val tripHistoryProblemKind by uiState.tripHistoryProblemKind.collectAsState()
     val drivingMode by uiState.drivingMode.collectAsState()
 
     val descriptors = uiState.availableMetrics
     val now = Instant.now()
     val trip = currentTrip ?: recentTrips.firstOrNull()
-    val health = remember(descriptors, readings, latestScore, tripHistoryProblem) {
-        buildVehicleHealth(descriptors, readings, latestScore, tripHistoryProblem, Instant.now())
+    val health = remember(descriptors, readings, latestScore, tripHistoryProblem, tripHistoryProblemKind) {
+        buildVehicleHealth(descriptors, readings, latestScore, tripHistoryProblem, Instant.now(), tripHistoryProblemKind = tripHistoryProblemKind)
     }
 
     DrivingModeLayout(drivingMode = drivingMode, modifier = modifier) {

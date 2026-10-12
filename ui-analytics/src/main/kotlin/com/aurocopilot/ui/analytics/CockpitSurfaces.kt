@@ -206,13 +206,15 @@ fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier,
     val readings by uiState.latestReadings.collectAsState()
     val latestScore by uiState.latestScore.collectAsState()
     val tripHistoryProblem by uiState.tripHistoryProblem.collectAsState()
+    val tripHistoryProblemKind by uiState.tripHistoryProblemKind.collectAsState()
     val drivingMode by uiState.drivingMode.collectAsState()
     val descriptors = uiState.availableMetrics
     val now = rememberTickingNow()
-    val health = remember(descriptors, readings, latestScore, tripHistoryProblem, now, diagnostics) {
+    val health = remember(descriptors, readings, latestScore, tripHistoryProblem, tripHistoryProblemKind, now, diagnostics) {
         buildVehicleHealth(
             descriptors, readings, latestScore, tripHistoryProblem, now,
             diagnosticSourceAvailable = diagnostics is DiagnosticsReading.Codes,
+            tripHistoryProblemKind = tripHistoryProblemKind,
         )
     }
 
@@ -341,6 +343,12 @@ fun TripsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
     var openedTripId by rememberSaveable { mutableStateOf<String?>(null) }
 
     DrivingModeLayout(drivingMode = drivingMode, modifier = modifier.testTag(TRIPS_SURFACE_TEST_TAG)) {
+        // Its own driving gate, not only the shell's rail lock: trip history, the detail view and the
+        // trend chart are parked reading surfaces wherever this surface is hosted. UNKNOWN locks too.
+        if (!liveShowsFullView(drivingMode)) {
+            SectionScaffold(R.string.analytics_trip_summary, stringResource(R.string.analytics_trips_parked_only)) {}
+            return@DrivingModeLayout
+        }
         val opened = recentTrips.firstOrNull { it.tripId.toString() == openedTripId }
         if (opened != null) {
             TripDetail(opened, onBack = { openedTripId = null })

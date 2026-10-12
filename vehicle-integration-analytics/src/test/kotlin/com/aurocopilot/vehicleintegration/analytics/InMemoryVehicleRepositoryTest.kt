@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -373,6 +374,9 @@ class InMemoryVehicleRepositoryTest {
         // ...and the persistence failure is stated, not swallowed.
         assertNotNull(repo.getTripHistoryProblem())
         assertTrue(repo.getTripHistoryProblem()!!.contains("could not be saved"))
+        // The closed kind the screen localises; the exception MESSAGE never travels (class name only).
+        assertEquals(com.aurocopilot.domain.analytics.TripHistoryProblem.SAVE_FAILED, repo.getTripHistoryProblemKind())
+        assertFalse(repo.getTripHistoryProblem()!!.contains("disk full"), repo.getTripHistoryProblem())
     }
 
     // ------------------------------------------------------------------ derived metrics

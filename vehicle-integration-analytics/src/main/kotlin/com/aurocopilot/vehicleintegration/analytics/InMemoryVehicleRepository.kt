@@ -67,12 +67,14 @@ class InMemoryVehicleRepository(
     private var lastMovementAt: Instant? = null
     private var pendingCompletion: TripSummary? = null
     private var tripHistoryProblem: String? = null
+    private var tripHistoryProblemKind: com.aurocopilot.domain.analytics.TripHistoryProblem? = null
 
     init {
         tripHistoryStore?.let { store ->
             val result = store.load()
             trips.addAll(result.trips.sortedByDescending { it.startTime })
             tripHistoryProblem = result.problem
+            tripHistoryProblemKind = result.kind
         }
     }
 
@@ -208,9 +210,11 @@ class InMemoryVehicleRepository(
         try {
             store.save(trips.sortedBy { it.startTime })
             tripHistoryProblem = null
+            tripHistoryProblemKind = null
         } catch (e: Exception) {
-            // Disclosed, never swallowed: the trip happened; its persistence did not.
-            tripHistoryProblem = "completed trips could not be saved: ${e.message}"
+            // Disclosed, never swallowed: the trip happened; its persistence did not. Class name only.
+            tripHistoryProblem = "completed trips could not be saved (${e.javaClass.simpleName})"
+            tripHistoryProblemKind = com.aurocopilot.domain.analytics.TripHistoryProblem.SAVE_FAILED
         }
     }
 
@@ -297,6 +301,8 @@ class InMemoryVehicleRepository(
     override fun getCurrentTrip(): TripSummary? = currentTrip
 
     override fun getTripHistoryProblem(): String? = tripHistoryProblem
+
+    override fun getTripHistoryProblemKind(): com.aurocopilot.domain.analytics.TripHistoryProblem? = tripHistoryProblemKind
 
     // ------------------------------------------------------------------ observation
 
