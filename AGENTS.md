@@ -22,7 +22,7 @@ never assume Sprint 1.**
 .cursor/      Cursor host: agents/, skills/, rules/aaos-frozen-architecture.mdc
 .zcode/       ZCode host: agents/, skills/, commands/
 .verdent/     Verdent host: agents/ (installed to ~/.verdent/subagents/), skills/, commands/
-.agents/      Codebuff/Freebuff host: the same 8 knowledge skills under .agents/skills/
+.agents/      Codebuff/Freebuff host: the same 9 knowledge skills under .agents/skills/
               (byte-identical SKILL.md files); no agent/command definitions — the three-role
               workflow below and the aaos-* skills cover that host (docs/FREEBUFF_SETUP.md)
 CLAUDE.md     Claude Code's entry point; this file is its host-neutral twin

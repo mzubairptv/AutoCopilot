@@ -35,6 +35,7 @@ eight knowledge skills there, byte-identical to the canonical `.claude/skills/` 
 | `.agents/skills/aaos-architecture/SKILL.md` | Any architecture question or decision — layer spine L1–L9, module dependency direction, the 10 freeze-blocker smells, fail-closed invariants, the ACR process. |
 | `.agents/skills/aaos-contract-spec/SKILL.md` | Creating or changing any cross-boundary type (`Intent`, `ToolCall`, `VehicleCommand`, `VerificationRecord`, …), test fixtures, field names, schemas. |
 | `.agents/skills/aaos-sprint/SKILL.md` | Running a roadmap sprint end-to-end (implement → test → audit → report). |
+| `.agents/skills/aaos-feature-rung/SKILL.md` | Building a post-roadmap feature rung on a no-emulator host (pure model → host render tests → gates → audit → ADR → local commit). |
 | `.agents/skills/aaos-property-bridge/SKILL.md` | CarToolForge port: the allowlist pipeline, capability discovery, area profiles, typed envelopes — load when adding vehicle capabilities. |
 | `.agents/skills/aaos-driving-state/SKILL.md` | aaos-monitor port: the UX-restrictions data path, connection lifecycle, subscription rates, VHAL injection harness — load for driving-state work. |
 | `.agents/skills/aaos-permission-tiers/SKILL.md` | car-api-hello-world port: permission tiers, failure signatures, deny-reason taxonomy — load when a capability comes back DENIED. |

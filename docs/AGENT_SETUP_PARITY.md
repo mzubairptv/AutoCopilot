@@ -30,6 +30,7 @@ sh tools/verify-setup.sh
 | `aaos-architecture` skill | `.claude/skills/aaos-architecture/SKILL.md` | `.cursor/skills/aaos-architecture/SKILL.md` | `.zcode/skills/aaos-architecture/SKILL.md` | `.verdent/skills/aaos-architecture/SKILL.md` |
 | `aaos-contract-spec` skill | `.claude/skills/aaos-contract-spec/SKILL.md` | `.cursor/skills/aaos-contract-spec/SKILL.md` | `.zcode/skills/aaos-contract-spec/SKILL.md` | `.verdent/skills/aaos-contract-spec/SKILL.md` |
 | `aaos-sprint` skill | `.claude/skills/aaos-sprint/SKILL.md` | `.cursor/skills/aaos-sprint/SKILL.md` | `.zcode/skills/aaos-sprint/SKILL.md` | `.verdent/skills/aaos-sprint/SKILL.md` |
+| `aaos-feature-rung` skill (+ `scripts/`) | `.claude/skills/aaos-feature-rung/SKILL.md` | `.cursor/skills/aaos-feature-rung/SKILL.md` | `.zcode/skills/aaos-feature-rung/SKILL.md` | `.verdent/skills/aaos-feature-rung/SKILL.md` |
 | `aaos-property-bridge` skill | `.claude/skills/aaos-property-bridge/SKILL.md` | `.cursor/skills/aaos-property-bridge/SKILL.md` | `.zcode/skills/aaos-property-bridge/SKILL.md` | `.verdent/skills/aaos-property-bridge/SKILL.md` |
 | `aaos-driving-state` skill | `.claude/skills/aaos-driving-state/SKILL.md` | `.cursor/skills/aaos-driving-state/SKILL.md` | `.zcode/skills/aaos-driving-state/SKILL.md` | `.verdent/skills/aaos-driving-state/SKILL.md` |
 | `aaos-permission-tiers` skill | `.claude/skills/aaos-permission-tiers/SKILL.md` | `.cursor/skills/aaos-permission-tiers/SKILL.md` | `.zcode/skills/aaos-permission-tiers/SKILL.md` | `.verdent/skills/aaos-permission-tiers/SKILL.md` |
@@ -142,7 +143,7 @@ This repo is not under version control, so nothing catches a half-finished mirro
 
 1. every `*.md` doc path referenced anywhere in the setup resolves on disk;
 2. every agent/skill/command/rule file has parseable frontmatter with the keys its host requires;
-3. all four hosts expose the same 8 agents and 8 skills, by name, and the Freebuff host's
+3. all four hosts expose the same 8 agents and 9 skills, by name, and the Freebuff host's
    `.agents/skills` stays byte-identical to `.claude/skills`;
 4. every file in `docs/architecture/` appears in at least one doc-map table.
 

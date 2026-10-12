@@ -20,13 +20,14 @@ never assume Sprint 1.**
               aaos-shell-screens)
   skills/     the three knowledge skills (aaos-architecture, aaos-contract-spec, aaos-sprint)
               + the five port skills (auto-triggered)
+              + aaos-feature-rung (post-roadmap feature rungs on a no-emulator host)
   commands/   sprint.md  ->  /sprint [N]
   settings.json           writes to docs/architecture/** prompt; the archive is denied
-.cursor/      the same 8 agents + 8 skills in Cursor-native form, plus an always-apply rule
-.zcode/       the same 8 agents + 8 skills + /sprint in ZCode-native form
-.verdent/     the same 8 agents + 8 skills + /sprint in Verdent-native form (subagents also
+.cursor/      the same 8 agents + 9 skills in Cursor-native form, plus an always-apply rule
+.zcode/       the same 8 agents + 9 skills + /sprint in ZCode-native form
+.verdent/     the same 8 agents + 9 skills + /sprint in Verdent-native form (subagents also
               installed to ~/.verdent/subagents/)
-.agents/      Codebuff/Freebuff host: the same 8 knowledge skills under .agents/skills/
+.agents/      Codebuff/Freebuff host: the same 9 knowledge skills under .agents/skills/
               (byte-identical SKILL.md files); no agent/command definitions (docs/FREEBUFF_SETUP.md)
 AGENTS.md     host-neutral entry point (ZCode, Cursor, Codex, Verdent) — parity with this file
 docs/
