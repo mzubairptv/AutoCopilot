@@ -69,6 +69,12 @@ class AaosVehicleAdapterTest {
                 // contextOnly = true — see VendorContextDiscoveryTest for the posture proofs.
                 "HVAC_TEMPERATURE_CURRENT",
                 "ENV_OUTSIDE_TEMPERATURE",
+                // The EV energy set (Rung 2, ADR-070 ACR-E) — context-only bindings; the fake
+                // VHAL plays the charging scenario so they discover supported.
+                "EV_BATTERY_LEVEL",
+                "INFO_EV_BATTERY_CAPACITY",
+                "EV_CHARGE_PORT_CONNECTED",
+                "EV_BATTERY_INSTANTANEOUS_CHARGE_RATE",
             ),
             capabilities.map { it.id }.toSet(),
         )

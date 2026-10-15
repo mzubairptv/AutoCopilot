@@ -45,26 +45,53 @@ class DrivingContextWiringTest {
 
     private class SpeedAdapter(
         private val mode: () -> com.aurocopilot.domain.UxMode = { com.aurocopilot.domain.UxMode.UNKNOWN },
+        // Rung 2 (ADR-083): the gear read is the SECOND independent read — vehicles expose
+        // GEAR_SELECTION only sometimes, so the tests can turn it on to prove the wiring.
+        // Ordered so the pre-rung positional trailing-lambda call sites still bind `behaviour`.
+        private val gearCapabilityPresent: Boolean = false,
+        private val gearBehaviour: () -> Value = { Value.NumberValue(4.0) },
         private val speedCapabilityPresent: Boolean = true,
         private val behaviour: () -> Value = { Value.NumberValue(0.0) },
     ) : VehicleAdapter {
-        override fun getCapabilities(): List<VehicleCapability> = if (!speedCapabilityPresent) emptyList() else listOf(
-            VehicleCapability(
-                schemaVersion = CURRENT_SCHEMA_VERSION,
-                id = "VEHICLE_SPEED",
-                category = "DRIVING",
-                readable = true,
-                writable = false,
-                supported = true,
-                protectionLevel = ProtectionLevel.DANGEROUS,
-                safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
-                grantableToThisApp = true,
-                dataType = CapabilityDataType.FLOAT,
-                unit = null,
-                source = CapabilitySource.SYSTEM,
-            ),
-        )
-        override fun getProperty(id: String): Value = behaviour()
+        override fun getCapabilities(): List<VehicleCapability> {
+            val speedCapabilities: List<VehicleCapability> = if (!speedCapabilityPresent) emptyList() else listOf(
+                VehicleCapability(
+                    schemaVersion = CURRENT_SCHEMA_VERSION,
+                    id = "VEHICLE_SPEED",
+                    category = "DRIVING",
+                    readable = true,
+                    writable = false,
+                    supported = true,
+                    protectionLevel = ProtectionLevel.DANGEROUS,
+                    safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
+                    grantableToThisApp = true,
+                    dataType = CapabilityDataType.FLOAT,
+                    unit = null,
+                    source = CapabilitySource.SYSTEM,
+                ),
+            )
+            val gearCapabilities: List<VehicleCapability> = if (!gearCapabilityPresent) emptyList() else listOf(
+                VehicleCapability(
+                    schemaVersion = CURRENT_SCHEMA_VERSION,
+                    id = "GEAR_SELECTION",
+                    category = "POWERTRAIN",
+                    readable = true,
+                    writable = false,
+                    supported = true,
+                    protectionLevel = ProtectionLevel.DANGEROUS,
+                    safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
+                    grantableToThisApp = true,
+                    dataType = CapabilityDataType.INT,
+                    unit = null,
+                    source = CapabilitySource.SYSTEM,
+                ),
+            )
+            return speedCapabilities + gearCapabilities
+        }
+        override fun getProperty(id: String): Value = when (id) {
+            "GEAR_SELECTION" -> gearBehaviour()
+            else -> behaviour()
+        }
         override fun setProperty(id: String, value: Value): VehicleCommandResult =
             throw UnsupportedOperationException("speed is read-only")
 
@@ -179,6 +206,66 @@ class DrivingContextWiringTest {
         assertTrue(context is DrivingContext)
         assertEquals(com.aurocopilot.domain.UxMode.UNKNOWN, context.uxMode)
         kotlin.test.assertNotEquals(com.aurocopilot.domain.UxMode.PARKED, context.uxMode)
+    }
+
+    // ---- Rung 2 (ADR-083, ADR-070 ACR-E): DrivingContext.gear's first real source ----
+
+    @Test
+    fun `a readable gear capability flows the raw VHAL code verbatim into the context`() {
+        val g = graphWith(
+            SpeedAdapter(
+                { com.aurocopilot.domain.UxMode.PARKED },
+                speedCapabilityPresent = false,
+                gearCapabilityPresent = true,
+                gearBehaviour = { Value.NumberValue(4.0) }, // VehicleGear.REVERSE — raw code
+            ),
+        )
+        val session = g.textTurns.openSession()
+        val turn = g.conversationManager.startTurn(session, "what is the hvac state", com.aurocopilot.domain.Language.EN)
+
+        val pack = g.assembler.assemble(session, turn.turnId, "what is the hvac state")
+        g.conversationManager.completeTurn(turn.turnId)
+        val context = pack.drivingContext
+
+        assertTrue(context is DrivingContext, "a readable gear is safety-relevant on its own")
+        assertEquals(Value.NumberValue(4.0), context.gear, "the RAW code rides verbatim — labelling is presentation's job")
+    }
+
+    @Test
+    fun `a failed gear read erases only the gear - never a guessed value and never the rest of the context`() {
+        val g = graphWith(
+            SpeedAdapter(
+                { com.aurocopilot.domain.UxMode.PARKED },
+                speedCapabilityPresent = true,
+                behaviour = { Value.NumberValue(8.0) },
+                gearCapabilityPresent = true,
+                gearBehaviour = { throw VehicleAdapterException("gear read refused") },
+            ),
+        )
+        val session = g.textTurns.openSession()
+        val turn = g.conversationManager.startTurn(session, "what is the hvac state", com.aurocopilot.domain.Language.EN)
+
+        val pack = g.assembler.assemble(session, turn.turnId, "what is the hvac state")
+        g.conversationManager.completeTurn(turn.turnId)
+        val context = pack.drivingContext
+
+        assertTrue(context is DrivingContext)
+        assertEquals(Value.NumberValue(8.0), context.speed, "the failed GEAR read erases only the gear")
+        assertNull(context.gear, "a refused gear read yields honest absence, never a neighbouring gear")
+    }
+
+    @Test
+    fun `no gear capability means no gear read at all - discovery wins just like speed`() {
+        val g = graphWith(SpeedAdapter { Value.NumberValue(8.0) })
+        val session = g.textTurns.openSession()
+        val turn = g.conversationManager.startTurn(session, "what is the hvac state", com.aurocopilot.domain.Language.EN)
+
+        val pack = g.assembler.assemble(session, turn.turnId, "what is the hvac state")
+        g.conversationManager.completeTurn(turn.turnId)
+        val context = pack.drivingContext
+
+        assertTrue(context is DrivingContext)
+        assertNull(context.gear, "a vehicle without the gear property yields gear = null — ADR-054 D2's honest absence")
     }
 
     private fun VehicleAdapterException(message: String) =

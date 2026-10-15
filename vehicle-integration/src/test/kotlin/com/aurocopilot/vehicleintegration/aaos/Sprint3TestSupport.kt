@@ -112,6 +112,33 @@ internal fun defaultFakeVhalConfigs(): List<FakeVhalProperty> = listOf(
         valueType = FakeVhalValueType.FLOAT,
         access = FakeVhalAccess.READ,
     ),
+    // EV energy set (Rung 2, ACR-E): the fake VHAL plays the EV scenario so the JVM suite
+    // proves the read path end to end — the real API-35 image does NOT publish these, where
+    // they discover supported=false by design.
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.EV_BATTERY_LEVEL,
+        areaId = AaosAreaIds.GLOBAL,
+        valueType = FakeVhalValueType.FLOAT,
+        access = FakeVhalAccess.READ,
+    ),
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.INFO_EV_BATTERY_CAPACITY,
+        areaId = AaosAreaIds.GLOBAL,
+        valueType = FakeVhalValueType.FLOAT,
+        access = FakeVhalAccess.READ,
+    ),
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED,
+        areaId = AaosAreaIds.GLOBAL,
+        valueType = FakeVhalValueType.BOOLEAN,
+        access = FakeVhalAccess.READ,
+    ),
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE,
+        areaId = AaosAreaIds.GLOBAL,
+        valueType = FakeVhalValueType.FLOAT,
+        access = FakeVhalAccess.READ,
+    ),
 )
 
 /** Deterministic seed values (22.0 Celsius-equivalent, power off, fan 3, speed 0). */
@@ -140,7 +167,9 @@ internal fun defaultFakeVhalValues(): Map<FakeVehicleHardware.AreaKey, Any> = ma
         VehiclePropertyIds.FUEL_LEVEL,
         AaosAreaIds.GLOBAL,
     ) to 62,
-    // VehicleGear.PARK — the raw VHAL code, not a label: labelling is presentation's job.
+    // VehicleGear.REVERSE (4) — the raw VHAL code, not a label: labelling is presentation's
+    // job, via GearLabels the unknown-rejecting decode table. (The comment used to say PARK:
+    // VehicleGear.PARK is 8, caught in the Rung-2 comment audit.)
     FakeVehicleHardware.AreaKey(
         VehiclePropertyIds.GEAR_SELECTION,
         AaosAreaIds.GLOBAL,
@@ -175,6 +204,23 @@ internal fun defaultFakeVhalValues(): Map<FakeVehicleHardware.AreaKey, Any> = ma
         VehiclePropertyIds.HVAC_TEMPERATURE_CURRENT,
         AaosAreaIds.SEAT_ROW_1_LEFT,
     ) to 21.5f,
+    // EV scenario seeds (Rung 2): plugged in and charging at +6 kW, 73% of a 150 kWh pack.
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.EV_BATTERY_LEVEL,
+        AaosAreaIds.GLOBAL,
+    ) to 109_500.0f,
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.INFO_EV_BATTERY_CAPACITY,
+        AaosAreaIds.GLOBAL,
+    ) to 150_000.0f,
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED,
+        AaosAreaIds.GLOBAL,
+    ) to true,
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE,
+        AaosAreaIds.GLOBAL,
+    ) to 6_000_000.0f,
 )
 
 /**

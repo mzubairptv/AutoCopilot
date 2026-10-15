@@ -31,15 +31,50 @@ object VehiclePropertyIds {
     const val HVAC_TEMPERATURE_CURRENT: Int = 358614274
 
     /**
-     * AOSP RELEASED-API-REFERENCE value: ENV_OUTSIDE_TEMPERATURE = 291504901
-     * (0x11600305 — SYSTEM | FLOAT | GLOBAL), degrees Celsius, read-only.
-     * Transcribed 2026-10-14 from developer.android.com; the master googlesource has
-     * MOVED to 291505923 (0x11600703) — recorded divergence, re-verify on a concrete
-     * image before claiming a live read (AAOS DEPENDENT). Read permission is a NORMAL
-     * car-lib permission per the AOSP car-lib source (3P-accessible per the Android-S
-     * CTS changelog).
+     * AOSP value: ENV_OUTSIDE_TEMPERATURE = 291505923 (0x11600703 — SYSTEM | FLOAT | GLOBAL),
+     * degrees Celsius, read-only. Transcribed 2026-10-14 from AOSP car-lib and CROSS-VERIFIED
+     * on two published revisions (rules/tags android-10.0.0_r40 and master googlesource agree).
+     *
+     * CORRECTION RECORD (found at Rung 2's verification sweep): the Rung-1 draft pinned
+     * 291504901 (0x11600305) to this constant from an API-reference snippet — WRONG; the
+     * primary sources give 291504901 to ENGINE_RPM (android-10). Ids MOVE between levels:
+     * android-10 pins ENGINE_RPM = 291504901 while the API-35 verification image MEASURED
+     * ENGINE_RPM = 289408000 — so the image-measured constants above stay authoritative
+     * for image-exposed properties, and only never-measured ids bind to the AOSP value.
+     * Read permission is a NORMAL car-lib permission per the AOSP car-lib source.
      */
-    const val ENV_OUTSIDE_TEMPERATURE: Int = 291504901
+    const val ENV_OUTSIDE_TEMPERATURE: Int = 291505923
+
+    /**
+     * AOSP value: EV_BATTERY_LEVEL = 291504905 (SYSTEM | FLOAT | GLOBAL), Wh, read-only.
+     * Transcribed 2026-10-14 from AOSP car-lib (android-10.0.0_r40 googlesource). NOT bound
+     * to a measured image value — the API-35 verification image does not publish the EV
+     * group, so on our image the binding discovers supported=false and reads fail closed
+     * ("no live source ships absent, not defaulted" — ACR-070 ACR-E posture).
+     * AAOS DEPENDENT: re-verify on an EV image (Polestar/EV group) before claiming a read.
+     */
+    const val EV_BATTERY_LEVEL: Int = 291504905
+
+    /**
+     * AOSP value: INFO_EV_BATTERY_CAPACITY = 291504390 (INFORMATION-family), Wh, read-only —
+     * the NOMINAL capacity when the vehicle is new. Reacts the CarToolForge/AndroidAutomotive
+     * lesson: capacity is a RUNTIME read, never the divisor named from a hardcoded constant
+     * (the port's MAX_WH smell). Same transcription posture as EV_BATTERY_LEVEL.
+     */
+    const val INFO_EV_BATTERY_CAPACITY: Int = 291504390
+
+    /**
+     * AOSP value: EV_CHARGE_PORT_CONNECTED = 287310603 (GLOBAL | BOOLEAN), read-only —
+     * plugged in. Verified ONCE from a VALUE group (android-10 AND the released API
+     * reference snippet agree: 287310603). Same posture as EV_BATTERY_LEVEL.
+     */
+    const val EV_CHARGE_PORT_CONNECTED: Int = 287310603
+
+    /**
+     * AOSP value: EV_BATTERY_INSTANTANEOUS_CHARGE_RATE = 291504908 (SYSTEM | FLOAT | GLOBAL),
+     * miliwatts sign-aware (a negative rate is DISCHARGING). Same posture as EV_BATTERY_LEVEL.
+     */
+    const val EV_BATTERY_INSTANTANEOUS_CHARGE_RATE: Int = 291504908
 
     /** AOSP value: HVAC_TEMPERATURE_SET = 358614275 (Float, VehicleAreaSeat areas). */
     const val HVAC_TEMPERATURE_SET: Int = 358614275

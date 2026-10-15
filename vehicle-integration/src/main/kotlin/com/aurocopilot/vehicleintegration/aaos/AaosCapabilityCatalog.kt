@@ -347,13 +347,15 @@ class AaosCapabilityCatalog(
                 Binding(
                     capabilityId = "ENV_OUTSIDE_TEMPERATURE",
                     category = "ENVIRONMENT",
-                    // platform literal: VehiclePropertyIds.ENV_OUTSIDE_TEMPERATURE. Transcribed
-                    // 2026-10-14 from the released API reference: 291504901 (0x11600305).
-                    // RECORDED DIVERGENCE: master googlesource shows 291505923 (0x11600703)
-                    // — ids have moved between levels before (see the stub header), so this
-                    // binding compiles against its OWN constant below, transcribed to the
-                    // released value, and is re-verified on a concrete image before claiming
-                    // a live read (AAOS DEPENDENT).
+                    // platform literal: VehiclePropertyIds.ENV_OUTSIDE_TEMPERATURE.
+                    // CORRECTED at Rung 2 (ADR-083 R2 record): the Rung-1 draft pinned
+                    // 291504901 from an API-reference snippet; the PRIMARY sources
+                    // (AOSP car-lib, android-10.0.0_r40 AND master) give 291505923
+                    // (0x11600703) to this constant — the binding compiles against the
+                    // corrected two-source value and is re-verified on a concrete image
+                    // before claiming a live read (AAOS DEPENDENT). Tier: NORMAL —
+                    // manifest-verified (CAR_EXTERIOR_ENVIRONMENT, master + android-10 +
+                    // CTS).
                     propertyId = VehiclePropertyIds.ENV_OUTSIDE_TEMPERATURE,
                     areaId = AaosAreaIds.GLOBAL,
                     readable = true,
@@ -369,6 +371,86 @@ class AaosCapabilityCatalog(
                     source = CapabilitySource.SYSTEM,
                     contextOnly = true,
                 ),
+                // ---- the EV energy set (Rung 2, ACR-070 ACR-E) ----
+                //
+                // Accepted as additive CONTEXT fields, never tools. Every id below was
+                // transcribed from AOSP car-lib (android-10.0.0_r40 googlesource, verified
+                // 2026-10-14) with the tier from the car-lib manifest / Car.java KDoc — the
+                // same never-guess rule as the context table's first two entries. The API-35
+                // verification image does NOT publish the EV group, so on our image each of
+                // these discovers supported=false and reads fail closed — "no live source
+                // ships absent, not defaulted" (ACR-E). Units carry the RAW AOSP unit (Wh,
+                // mW); any conversion to display units is a presentation-layer step with its
+                // own named test (never a compile-time divisor — the AndroidAutomotive
+                // MAX_WH smell).
+                Binding(
+                    capabilityId = "EV_BATTERY_LEVEL",
+                    category = "ENERGY",
+                    // platform literal: VehiclePropertyIds.EV_BATTERY_LEVEL (CAR_ENERGY
+                    // family, dangerous tier verified from Car.java's own permission doc).
+                    propertyId = VehiclePropertyIds.EV_BATTERY_LEVEL,
+                    areaId = AaosAreaIds.GLOBAL,
+                    readable = true,
+                    writable = false,
+                    protectionLevel = ProtectionLevel.DANGEROUS,
+                    safetyLevel = SafetyLevel.NON_CRITICAL,
+                    dataType = CapabilityDataType.FLOAT,
+                    unit = "Wh",
+                    source = CapabilitySource.SYSTEM,
+                    contextOnly = true,
+                ),
+                Binding(
+                    capabilityId = "EV_CHARGE_PORT_CONNECTED",
+                    category = "ENERGY",
+                    // platform literal: VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED
+                    // (CAR_ENERGY_PORTS, normal tier verified from Car.java doc).
+                    propertyId = VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED,
+                    areaId = AaosAreaIds.GLOBAL,
+                    readable = true,
+                    writable = false,
+                    protectionLevel = ProtectionLevel.NORMAL,
+                    safetyLevel = SafetyLevel.NON_CRITICAL,
+                    dataType = CapabilityDataType.BOOLEAN,
+                    unit = null,
+                    source = CapabilitySource.SYSTEM,
+                    contextOnly = true,
+                ),
+                Binding(
+                    capabilityId = "EV_BATTERY_INSTANTANEOUS_CHARGE_RATE",
+                    category = "ENERGY",
+                    // platform literal: VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE
+                    // (CAR_ENERGY, dangerous — verified; SIGN = direction: a negative rate is
+                    // DISCHARGING, never shown as charging speed).
+                    propertyId = VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE,
+                    areaId = AaosAreaIds.GLOBAL,
+                    readable = true,
+                    writable = false,
+                    protectionLevel = ProtectionLevel.DANGEROUS,
+                    safetyLevel = SafetyLevel.NON_CRITICAL,
+                    dataType = CapabilityDataType.FLOAT,
+                    unit = "mW",
+                    source = CapabilitySource.SYSTEM,
+                    contextOnly = true,
+                ),
+                Binding(
+                    capabilityId = "INFO_EV_BATTERY_CAPACITY",
+                    category = "ENERGY",
+                    // platform literal: VehiclePropertyIds.INFO_EV_BATTERY_CAPACITY
+                    // (CAR_INFO, NORMAL — manifest-verified twice, master + android-10). The
+                    // nominal capacity when new: the RUNTIME divisor for battery-percentage
+                    // math, never a compile-time constant (the AndroidAutomotive MAX_WH
+                    // defect). No area id: informational properties are arealess.
+                    propertyId = VehiclePropertyIds.INFO_EV_BATTERY_CAPACITY,
+                    areaId = AaosAreaIds.GLOBAL,
+                    readable = true,
+                    writable = false,
+                    protectionLevel = ProtectionLevel.NORMAL,
+                    safetyLevel = SafetyLevel.NON_CRITICAL,
+                    dataType = CapabilityDataType.FLOAT,
+                    unit = "Wh",
+                    source = CapabilitySource.SYSTEM,
+                    contextOnly = true,
+                ),
                 // ---- expansion candidates, RECORDED and NOT bound (never silently dropped) ----
                 // PARKING_BRAKE_ON (0x1140040A — value verified twice: stub header,
                 // car-samples issue) / the permission tier could NOT be verified from public
@@ -379,9 +461,9 @@ class AaosCapabilityCatalog(
                 // domain id across four wheels is neither one value nor a defined set.
                 // ODOMETER (0x11400401) — needs a DOUBLE value type (recorded contract
                 // change; see the stub header's own note; not this pass's business).
-                // INFO_MAKE/MODEL/MODEL_YEAR/CAPACITY/FUEL_TYPE — STRING dataType, a spec §4
-                // addition, deliberately deferred.
-                // EV_* — belongs to R2 (F-2 telemetry breadth), per ADR-070 ACR-E.
+                // INFO_MAKE/MODEL/MODEL_YEAR/FUEL_TYPE — STRING dataType, a spec §4
+                // addition, deliberately deferred (INFO_EV_BATTERY_CAPACITY is now bound —
+                // it is FLOAT, ACR-E's runtime divisor).
             ),
         )
     }

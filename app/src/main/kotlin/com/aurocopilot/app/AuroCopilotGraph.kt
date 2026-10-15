@@ -918,18 +918,28 @@ class AuroCopilotGraph(
      *    unconditionally: UX restrictions come from CarService's driving-state service and
      *    exist whether or not the speed property is exposed, so a known mode must flow even
      *    when speed is absent (ADR-062).
-     *
-     * Fail-closed mapping into spec §9: each read's failure erases only that read. A context
-     * is produced when it has something to say — a real speed, or a driving state other than
-     * [UxMode.UNKNOWN]. UNKNOWN with no speed yields ABSENT context (the P10 "no source work"
+     *  - Fail-closed mapping into spec §9: each read's failure erases only that read. A context
+     *    is produced when it has something to say — a real speed, a real gear, or a driving state
+     *    other than [UxMode.UNKNOWN]. UNKNOWN with no speed yields ABSENT context (the P10 "no source work"
      * answer), never a guessed value; when a context does exist its `uxMode` carries the
      * adapter's answer verbatim, UNKNOWN included — a consumer gating on it treats UNKNOWN as
      * the restrictive member.
+     *
+     * Rung 2 (ADR-083, ACR-070 ACR-E): the GEAR read keeps the same per-read rule and binds
+     * only when discovery reports GEAR_SELECTION present and readable — the raw VHAL enum
+     * code flows verbatim into `DrivingContext.gear` (translating to a label is the
+     * presentation layer's job, via the unknown-rejecting decode table — an unrecognised
+     * code never coerces into a neighbouring gear). ADR-054 D2's recorded null is discharged:
+     * a vehicle that does not publish gear still yields gear = null — the honest absence,
+     * never a guessed value.
      */
     private fun adapterDrivingContext(): DrivingContextSource {
-        val capability = capabilityRegistry.find("VEHICLE_SPEED")
+        val speedCapability = capabilityRegistry.find("VEHICLE_SPEED")
         val speedReadable =
-            capability != null && capability.supported && capability.readable
+            speedCapability != null && speedCapability.supported && speedCapability.readable
+        val gearCapability = capabilityRegistry.find("GEAR_SELECTION")
+        val gearReadable =
+            gearCapability != null && gearCapability.supported && gearCapability.readable
         return DrivingContextSource {
             val speed = if (speedReadable) {
                 try {
@@ -940,13 +950,22 @@ class AuroCopilotGraph(
             } else {
                 null
             }
+            val gear = if (gearReadable) {
+                try {
+                    adapter.getProperty("GEAR_SELECTION") as? Value.NumberValue
+                } catch (e: VehicleAdapterException) {
+                    null
+                }
+            } else {
+                null
+            }
             val uxMode = adapter.drivingState()
-            if (speed == null && uxMode == UxMode.UNKNOWN) {
+            if (speed == null && gear == null && uxMode == UxMode.UNKNOWN) {
                 null
             } else {
                 com.aurocopilot.agent.context.DrivingContext(
                     speed = speed,
-                    gear = null,
+                    gear = gear,
                     uxMode = uxMode,
                 )
             }
