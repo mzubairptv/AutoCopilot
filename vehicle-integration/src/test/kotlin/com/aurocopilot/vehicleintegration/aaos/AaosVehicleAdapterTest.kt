@@ -65,6 +65,10 @@ class AaosVehicleAdapterTest {
                 // Fuel/range/oil rung: the vehicle's own range figure and oil-level classification.
                 "RANGE_REMAINING",
                 "ENGINE_OIL_LEVEL",
+                // Vendor context bindings (Rung 1, ACR-070 ACR-B): discovered-but-non-catalog,
+                // contextOnly = true — see VendorContextDiscoveryTest for the posture proofs.
+                "HVAC_TEMPERATURE_CURRENT",
+                "ENV_OUTSIDE_TEMPERATURE",
             ),
             capabilities.map { it.id }.toSet(),
         )
@@ -93,11 +97,18 @@ class AaosVehicleAdapterTest {
 
         for ((id, capability) in capabilities) {
             assertTrue(capability.supported, "$id is exposed by the fake VHAL")
-            assertEquals(
-                false,
-                capability.grantableToThisApp,
-                "$id must NOT be grantable when the permission state is unknown/denied (fail-closed)",
-            )
+            if (capability.protectionLevel == ProtectionLevel.NORMAL) {
+                // spec §4 rule: NORMAL -> always true — the permission state cannot revoke a
+                // grant-free tier (fail-closed applies to DANGEROUS and SIGNATURE_PRIVILEGED;
+                // an unknown state must never DEFAULT to NOT-grantable for a grant-free tier).
+                assertEquals(true, capability.grantableToThisApp, "$id is NORMAL-tier")
+            } else {
+                assertEquals(
+                    false,
+                    capability.grantableToThisApp,
+                    "$id must NOT be grantable when the permission state is unknown/denied (fail-closed)",
+                )
+            }
         }
     }
 

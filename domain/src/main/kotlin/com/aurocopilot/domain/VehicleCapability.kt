@@ -15,6 +15,13 @@ package com.aurocopilot.domain
  * @property safetyLevel closed two-value set "NON_CRITICAL" | "SAFETY_RESTRICTED" — mirrors
  *   SafetyClassification at the capability level. Pinned as `String` in spec §4; the closed
  *   set is enforced at construction via [SafetyLevel.isValid] and parsed via [SafetyLevel.fromWire].
+ * @property contextOnly ACR-070 ACR-A posture (accepted 2026-10-01): `true` marks a capability
+ *   surfaced by ADAPTER-SIDE DISCOVERY that is outside the frozen 8-tool catalog and is therefore
+ *   readable as CONTEXT only — the capability registry's tool path never addresses it, and no
+ *   tool catalog entry may ever be created for it without a human-accepted ACR ("a ninth tool
+ *   name is a guardian blocker"). The flag is ADDITIVE (defaults to `false`) so every capability
+ *   that predates discovery — including the adapter catalog's own telemetry bindings, which are
+ *   configured surface rather than discovered pass-through — keeps its exact pre-rung meaning.
  */
 data class VehicleCapability(
     val schemaVersion: Int,
@@ -29,6 +36,7 @@ data class VehicleCapability(
     val dataType: CapabilityDataType,
     val unit: String?,
     val source: CapabilitySource,
+    val contextOnly: Boolean = false,
 ) {
     init {
         requireSchemaVersion(schemaVersion)

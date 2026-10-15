@@ -56,7 +56,11 @@ class AaosFailClosedPathsTest {
         // difference between "no capabilities" and "vehicle exposes nothing"). The count is
         // the catalog's, so a new binding cannot quietly pass this by not existing.
         val capabilities = adapter.getCapabilities()
-        assertEquals(AaosCapabilityCatalog.DEFAULT.bindings.size, capabilities.size)
+        assertEquals(
+            AaosCapabilityCatalog.DEFAULT.bindings.size +
+                AaosCapabilityCatalog.DEFAULT.vendorContextBindings.size,
+            capabilities.size,
+        )
         assertTrue(capabilities.all { !it.supported })
         assertTrue(capabilities.all { it.schemaVersion == CURRENT_SCHEMA_VERSION })
 

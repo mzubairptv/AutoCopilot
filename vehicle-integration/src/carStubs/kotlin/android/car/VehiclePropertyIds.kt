@@ -30,6 +30,17 @@ object VehiclePropertyIds {
     /** AOSP value: HVAC_TEMPERATURE_CURRENT = 358614274 (Float, VehicleAreaSeat areas). */
     const val HVAC_TEMPERATURE_CURRENT: Int = 358614274
 
+    /**
+     * AOSP RELEASED-API-REFERENCE value: ENV_OUTSIDE_TEMPERATURE = 291504901
+     * (0x11600305 — SYSTEM | FLOAT | GLOBAL), degrees Celsius, read-only.
+     * Transcribed 2026-10-14 from developer.android.com; the master googlesource has
+     * MOVED to 291505923 (0x11600703) — recorded divergence, re-verify on a concrete
+     * image before claiming a live read (AAOS DEPENDENT). Read permission is a NORMAL
+     * car-lib permission per the AOSP car-lib source (3P-accessible per the Android-S
+     * CTS changelog).
+     */
+    const val ENV_OUTSIDE_TEMPERATURE: Int = 291504901
+
     /** AOSP value: HVAC_TEMPERATURE_SET = 358614275 (Float, VehicleAreaSeat areas). */
     const val HVAC_TEMPERATURE_SET: Int = 358614275
 

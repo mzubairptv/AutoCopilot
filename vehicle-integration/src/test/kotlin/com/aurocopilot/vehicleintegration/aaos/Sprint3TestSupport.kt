@@ -31,7 +31,6 @@ internal class SequentialIds {
     fun next(): UUID = UUID(0x5E3E700000000000L + counter, counter).also { counter += 1 }
 }
 
-/** Default fake-VHAL property configs mirroring [AaosCapabilityCatalog.DEFAULT]. */
 internal fun defaultFakeVhalConfigs(): List<FakeVhalProperty> = listOf(
     FakeVhalProperty(
         propertyId = VehiclePropertyIds.HVAC_TEMPERATURE_SET,
@@ -99,6 +98,20 @@ internal fun defaultFakeVhalConfigs(): List<FakeVhalProperty> = listOf(
         valueType = FakeVhalValueType.INT,
         access = FakeVhalAccess.READ,
     ),
+    // Vendor context bindings (Rung 1, ACR-070 ACR-B): ambient temperature (global) and the
+    // HVAC current-temperature read (driver seat), both float READs the image publishes.
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.ENV_OUTSIDE_TEMPERATURE,
+        areaId = AaosAreaIds.GLOBAL,
+        valueType = FakeVhalValueType.FLOAT,
+        access = FakeVhalAccess.READ,
+    ),
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.HVAC_TEMPERATURE_CURRENT,
+        areaId = AaosAreaIds.SEAT_ROW_1_LEFT,
+        valueType = FakeVhalValueType.FLOAT,
+        access = FakeVhalAccess.READ,
+    ),
 )
 
 /** Deterministic seed values (22.0 Celsius-equivalent, power off, fan 3, speed 0). */
@@ -151,6 +164,17 @@ internal fun defaultFakeVhalValues(): Map<FakeVehicleHardware.AreaKey, Any> = ma
         VehiclePropertyIds.ENGINE_OIL_LEVEL,
         AaosAreaIds.GLOBAL,
     ) to 2,
+    // Vendor context bindings (Rung 1, ACR-070 ACR-B): ambient temperature (global) and
+    // the HVAC current-temperature read (driver seat) — both float properties exposed by
+    // the fake VHAL, so DEFAULT-catalog discovery reports them supported.
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.ENV_OUTSIDE_TEMPERATURE,
+        AaosAreaIds.GLOBAL,
+    ) to 18.5f,
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.HVAC_TEMPERATURE_CURRENT,
+        AaosAreaIds.SEAT_ROW_1_LEFT,
+    ) to 21.5f,
 )
 
 /**
@@ -167,6 +191,9 @@ internal fun emulatorDevPermissionState(): PermissionState = MockPermissionState
         "HVAC_FAN_CONTROL" to true,
         // The oil level is signature|privileged; the self-signed dev image grants it.
         "ENGINE_OIL_LEVEL" to true,
+        // Vendor context binding in the same HVAC permission family (signature|privileged);
+        // the self-signed priv-app grants it the same way (Rung 1).
+        "HVAC_TEMPERATURE_CURRENT" to true,
     ),
 )
 
@@ -181,6 +208,9 @@ internal class Sprint3VehicleTestEnvironment(
     permissionState: PermissionState = emulatorDevPermissionState(),
     hardwareConfigs: List<FakeVhalProperty> = defaultFakeVhalConfigs(),
     hardwareValues: Map<FakeVehicleHardware.AreaKey, Any> = defaultFakeVhalValues(),
+    // Rung 1: tests that need an inline catalog (falsifying the vendor-table posture) inject
+    // it here; the default stays the production DEFAULT catalog.
+    capabilityCatalog: AaosCapabilityCatalog = AaosCapabilityCatalog.DEFAULT,
 ) {
     val clock = DeterministicClock()
     val ids = SequentialIds()
@@ -195,7 +225,7 @@ internal class Sprint3VehicleTestEnvironment(
     val manager: FakeCarPropertyManager = FakeCarPropertyManager(hardware)
     val adapter: AaosVehicleAdapter = AaosVehicleAdapter(
         managerProvider = { manager },
-        capabilityCatalog = AaosCapabilityCatalog.DEFAULT,
+        capabilityCatalog = capabilityCatalog,
         permissionState = permissionState,
         clock = { clock.tickMillis() },
         idGenerator = { ids.next() },

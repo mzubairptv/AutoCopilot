@@ -203,7 +203,7 @@ class AaosVehicleAdapter(
         // silently misreport the vehicle as having no capabilities) — the failure surfaces.
         val exposedPropertyIds = exposedPropertyIds(context = "getCapabilities")
 
-        return capabilityCatalog.bindings.map { binding ->
+        return (capabilityCatalog.bindings + capabilityCatalog.vendorContextBindings).map { binding ->
             val supported = binding.propertyId in exposedPropertyIds
             val capability = VehicleCapability(
                 schemaVersion = CURRENT_SCHEMA_VERSION,
@@ -219,6 +219,10 @@ class AaosVehicleAdapter(
                 dataType = binding.dataType,
                 unit = binding.unit,
                 source = binding.source,
+                // ACR-070 ACR-A: vendor-table entries carry their own contextOnly flag
+                // (structurally forced to true by the catalog init); catalog entries are
+                // configured surface and stay false.
+                contextOnly = binding.contextOnly,
             )
             // spec §4 pure rule: NORMAL -> true; DANGEROUS -> runtime-granted;
             // SIGNATURE_PRIVILEGED -> OEM-allowlisted/system-signed; unknown -> false.

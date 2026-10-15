@@ -41,7 +41,21 @@ object AaosAreaIds {
  * NOTE: this is an adapter-level catalog and NOT the frozen MVP Tool Catalog (spec §3.1,
  * :tooling MvpToolCatalog). No tool entry is created or implied here; ADR-008 is untouched.
  */
-class AaosCapabilityCatalog(val bindings: List<Binding>) {
+class AaosCapabilityCatalog(
+    val bindings: List<Binding>,
+    /**
+     * ACR-070 ACR-B (accepted 2026-10-01): the platform-literal binding table for
+     * DISCOVERED-but-non-catalog properties, readable as CONTEXT ONLY (ACR-A posture).
+     * Each entry names the car-API platform-literal id it is a binding of; the
+     * [Binding.capabilityId] it hands out remains the internal domain id that crosses the
+     * `:domain` boundary. Rejected alternatives on record: the generated-artifact route
+     * (the CarToolForge generator pipeline) and a blank vendor-id list — the list is
+     * handwritten here, and every id on it was transcribed from a VERIFIED source
+     * (developer.android.com reference and/or image-measured stub headers) with any
+     * unverified synthesis Candidate recorded in comments, never guessed.
+     */
+    val vendorContextBindings: List<Binding> = emptyList(),
+) {
 
     init {
         require(bindings.isNotEmpty()) { "AaosCapabilityCatalog needs at least one binding" }
@@ -51,11 +65,39 @@ class AaosCapabilityCatalog(val bindings: List<Binding>) {
                 "Duplicate capability id '${binding.capabilityId}' in the AAOS catalog"
             }
         }
+        // The vendor table is one namespace with the catalog, not a second truth: a vendor
+        // entry whose id (or propertyId+areaId pair) collides with a catalog binding is a
+        // configuration error, fail-fast. And the ACR-A posture is structural, not a
+        // convention — a vendor entry WITHOUT contextOnly = true would widen the
+        // tool-addressable surface by construction, so it is rejected here instead of
+        // being policed call-site by call-site.
+        val pairs = bindings.map { it.propertyId to it.areaId }.toMutableSet()
+        for (binding in vendorContextBindings) {
+            require(ids.add(binding.capabilityId)) {
+                "Duplicate capability id '${binding.capabilityId}' between AAOS catalog " +
+                    "and vendor context bindings"
+            }
+            require(binding.contextOnly) {
+                "Vendor context binding '${binding.capabilityId}' must carry contextOnly = true " +
+                    "(ACR-070 ACR-A: discovered-but-non-catalog properties are context, never tool surface)"
+            }
+            require(pairs.add(binding.propertyId to binding.areaId)) {
+                "Vendor context binding '${binding.capabilityId}' duplicates property " +
+                    "${binding.propertyId}/${binding.areaId} already bound in the catalog"
+            }
+        }
     }
 
     /**
      * One domain capability ↔ AAOS property binding. [readable]/[writable] mirror the
      * bound property's real access mode (e.g. PERF_VEHICLE_SPEED is read-only).
+     *
+     * [contextOnly] is ADDITIVE and defaults to `false` (ADR-039 D5's parameter rule):
+     * entries inside [bindings] stay tool-registry surface exactly as every pre-rung
+     * consumer knows them; entries inside [vendorContextBindings] must carry
+     * `contextOnly = true` — a discovered-but-non-catalog property is context, and the
+     * invariant is enforced in the catalog `init` so a vendor entry cannot silently lose
+     * the flag.
      */
     data class Binding(
         val capabilityId: String,
@@ -69,13 +111,16 @@ class AaosCapabilityCatalog(val bindings: List<Binding>) {
         val dataType: CapabilityDataType,
         val unit: String?,
         val source: CapabilitySource,
+        val contextOnly: Boolean = false,
     )
 
     fun bindingForCapability(capabilityId: String): Binding? =
         bindings.firstOrNull { it.capabilityId == capabilityId }
+            ?: vendorContextBindings.firstOrNull { it.capabilityId == capabilityId }
 
     fun bindingForProperty(propertyId: Int): Binding? =
         bindings.firstOrNull { it.propertyId == propertyId }
+            ?: vendorContextBindings.firstOrNull { it.propertyId == propertyId }
 
     companion object {
 
@@ -263,6 +308,80 @@ class AaosCapabilityCatalog(val bindings: List<Binding>) {
                     unit = null,
                     source = CapabilitySource.SYSTEM,
                 ),
+            ),
+            // ---- vendor context bindings (ADR-070 ACR-B platform-literal table) ----
+            //
+            // Discovered-but-non-catalog properties, surfaced by getCapabilities() as
+            // contextOnly = true capabilities; reads go through the SAME fail-closed gate as
+            // every other capability (requireBinding -> requireExposed -> read), so a vendor
+            // entry is never a wider read path, only a named one. The drafted list carries
+            // ONLY ids transcribed from VERIFIED sources; every candidate that did not fully
+            // verify is listed in the expansion comments below, recorded but NOT bound (never
+            // silently dropped).
+            vendorContextBindings = listOf(
+                Binding(
+                    // INTERNAL domain id at the boundary; the platform-literal id it is a
+                    // binding of is the car-API constant named in the comment (the existing
+                    // AaosCapabilityCatalog pattern: platform truth in the table, internal
+                    // ids at the :domain boundary).
+                    capabilityId = "HVAC_TEMPERATURE_CURRENT",
+                    category = "HVAC",
+                    // platform literal: VehiclePropertyIds.HVAC_TEMPERATURE_CURRENT. AOSP
+                    // value 358614274 verified across two stubs (bound already for this
+                    // constant) — the constant file that defines it is the same stub the
+                    // catalog imports below, so the binding compiles against the transcription.
+                    propertyId = VehiclePropertyIds.HVAC_TEMPERATURE_CURRENT,
+                    areaId = AaosAreaIds.SEAT_ROW_1_LEFT,
+                    readable = true,
+                    writable = false,
+                    // HVAC permission family parity with its SET sibling (same family,
+                    // CONTROL_CAR_CLIMATE — signature|privileged). AAOS DEPENDENT:
+                    // re-confirm the exact read permission on a concrete image.
+                    protectionLevel = ProtectionLevel.SIGNATURE_PRIVILEGED,
+                    safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
+                    dataType = CapabilityDataType.FLOAT,
+                    unit = "°C",
+                    source = CapabilitySource.SYSTEM,
+                    contextOnly = true,
+                ),
+                Binding(
+                    capabilityId = "ENV_OUTSIDE_TEMPERATURE",
+                    category = "ENVIRONMENT",
+                    // platform literal: VehiclePropertyIds.ENV_OUTSIDE_TEMPERATURE. Transcribed
+                    // 2026-10-14 from the released API reference: 291504901 (0x11600305).
+                    // RECORDED DIVERGENCE: master googlesource shows 291505923 (0x11600703)
+                    // — ids have moved between levels before (see the stub header), so this
+                    // binding compiles against its OWN constant below, transcribed to the
+                    // released value, and is re-verified on a concrete image before claiming
+                    // a live read (AAOS DEPENDENT).
+                    propertyId = VehiclePropertyIds.ENV_OUTSIDE_TEMPERATURE,
+                    areaId = AaosAreaIds.GLOBAL,
+                    readable = true,
+                    writable = false,
+                    // "Normal permission" per the AOSP car-lib source snippet (3P-accessible
+                    // per the Android-S CTS changelog). NORMAL also means the failure mode is
+                    // safe: an over-optimistic grant cannot manufacture a read — the read path
+                    // still throws CarService's own denial.
+                    protectionLevel = ProtectionLevel.NORMAL,
+                    safetyLevel = SafetyLevel.NON_CRITICAL,
+                    dataType = CapabilityDataType.FLOAT,
+                    unit = "°C",
+                    source = CapabilitySource.SYSTEM,
+                    contextOnly = true,
+                ),
+                // ---- expansion candidates, RECORDED and NOT bound (never silently dropped) ----
+                // PARKING_BRAKE_ON (0x1140040A — value verified twice: stub header,
+                // car-samples issue) / the permission tier could NOT be verified from public
+                // sources in this pass, so the entry is held out — an unverified tier guess
+                // is exactly the ADR-062-class defect. Image exposure was measured ABSENT
+                // on 2026-10-03 anyway.
+                // TIRE_PRESSURE (wheel-area float) — needs an area-id decision first: one
+                // domain id across four wheels is neither one value nor a defined set.
+                // ODOMETER (0x11400401) — needs a DOUBLE value type (recorded contract
+                // change; see the stub header's own note; not this pass's business).
+                // INFO_MAKE/MODEL/MODEL_YEAR/CAPACITY/FUEL_TYPE — STRING dataType, a spec §4
+                // addition, deliberately deferred.
+                // EV_* — belongs to R2 (F-2 telemetry breadth), per ADR-070 ACR-E.
             ),
         )
     }
