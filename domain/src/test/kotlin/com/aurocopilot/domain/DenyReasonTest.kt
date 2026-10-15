@@ -70,14 +70,69 @@ class DenyReasonTest {
     }
 
     @Test
-    fun `every permission deny reason maps to PERMISSION_ERROR`() {
-        // The taxonomy's whole claim is that it is MORE granular than the wire, never wider.
-        DenyReason.entries.forEach { reason ->
+    fun `every permission-STATE reason maps to PERMISSION_ERROR`() {
+        // The taxonomy's whole claim is that it is MORE granular than the wire, never wider —
+        // for the reasons classifyPermissionDenial actually produces. The adapter-side members
+        // (ADR-066 D2) are NOT permission states and map onto their honest §7 counterpart.
+        val permissionStateReasons = setOf(
+            DenyReason.PERMISSION_NOT_GRANTED,
+            DenyReason.PERMISSION_REQUIRES_PRIVILEGED_INSTALL,
+            DenyReason.PERMISSION_STATE_UNKNOWN,
+        )
+        val adapterSideReasons = setOf(
+            DenyReason.PERMISSION_NOT_DECLARED,
+            DenyReason.CAPABILITY_ABSENT_ON_IMAGE,
+            DenyReason.VALUE_OUT_OF_RANGE,
+        )
+        assertEquals(
+            DenyReason.entries.toSet(),
+            permissionStateReasons + adapterSideReasons,
+            "a new member must join the family that produces it",
+        )
+        permissionStateReasons.forEach { reason ->
             assertEquals(
                 ErrorType.PERMISSION_ERROR,
                 reason.errorType,
                 "$reason describes a permission state, so it must not claim a different §7 reason",
             )
+        }
+    }
+
+    @Test
+    fun `the adapter-side members carry their honest 7-counterpart errorType`() {
+        // A misclassified adapter-side fact would send the driver to Settings for something
+        // no grant can fix (ADR-066 D2). Pinned per member, not with a when.
+        assertEquals(ErrorType.PERMISSION_ERROR, DenyReason.PERMISSION_NOT_DECLARED.errorType)
+        assertEquals(ErrorType.CAPABILITY_ERROR, DenyReason.CAPABILITY_ABSENT_ON_IMAGE.errorType)
+        assertEquals(ErrorType.VALIDATION_ERROR, DenyReason.VALUE_OUT_OF_RANGE.errorType)
+    }
+
+    @Test
+    fun `classifyPermissionDenial never produces an adapter-side reason`() {
+        // The two producers must not drift into each other's vocabularies: the permission-state
+        // classifier's answer set is the three PERMISSION_* members, deterministically, on every
+        // protection level × state combination.
+        val adapterSide = setOf(
+            DenyReason.PERMISSION_NOT_DECLARED,
+            DenyReason.CAPABILITY_ABSENT_ON_IMAGE,
+            DenyReason.VALUE_OUT_OF_RANGE,
+        )
+        val states = listOf(
+            permissionState(granted = true, privileged = true),
+            permissionState(granted = false, privileged = false),
+            permissionState(granted = null, privileged = null),
+            permissionState(granted = false, privileged = true),
+            permissionState(granted = true, privileged = null),
+        )
+        ProtectionLevel.entries.forEach { level ->
+            states.forEach { state ->
+                val answer = classifyPermissionDenial(capability(protectionLevel = level), state)
+                assertTrue(
+                    answer == null || answer !in adapterSide,
+                    "at $level the permission classifier must never name an adapter-side fact " +
+                        "— it produced $answer",
+                )
+            }
         }
     }
 
@@ -90,6 +145,10 @@ class DenyReasonTest {
                 "PERMISSION_NOT_GRANTED",
                 "PERMISSION_REQUIRES_PRIVILEGED_INSTALL",
                 "PERMISSION_STATE_UNKNOWN",
+                // Adapter-side, ADR-066 D2 / FEATURE_PLAN 2026-10-14 R4(b):
+                "PERMISSION_NOT_DECLARED",
+                "CAPABILITY_ABSENT_ON_IMAGE",
+                "VALUE_OUT_OF_RANGE",
             ),
             DenyReason.entries.map { it.name }.toSet(),
         )

@@ -52,6 +52,16 @@ sealed interface DiagnosticsReading {
 
     /** The source cannot report codes at all; the reason is stated, never a clean bill of health. */
     data class NotAvailable(val reason: DiagnosticsUnavailableReason) : DiagnosticsReading
+
+    /** EV telemetry read from the vehicle layer (per ACR-E). May report battery level,
+     * charge port status, capacity, and instantaneous charge rate. */
+    data class EvTelemetry(
+        val batteryLevel: MetricValue?,
+        val chargePortConnected: MetricValue?,
+        val batteryCapacity: MetricValue?,
+        val instantaneousChargeRate: MetricValue?,
+        val timestamp: Instant,
+    ) : DiagnosticsReading
 }
 
 /** The port a vehicle binding provides for diagnostics. */

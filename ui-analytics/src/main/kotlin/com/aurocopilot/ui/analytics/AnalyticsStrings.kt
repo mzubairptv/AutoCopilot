@@ -33,6 +33,10 @@ fun metricLabelRes(metricId: String): Int? = when (metricId) {
     MetricIds.RANGE_REMAINING -> R.string.analytics_metric_range
     MetricIds.ENGINE_OIL_LEVEL -> R.string.analytics_metric_engine_oil_level
     MetricIds.ENGINE_FUEL_RATE -> R.string.analytics_metric_fuel_rate
+    MetricIds.EV_BATTERY_LEVEL -> R.string.analytics_metric_ev_battery_level
+    MetricIds.EV_CHARGE_PORT_CONNECTED -> R.string.analytics_metric_ev_charge_port_connected
+    MetricIds.EV_BATTERY_CAPACITY -> R.string.analytics_metric_ev_battery_capacity
+    MetricIds.EV_INSTANTANEOUS_CHARGE_RATE -> R.string.analytics_metric_ev_charge_rate
     else -> null
 }
 
@@ -97,8 +101,13 @@ val KNOWN_VEHICLE_METRICS: List<String> = listOf(
     MetricIds.FUEL_LEVEL_LOW,
     MetricIds.RANGE_REMAINING,
     MetricIds.ENGINE_OIL_LEVEL,
+    MetricIds.EV_BATTERY_LEVEL,
+    MetricIds.EV_CHARGE_PORT_CONNECTED,
+    MetricIds.EV_BATTERY_CAPACITY,
+    MetricIds.EV_INSTANTANEOUS_CHARGE_RATE,
 )
 
 /** The known signals absent from discovery, in [KNOWN_VEHICLE_METRICS] order. */
 fun unsupportedMetricIds(discoveredIds: Set<String>): List<String> =
     KNOWN_VEHICLE_METRICS.filter { it !in discoveredIds }
+

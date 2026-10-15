@@ -192,6 +192,41 @@ object MetricBindings {
             category = MetricCategory.AUDIO,
             unit = "%",
         ),
+        // EV telemetry rung 3 (ADR-085): the four vehicle-backed EV signals. Like every
+        // binding above, these state what the platform knows how to READ, not what a given
+        // vehicle HAS — a binding whose capability is absent from discovery emits no
+        // descriptor, so on the emulator/mock rung all four ship absent, not defaulted.
+        // AOSP: EV_BATTERY_LEVEL (%) · EV CHARGE_PORT_CONNECTED (bool) ·
+        // INFO_EV_BATTERY_CAPACITY (Wh) · EV_BATTERY_INSTANTANEOUS_CHARGE_RATE (%/s).
+        // No conceptual OBD-II mapping exists for any of them.
+        MetricBinding(
+            metricId = MetricIds.EV_BATTERY_LEVEL,
+            capabilityId = MetricIds.EV_BATTERY_LEVEL,
+            label = "Battery level",
+            category = MetricCategory.ENERGY,
+            unit = "%",
+        ),
+        MetricBinding(
+            metricId = MetricIds.EV_CHARGE_PORT_CONNECTED,
+            capabilityId = MetricIds.EV_CHARGE_PORT_CONNECTED,
+            label = "Charge port",
+            category = MetricCategory.ENERGY,
+            unit = null,
+        ),
+        MetricBinding(
+            metricId = MetricIds.EV_BATTERY_CAPACITY,
+            capabilityId = MetricIds.EV_BATTERY_CAPACITY,
+            label = "Battery capacity",
+            category = MetricCategory.ENERGY,
+            unit = "Wh",
+        ),
+        MetricBinding(
+            metricId = MetricIds.EV_INSTANTANEOUS_CHARGE_RATE,
+            capabilityId = MetricIds.EV_INSTANTANEOUS_CHARGE_RATE,
+            label = "Charge rate",
+            category = MetricCategory.ENERGY,
+            unit = "%/s",
+        ),
     )
 }
 

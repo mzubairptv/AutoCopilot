@@ -240,6 +240,13 @@ object MetricLabels {
     const val ENGINE_OIL_LEVEL = "engine oil level"
     const val ENGINE_FUEL_RATE = "fuel use rate"
 
+    // EV telemetry rung 3 (ADR-085): the four VHAL-backed EV signals get reply names the day
+    // they join MetricIds — the coverage test pins the pair, so neither lands without the other.
+    const val EV_BATTERY_LEVEL = "battery level"
+    const val EV_CHARGE_PORT_CONNECTED = "charge port"
+    const val EV_BATTERY_CAPACITY = "battery capacity"
+    const val EV_INSTANTANEOUS_CHARGE_RATE = "charge rate"
+
     /** The reply name for a vehicle metric id; null for an id this table does not know. */
     fun forMetric(id: String): String? = when (id) {
         MetricIds.VEHICLE_SPEED -> VEHICLE_SPEED
@@ -260,6 +267,10 @@ object MetricLabels {
         MetricIds.RANGE_REMAINING -> RANGE_REMAINING
         MetricIds.ENGINE_OIL_LEVEL -> ENGINE_OIL_LEVEL
         MetricIds.ENGINE_FUEL_RATE -> ENGINE_FUEL_RATE
+        MetricIds.EV_BATTERY_LEVEL -> EV_BATTERY_LEVEL
+        MetricIds.EV_CHARGE_PORT_CONNECTED -> EV_CHARGE_PORT_CONNECTED
+        MetricIds.EV_BATTERY_CAPACITY -> EV_BATTERY_CAPACITY
+        MetricIds.EV_INSTANTANEOUS_CHARGE_RATE -> EV_INSTANTANEOUS_CHARGE_RATE
         else -> null
     }
 }

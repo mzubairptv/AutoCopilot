@@ -51,6 +51,11 @@
     <string name="shell_verify_denied_permission_not_granted">مسترد — اجازت نہیں دی گئی</string>
     <string name="shell_verify_denied_privileged_install">مسترد — مراعات یافتہ انسٹال درکار ہے</string>
     <string name="shell_verify_denied_state_unknown">مسترد — اجازت کی حالت معلوم نہیں</string>
+    <!-- ایڈاپٹر سائیڈ وجوہات (ADR-066 D2 / FEATURE_PLAN 2026-10-14 R4(b)): تین الگ حقائق،
+         نہ ڈرائیور کا سبب بننے والی مستردی، نہ اجازت۔ -->
+    <string name="shell_verify_denied_permission_not_declared">مسترد — اس بلڈ میں اجازت کا اعلان نہیں ہوا</string>
+    <string name="shell_verify_denied_capability_absent">مسترد — یہ گاڑی یہ صلاحیت فراہم نہیں کرتی</string>
+    <string name="shell_verify_denied_value_out_of_range">مسترد — گاڑی نے حد سے باہر قدر بتائی</string>
     <string name="shell_verify_confirmation">تصدیق درکار</string>
     <string name="shell_verify_refused">انکار</string>
     <string name="shell_verify_read">پڑھا گیا — %1$s</string>
@@ -171,6 +176,10 @@
     <string name="shell_a11y_state_denied_permission_not_granted">مسترد: اجازت نہیں دی گئی — آپ اسے سیٹنگز میں دے سکتے ہیں</string>
     <string name="shell_a11y_state_denied_privileged_install">مسترد: یہ بلڈ اس صلاحیت کے لیے مراعات یافتہ نہیں</string>
     <string name="shell_a11y_state_denied_state_unknown">مسترد: اجازت کی حالت معلوم نہیں ہو سکی</string>
+    <!-- ایڈاپٹر سائیڈ وجوہات (ADR-066 D2)، بولنے والا چینل۔ -->
+    <string name="shell_a11y_state_denied_permission_not_declared">مسترد: اس بلڈ نے اجازت کا اعلان نہیں کیا — صرف پیکیجنگ ہی اسے ٹھیک کر سکتی ہے</string>
+    <string name="shell_a11y_state_denied_capability_absent">مسترد: گاڑی یہ صلاحیت فراہم نہیں کرتی</string>
+    <string name="shell_a11y_state_denied_value_out_of_range">مسترد: گاڑی نے حد سے باہر قدر بتائی</string>
     <string name="shell_a11y_state_confirmation">تصدیق کا انتظار</string>
     <string name="shell_a11y_state_refused">انکار</string>
     <string name="shell_a11y_state_read">قدر پڑھی گئی، کوئی کمانڈ نہیں</string>

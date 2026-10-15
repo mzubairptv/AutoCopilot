@@ -612,6 +612,25 @@ private class FakeAnalyticsUiState(
     override val drivingMode: StateFlow<UxMode> = _mode
     override val dataOrigin: VehicleDataOrigin? = origin
     override val diagnostics: StateFlow<DiagnosticsReading?> = MutableStateFlow(diagnostics)
+    // EV telemetry rung 3 (ADR-085): the four EV flows default to the honest absence unless a
+    // test feeds diagnostics readings; the createDiagnostics-based cases drive them below.
+    private val _evBatteryLevel = MutableStateFlow<MetricValue?>(null)
+    private val _evChargePortConnected = MutableStateFlow<MetricValue?>(null)
+    private val _evBatteryCapacity = MutableStateFlow<MetricValue?>(null)
+    private val _evChargeRate = MutableStateFlow<MetricValue?>(null)
+    override val evBatteryLevel: StateFlow<MetricValue?> = _evBatteryLevel
+    override val evChargePortConnected: StateFlow<MetricValue?> = _evChargePortConnected
+    override val evBatteryCapacity: StateFlow<MetricValue?> = _evBatteryCapacity
+    override val evInstantaneousChargeRate: StateFlow<MetricValue?> = _evChargeRate
+
+    init {
+        (diagnostics as? DiagnosticsReading.EvTelemetry)?.let { ev ->
+            _evBatteryLevel.value = ev.batteryLevel
+            _evChargePortConnected.value = ev.chargePortConnected
+            _evBatteryCapacity.value = ev.batteryCapacity
+            _evChargeRate.value = ev.instantaneousChargeRate
+        }
+    }
     override fun updateDrivingMode(mode: UxMode) { _mode.value = mode }
 
 }

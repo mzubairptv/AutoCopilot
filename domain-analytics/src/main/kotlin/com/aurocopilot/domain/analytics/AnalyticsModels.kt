@@ -52,8 +52,12 @@ object MetricIds {
 
     /** Instantaneous fuel use (L/h). No standard AAOS property: only a source that publishes it fills it. */
     const val ENGINE_FUEL_RATE: String = "ENGINE_FUEL_RATE"
-
-    // Derived metrics — computed by [AnalyticsEngine], never read from the vehicle.
+    // EV telemetry metrics — per ACR-E (ADR-070); sourced from the vehicle layer
+    const val EV_BATTERY_LEVEL: String = "EV_BATTERY_LEVEL"
+    const val EV_CHARGE_PORT_CONNECTED: String = "EV_CHARGE_PORT_CONNECTED"
+    const val EV_BATTERY_CAPACITY: String = "EV_BATTERY_CAPACITY"
+    const val EV_INSTANTANEOUS_CHARGE_RATE: String = "EV_INSTANTANEOUS_CHARGE_RATE"
+    // Derived metrics — computed by [AnalyticsEngine], never read from the vehicle.
     const val DERIVED_TRIP_DISTANCE: String = "DERIVED_TRIP_DISTANCE"
     const val DERIVED_TRIP_DURATION: String = "DERIVED_TRIP_DURATION"
     const val DERIVED_TRIP_AVG_SPEED: String = "DERIVED_TRIP_AVG_SPEED"

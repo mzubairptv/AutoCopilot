@@ -35,22 +35,38 @@ package com.aurocopilot.domain
  * hand — while retracting a closed-enum member nothing consumes is the speculative-surface mistake
  * this repository has recorded twice (ADR-035 D7, ADR-042 D3).
  *
- * Because it never leaves the process, it carries no `schemaVersion` (ADR-015's scope: that is for
+ *Because it never leaves the process, it carries no `schemaVersion` (ADR-015's scope: that is for
  * cross-boundary objects).
  *
- * ## What is deliberately NOT here yet
+ * ## Two families, one rule
  *
- * The adapter-side reasons — the ones only `:vehicle-integration` can know, because they come from
- * the car API's own exceptions rather than from permission state — are **absent on purpose**, and
- * named so the gap is visible rather than discovered:
+ * The members fall into two families with different `errorType` semantics, and the split is a
+ * decision, not an accident:
  *
- * - `PERMISSION_NOT_DECLARED` (the platform's `permission is null`): needs the manifest-declaration
- *   fact, which [PermissionState] does not carry — its `null` means "unknown", not "not declared".
- * - `CAPABILITY_ABSENT_ON_IMAGE` and `VALUE_OUT_OF_RANGE`: produced by classifying the car API's
- *   exception text at the `:vehicle-integration` boundary, where that text exists.
+ * 1. **Permission-state reasons** (`PERMISSION_NOT_GRANTED`, `PERMISSION_REQUIRES_PRIVILEGED_INSTALL`,
+ *    `PERMISSION_STATE_UNKNOWN`) — produced by [classifyPermissionDenial] from the [PermissionState]
+ *    answers. They all map onto `ErrorType.PERMISSION_ERROR`, because they are exactly what spec
+ *    §7's wire reason collapses into that one value; the taxonomy is MORE granular than the wire
+ *    here, never wider.
+ * 2. **Adapter-side reasons** (`PERMISSION_NOT_DECLARED`, `CAPABILITY_ABSENT_ON_IMAGE`,
+ *    `VALUE_OUT_OF_RANGE`, R4(b) of `FEATURE_PLAN_2026-10-14`, implemented per **ADR-066 D2**) —
+ *    the ones only `:vehicle-integration` can know, produced by classifying the car API's own
+ *    exception text at the boundary where that text exists, never by [classifyPermissionDenial].
+ *    They name facts that are NOT permission states (an absent manifest declaration, an image
+ *    that exposes no such property, an out-of-range read), so they map onto their honest wire
+ *    counterpart (`CAPABILITY_ERROR` / `VALIDATION_ERROR`) instead of borrowing
+ *    `PERMISSION_ERROR` — misclassifying an absent property as a permission denial would send
+ *    the driver to Settings for something no grant can fix.
  *
- * Adding a member with no producer is the speculative-surface smell; they land with the boundary
- * classification pass that can actually produce them.
+ * Adding a member without a named producer is the speculative-surface smell the repository has
+ * recorded twice (ADR-035 D7, ADR-042 D3); every member above names the pass that produces it.
+ *
+ * ## Implementation notes (ADR-066 D2)
+ * These three members are declared here so the mapping is exhaustive by construction.
+ * They are produced at the `:vehicle-integration` boundary when classifying car API exceptions.
+ * Each maps onto one of spec §7's four frozen `ErrorType` values, and each gets a test.
+ * Adding a member without a producer is the speculative-surface smell — they land with the
+ * boundary classification pass that can actually produce them.
  */
 enum class DenyReason(
     /**
@@ -82,6 +98,34 @@ enum class DenyReason(
      * name instead of being reported as either of the two above.
      */
     PERMISSION_STATE_UNKNOWN(ErrorType.PERMISSION_ERROR),
+
+    /**
+     * The platform reports `permission is null` — the capability's permission is not
+     * even DECLARED in the manifest for this install, so there is no runtime grant to
+     * refuse. This is different from `PERMISSION_NOT_GRANTED` (a declared permission the
+     * driver revoked) and it is the ADAPTER's environment fact, not a [PermissionState]
+     * answer — [PermissionState] carries no manifest-declaration fact. It still maps onto
+     * `PERMISSION_ERROR` because spec §7 collapses this state into that wire reason.
+     * Producer: the boundary classification pass in `:vehicle-integration` (no JVM producer).
+     */
+    PERMISSION_NOT_DECLARED(ErrorType.PERMISSION_ERROR),
+
+    /**
+     * The capability is absent from the image entirely — the vehicle does not expose
+     * this property or capability. This is a platform-level absence, not a denial the
+     * driver can act on, and it is a CAPABILITY fact, not a permission state — so it
+     * maps onto `CAPABILITY_ERROR`, never `PERMISSION_ERROR`. Producer: classifying the
+     * car API's exception text at the `:vehicle-integration` boundary.
+     */
+    CAPABILITY_ABSENT_ON_IMAGE(ErrorType.CAPABILITY_ERROR),
+
+    /**
+     * The value read from the vehicle is outside the expected valid range — a stale or
+     * corrupted sensor read the fail-closed core must refuse rather than display. This
+     * is a VALIDATION fact, so it maps onto `VALIDATION_ERROR`. Producer: classifying
+     * the car API's exception text at the `:vehicle-integration` boundary.
+     */
+    VALUE_OUT_OF_RANGE(ErrorType.VALIDATION_ERROR),
 }
 
 /**

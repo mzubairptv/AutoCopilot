@@ -1,13 +1,13 @@
 # Pending ACR drafts — the ninth tool and the OBD-II adapter seam (drafted 2026-10-14)
 
-> **STATUS (2026-10-14): NEITHER ACCEPTED.** Both drafts were requested by the user on
-> 2026-10-14 (the "settle gates first" ruling) and drafted in `FEATURE_PLAN_2026-10-14.md`'s
-> wake. **Nothing implements until the user accepts a draft**; acceptance is filed as the next
-> numbered ADR and the change lands through the normal loop — implementer pass → tester pass →
-> guardian pass → the implementation rung's own ADR. This file mirrors `PORT_ACR_DRAFTS.md`'s
-> role and format: a working record, not an ADR; each draft carries freeze §15's required
-> fields plus one **Decision needed** line. On acceptance this file gains a face block exactly
-> like PORT_ACR_DRAFTS.md's, with the accepted options stated and the rung constraints listed.
+> **STATUS (2026-10-15): BOTH ACCEPTED** — the user accepted ACR-N1 and ACR-O1 on 2026-10-14
+> (recorded in the session log of that date: "Accept ACR-N1 and ACR-O1 to enable Firebase
+> device batch (R5)") and re-confirmed the continuation on 2026-10-15. Per this file's own
+> rule, the acceptance is filed as the next numbered ADR (ADR-086, following the ADR-070
+> acceptance-record precedent) and each change lands through the normal loop — implementer
+> pass → tester pass → guardian pass → the implementation rung's own ADR (R6 for ACR-N1, R7
+> for ACR-O1 per `FEATURE_PLAN_2026-10-14.md`). The drafts below stay as accepted CONSTRAINTS:
+> implement only what a draft names as accepted, and any deviation from it needs its own record.
 
 Context both drafts share: the deterministic core is proven (Sprints 1–28 + the extension
 ladder), analytics currently runs on a **parallel, deterministic chain** (`:agent-analytics`'s

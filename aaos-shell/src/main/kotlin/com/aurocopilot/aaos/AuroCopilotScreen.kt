@@ -882,6 +882,16 @@ internal fun verificationStateDescription(outcome: UiCommandOutcome?): LabelSpec
             LabelSpec(R.string.shell_a11y_state_denied_privileged_install)
         DenyReason.PERMISSION_STATE_UNKNOWN ->
             LabelSpec(R.string.shell_a11y_state_denied_state_unknown)
+        // The adapter-side members (ADR-066 D2): facts that are NOT a permission state the
+        // driver can flip or the packaging gate they failed — an absent manifest declaration,
+        // an image that exposes no such capability, an out-of-range read. Each said as what
+        // it is, never as a refusal the driver caused nor as a grant.
+        DenyReason.PERMISSION_NOT_DECLARED ->
+            LabelSpec(R.string.shell_a11y_state_denied_permission_not_declared)
+        DenyReason.CAPABILITY_ABSENT_ON_IMAGE ->
+            LabelSpec(R.string.shell_a11y_state_denied_capability_absent)
+        DenyReason.VALUE_OUT_OF_RANGE ->
+            LabelSpec(R.string.shell_a11y_state_denied_value_out_of_range)
     }
     UiCommandOutcome.ConfirmationOutcome -> LabelSpec(R.string.shell_a11y_state_confirmation)
     UiCommandOutcome.RefusedOutcome -> LabelSpec(R.string.shell_a11y_state_refused)
@@ -1203,6 +1213,11 @@ internal fun verificationBadgeLabel(outcome: UiCommandOutcome?): LabelSpec = whe
         DenyReason.PERMISSION_REQUIRES_PRIVILEGED_INSTALL ->
             LabelSpec(R.string.shell_verify_denied_privileged_install)
         DenyReason.PERMISSION_STATE_UNKNOWN -> LabelSpec(R.string.shell_verify_denied_state_unknown)
+        // The adapter-side members (ADR-066 D2): the same three different facts, said on the
+        // visible badge channel with the same honesty rules as the spoken channel above.
+        DenyReason.PERMISSION_NOT_DECLARED -> LabelSpec(R.string.shell_verify_denied_permission_not_declared)
+        DenyReason.CAPABILITY_ABSENT_ON_IMAGE -> LabelSpec(R.string.shell_verify_denied_capability_absent)
+        DenyReason.VALUE_OUT_OF_RANGE -> LabelSpec(R.string.shell_verify_denied_value_out_of_range)
     }
     UiCommandOutcome.ConfirmationOutcome -> LabelSpec(R.string.shell_verify_confirmation)
     UiCommandOutcome.RefusedOutcome -> LabelSpec(R.string.shell_verify_refused)

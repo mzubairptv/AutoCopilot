@@ -260,6 +260,12 @@
     <string name="analytics_metric_range">باقی فاصلہ</string>
     <string name="analytics_metric_engine_oil_level">انجن آئل کی سطح</string>
     <string name="analytics_metric_fuel_rate">ایندھن کے استعمال کی شرح</string>
+    <!-- EV telemetry rung 3 (ADR-085): the four VHAL-backed EV metrics and their section header. -->
+    <string name="analytics_metric_ev_battery_level">بیٹری کی سطح</string>
+    <string name="analytics_metric_ev_charge_port_connected">چارجنگ پورٹ</string>
+    <string name="analytics_metric_ev_battery_capacity">بیٹری کی گنجائش</string>
+    <string name="analytics_metric_ev_charge_rate">چارج کی شرح</string>
+    <string name="analytics_ev_telemetry">ای وی کا ڈیٹا</string>
     <string name="analytics_ignition_undefined">غیر متعین</string>
     <string name="analytics_ignition_lock">لاک</string>
     <string name="analytics_ignition_off">بند</string>

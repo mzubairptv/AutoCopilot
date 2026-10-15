@@ -1218,8 +1218,13 @@ class AuroCopilotActivity : ComponentActivity() {
             // P7 (ADR-052): platform TTS + the device-capable SLM transport, from the build seam.
             val ttsFactory = TextToSpeechEngineFactory(app)
             // Rung 29 (ADR-065, D7 as amended): read ONCE, before either attempt, so the memory
-            // fallback is a fallback for the durable STORE only. Off the main thread now — the
-            // asset is ~39 KB since plan Phase 3 (ADR-065 D9's owed item).
+            // fallback is a fallback for the durable STORE only. ADR-065 D9's owed item — the
+            // asset is ~39 KB — is discharged by construction: [constructGraph] is a COMPANION
+            // function that cannot reach the Activity, and its caller statement runs on
+            // Dispatchers.Default (Plan Phase 1), so this read never touches the main thread.
+            // KEYNOTE: no scope is available here and none is required — an async wrapper that
+            // referenced an Activity scope would deadlock the guarantee this function exists for
+            // (the graph must not hold a screen the retained session outlives).
             val knowledgeBundle = app.assets.open(KNOWLEDGE_BUNDLE_ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }
             val tripFile = java.nio.file.Path.of(app.filesDir.absolutePath, "analytics_trips.json")
             fun build(durable: Boolean) = AuroCopilotGraph(

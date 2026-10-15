@@ -28,9 +28,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.aurocopilot.domain.Value
 import com.aurocopilot.domain.analytics.DiagnosticsReading
 import com.aurocopilot.domain.analytics.MetricDataType
 import com.aurocopilot.domain.analytics.MetricDescriptor
+import com.aurocopilot.domain.analytics.MetricIds
 import com.aurocopilot.domain.analytics.MetricValue
 import com.aurocopilot.domain.analytics.TripSummary
 import com.aurocopilot.domain.analytics.TroubleCode
@@ -235,22 +237,70 @@ fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier,
             null -> stringResource(R.string.analytics_dtc_no_source)
             is DiagnosticsReading.NotAvailable -> stringResource(R.string.analytics_dtc_not_available)
             is DiagnosticsReading.Codes -> if (reading.codes.isEmpty()) stringResource(R.string.analytics_dtc_none) else null
+            // EV telemetry is not a code list: it carries no proper "empty DTC" answer of its own.
+            is DiagnosticsReading.EvTelemetry -> null
         }
-        SectionScaffold(R.string.analytics_diagnostics, empty) {
-            val codes = reading as DiagnosticsReading.Codes
-            codes.codes.forEach { DtcRow(it, codes.origin) }
-            Text(
-                text = stringResource(R.string.analytics_dtc_meaning_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        SectionScaffold(R.string.analytics_diagnostics, empty, content = {
+            if (reading is DiagnosticsReading.Codes) {
+                reading.codes.forEach { DtcRow(it, reading.origin) }
+                Text(
+                    text = stringResource(R.string.analytics_dtc_meaning_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } // a codes cast on any other member was the fail-open read the previous draft had
+        })
         val warnings = warningLines(descriptors, readings, uiState.dataOrigin, now)
         SectionScaffold(R.string.analytics_warnings, if (warnings.isEmpty()) stringResource(R.string.analytics_warnings_no_signals) else null) {
             warnings.forEach { WarningRow(it) }
         }
         AnalyticsSectionHeader(R.string.analytics_health)
         VehicleHealthCard(health)
+
+        // EV telemetry rung 3 (ADR-085), positioned per that record: after the health card,
+        // before the surface terminates. The four EV metrics are plain vehicle readings —
+        // the surface renders what arrived and never computes or fills a value.
+        val evBatteryLevel by uiState.evBatteryLevel.collectAsState()
+        val evChargePortConnected by uiState.evChargePortConnected.collectAsState()
+        val evBatteryCapacity by uiState.evBatteryCapacity.collectAsState()
+        val evChargeRate by uiState.evInstantaneousChargeRate.collectAsState()
+        val evDescriptors = mapOf(
+            MetricIds.EV_BATTERY_LEVEL to evBatteryLevel,
+            MetricIds.EV_CHARGE_PORT_CONNECTED to evChargePortConnected,
+            MetricIds.EV_BATTERY_CAPACITY to evBatteryCapacity,
+            MetricIds.EV_INSTANTANEOUS_CHARGE_RATE to evChargeRate,
+        )
+        if (evDescriptors.any { (_, reading) -> reading is MetricValue.Success }) {
+            SectionScaffold(R.string.analytics_ev_telemetry, null) {
+                Column(modifier = Modifier.fillMaxWidth().padding(AuroSpacing.M)) {
+                    evDescriptors.forEach { (id, reading) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = AuroSpacing.Xs),
+                            horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
+                                Text(
+                                    text = stringResource(metricLabelRes(id)!!),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                if (reading is MetricValue.Success) {
+                                    Text(
+                                        text = evReadingText(id, reading, uiState.availableMetrics),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            DataStatusChip(
+                                if (reading is MetricValue.Success) DataStatus.LIVE else DataStatus.UNSUPPORTED,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -409,6 +459,32 @@ internal fun rememberTickingNow(): Instant {
 
 /** Stable per-code test tag for the device and Maestro flows. */
 fun dtcTestTag(code: TroubleCode): String = "dtc-${code.code}"
+
+/**
+ * EV telemetry rung 3 (ADR-085): the reading the EV row shows. When the metric was
+ * discovered, the descriptor's own rendering path ([successText] / the closed display
+ * conversions) decides the text — the surface never re-derives a unit. A reading that
+ * arrived without a descriptor (discovery ran cold) still renders its honest value, never
+ * a fabricated unit beside it.
+ */
+@Composable
+private fun evReadingText(
+    metricId: String,
+    reading: MetricValue.Success,
+    descriptors: List<MetricDescriptor>,
+): String {
+    val descriptor = descriptors.firstOrNull { it.id == metricId }
+    if (descriptor != null) {
+        val unit = numberUnit(reading.value, descriptor)
+        return successText(reading.value, descriptor) + (unit?.let { " $it" } ?: "")
+    }
+    return when (val value = reading.value) {
+        is Value.NumberValue -> formatNumber(value.v, MetricDataType.FLOAT)
+        is Value.BooleanValue -> stringResource(if (value.v) R.string.analytics_on else R.string.analytics_off)
+        is Value.StringValue -> value.v
+        Value.NullValue -> "—"
+    }
+}
 
 const val LIVE_SURFACE_TEST_TAG: String = "live-surface"
 const val DIAGNOSTICS_SURFACE_TEST_TAG: String = "diagnostics-surface"

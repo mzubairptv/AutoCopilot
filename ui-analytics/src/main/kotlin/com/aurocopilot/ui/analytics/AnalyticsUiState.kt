@@ -8,6 +8,7 @@ import com.aurocopilot.domain.analytics.DrivingScore
 import com.aurocopilot.domain.analytics.MetricAggregates
 import com.aurocopilot.domain.analytics.MetricDescriptor
 import com.aurocopilot.domain.analytics.MetricValue
+import com.aurocopilot.domain.analytics.MetricIds
 import com.aurocopilot.domain.analytics.TripSummary
 import com.aurocopilot.domain.analytics.VehicleDataOrigin
 import com.aurocopilot.domain.analytics.VehicleDataProvider
@@ -20,8 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/**
- * Presentation state for the analytics dashboard (post-Sprint-27 extension rung). One
+/** Presentation state for the analytics dashboard (post-Sprint-27 extension rung). One
  * object, several narrow [StateFlow]s: the dashboard collects each surface separately, so a
  * speed sample recomposes the speed card (and any charted series) — not the whole dashboard.
  *
@@ -65,8 +65,7 @@ interface AnalyticsUiState {
     /** The adapter's driving-state answer (UNKNOWN is the restrictive default). */
     val drivingMode: StateFlow<UxMode>
 
-    /**
-     * OBD-UI plan P1: the binding's DECLARED data origin (null = undeclared). Every value status
+    /** OBD-UI plan P1: the binding's DECLARED data origin (null = undeclared). Every value status
      * derives from it, so a simulated value is labelled on the card that shows it.
      */
     val dataOrigin: VehicleDataOrigin?
@@ -76,10 +75,29 @@ interface AnalyticsUiState {
 
     /** The shell feeds the live driving mode here (single writer). */
     fun updateDrivingMode(mode: UxMode)
+
+    /** The battery level from the vehicle's EV telemetry (%). May be unavailable if the
+     * vehicle does not expose EV_BATTERY_LEVEL.
+     */
+    val evBatteryLevel: StateFlow<MetricValue?>
+
+    /** Whether the vehicle's charge port is connected. May be unavailable if the
+     * vehicle does not expose EV_CHARGE_PORT_CONNECTED.
+     */
+    val evChargePortConnected: StateFlow<MetricValue?>
+
+    /** The battery capacity from the vehicle's EV telemetry (Wh). May be unavailable if the
+     * vehicle does not expose EV_BATTERY_CAPACITY.
+     */
+    val evBatteryCapacity: StateFlow<MetricValue?>
+
+    /** The instantaneous charge rate from the vehicle's EV telemetry (%). May be unavailable
+     * if the vehicle does not expose EV_INSTANTANEOUS_CHARGE_RATE.
+     */
+    val evInstantaneousChargeRate: StateFlow<MetricValue?>
 }
 
-/**
- * Default holder over the analytics ports. All collection happens on [scope] (the shell
+/** Default holder over the analytics ports. All collection happens on [scope] (the shell
  * passes its UI scope); cancelling the scope stops every collector.
  */
 class DefaultAnalyticsUiState(
@@ -124,6 +142,18 @@ class DefaultAnalyticsUiState(
     private val _diagnostics = MutableStateFlow(diagnosticsSource?.readDiagnostics())
     override val diagnostics: StateFlow<DiagnosticsReading?> = _diagnostics
 
+    private val _evBatteryLevel = MutableStateFlow<MetricValue?>(null)
+    override val evBatteryLevel: StateFlow<MetricValue?> = _evBatteryLevel
+
+    private val _evChargePortConnected = MutableStateFlow<MetricValue?>(null)
+    override val evChargePortConnected: StateFlow<MetricValue?> = _evChargePortConnected
+
+    private val _evBatteryCapacity = MutableStateFlow<MetricValue?>(null)
+    override val evBatteryCapacity: StateFlow<MetricValue?> = _evBatteryCapacity
+
+    private val _evInstantaneousChargeRate = MutableStateFlow<MetricValue?>(null)
+    override val evInstantaneousChargeRate: StateFlow<MetricValue?> = _evInstantaneousChargeRate
+
     override val isAnalyticsActive: Boolean = true
 
     init {
@@ -134,6 +164,43 @@ class DefaultAnalyticsUiState(
             .mapNotNull { id -> repository.getLatestOrError(id)?.let { id to it } }
             .toMap()
         if (seeded.isNotEmpty()) _latestReadings.value = seeded
+
+        // Seed EV telemetry if the vehicle exposes it (EV telemetry rung 3, ADR-085).
+        // The EV metrics are ordinary metrics to the repository, so they ride the same
+        // observation path; a vehicle that does not expose them simply never reports them
+        // here, and the StateFlows stay null — the honest absence, never a default.
+        val evMetricIds = setOf(
+            MetricIds.EV_BATTERY_LEVEL,
+            MetricIds.EV_CHARGE_PORT_CONNECTED,
+            MetricIds.EV_BATTERY_CAPACITY,
+            MetricIds.EV_INSTANTANEOUS_CHARGE_RATE
+        )
+        if (evMetricIds.isNotEmpty() && metricIds.isNotEmpty()) {
+            // Merge EV metric IDs with regular metric IDs for observation
+            val allMetricIds = metricIds + evMetricIds
+            scope.launch {
+                repository.observeLatestMetrics(allMetricIds).collect { readings ->
+                    _evBatteryLevel.value = readings[MetricIds.EV_BATTERY_LEVEL]
+                    _evChargePortConnected.value = readings[MetricIds.EV_CHARGE_PORT_CONNECTED]
+                    _evBatteryCapacity.value = readings[MetricIds.EV_BATTERY_CAPACITY]
+                    _evInstantaneousChargeRate.value = readings[MetricIds.EV_INSTANTANEOUS_CHARGE_RATE]
+                }
+            }
+        }
+
+        // The EV telemetry the diagnostics source may already carry (ADR-085's typed read):
+        // seed from it once, exactly what the source stated — never fabricated.
+        diagnosticsSource?.let { source ->
+            when (val initialReading = source.readDiagnostics()) {
+                is DiagnosticsReading.EvTelemetry -> {
+                    _evBatteryLevel.value = initialReading.batteryLevel
+                    _evChargePortConnected.value = initialReading.chargePortConnected
+                    _evBatteryCapacity.value = initialReading.batteryCapacity
+                    _evInstantaneousChargeRate.value = initialReading.instantaneousChargeRate
+                }
+                else -> Unit
+            }
+        }
 
         val completed = repository.getTrips(Instant.EPOCH, clock()).filter { !it.isInProgress }
         _recentTrips.value = completed.take(TRIP_LIMIT)
@@ -184,8 +251,7 @@ class DefaultAnalyticsUiState(
         _drivingMode.value = mode
     }
 
-    /**
-     * Append numeric readings to the bounded live series. Only metrics discovered from the
+    /** Append numeric readings to the bounded live series. Only metrics discovered from the
      * VEHICLE are charted (derived metrics are displayed as trip/insight values, not
      * sparklines), and the cap drops the OLDEST points so a long drive cannot grow memory
      * without bound.
@@ -235,4 +301,4 @@ class DefaultAnalyticsUiState(
     }
 }
 
-private val NO_TRIP_HISTORY_PROBLEM_KIND: StateFlow<com.aurocopilot.domain.analytics.TripHistoryProblem?> = MutableStateFlow(null)
+private val NO_TRIP_HISTORY_PROBLEM_KIND: StateFlow<com.aurocopilot.domain.analytics.TripHistoryProblem?> = MutableStateFlow(null)

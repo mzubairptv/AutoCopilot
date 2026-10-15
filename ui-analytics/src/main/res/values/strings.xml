@@ -265,6 +265,12 @@
     <string name="analytics_metric_range">Range</string>
     <string name="analytics_metric_engine_oil_level">Engine oil level</string>
     <string name="analytics_metric_fuel_rate">Fuel use rate</string>
+    <!-- EV telemetry rung 3 (ADR-085): the four VHAL-backed EV metrics and their section header. -->
+    <string name="analytics_metric_ev_battery_level">Battery level</string>
+    <string name="analytics_metric_ev_charge_port_connected">Charge port</string>
+    <string name="analytics_metric_ev_battery_capacity">Battery capacity</string>
+    <string name="analytics_metric_ev_charge_rate">Charge rate</string>
+    <string name="analytics_ev_telemetry">EV telemetry</string>
     <string name="analytics_ignition_undefined">Undefined</string>
     <string name="analytics_ignition_lock">Locked</string>
     <string name="analytics_ignition_off">Off</string>
