@@ -39,6 +39,21 @@ val TROUBLE_CODE_PATTERN: Regex = Regex("[PBCU][0-3][0-9A-F]{3}")
 enum class DiagnosticsUnavailableReason {
     /** The platform gives ordinary apps no access to stored codes (true of app-level AAOS). */
     NO_APP_LEVEL_API,
+
+    /** ACR-O1: the chosen OBD-II adapter could not be reached (off, out of range, not paired any more). */
+    OBD_ADAPTER_UNREACHABLE,
+
+    /** ACR-O1: the app may not use Bluetooth (the driver has not allowed BLUETOOTH_CONNECT). */
+    OBD_PERMISSION_NEEDED,
+
+    /**
+     * ACR-O1: the adapter answered but the CAR did not (`NO DATA`, or nothing at all). Deliberately
+     * NOT "no codes": some cars say NO DATA when they will not answer, and the app cannot tell.
+     */
+    OBD_NO_RESPONSE,
+
+    /** ACR-O1: the reply could not be read in full — never a partial list presented as the codes. */
+    OBD_UNREADABLE_RESPONSE,
 }
 
 /** One diagnostics answer. */

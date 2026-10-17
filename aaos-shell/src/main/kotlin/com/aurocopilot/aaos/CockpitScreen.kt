@@ -82,7 +82,8 @@ internal fun systemStatusLines(status: UiSystemStatus, drivingMode: UxMode): Lis
         VehicleLink.CONNECTED -> when (status.dataOrigin) {
             VehicleDataOrigin.PLATFORM -> LabelSpec(R.string.shell_status_vehicle_platform)
             VehicleDataOrigin.SIMULATED -> LabelSpec(R.string.shell_status_vehicle_simulated)
-            null -> LabelSpec(R.string.shell_status_vehicle_connected)
+            // ACR-O1: never a graph origin (AuroCopilotGraph refuses it) - stated plainly if it ever were.
+            VehicleDataOrigin.OBD_ADAPTER, null -> LabelSpec(R.string.shell_status_vehicle_connected)
         }
     },
     drivingModeLabel(drivingMode),
@@ -176,6 +177,8 @@ internal fun CockpitScreen(
     maintenance: com.aurocopilot.ui.analytics.MaintenanceController? = null,
     pins: com.aurocopilot.ui.analytics.PinnedSignalsController? = null,
     profiles: ProfileBooks? = null,
+    /** ACR-O1 (ADR-091): the OBD-II adapter card, shown above Diagnostics on a build that has one. */
+    obdCard: (@Composable () -> Unit)? = null,
     copilot: @Composable () -> Unit,
     systemControls: @Composable () -> Unit,
 ) {
@@ -228,6 +231,9 @@ internal fun CockpitScreen(
                 }
                 ShellDestination.LIVE, ShellDestination.DIAGNOSTICS, ShellDestination.TRIPS -> Column(Modifier.fillMaxSize()) {
                     FrameHeader(drivingMode, systemStatus.dataOrigin)
+                    if (shown == ShellDestination.DIAGNOSTICS && obdCard != null) {
+                        Box(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)) { obdCard() }
+                    }
                     VehicleSurface(shown, analyticsUiState, systemStatus.vehicle, maintenance, pins)
                 }
                 ShellDestination.SERVICE -> Column(Modifier.fillMaxSize()) {

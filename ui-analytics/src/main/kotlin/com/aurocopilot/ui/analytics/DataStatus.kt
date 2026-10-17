@@ -60,6 +60,8 @@ fun dataStatusOf(
     else -> when (origin) {
         VehicleDataOrigin.PLATFORM -> DataStatus.LIVE
         VehicleDataOrigin.SIMULATED -> DataStatus.SIMULATED
+        // ACR-O1: read from the car's own OBD-II port — measured, like the platform's values.
+        VehicleDataOrigin.OBD_ADAPTER -> DataStatus.LIVE
         null -> DataStatus.CURRENT
     }
 }

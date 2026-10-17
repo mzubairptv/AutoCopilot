@@ -45,6 +45,13 @@
          SpeechRecognizer find the image's on-device RecognitionService. Recognition runs
          on-device only (createOnDeviceSpeechRecognizer) and the app still has no INTERNET
          permission, so the offline guarantee is unchanged. -->
+    <!-- ACR-O1 (ADR-086, ADR-091): talk to an OBD-II adapter the driver PAIRED in the car's own
+         Bluetooth settings (RFCOMM, read-only codes). Runtime-granted on API 31+; asked only from the
+         Diagnostics card. No BLUETOOTH_SCAN (the app never discovers devices), no legacy BLUETOOTH /
+         BLUETOOTH_ADMIN, and still no INTERNET permission - the offline guarantee is unchanged. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />

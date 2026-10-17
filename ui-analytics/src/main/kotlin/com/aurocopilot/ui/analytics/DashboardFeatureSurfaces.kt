@@ -77,6 +77,7 @@ internal fun Line(text: String, modifier: Modifier = Modifier, strong: Boolean =
 private fun originLabelRes(origin: VehicleDataOrigin?): Int = when (origin) {
     VehicleDataOrigin.PLATFORM -> R.string.analytics_detail_source_platform
     VehicleDataOrigin.SIMULATED -> R.string.analytics_detail_source_simulated
+    VehicleDataOrigin.OBD_ADAPTER -> R.string.analytics_detail_source_obd
     null -> R.string.analytics_detail_source_undeclared
 }
 

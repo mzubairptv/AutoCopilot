@@ -436,12 +436,22 @@ class AuroCopilotGraph(
     activityLogFile: java.nio.file.Path? = null,
     /** ADR-089: the driver's retention choices (null = no retention sweep). */
     retentionPolicyFile: java.nio.file.Path? = null,
+    /**
+     * ACR-O1 (ADR-091): opens the OBD-II adapter the driver chose (null from the factory = none
+     * chosen). Supplied by the shell, which owns Bluetooth; a JVM rung passes nothing. Only a
+     * PLATFORM graph uses it: a SIMULATED build keeps its labelled demo codes.
+     */
+    obdAdapters: com.aurocopilot.domain.analytics.ObdTransportFactory? = null,
 ) {
 
     init {
         // Plan Phase 5 (guardian review, finding 3): the drive simulator is only ever bound with
         // its origin DECLARED. An undeclared simulator would put synthetic figures on every
         // surface with nothing saying so — the one thing the origin declaration exists to prevent.
+        // ACR-O1: OBD_ADAPTER labels a diagnostics READING; a graph's declared origin is its vehicle binding.
+        require(dataOrigin != VehicleDataOrigin.OBD_ADAPTER) {
+            "dataOrigin=OBD_ADAPTER describes a diagnostics reading, not a vehicle binding — declare PLATFORM or SIMULATED"
+        }
         require(adapter !is ScriptedDriveVehicleAdapter || dataOrigin == VehicleDataOrigin.SIMULATED) {
             "ScriptedDriveVehicleAdapter bound with dataOrigin=$dataOrigin — a simulated vehicle " +
                 "must be declared VehicleDataOrigin.SIMULATED"
@@ -572,8 +582,25 @@ class AuroCopilotGraph(
      */
     val diagnosticsSource: DiagnosticsSource? = when (dataOrigin) {
         VehicleDataOrigin.SIMULATED -> ScriptedDiagnosticsSource(clock = clock)
-        VehicleDataOrigin.PLATFORM -> PlatformDiagnosticsSource
+        // ACR-O1 (ADR-091): with an adapter factory, a chosen OBD-II adapter answers; with none
+        // chosen the platform's answer stands, unchanged (NO_APP_LEVEL_API).
+        VehicleDataOrigin.PLATFORM -> obdAdapters?.let {
+            com.aurocopilot.vehicleintegration.analytics.Obd2DiagnosticsSource(it, PlatformDiagnosticsSource, clock)
+        } ?: PlatformDiagnosticsSource
+        VehicleDataOrigin.OBD_ADAPTER -> error("refused in init: OBD_ADAPTER is not a graph origin")
         null -> null
+    }
+
+    /**
+     * ACR-O1 (ADR-091): reads the stored codes from the chosen adapter NOW — blocking Bluetooth I/O,
+     * so callers run it off the main thread. Null when this graph has no OBD source.
+     */
+    fun refreshObdDiagnostics(): com.aurocopilot.domain.analytics.DiagnosticsReading? =
+        (diagnosticsSource as? com.aurocopilot.vehicleintegration.analytics.Obd2DiagnosticsSource)?.refresh()
+
+    /** ACR-O1: drop the last adapter reading (the driver stopped using the adapter). */
+    fun forgetObdDiagnostics() {
+        (diagnosticsSource as? com.aurocopilot.vehicleintegration.analytics.Obd2DiagnosticsSource)?.forget()
     }
 
     /** The typed deterministic query surface (agent-ready; ACR gating applies to tools). */

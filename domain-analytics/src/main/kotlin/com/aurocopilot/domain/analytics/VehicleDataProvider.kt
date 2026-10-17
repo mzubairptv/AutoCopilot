@@ -68,4 +68,12 @@ enum class VehicleDataOrigin {
 
     /** Produced by AuroCopilot's own deterministic drive simulator — every value is synthetic. */
     SIMULATED,
+
+    /**
+     * ACR-O1 (ADR-086, ADR-091): read from the car's OBD-II port through a paired ELM327-class
+     * Bluetooth adapter. It labels a DIAGNOSTICS READING, never a whole graph: a build's declared
+     * origin is its vehicle binding (PLATFORM or SIMULATED), and the adapter only ever supplies
+     * stored trouble codes, read-only.
+     */
+    OBD_ADAPTER,
 }

@@ -83,6 +83,13 @@ interface AnalyticsUiState {
      */
     fun refreshTrips()
 
+    /**
+     * ACR-O1 (ADR-091): re-reads the diagnostics source's CURRENT answer (cheap — a source that
+     * talks to hardware serves its last reading here). Called after a fresh OBD-II read so the codes
+     * appear at once instead of on the next periodic refresh.
+     */
+    fun refreshDiagnostics()
+
     /** The battery level from the vehicle's EV telemetry (%). May be unavailable if the
      * vehicle does not expose EV_BATTERY_LEVEL.
      */
@@ -247,6 +254,10 @@ class DefaultAnalyticsUiState(
                 diagnosticsSource?.let { _diagnostics.value = it.readDiagnostics() }
             }
         }
+    }
+
+    override fun refreshDiagnostics() {
+        _diagnostics.value = diagnosticsSource?.readDiagnostics()
     }
 
     override fun refreshTrips() {

@@ -368,4 +368,28 @@
     <string name="analytics_home_open_activity">تمام سرگرمی دیکھیں</string>
     <string name="analytics_home_driver">ڈرائیور: %1$s</string>
     <string name="analytics_home_no_driver">کوئی ڈرائیور منتخب نہیں</string>
+
+    <!-- OBD-II adapter (ADR-091) — not native-reviewed -->
+    <string name="analytics_detail_source_obd">آپ کے اڈاپٹر کے ذریعے گاڑی کے OBD-II پورٹ سے پڑھا گیا</string>
+    <string name="analytics_dtc_obd_unreachable">آپ کے OBD-II اڈاپٹر تک رسائی نہیں ہو سکی۔ دیکھیں کہ یہ لگا ہوا ہے اور گاڑی آن ہے۔</string>
+    <string name="analytics_dtc_obd_permission">بلوٹوتھ کی اجازت دیں تاکہ AuroCopilot آپ کے اڈاپٹر سے کوڈ پڑھ سکے۔</string>
+    <string name="analytics_dtc_obd_no_response">گاڑی نے کوڈ کی درخواست کا جواب نہیں دیا۔ اس کا مطلب یہ نہیں کہ کوئی کوڈ محفوظ نہیں۔</string>
+    <string name="analytics_dtc_obd_unreadable">اڈاپٹر کا جواب پڑھا نہیں جا سکا، اس لیے کوئی کوڈ نہیں دکھایا گیا۔</string>
+    <string name="analytics_obd_title">OBD-II اڈاپٹر</string>
+    <string name="analytics_obd_read_only">صرف پڑھنے کے لیے: AuroCopilot محفوظ کوڈ پڑھتا ہے اور انہیں کبھی صاف نہیں کرتا۔</string>
+    <string name="analytics_obd_bluetooth_unavailable">اس ہیڈ یونٹ پر ایپ کے لیے بلوٹوتھ دستیاب نہیں۔</string>
+    <string name="analytics_obd_permission">OBD-II اڈاپٹر سے بات کرنے کے لیے بلوٹوتھ ضروری ہے۔</string>
+    <string name="analytics_obd_allow">بلوٹوتھ کی اجازت دیں</string>
+    <string name="analytics_obd_choose">جوڑے گئے آلات میں سے اپنا اڈاپٹر چنیں:</string>
+    <string name="analytics_obd_none_paired">کوئی جوڑا گیا آلہ نہیں۔ پہلے گاڑی کی بلوٹوتھ ترتیبات میں اپنا اڈاپٹر جوڑیں۔</string>
+    <string name="analytics_obd_use">یہ اڈاپٹر استعمال کریں</string>
+    <string name="analytics_obd_using">استعمال میں: %1$s</string>
+    <string name="analytics_obd_read_now">ابھی کوڈ پڑھیں</string>
+    <string name="analytics_obd_reading">کوڈ پڑھے جا رہے ہیں…</string>
+    <string name="analytics_obd_forget">یہ اڈاپٹر استعمال کرنا بند کریں</string>
+    <string name="analytics_obd_parked_only">اڈاپٹر گاڑی کھڑی ہونے پر ترتیب دیا اور پڑھا جا سکتا ہے۔</string>
+
+    <!-- OBD-II permanent denial (ADR-091) — not native-reviewed -->
+    <string name="analytics_obd_permission_blocked">بلوٹوتھ کی اجازت نہیں دی گئی۔ ایپ کی سسٹم ترتیبات میں AuroCopilot کے لیے اجازت دیں۔</string>
+    <string name="analytics_obd_open_settings">ایپ کی ترتیبات کھولیں</string>
 </resources>

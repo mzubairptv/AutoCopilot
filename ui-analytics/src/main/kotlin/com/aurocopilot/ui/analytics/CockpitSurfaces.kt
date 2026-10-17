@@ -235,14 +235,16 @@ fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier,
         val reading = diagnostics
         val empty = when (reading) {
             null -> stringResource(R.string.analytics_dtc_no_source)
-            is DiagnosticsReading.NotAvailable -> stringResource(R.string.analytics_dtc_not_available)
+            // ACR-O1 (ADR-091): each reason in its own words — "allow Bluetooth" and "the car did not
+            // answer" are different facts with different fixes, and neither is "no codes".
+            is DiagnosticsReading.NotAvailable -> stringResource(diagnosticsUnavailableRes(reading.reason))
             is DiagnosticsReading.Codes -> if (reading.codes.isEmpty()) stringResource(R.string.analytics_dtc_none) else null
             // EV telemetry is not a code list: it carries no proper "empty DTC" answer of its own.
             is DiagnosticsReading.EvTelemetry -> null
         }
         SectionScaffold(R.string.analytics_diagnostics, empty, content = {
             if (reading is DiagnosticsReading.Codes) {
-                reading.codes.forEach { DtcRow(it, reading.origin) }
+                reading.codes.forEach { DtcRow(it, reading.origin, status = dtcStatus(reading.origin, reading.timestamp, now)) }
                 Text(
                     text = stringResource(R.string.analytics_dtc_meaning_hint),
                     style = MaterialTheme.typography.bodyMedium,
@@ -250,6 +252,17 @@ fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier,
                 )
             } // a codes cast on any other member was the fail-open read the previous draft had
         })
+        // ACR-O1 (guardian, ADR-091): an adapter reading is a SNAPSHOT the driver asked for — it says
+        // when it was read and turns stale like every other reading, so a list (or "no codes") read
+        // hours ago is never presented as a current fact.
+        if (reading is DiagnosticsReading.Codes && reading.origin == VehicleDataOrigin.OBD_ADAPTER) {
+            Text(
+                text = updatedText(reading.timestamp, now),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("dtc-read-at"),
+            )
+        }
         val warnings = warningLines(descriptors, readings, uiState.dataOrigin, now)
         SectionScaffold(R.string.analytics_warnings, if (warnings.isEmpty()) stringResource(R.string.analytics_warnings_no_signals) else null) {
             warnings.forEach { WarningRow(it) }
@@ -342,7 +355,12 @@ private fun WarningRow(line: WarningLine) {
 
 /** One stored code: the code, its system and definer — and, on simulated data, the demo statement. */
 @Composable
-fun DtcRow(code: TroubleCode, origin: VehicleDataOrigin, modifier: Modifier = Modifier) {
+fun DtcRow(
+    code: TroubleCode,
+    origin: VehicleDataOrigin,
+    modifier: Modifier = Modifier,
+    status: DataStatus = if (origin == VehicleDataOrigin.SIMULATED) DataStatus.SIMULATED else DataStatus.LIVE,
+) {
     Card(
         modifier = modifier.fillMaxWidth().testTag(dtcTestTag(code)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -376,7 +394,7 @@ fun DtcRow(code: TroubleCode, origin: VehicleDataOrigin, modifier: Modifier = Mo
                     )
                 }
             }
-            DataStatusChip(if (origin == VehicleDataOrigin.SIMULATED) DataStatus.SIMULATED else DataStatus.LIVE)
+            DataStatusChip(status)
         }
     }
 }
@@ -459,6 +477,25 @@ internal fun rememberTickingNow(): Instant {
 
 /** Stable per-code test tag for the device and Maestro flows. */
 fun dtcTestTag(code: TroubleCode): String = "dtc-${code.code}"
+
+/**
+ * ACR-O1 (guardian, ADR-091): a stored code's data status — simulated codes say so; an adapter
+ * reading is LIVE only while fresh and STALE after [STALE_AFTER], like every other reading.
+ */
+fun dtcStatus(origin: VehicleDataOrigin, readAt: java.time.Instant, now: java.time.Instant): DataStatus = when (origin) {
+    VehicleDataOrigin.SIMULATED -> DataStatus.SIMULATED
+    VehicleDataOrigin.OBD_ADAPTER -> if (isStale(readAt, now)) DataStatus.STALE else DataStatus.LIVE
+    VehicleDataOrigin.PLATFORM -> DataStatus.LIVE
+}
+
+/** ACR-O1 (ADR-091): the words for each reason a source has no codes to give. */
+fun diagnosticsUnavailableRes(reason: com.aurocopilot.domain.analytics.DiagnosticsUnavailableReason): Int = when (reason) {
+    com.aurocopilot.domain.analytics.DiagnosticsUnavailableReason.NO_APP_LEVEL_API -> R.string.analytics_dtc_not_available
+    com.aurocopilot.domain.analytics.DiagnosticsUnavailableReason.OBD_ADAPTER_UNREACHABLE -> R.string.analytics_dtc_obd_unreachable
+    com.aurocopilot.domain.analytics.DiagnosticsUnavailableReason.OBD_PERMISSION_NEEDED -> R.string.analytics_dtc_obd_permission
+    com.aurocopilot.domain.analytics.DiagnosticsUnavailableReason.OBD_NO_RESPONSE -> R.string.analytics_dtc_obd_no_response
+    com.aurocopilot.domain.analytics.DiagnosticsUnavailableReason.OBD_UNREADABLE_RESPONSE -> R.string.analytics_dtc_obd_unreadable
+}
 
 /**
  * EV telemetry rung 3 (ADR-085): the reading the EV row shows. When the metric was

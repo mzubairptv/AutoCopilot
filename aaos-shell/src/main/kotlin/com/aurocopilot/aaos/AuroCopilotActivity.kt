@@ -264,6 +264,68 @@ class AuroCopilotActivity : ComponentActivity() {
         if (granted) beginPushToTalk()
     }
 
+    /** ACR-O1 (ADR-091): BLUETOOTH_CONNECT, asked only from the OBD-II card's "Allow Bluetooth". */
+    private val bluetoothPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        shell.bluetoothRequested = true
+        refreshObdState()
+    }
+
+    /** ACR-O1 (guardian): asked, denied, and no rationale ⇒ the platform will show no dialog again. */
+    private fun bluetoothBlocked(): Boolean =
+        shell.bluetoothRequested && !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)
+
+    /** "Allow Bluetooth": ask while the platform would show a dialog; otherwise open this app's settings. */
+    private fun onAllowBluetooth() {
+        if (shell.obdState == com.aurocopilot.ui.analytics.ObdAdapterState.PermissionBlocked) {
+            startActivity(
+                android.content.Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", packageName, null),
+                ),
+            )
+        } else {
+            bluetoothPermissionRequest.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+    }
+
+    /**
+     * ACR-O1 (ADR-091): re-derives the OBD-II card's state. Application context only — the read
+     * that calls this runs in the session scope, which outlives any one Activity.
+     */
+    internal fun refreshObdState() {
+        shell.obdState = computeObdState(applicationContext, shell.obdReading, OBD_PATH, bluetoothBlocked())
+    }
+
+    private fun readObdNow() {
+        val g = graph ?: return
+        val app = applicationContext
+        val session = shell
+        session.obdReading = true
+        val blocked = bluetoothBlocked()
+        session.obdState = computeObdState(app, reading = true, platformBuild = OBD_PATH, permissionBlocked = blocked)
+        uiScope.launch {
+            // Blocking Bluetooth I/O, off the main thread; the source keeps the reading it returns.
+            withContext(Dispatchers.IO) { g.refreshObdDiagnostics() }
+            session.obdReading = false
+            session.analyticsUiState?.refreshDiagnostics()
+            session.obdState = computeObdState(app, reading = false, platformBuild = OBD_PATH, permissionBlocked = blocked)
+        }
+    }
+
+    private fun chooseObdAdapter(adapter: com.aurocopilot.domain.analytics.PairedAdapter) {
+        ObdAdapterPrefs(applicationContext).write(adapter)
+        readObdNow()
+    }
+
+    private fun forgetObdAdapter() {
+        ObdAdapterPrefs(applicationContext).clear()
+        graph?.forgetObdDiagnostics()
+        shell.analyticsUiState?.refreshDiagnostics()
+        refreshObdState()
+    }
+
     /**
      * P1 (ADR-048) instrumented-proof seam — the ADR-038 D4 pattern, applied to the permission
      * gate. Non-null ONLY while an instrumented test is driving this activity.
@@ -590,6 +652,18 @@ class AuroCopilotActivity : ComponentActivity() {
                         maintenance = maintenance,
                         pins = pins,
                         profiles = profileBooks,
+                        obdCard = shell.obdState?.let { state ->
+                            {
+                                com.aurocopilot.ui.analytics.ObdAdapterCard(
+                                    state = state,
+                                    drivingMode = drivingMode,
+                                    onAllowBluetooth = { onAllowBluetooth() },
+                                    onChoose = { chooseObdAdapter(it) },
+                                    onReadNow = { readObdNow() },
+                                    onForget = { forgetObdAdapter() },
+                                )
+                            }
+                        },
                         systemControls = { SystemControls() },
                         copilot = { AuroCopilotScreen(
                         state = screenState,
@@ -1335,6 +1409,15 @@ class AuroCopilotActivity : ComponentActivity() {
                 driverRosterFile = java.nio.file.Path.of(app.filesDir.absolutePath, "drivers.json"),
                 activityLogFile = java.nio.file.Path.of(app.filesDir.absolutePath, "activity.json"),
                 retentionPolicyFile = java.nio.file.Path.of(app.filesDir.absolutePath, "retention.json"),
+                // ACR-O1 (ADR-091): a PLATFORM build may read stored codes through the paired adapter the
+                // driver chose; a SIMULATED build keeps its labelled demo codes. Null from the factory = none chosen.
+                obdAdapters = if (VEHICLE_SOURCE == VehicleDataOrigin.PLATFORM) {
+                    com.aurocopilot.domain.analytics.ObdTransportFactory {
+                        ObdAdapterPrefs(app).read()?.let { BluetoothObdTransport.open(app, it.address) }
+                    }
+                } else {
+                    null
+                },
             )
             var memoryError: UiMemoryError? = null
             val graph = try {
@@ -1387,6 +1470,9 @@ class AuroCopilotActivity : ComponentActivity() {
          * every bind). Periods are whole days, so a few hours late is never days late.
          */
         const val RETENTION_SWEEP_INTERVAL_MS = 6L * 60 * 60 * 1000
+
+        /** ACR-O1 (ADR-091): only a PLATFORM build has an OBD-II adapter path (SIMULATED keeps its demo codes). */
+        val OBD_PATH: Boolean get() = VEHICLE_SOURCE == VehicleDataOrigin.PLATFORM
 
         /**
          * A3 startup-closure: the cause shown when a turn is attempted with no bound graph
@@ -1470,6 +1556,8 @@ class AuroCopilotActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshMicPermission()
+        // ACR-O1: also the return path from the car's Bluetooth settings (pairing an adapter).
+        refreshObdState()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

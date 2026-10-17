@@ -712,5 +712,6 @@ private class FakeAnalyticsUiState(
     }
     override fun updateDrivingMode(mode: UxMode) { _mode.value = mode }
     override fun refreshTrips() = Unit
+    override fun refreshDiagnostics() = Unit
 
 }

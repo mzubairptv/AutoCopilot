@@ -72,6 +72,15 @@ internal class ShellSession : ViewModel() {
     /** Favourites rung: the driver's pinned signals (null when the graph has no store). */
     var pins: com.aurocopilot.ui.analytics.PinnedSignalsController? by mutableStateOf(null)
 
+    /** ACR-O1 (ADR-091): the OBD-II card's state (null on a build with no adapter path). */
+    var obdState: com.aurocopilot.ui.analytics.ObdAdapterState? by mutableStateOf(null)
+
+    /** ACR-O1: a stored-codes read is in flight (retained, so a recreation still shows it). */
+    var obdReading: Boolean = false
+
+    /** ACR-O1 (guardian): BLUETOOTH_CONNECT has been requested once (the ADR-048 permanent-denial test). */
+    var bluetoothRequested: Boolean = false
+
     /** ADR-089: the roster, activity and retention books (null until the bind lands). */
     var profileBooks: ProfileBooks? by mutableStateOf(null)
 

@@ -373,4 +373,28 @@
     <string name="analytics_home_open_activity">See all activity</string>
     <string name="analytics_home_driver">Driver: %1$s</string>
     <string name="analytics_home_no_driver">No driver selected</string>
+
+    <!-- OBD-II adapter (ADR-091) -->
+    <string name="analytics_detail_source_obd">Read from the car\'s OBD-II port through your adapter</string>
+    <string name="analytics_dtc_obd_unreachable">Your OBD-II adapter could not be reached. Check that it is plugged in and the car is on.</string>
+    <string name="analytics_dtc_obd_permission">Allow Bluetooth so AuroCopilot can read codes from your adapter.</string>
+    <string name="analytics_dtc_obd_no_response">The car did not answer the code request. This does not mean no codes are stored.</string>
+    <string name="analytics_dtc_obd_unreadable">The adapter\'s reply could not be read, so no codes are shown.</string>
+    <string name="analytics_obd_title">OBD-II adapter</string>
+    <string name="analytics_obd_read_only">Read-only: AuroCopilot reads stored codes and never clears them.</string>
+    <string name="analytics_obd_bluetooth_unavailable">This head unit has no Bluetooth available to the app.</string>
+    <string name="analytics_obd_permission">Bluetooth is needed to talk to an OBD-II adapter.</string>
+    <string name="analytics_obd_allow">Allow Bluetooth</string>
+    <string name="analytics_obd_choose">Choose your adapter from the paired devices:</string>
+    <string name="analytics_obd_none_paired">No paired devices. Pair your adapter in the car\'s Bluetooth settings first.</string>
+    <string name="analytics_obd_use">Use this adapter</string>
+    <string name="analytics_obd_using">Using: %1$s</string>
+    <string name="analytics_obd_read_now">Read codes now</string>
+    <string name="analytics_obd_reading">Reading codes…</string>
+    <string name="analytics_obd_forget">Stop using this adapter</string>
+    <string name="analytics_obd_parked_only">The adapter can be set up and read while parked.</string>
+
+    <!-- OBD-II permanent denial (ADR-091) -->
+    <string name="analytics_obd_permission_blocked">Bluetooth was not allowed. Allow it for AuroCopilot in the app\'s system settings.</string>
+    <string name="analytics_obd_open_settings">Open app settings</string>
 </resources>

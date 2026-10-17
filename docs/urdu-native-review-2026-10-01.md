@@ -474,3 +474,25 @@ and are **outside that sign-off** until marked here.
 | `analytics_home_driver` | Driver: %1$s | ڈرائیور: %1$s | |
 | `analytics_home_no_driver` | No driver selected | کوئی ڈرائیور منتخب نہیں | |
 | `shell_nav_home` (ADR-090) | Home | جائزہ | |
+| _OBD-II adapter (2026-10-17, ADR-091), `ui-analytics/values-ur` — not native-reviewed:_ | | | |
+| `analytics_detail_source_obd` | Read from the car's OBD-II port through your adapter | آپ کے اڈاپٹر کے ذریعے گاڑی کے OBD-II پورٹ سے پڑھا گیا | |
+| `analytics_dtc_obd_unreachable` | Your OBD-II adapter could not be reached. Check that it is plugged in and the car is on. | آپ کے OBD-II اڈاپٹر تک رسائی نہیں ہو سکی۔ دیکھیں کہ یہ لگا ہوا ہے اور گاڑی آن ہے۔ | |
+| `analytics_dtc_obd_permission` | Allow Bluetooth so AuroCopilot can read codes from your adapter. | بلوٹوتھ کی اجازت دیں تاکہ AuroCopilot آپ کے اڈاپٹر سے کوڈ پڑھ سکے۔ | |
+| `analytics_dtc_obd_no_response` | The car did not answer the code request. This does not mean no codes are stored. | گاڑی نے کوڈ کی درخواست کا جواب نہیں دیا۔ اس کا مطلب یہ نہیں کہ کوئی کوڈ محفوظ نہیں۔ | |
+| `analytics_dtc_obd_unreadable` | The adapter's reply could not be read, so no codes are shown. | اڈاپٹر کا جواب پڑھا نہیں جا سکا، اس لیے کوئی کوڈ نہیں دکھایا گیا۔ | |
+| `analytics_obd_title` | OBD-II adapter | OBD-II اڈاپٹر | |
+| `analytics_obd_read_only` | Read-only: AuroCopilot reads stored codes and never clears them. | صرف پڑھنے کے لیے: AuroCopilot محفوظ کوڈ پڑھتا ہے اور انہیں کبھی صاف نہیں کرتا۔ | |
+| `analytics_obd_bluetooth_unavailable` | This head unit has no Bluetooth available to the app. | اس ہیڈ یونٹ پر ایپ کے لیے بلوٹوتھ دستیاب نہیں۔ | |
+| `analytics_obd_permission` | Bluetooth is needed to talk to an OBD-II adapter. | OBD-II اڈاپٹر سے بات کرنے کے لیے بلوٹوتھ ضروری ہے۔ | |
+| `analytics_obd_allow` | Allow Bluetooth | بلوٹوتھ کی اجازت دیں | |
+| `analytics_obd_choose` | Choose your adapter from the paired devices: | جوڑے گئے آلات میں سے اپنا اڈاپٹر چنیں: | |
+| `analytics_obd_none_paired` | No paired devices. Pair your adapter in the car's Bluetooth settings first. | کوئی جوڑا گیا آلہ نہیں۔ پہلے گاڑی کی بلوٹوتھ ترتیبات میں اپنا اڈاپٹر جوڑیں۔ | |
+| `analytics_obd_use` | Use this adapter | یہ اڈاپٹر استعمال کریں | |
+| `analytics_obd_using` | Using: %1$s | استعمال میں: %1$s | |
+| `analytics_obd_read_now` | Read codes now | ابھی کوڈ پڑھیں | |
+| `analytics_obd_reading` | Reading codes… | کوڈ پڑھے جا رہے ہیں… | |
+| `analytics_obd_forget` | Stop using this adapter | یہ اڈاپٹر استعمال کرنا بند کریں | |
+| `analytics_obd_parked_only` | The adapter can be set up and read while parked. | اڈاپٹر گاڑی کھڑی ہونے پر ترتیب دیا اور پڑھا جا سکتا ہے۔ | |
+| _OBD-II permanent denial (2026-10-17, ADR-091), `ui-analytics/values-ur` — not native-reviewed:_ | | | |
+| `analytics_obd_permission_blocked` | Bluetooth was not allowed. Allow it for AuroCopilot in the app's system settings. | بلوٹوتھ کی اجازت نہیں دی گئی۔ ایپ کی سسٹم ترتیبات میں AuroCopilot کے لیے اجازت دیں۔ | |
+| `analytics_obd_open_settings` | Open app settings | ایپ کی ترتیبات کھولیں | |
