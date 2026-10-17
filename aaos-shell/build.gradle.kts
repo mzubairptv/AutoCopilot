@@ -26,7 +26,7 @@ val buildLogger = logger
  * bans (spec §0; the closed-enum rule).
  */
 val slmBindingNames = setOf("FAKE", "LLAMA_SERVER_DEVICE", "LLAMA_SERVER_JVM", "IN_PROCESS_GGUF")
-val asrBindingNames = setOf("FAKE", "LOCAL_SERVER")
+val asrBindingNames = setOf("FAKE", "LOCAL_SERVER", "PLATFORM_ON_DEVICE")
 fun transportProperty(name: String, allowed: Set<String>, default: String): String {
     val raw = (findProperty(name) as String?) ?: default
     // A value may be supplied as either the bare member name or the fully-qualified form a
@@ -43,6 +43,10 @@ fun transportProperty(name: String, allowed: Set<String>, default: String): Stri
 }
 
 val resolvedSlmBinding = transportProperty("aaos.slmBinding", slmBindingNames, "FAKE")
+// ADR-088: real speech is one flag away — -Paaos.asrBinding=PLATFORM_ON_DEVICE binds the platform's
+// on-device recognizer. The DEFAULT stays FAKE: roadmap §30.7 and ADR-058 (the user's 2026-09-26
+// decision) keep the fixture until an ASR candidate passes its WER / latency / offline gates, and
+// the platform recognizer has not been measured. Changing the default is the user's call.
 val resolvedAsrBinding = transportProperty("aaos.asrBinding", asrBindingNames, "FAKE")
 
 // Plan Phase 5 (decision J-2): the vehicle DATA SOURCE, same closed, build-validated seam. PLATFORM

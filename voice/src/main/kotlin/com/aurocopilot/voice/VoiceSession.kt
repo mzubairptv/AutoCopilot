@@ -153,12 +153,18 @@ class VoiceSession(
     suspend fun interaction(
         audio: List<AudioChunk>,
         trigger: InteractionTrigger = InteractionTrigger.PUSH_TO_TALK,
-    ): InteractionResult = when (state) {
-        VoiceSessionState.IDLE -> startTurn(audio, trigger)
-        VoiceSessionState.SPEAKING -> bargeIn(audio)
-        else -> throw VoiceSessionException(
-            "interaction: session is $state — only IDLE (new turn) and SPEAKING (barge-in) accept audio",
-        )
+    ): InteractionResult {
+        // ADR-088: the failure slot describes THIS interaction only. It used to be cleared just
+        // before the ASR call, so a press the VAD found silent kept the previous press's engine
+        // failure — a stale message presented as a current one.
+        lastAsrFailure = null
+        return when (state) {
+            VoiceSessionState.IDLE -> startTurn(audio, trigger)
+            VoiceSessionState.SPEAKING -> bargeIn(audio)
+            else -> throw VoiceSessionException(
+                "interaction: session is $state — only IDLE (new turn) and SPEAKING (barge-in) accept audio",
+            )
+        }
     }
 
     /**

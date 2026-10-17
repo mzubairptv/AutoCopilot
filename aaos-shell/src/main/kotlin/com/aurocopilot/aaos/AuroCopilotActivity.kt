@@ -1254,6 +1254,16 @@ class AuroCopilotActivity : ComponentActivity() {
                 slmModelFile = BuildConfig.SLM_MODEL_FILE,
                 asrBinding = ASR_BINDING,
                 asrServerBaseUrl = ASR_BASE_URL,
+                // ACR-V1 (ADR-086): the on-device recognizer and the language the driver SPEAKS,
+                // read per utterance from the persisted chrome choice (no Activity reference).
+                platformAsrFactory = AndroidSpeechRecognitionEngine.Factory(app),
+                asrLanguage = {
+                    if (SharedPreferencesChromeLanguageStore(app).read() == ChromeLanguage.UR) {
+                        com.aurocopilot.domain.Language.UR_SCRIPT
+                    } else {
+                        com.aurocopilot.domain.Language.EN
+                    }
+                },
                 // The analytics pipeline + dashboard; the metrics that appear are exactly the
                 // capabilities the bound adapter discovers. A SIMULATED graph keeps its own trip
                 // file (AuroCopilotGraph enforces that).

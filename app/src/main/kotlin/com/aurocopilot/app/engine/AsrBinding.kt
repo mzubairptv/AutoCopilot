@@ -35,6 +35,14 @@ enum class AsrBinding {
      * driver who said nothing.
      */
     LOCAL_SERVER,
+
+    /**
+     * ACR-V1 (ADR-086): the platform's ON-DEVICE speech recognizer, bound via
+     * [PlatformOnDeviceAsrInference] over a [SpeechRecognitionEngineFactory] the shell supplies
+     * (it owns the Android Context). No recognizer on the image, or none for the driver's
+     * language ⇒ a stated ASR failure — never the fixture, never a network recognizer.
+     */
+    PLATFORM_ON_DEVICE,
     ;
 
     companion object {

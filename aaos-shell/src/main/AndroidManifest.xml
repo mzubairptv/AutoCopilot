@@ -40,6 +40,17 @@
          instead of the honest no-speech outcome the proof asserts. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- ACR-V1 (ADR-086): package visibility for the platform speech recognizer (API 30+
+         hides other apps' services unless queried). This declares NO permission: it lets
+         SpeechRecognizer find the image's on-device RecognitionService. Recognition runs
+         on-device only (createOnDeviceSpeechRecognizer) and the app still has no INTERNET
+         permission, so the offline guarantee is unchanged. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
     <application
         android:label="@string/shell_app_name"
         android:icon="@mipmap/ic_launcher"

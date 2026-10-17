@@ -28,6 +28,7 @@ class ShellTransportConfigTest {
         assertEquals("FAKE", BuildConfig.SLM_BINDING)
         assertEquals("FAKE", BuildConfig.ASR_BINDING)
         assertEquals(SlmBinding.FAKE, SlmBinding.parseWire(BuildConfig.SLM_BINDING))
+        // ADR-088: the on-device recognizer is opt-in; ADR-058 / roadmap §30.7 keep the default.
         assertEquals(AsrBinding.FAKE, AsrBinding.parseWire(BuildConfig.ASR_BINDING))
     }
 
@@ -42,7 +43,7 @@ class ShellTransportConfigTest {
         // Must stay equal to the `slmBindingNames` / `asrBindingNames` sets in
         // build.gradle.kts: those are what the build validates against.
         setOf("FAKE", "LLAMA_SERVER_DEVICE", "LLAMA_SERVER_JVM", "IN_PROCESS_GGUF").forEach { SlmBinding.parseWire(it) }
-        setOf("FAKE", "LOCAL_SERVER").forEach { AsrBinding.parseWire(it) }
+        setOf("FAKE", "LOCAL_SERVER", "PLATFORM_ON_DEVICE").forEach { AsrBinding.parseWire(it) }
     }
 
     @Test

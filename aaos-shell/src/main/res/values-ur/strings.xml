@@ -105,6 +105,7 @@
     <!-- ================================================================== microphone -->
     <string name="shell_mic_error">مائیک — %1$s</string>
     <string name="shell_mic_no_speech">مائیک — کوئی آواز نہیں ملی</string>
+    <string name="shell_mic_recognition_failed">مائیک — آواز کی شناخت ابھی دستیاب نہیں۔ اپنی درخواست ٹائپ کریں۔</string>
     <string name="shell_mic_permission_denied">مائیک — مائیکروفون کی اجازت نہیں دی گئی</string>
     <string name="shell_mic_permission_blocked">مائیک — مائیکروفون کی اجازت سسٹم سیٹنگز میں بند ہے</string>
     <string name="shell_mic_action_allow">مائیکروفون کی اجازت دیں</string>

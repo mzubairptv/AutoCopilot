@@ -35,7 +35,7 @@ object PushToTalkControllerFactory {
                 // display-only facts; the token itself never crosses the `:ui` seam.
                 val pending = session.lastPendingConfirmation
                 val pendingLanguage = session.lastPendingLanguage
-                val outcome = mapOutcome(result)
+                val outcome = mapPress(result, session.lastAsrFailure)
                 outcome.copy(
                     pendingToolName = pending?.toolName,
                     pendingArgumentsSummary = pending?.argumentsSummary,
@@ -70,6 +70,21 @@ object PushToTalkControllerFactory {
         com.aurocopilot.ui.PushToTalkConfirmationAnswerer { answer, language ->
             kotlinx.coroutines.runBlocking { session.answerPendingConfirmation(answer, language) }.let { outcome ->
                 com.aurocopilot.ui.UiAnswerOutcome(reply = outcome.response)
+            }
+        }
+
+    /**
+     * ADR-088: one press's outcome. "No transcript" is two different facts — the driver said
+     * nothing, or the speech engine could not hear them ([lastAsrFailure], cleared by the session
+     * at the start of every interaction). The second is a stated recognition failure, never
+     * "no speech detected".
+     */
+    internal fun mapPress(result: InteractionResult, lastAsrFailure: String?): UiPushToTalkOutcome =
+        mapOutcome(result).let {
+            if (it.noSpeech && lastAsrFailure != null) {
+                it.copy(noSpeech = false, errorLabel = UiPushToTalkOutcome.RECOGNITION_FAILED)
+            } else {
+                it
             }
         }
 

@@ -82,6 +82,13 @@ data class UiPushToTalkOutcome(
         /** The stated failure for a session with no capture provider bound (ADR-041 D2). */
         const val NO_MICROPHONE: String = "no microphone bound (capture unavailable)"
 
+        /**
+         * ADR-088: the speech engine failed (no recognizer on the image, no model for the
+         * driver's language, an engine error). Distinct from "no speech": the driver may well
+         * have spoken, and the car could not hear them.
+         */
+        const val RECOGNITION_FAILED: String = "speech recognition failed (engine unavailable or errored)"
+
         /** The stated failure for a turn that asked to speak with the §23 wake gate off. */
         const val UNREACHABLE_OUTCOME: String = "unreachable outcome (wake-word result on a push-to-talk press)"
     }

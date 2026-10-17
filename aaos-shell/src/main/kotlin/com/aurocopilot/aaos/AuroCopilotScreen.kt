@@ -939,6 +939,9 @@ internal fun pushToTalkStatusLabel(outcome: UiPushToTalkOutcome?): LabelSpec? {
     // carry a `String?` into a `List<String>` slot.
     val error = outcome.errorLabel
     return when {
+        // ADR-088: the recognizer failure has its own localised line — the engine could not
+        // hear the driver, which is not "no speech" and not a raw diagnostic to read out.
+        error == UiPushToTalkOutcome.RECOGNITION_FAILED -> LabelSpec(R.string.shell_mic_recognition_failed)
         error != null -> LabelSpec(R.string.shell_mic_error, listOf(error))
         outcome.reply != null -> null
         else -> LabelSpec(R.string.shell_mic_no_speech)

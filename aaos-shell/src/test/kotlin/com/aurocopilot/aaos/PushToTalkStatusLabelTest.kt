@@ -69,4 +69,15 @@ class PushToTalkStatusLabelTest {
         )
         assertNull(pushToTalkStatusLabel(outcome))
     }
+
+    @Test
+    fun `a recognizer failure has its own localised line, distinct from no-speech and from the raw error`() {
+        val outcome = UiPushToTalkOutcome(
+            reply = null,
+            utteranceText = null,
+            noSpeech = false,
+            errorLabel = UiPushToTalkOutcome.RECOGNITION_FAILED,
+        )
+        assertEquals(LabelSpec(R.string.shell_mic_recognition_failed), pushToTalkStatusLabel(outcome))
+    }
 }

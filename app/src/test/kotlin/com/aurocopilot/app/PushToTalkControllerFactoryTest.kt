@@ -109,4 +109,26 @@ class PushToTalkControllerFactoryTest {
         )
         assertTrue(UiPushToTalkOutcome.NO_MICROPHONE.isNotBlank())
     }
+
+    @Test
+    fun `no transcript after an engine failure is a stated recognition failure, not no-speech (ADR-088)`() {
+        val outcome = PushToTalkControllerFactory.mapPress(InteractionResult.NoSpeech, lastAsrFailure = "AsrProviderException")
+        assertEquals(UiPushToTalkOutcome.RECOGNITION_FAILED, outcome.errorLabel)
+        assertEquals(false, outcome.noSpeech)
+        assertNull(outcome.reply)
+    }
+
+    @Test
+    fun `no transcript with no engine failure stays no-speech`() {
+        val outcome = PushToTalkControllerFactory.mapPress(InteractionResult.NoSpeech, lastAsrFailure = null)
+        assertTrue(outcome.noSpeech)
+        assertNull(outcome.errorLabel)
+    }
+
+    @Test
+    fun `a reply is never relabelled as a failure`() {
+        val outcome = PushToTalkControllerFactory.mapPress(speaking(), lastAsrFailure = "AsrProviderException")
+        assertNotNull(outcome.reply)
+        assertNull(outcome.errorLabel)
+    }
 }

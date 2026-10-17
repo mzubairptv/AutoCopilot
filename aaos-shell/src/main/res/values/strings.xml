@@ -136,6 +136,8 @@
     <!-- ================================================================== microphone -->
     <string name="shell_mic_error">MIC — %1$s</string>
     <string name="shell_mic_no_speech">MIC — no speech detected</string>
+    <!-- ADR-088: the recognizer could not hear the driver — not the same fact as "no speech". -->
+    <string name="shell_mic_recognition_failed">MIC — voice recognition is not available right now. Type your request instead.</string>
     <string name="shell_mic_permission_denied">MIC — microphone permission not granted</string>
     <string name="shell_mic_permission_blocked">MIC — microphone blocked in system settings</string>
     <string name="shell_mic_action_allow">Allow microphone</string>

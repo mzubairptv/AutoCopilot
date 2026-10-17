@@ -339,6 +339,18 @@ class AuroCopilotGraph(
      */
     asrServerBaseUrl: String? = null,
     /**
+     * ACR-V1 (ADR-086): the platform on-device recognizer for a `PLATFORM_ON_DEVICE`
+     * [asrBinding]. The shell supplies it (it owns the Android Context); a JVM rung passes
+     * nothing. Required with that binding — a half-specified binding fails at construction,
+     * not at the driver's first press (the [platformTtsFactory] precedent).
+     */
+    platformAsrFactory: com.aurocopilot.app.engine.SpeechRecognitionEngineFactory? = null,
+    /**
+     * ACR-V1 (ADR-086): the language the driver chose to SPEAK in, asked once per utterance, so
+     * a language change applies to the next press. Used only by `PLATFORM_ON_DEVICE`.
+     */
+    asrLanguage: () -> com.aurocopilot.domain.Language = { com.aurocopilot.domain.Language.EN },
+    /**
      * Rung 29 (ADR-065, D7 as amended): the Open Knowledge Format bundle that seeds the L4
      * knowledge corpus, as its JSON **content**. Null (the default) keeps every existing rung,
      * test and the demo byte-identical — the fixture corpus below is the corpus.
@@ -1057,6 +1069,15 @@ class AuroCopilotGraph(
             inference = LocalAsrServerInference(
                 baseUrl = asrServerBaseUrl ?: LocalAsrServerInference.DEFAULT_BASE_URL,
             ),
+        )
+        AsrBinding.PLATFORM_ON_DEVICE -> OnDeviceAsrProvider(
+            inference = com.aurocopilot.app.engine.PlatformOnDeviceAsrInference(
+                engines = requireNotNull(platformAsrFactory) {
+                    "AuroCopilotGraph: asrBinding=PLATFORM_ON_DEVICE needs a platformAsrFactory — the shell supplies it"
+                },
+                languageTag = { com.aurocopilot.app.engine.asrLocaleTagFor(asrLanguage()) },
+            ),
+            // No defaultLanguage: the session's LanguageIdentifier labels the transcript.
         )
     }
 

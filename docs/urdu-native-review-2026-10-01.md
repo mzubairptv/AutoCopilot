@@ -384,3 +384,5 @@ and are **outside that sign-off** until marked here.
 | narrator ignitionStates (romanUr / urScript) | undefined, locked, off, accessory, on, starting | ghair mutayyan, lock, band, accessory, on, start ho raha hai / غیر متعین، لاک، بند، ایکسیسری، آن، اسٹارٹ ہو رہا ہے | |
 | narrator oilLevels (romanUr / urScript) | critically low, low, normal, high, a sensor error | intehai kam, kam, theek, zyada, sensor ki kharabi / انتہائی کم، کم، معمول کے مطابق، زیادہ، سینسر کی خرابی | |
 | narrator unrecognisedCode (romanUr / urScript) | an unrecognised code {code} | na-maloom code {code} / نامعلوم کوڈ {code} | |
+| _Voice rung (2026-10-17, ADR-088), `aaos-shell/values-ur` — not native-reviewed:_ | | | |
+| `shell_mic_recognition_failed` | MIC — voice recognition is not available right now. Type your request instead. | مائیک — آواز کی شناخت ابھی دستیاب نہیں۔ اپنی درخواست ٹائپ کریں۔ | |
