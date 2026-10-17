@@ -355,4 +355,22 @@
     <string name="analytics_data_erase_trips">Erase trip history</string>
     <string name="analytics_data_erase_activity">Erase activity</string>
     <string name="analytics_data_erased">Erased: %1$d</string>
+
+    <!-- Home overview (ADR-090) -->
+    <string name="analytics_home_at_a_glance">At a glance</string>
+    <string name="analytics_home_warnings">Vehicle warnings</string>
+    <string name="analytics_home_warnings_none_offered">This car offers this app no warning signals.</string>
+    <string name="analytics_home_warnings_reported">Warnings reported by the vehicle: %1$d</string>
+    <string name="analytics_home_warnings_unknown">Nothing reported, but some warning signals have no current value.</string>
+    <string name="analytics_home_warnings_nothing">Nothing reported by the vehicle.</string>
+    <string name="analytics_home_trip">Trip</string>
+    <string name="analytics_home_trip_none">No trip recorded yet.</string>
+    <string name="analytics_home_activity">Recent activity</string>
+    <string name="analytics_home_activity_none">Nothing yet.</string>
+    <string name="analytics_home_open_live">See all signals</string>
+    <string name="analytics_home_open_diagnostics">See diagnostics</string>
+    <string name="analytics_home_open_trips">See all trips</string>
+    <string name="analytics_home_open_activity">See all activity</string>
+    <string name="analytics_home_driver">Driver: %1$s</string>
+    <string name="analytics_home_no_driver">No driver selected</string>
 </resources>

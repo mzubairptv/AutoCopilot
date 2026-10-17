@@ -98,17 +98,8 @@ class CockpitSurfacesHostTest {
 
     private fun render(state: AnalyticsUiState, surface: @androidx.compose.runtime.Composable (AnalyticsUiState) -> Unit) {
         compose.setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    background = AuroColors.Background,
-                    surface = AuroColors.Surface,
-                    surfaceContainerLow = AuroColors.SurfaceVariant,
-                    onSurface = AuroColors.OnSurface,
-                    onSurfaceVariant = AuroColors.OnSurfaceVariant,
-                    outline = AuroColors.Outline,
-                    error = AuroColors.Error,
-                ),
-            ) {
+            // ADR-090: the shell's own scheme, so a render shows the colours a driver will see.
+            MaterialTheme(colorScheme = com.aurocopilot.ui.analytics.theme.auroColorScheme()) {
                 // Store writes run inline here so the assertions see them; production uses StoreDispatcher.
                 androidx.compose.runtime.CompositionLocalProvider(LocalStoreDispatcher provides kotlinx.coroutines.Dispatchers.Unconfined) {
                     Box(Modifier.fillMaxSize().background(AuroColors.Background)) { surface(state) }
@@ -119,6 +110,94 @@ class CockpitSurfacesHostTest {
     }
 
     private fun capture(name: String) = compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+
+    // ------------------------------------------------------------------ Home overview (ADR-090)
+
+    @Test
+    fun `home while parked - speed gauge, key signals, a scoped warnings headline, the trip and activity`() {
+        val trip = TripSummary(
+            tripId = UUID.nameUUIDFromBytes("home-trip".toByteArray()),
+            vehicleScope = "v",
+            startTime = now.minusSeconds(3_600),
+            endTime = now.minusSeconds(2_700),
+            distanceKm = 12.4,
+            durationSeconds = 900,
+        )
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(speed, fuel, range, coolant, fuelLow, oil),
+            readings = mapOf(
+                speed.id to n(13.9), fuel.id to n(41.0), range.id to n(412_000.0),
+                coolant.id to n(88.0), fuelLow.id to b(false), oil.id to n(2.0),
+            ),
+            origin = VehicleDataOrigin.PLATFORM,
+            trips = listOf(trip),
+        )
+        render(state) { OverviewSurface(it) }
+
+        compose.onNodeWithTag(OVERVIEW_SURFACE_TEST_TAG).assertExists()
+        compose.onNodeWithText(str(R.string.analytics_home_at_a_glance)).assertExists()
+        compose.onNodeWithTag("overview-warning-headline-nothing_reported").assertExists()
+        compose.onNodeWithText(str(R.string.analytics_home_warnings_nothing)).assertExists()
+        compose.onNodeWithText(str(R.string.analytics_trip_latest)).performScrollTo().assertExists()
+        compose.onAllNodesWithText("_", substring = true).assertCountEquals(0)
+        capture("home_overview_parked")
+    }
+
+    @Test
+    fun `home - a vehicle-raised warning is counted in the headline`() {
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(speed, fuelLow, oil),
+            readings = mapOf(speed.id to n(0.0), fuelLow.id to b(true), oil.id to n(2.0)),
+            origin = VehicleDataOrigin.PLATFORM,
+        )
+        render(state) { OverviewSurface(it) }
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_home_warnings_reported, 1)).assertExists()
+        capture("home_overview_warning")
+    }
+
+    @Test
+    fun `home - a car that offers no warning signal says so, never 'nothing reported'`() {
+        val state = FakeAnalyticsUiState(metrics = listOf(speed), readings = mapOf(speed.id to n(0.0)), origin = VehicleDataOrigin.PLATFORM)
+        render(state) { OverviewSurface(it) }
+        compose.onNodeWithText(str(R.string.analytics_home_warnings_none_offered)).assertExists()
+        compose.onAllNodesWithText(str(R.string.analytics_home_warnings_nothing)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `home - a warning not read recently is not 'nothing reported'`() {
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(fuelLow),
+            readings = mapOf(fuelLow.id to b(false, at = stale)),
+            origin = VehicleDataOrigin.PLATFORM,
+        )
+        render(state) { OverviewSurface(it) }
+        compose.onNodeWithTag("overview-warning-headline-some_unknown").assertExists()
+    }
+
+    @Test
+    fun `home while driving - the glance and the warnings only, no trip, activity or links`() {
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(speed, fuel, coolant, rpm),
+            readings = mapOf(speed.id to n(16.7), fuel.id to n(40.0), coolant.id to n(90.0), rpm.id to n(2_400.0)),
+            origin = VehicleDataOrigin.PLATFORM,
+            mode = UxMode.DRIVING,
+        )
+        render(state) { OverviewSurface(it) }
+        compose.onAllNodesWithText(str(R.string.analytics_home_trip)).assertCountEquals(0)
+        compose.onAllNodesWithText(str(R.string.analytics_home_activity)).assertCountEquals(0)
+        compose.onAllNodesWithTag(overviewLinkTestTag(OverviewLink.LIVE)).assertCountEquals(0)
+        compose.onAllNodesWithText(str(R.string.analytics_metric_engine_rpm)).assertCountEquals(0)
+        capture("home_overview_driving")
+    }
+
+    @Test
+    fun `home - Open leads to the surface it names`() {
+        var opened: OverviewLink? = null
+        val state = FakeAnalyticsUiState(metrics = listOf(speed, fuel), readings = mapOf(speed.id to n(1.0), fuel.id to n(50.0)), origin = VehicleDataOrigin.PLATFORM)
+        render(state) { OverviewSurface(it, onOpen = { link -> opened = link }) }
+        compose.onNodeWithTag(overviewLinkTestTag(OverviewLink.LIVE)).performScrollTo().performClick()
+        kotlin.test.assertEquals(OverviewLink.LIVE, opened)
+    }
 
     // ------------------------------------------------------------------ Live
 

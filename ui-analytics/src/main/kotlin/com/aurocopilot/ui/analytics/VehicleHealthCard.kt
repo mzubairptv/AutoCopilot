@@ -43,7 +43,7 @@ fun VehicleHealthCard(
             Text(
                 text = stringResource(R.string.analytics_health),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface, // ADR-090: a title is not a verdict
             )
 
             Text(

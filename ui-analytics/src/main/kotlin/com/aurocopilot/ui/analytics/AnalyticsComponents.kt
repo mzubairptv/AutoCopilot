@@ -1,17 +1,26 @@
 package com.aurocopilot.ui.analytics
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.analytics.MetricCategory
 import com.aurocopilot.domain.analytics.MetricDescriptor
+import com.aurocopilot.ui.analytics.theme.AuroColors
 import com.aurocopilot.ui.analytics.theme.categoryColor
 import java.time.Instant
 
@@ -21,17 +30,33 @@ import java.time.Instant
  * resources).
  */
 
-/** Section header for the dashboard's overview → metrics → trip → charts → insights → health flow. */
+/**
+ * Section header for every cockpit surface. UI rung (ADR-090): a short accent bar and the title in
+ * the on-surface colour. It used to be drawn in the scheme's `primary`, which in the shell theme was
+ * the VERIFIED colour — every section title wore the one colour that means "done and verified".
+ * A header is structure, not a verdict, so it now carries none. Marked as a heading for TalkBack.
+ */
 @Composable
 internal fun AnalyticsSectionHeader(titleRes: Int, modifier: Modifier = Modifier) {
-    Text(
-        text = stringResource(titleRes),
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.primary,
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 2.dp),
-    )
+            .padding(top = 12.dp, bottom = 4.dp)
+            .semantics { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(width = 4.dp, height = 20.dp)
+                .background(AuroColors.Accent, RoundedCornerShape(2.dp)),
+        )
+        Text(
+            text = stringResource(titleRes),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 10.dp),
+        )
+    }
 }
 
 /** Localized metric label; falls back to the descriptor's own label for unknown ids. */

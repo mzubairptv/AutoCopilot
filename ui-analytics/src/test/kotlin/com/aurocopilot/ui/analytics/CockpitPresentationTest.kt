@@ -16,6 +16,7 @@ import com.aurocopilot.domain.analytics.MetricValue
 import com.aurocopilot.domain.analytics.UnavailableReasons
 import com.aurocopilot.domain.analytics.VehicleDataOrigin
 import com.aurocopilot.ui.analytics.theme.AuroColors
+import com.aurocopilot.ui.analytics.theme.categoryColor
 import com.aurocopilot.ui.analytics.theme.statusColor
 import java.time.Duration
 import java.time.Instant
@@ -114,6 +115,29 @@ class CockpitPresentationTest {
         val verdicts = setOf(AuroColors.Verified, AuroColors.Caveat, AuroColors.Error)
         DataStatus.entries.forEach { assertFalse(statusColor(it) in verdicts, "$it reuses a verdict colour") }
         assertNotEquals(statusColor(DataStatus.LIVE), statusColor(DataStatus.SIMULATED), "live and simulated must look different")
+        // ADR-090: a category accent is identity, not a verdict — no red, green or amber hue, so a
+        // normal reading is never drawn like an alarm or like a verified success.
+        MetricCategory.entries.forEach { category ->
+            val c = categoryColor(category)
+            // Guardian (ADR-090): a minimum hue DISTANCE from each verdict colour, not a fixed band —
+            // a band let TRIP (174°) sit 18° from Verified (156°).
+            fun hsb(x: androidx.compose.ui.graphics.Color) =
+                java.awt.Color.RGBtoHSB((x.red * 255).toInt(), (x.green * 255).toInt(), (x.blue * 255).toInt(), null)
+            val mine = hsb(c)
+            if (mine[1] > 0.2f) {
+                listOf(AuroColors.Verified, AuroColors.Caveat, AuroColors.Error).forEach { verdict ->
+                    val d = kotlin.math.abs(mine[0] - hsb(verdict)[0]) * 360f
+                    val distance = minOf(d, 360f - d)
+                    assertTrue(distance >= 30f, "$category is only $distance° from a verdict colour")
+                }
+            }
+        }
+        // ADR-090: the neutral accent paints buttons and selection everywhere, so it may carry no
+        // verdict and must never be mistaken for a data status.
+        listOf(AuroColors.Accent, AuroColors.AccentContainer).forEach { accent ->
+            assertFalse(accent in verdicts, "the accent reuses a verdict colour")
+            DataStatus.entries.forEach { assertNotEquals(statusColor(it), accent, "$it equals the accent") }
+        }
     }
 
     // ------------------------------------------------------------------ gauges

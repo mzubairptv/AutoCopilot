@@ -350,4 +350,22 @@
     <string name="analytics_data_erase_trips">سفر کی تاریخ مٹائیں</string>
     <string name="analytics_data_erase_activity">سرگرمی مٹائیں</string>
     <string name="analytics_data_erased">مٹائے گئے: %1$d</string>
+
+    <!-- Home overview (ADR-090) — not native-reviewed -->
+    <string name="analytics_home_at_a_glance">ایک نظر میں</string>
+    <string name="analytics_home_warnings">گاڑی کی وارننگز</string>
+    <string name="analytics_home_warnings_none_offered">یہ گاڑی اس ایپ کو کوئی وارننگ سگنل نہیں دیتی۔</string>
+    <string name="analytics_home_warnings_reported">گاڑی کی بتائی ہوئی وارننگز: %1$d</string>
+    <string name="analytics_home_warnings_unknown">کچھ رپورٹ نہیں ہوا، مگر کچھ وارننگ سگنلز کی موجودہ قدر نہیں ہے۔</string>
+    <string name="analytics_home_warnings_nothing">گاڑی نے کچھ رپورٹ نہیں کیا۔</string>
+    <string name="analytics_home_trip">سفر</string>
+    <string name="analytics_home_trip_none">ابھی کوئی سفر درج نہیں ہوا۔</string>
+    <string name="analytics_home_activity">حالیہ سرگرمی</string>
+    <string name="analytics_home_activity_none">ابھی کچھ نہیں۔</string>
+    <string name="analytics_home_open_live">تمام سگنل دیکھیں</string>
+    <string name="analytics_home_open_diagnostics">تشخیص دیکھیں</string>
+    <string name="analytics_home_open_trips">تمام سفر دیکھیں</string>
+    <string name="analytics_home_open_activity">تمام سرگرمی دیکھیں</string>
+    <string name="analytics_home_driver">ڈرائیور: %1$s</string>
+    <string name="analytics_home_no_driver">کوئی ڈرائیور منتخب نہیں</string>
 </resources>

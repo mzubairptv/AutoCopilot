@@ -108,6 +108,7 @@
     <string name="shell_reply_sources_separator">"; "</string>
     <!-- Plan Phase 6: the cockpit rail and the System surface. -->
     <string name="shell_nav_copilot">Copilot</string>
+    <string name="shell_nav_home">Home</string>
     <string name="shell_nav_live">Live</string>
     <string name="shell_nav_diagnostics">Diagnostics</string>
     <string name="shell_nav_trips">Trips</string>

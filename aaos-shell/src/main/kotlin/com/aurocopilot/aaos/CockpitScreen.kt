@@ -1,5 +1,6 @@
 package com.aurocopilot.aaos
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -33,6 +36,8 @@ import com.aurocopilot.ui.analytics.LiveSurface
 import com.aurocopilot.ui.analytics.MaintenanceSurface
 import com.aurocopilot.ui.analytics.TripsSurface
 import com.aurocopilot.ui.analytics.AnalyticsUiState
+import com.aurocopilot.ui.analytics.theme.AuroColors
+import com.aurocopilot.ui.analytics.theme.AuroIcons
 
 /**
  * Plan Phase 6, widened by OBD-UI plan P3: the cockpit's five destinations. COPILOT is the
@@ -43,7 +48,7 @@ import com.aurocopilot.ui.analytics.AnalyticsUiState
  * knowledge base can do. There are no vehicle controls here by decision (plan J-3: a tap-to-command
  * path is an ACR) — climate and audio appear on LIVE as read-only signals.
  */
-internal enum class ShellDestination { COPILOT, LIVE, DIAGNOSTICS, TRIPS, SERVICE, ACTIVITY, DRIVERS, SYSTEM }
+internal enum class ShellDestination { COPILOT, HOME, LIVE, DIAGNOSTICS, TRIPS, SERVICE, ACTIVITY, DRIVERS, SYSTEM }
 
 /**
  * ADR-089: the driver roster, the activity log, the retention policy and its sweep, and the
@@ -119,6 +124,7 @@ internal fun railOffered(drivingMode: UxMode, needsAttention: Boolean): Boolean 
 
 internal fun destinationLabel(destination: ShellDestination): LabelSpec = when (destination) {
     ShellDestination.COPILOT -> LabelSpec(R.string.shell_nav_copilot)
+    ShellDestination.HOME -> LabelSpec(R.string.shell_nav_home)
     ShellDestination.LIVE -> LabelSpec(R.string.shell_nav_live)
     ShellDestination.DIAGNOSTICS -> LabelSpec(R.string.shell_nav_diagnostics)
     ShellDestination.TRIPS -> LabelSpec(R.string.shell_nav_trips)
@@ -129,6 +135,27 @@ internal fun destinationLabel(destination: ShellDestination): LabelSpec = when (
 }
 
 internal const val NAV_RAIL_TEST_TAG = "nav-rail"
+
+/** ADR-090: each destination's glyph (always beside its label, never the only carrier of meaning). */
+internal fun destinationIcon(destination: ShellDestination): androidx.compose.ui.graphics.vector.ImageVector = when (destination) {
+    ShellDestination.COPILOT -> AuroIcons.Copilot
+    ShellDestination.HOME -> AuroIcons.Home
+    ShellDestination.LIVE -> AuroIcons.Gauge
+    ShellDestination.DIAGNOSTICS -> AuroIcons.Diagnostics
+    ShellDestination.TRIPS -> AuroIcons.Trips
+    ShellDestination.SERVICE -> AuroIcons.Service
+    ShellDestination.ACTIVITY -> AuroIcons.Activity
+    ShellDestination.DRIVERS -> AuroIcons.Drivers
+    ShellDestination.SYSTEM -> AuroIcons.System
+}
+
+/** ADR-090: where an overview "Open" link leads. */
+internal fun destinationFor(link: com.aurocopilot.ui.analytics.OverviewLink): ShellDestination = when (link) {
+    com.aurocopilot.ui.analytics.OverviewLink.LIVE -> ShellDestination.LIVE
+    com.aurocopilot.ui.analytics.OverviewLink.DIAGNOSTICS -> ShellDestination.DIAGNOSTICS
+    com.aurocopilot.ui.analytics.OverviewLink.TRIPS -> ShellDestination.TRIPS
+    com.aurocopilot.ui.analytics.OverviewLink.ACTIVITY -> ShellDestination.ACTIVITY
+}
 
 /** One stable tag per rail item, for the device proofs and the Maestro flows. */
 internal fun navItemTestTag(destination: ShellDestination): String = "nav-${destination.name.lowercase()}"
@@ -158,24 +185,47 @@ internal fun CockpitScreen(
     Row(modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         // Guardian N1: offered only when navigating is possible — never a rail whose taps the
         // forced destination would ignore (the dead-control shape P1/P4 removed).
+        // ADR-090: icon-over-label items on a quiet surface; the selected one sits in the accent's
+        // container. The 76 dp touch floor is kept; 8 dp gaps so nine items fit the measured 792 dp
+        // window, and the rail scrolls rather than clip if a display is shorter.
         if (railOffered(drivingMode, needsAttention)) Column(
-            modifier = Modifier.fillMaxHeight().width(NAV_RAIL_WIDTH).padding(12.dp).testTag(NAV_RAIL_TEST_TAG),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(NAV_RAIL_WIDTH)
+                .background(AuroColors.Surface)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 12.dp)
+                .testTag(NAV_RAIL_TEST_TAG),
+            verticalArrangement = Arrangement.spacedBy(RAIL_GAP),
         ) {
             ShellDestination.entries.forEach { item ->
-                val label = labelText(destinationLabel(item))
-                val chosen = item == shown
-                val modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).testTag(navItemTestTag(item)).semantics { selected = chosen }
-                if (chosen) {
-                    Button(onClick = { onNavigate(item) }, modifier = modifier) { Text(label) }
-                } else {
-                    OutlinedButton(onClick = { onNavigate(item) }, modifier = modifier) { Text(label) }
-                }
+                RailItem(item, chosen = item == shown, onClick = { onNavigate(item) })
             }
         }
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
             when (shown) {
                 ShellDestination.COPILOT -> copilot()
+                ShellDestination.HOME -> Column(Modifier.fillMaxSize()) {
+                    FrameHeader(drivingMode, systemStatus.dataOrigin)
+                    if (analyticsUiState != null) {
+                        com.aurocopilot.ui.analytics.OverviewSurface(
+                            uiState = analyticsUiState,
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            roster = profiles?.roster,
+                            activity = profiles?.activity,
+                            onOpen = { onNavigate(destinationFor(it)) },
+                        )
+                    } else {
+                        Text(
+                            labelText(
+                                if (systemStatus.vehicle == VehicleLink.CONNECTING) LabelSpec(R.string.shell_status_vehicle_connecting)
+                                else LabelSpec(R.string.shell_vehicle_unavailable),
+                            ),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(24.dp),
+                        )
+                    }
+                }
                 ShellDestination.LIVE, ShellDestination.DIAGNOSTICS, ShellDestination.TRIPS -> Column(Modifier.fillMaxSize()) {
                     FrameHeader(drivingMode, systemStatus.dataOrigin)
                     VehicleSurface(shown, analyticsUiState, systemStatus.vehicle, maintenance, pins)
@@ -290,4 +340,49 @@ private fun SystemSurface(status: UiSystemStatus, drivingMode: UxMode, controls:
     }
 }
 
-private val NAV_RAIL_WIDTH = 168.dp
+private val NAV_RAIL_WIDTH = 140.dp
+
+/** ADR-090: the gap between rail items (the touch floor stays 76 dp; see CockpitTokensTest). */
+internal val RAIL_GAP = 8.dp
+
+/** One rail destination: its glyph over its label; the selected one in the accent's container. */
+@Composable
+private fun RailItem(item: ShellDestination, chosen: Boolean, onClick: () -> Unit) {
+    val label = labelText(destinationLabel(item))
+    androidx.compose.material3.Surface(
+        onClick = onClick,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        color = if (chosen) AuroColors.AccentContainer else androidx.compose.ui.graphics.Color.Transparent,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 76.dp)
+            .testTag(navItemTestTag(item))
+            .semantics {
+                selected = chosen
+                role = androidx.compose.ui.semantics.Role.Tab
+            },
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp, androidx.compose.ui.Alignment.CenterVertically),
+        ) {
+            androidx.compose.material3.Icon(
+                imageVector = destinationIcon(item),
+                contentDescription = null, // the label below is the accessible name
+                tint = if (chosen) AuroColors.Accent else AuroColors.OnSurfaceVariant,
+                modifier = Modifier.size(26.dp),
+            )
+            // Two lines at the smaller label size, centred: a long word ("Diagnostics", a Nastaliq
+            // label) wraps whole instead of being cut to "Diagnost…" (guardian, ADR-090).
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (chosen) AuroColors.OnSurface else AuroColors.OnSurfaceVariant,
+                maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+    }
+}

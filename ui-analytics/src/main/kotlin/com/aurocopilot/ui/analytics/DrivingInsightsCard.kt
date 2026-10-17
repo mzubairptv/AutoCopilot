@@ -54,7 +54,7 @@ fun DrivingInsightsCard(
             Text(
                 text = stringResource(R.string.analytics_driving_score),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface, // ADR-090: a title is not a verdict
             )
 
             val overallScore = score?.overall

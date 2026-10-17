@@ -456,3 +456,21 @@ and are **outside that sign-off** until marked here.
 | `shell_nav_drivers` | Drivers | ڈرائیور | |
 | `shell_profiles_unavailable` | Driver profiles and activity are not available in this session. | اس سیشن میں ڈرائیور پروفائل اور سرگرمی دستیاب نہیں۔ | |
 | `analytics_activity_outcome_verified_close` | done, close to what you asked (verified) | ہو گیا، آپ کی درخواست کے قریب (تصدیق شدہ) | |
+| _Home overview (2026-10-17, ADR-090), `ui-analytics/values-ur` — not native-reviewed:_ | | | |
+| `analytics_home_at_a_glance` | At a glance | ایک نظر میں | |
+| `analytics_home_warnings` | Vehicle warnings | گاڑی کی وارننگز | |
+| `analytics_home_warnings_none_offered` | This car offers this app no warning signals. | یہ گاڑی اس ایپ کو کوئی وارننگ سگنل نہیں دیتی۔ | |
+| `analytics_home_warnings_reported` | Warnings reported by the vehicle: %1$d | گاڑی کی بتائی ہوئی وارننگز: %1$d | |
+| `analytics_home_warnings_unknown` | Nothing reported, but some warning signals have no current value. | کچھ رپورٹ نہیں ہوا، مگر کچھ وارننگ سگنلز کی موجودہ قدر نہیں ہے۔ | |
+| `analytics_home_warnings_nothing` | Nothing reported by the vehicle. | گاڑی نے کچھ رپورٹ نہیں کیا۔ | |
+| `analytics_home_trip` | Trip | سفر | |
+| `analytics_home_trip_none` | No trip recorded yet. | ابھی کوئی سفر درج نہیں ہوا۔ | |
+| `analytics_home_activity` | Recent activity | حالیہ سرگرمی | |
+| `analytics_home_activity_none` | Nothing yet. | ابھی کچھ نہیں۔ | |
+| `analytics_home_open_live` | See all signals | تمام سگنل دیکھیں | |
+| `analytics_home_open_diagnostics` | See diagnostics | تشخیص دیکھیں | |
+| `analytics_home_open_trips` | See all trips | تمام سفر دیکھیں | |
+| `analytics_home_open_activity` | See all activity | تمام سرگرمی دیکھیں | |
+| `analytics_home_driver` | Driver: %1$s | ڈرائیور: %1$s | |
+| `analytics_home_no_driver` | No driver selected | کوئی ڈرائیور منتخب نہیں | |
+| `shell_nav_home` (ADR-090) | Home | جائزہ | |

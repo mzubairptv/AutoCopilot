@@ -490,4 +490,4 @@ const val LIVE_SURFACE_TEST_TAG: String = "live-surface"
 const val DIAGNOSTICS_SURFACE_TEST_TAG: String = "diagnostics-surface"
 const val TRIPS_SURFACE_TEST_TAG: String = "trips-surface"
 private const val RECENT_TRIP_ROWS = 5
-private val WIDE_LAYOUT = 900.dp
+internal val WIDE_LAYOUT = 900.dp

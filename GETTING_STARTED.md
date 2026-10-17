@@ -122,6 +122,7 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **Ninth tool** | — (**ADR-086**, **ADR-087**) | **ACR-N1/O1/V1 acceptance filed; `query_vehicle_analytics` implemented, fixed (denied-on-every-call; live-read prefix), measured (set 5: set-3 tool rows 12/12, analytics routed by the matcher on a decoded read) and shipped selectable (LANDED).** | **not run** | no (fakes) | `./gradlew test --rerun-tasks` 1662/0/0; demo 16/16 |
 | **Voice** | — (**ADR-088**) | **On-device speech recognition as an opt-in ASR binding (`-Paaos.asrBinding=PLATFORM_ON_DEVICE`) + recognizer failures stated, never "no speech" (LANDED).** Default stays FAKE until an ASR candidate passes ADR-058's gates; image recognizer availability owed to the device batch | **not run** | no (fakes) | `./gradlew test --rerun-tasks` 1681/0/0; demo 16/16 |
 | **Profiles** | — (**ADR-089**) | **Driver profiles + activity log + automatic on-device retention (LANDED).** Rail + floors owed to the device batch | **not run** | no (fakes) | `./gradlew test --rerun-tasks`; demo 16/16 |
+| **UI** | — (**ADR-090**) | **Home overview + icon rail + meaningful colour (accent ≠ verified; no alarm-red categories) (LANDED).** Rail and Home floors owed to the device batch | **not run** | no (fakes) | `./gradlew test --rerun-tasks` 1747/0/0; demo 16/16 |
 
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
 build and self-verify with `./gradlew test` and never touch the emulator. You get a working,

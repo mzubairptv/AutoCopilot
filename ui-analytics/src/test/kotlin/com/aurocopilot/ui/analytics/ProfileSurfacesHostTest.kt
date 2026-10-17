@@ -97,17 +97,8 @@ class ProfileSurfacesHostTest {
 
     private fun render(content: @androidx.compose.runtime.Composable () -> Unit) {
         compose.setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    background = AuroColors.Background,
-                    surface = AuroColors.Surface,
-                    surfaceContainerLow = AuroColors.SurfaceVariant,
-                    onSurface = AuroColors.OnSurface,
-                    onSurfaceVariant = AuroColors.OnSurfaceVariant,
-                    outline = AuroColors.Outline,
-                    error = AuroColors.Error,
-                ),
-            ) {
+            // ADR-090: the shell's own scheme, so a render shows the colours a driver will see.
+            MaterialTheme(colorScheme = com.aurocopilot.ui.analytics.theme.auroColorScheme()) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalStoreDispatcher provides kotlinx.coroutines.Dispatchers.Unconfined) {
                     Box(Modifier.fillMaxSize().background(AuroColors.Background).padding(24.dp)) { content() }
                 }

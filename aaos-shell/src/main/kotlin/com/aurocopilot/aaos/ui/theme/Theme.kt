@@ -1,7 +1,6 @@
 package com.aurocopilot.aaos.ui.theme
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 
@@ -32,20 +31,11 @@ internal fun AuroCopilotTheme(content: @Composable () -> Unit) {
     )
 }
 
-private val ShellColorScheme = darkColorScheme(
-    primary = ShellColors.ShellVerified,
-    onPrimary = ShellColors.Background,
-    // The caveat colour occupies `tertiary`, which is where the verification badge already looks
-    // for a qualified state — so the badge's meaning and the scheme's slot agree.
-    tertiary = ShellColors.ShellCaveat,
-    onTertiary = ShellColors.Background,
-    error = ShellColors.ShellError,
-    onError = ShellColors.Background,
-    background = ShellColors.Background,
-    onBackground = ShellColors.OnSurface,
-    surface = ShellColors.Surface,
-    onSurface = ShellColors.OnSurface,
-    surfaceVariant = ShellColors.SurfaceVariant,
-    onSurfaceVariant = ShellColors.OnSurfaceVariant,
-    outline = ShellColors.Outline,
-)
+/**
+ * UI rung (ADR-090): the ONE scheme the dashboards' host renders also use (`auroColorScheme`).
+ * `primary` is the neutral accent — Material paints every filled button and selection with it, and
+ * while it was [ShellColors.ShellVerified] the Mic, Send and rail buttons all wore the colour that
+ * means "done and verified". The verification badge names the verified colour explicitly; the caveat
+ * colour still occupies `tertiary` and the failure colour `error`.
+ */
+private val ShellColorScheme = com.aurocopilot.ui.analytics.theme.auroColorScheme()

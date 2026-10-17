@@ -35,6 +35,20 @@ object AuroColors {
     /** A stated failure, denial or refusal. */
     val Error = Color(0xFFE06C75)
 
+    /**
+     * UI rung (ADR-090): the neutral ACCENT — navigation selection, filled buttons, focused fields,
+     * section-header bars. It carries NO verdict: [Verified] is for success-licensing verification
+     * only, so the accent is a light steel that equals no meaning colour and no data-status colour
+     * (CockpitPresentationTest pins both).
+     */
+    val Accent = Color(0xFFDDE3EA)
+
+    /** The accent's quiet container: the selected rail item, selected chips. */
+    val AccentContainer = Color(0xFF2F3A46)
+
+    /** A raised surface (dialog/sheet level), one step above [SurfaceVariant]. */
+    val SurfaceRaised = Color(0xFF2A323A)
+
     /** Gauge track (the unfilled arc / bar). */
     val GaugeTrack = Color(0xFF2C343C)
 
@@ -73,15 +87,23 @@ fun statusColor(status: DataStatus): Color = when (status) {
     DataStatus.UNSUPPORTED -> AuroColors.Outline
 }
 
-/** Category accents — one palette shared by the metric cards, tiles and sparklines. */
+/**
+ * Category accents — one palette shared by the metric cards, tiles, gauges and sparklines.
+ *
+ * UI rung (ADR-090): cool hues only. The old palette drew POWERTRAIN in red (#EF5350, a shade from
+ * the Error colour), so a normal 88 °C coolant reading or 50 km/h sat inside a big red arc that
+ * read as an alarm — and only warnings the VEHICLE raises are warnings here. Red, green and amber
+ * carry verdict meaning (error / verified / caveat), so no category uses them (CockpitPresentationTest
+ * pins the hue band).
+ */
 fun categoryColor(category: MetricCategory): Color = when (category) {
-    MetricCategory.POWERTRAIN -> Color(0xFFEF5350)
-    MetricCategory.ENERGY -> Color(0xFF66BB6A)
+    MetricCategory.POWERTRAIN -> Color(0xFF8FA8FF)
+    MetricCategory.ENERGY -> Color(0xFF4DD0E1)
     MetricCategory.HVAC -> Color(0xFF64B5F6)
-    MetricCategory.AUDIO -> Color(0xFFBA68C8)
-    MetricCategory.CHASSIS -> Color(0xFFFFA726)
-    MetricCategory.TRIP -> Color(0xFF4DB6AC)
-    MetricCategory.ENVIRONMENT -> Color(0xFF81C784)
+    MetricCategory.AUDIO -> Color(0xFFCE93D8)
+    MetricCategory.CHASSIS -> Color(0xFFB0BEC5)
+    MetricCategory.TRIP -> Color(0xFF81D4FA)
+    MetricCategory.ENVIRONMENT -> Color(0xFF9FA8DA)
     MetricCategory.OTHER -> Color(0xFF9E9E9E)
 }
 

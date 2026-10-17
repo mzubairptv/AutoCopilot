@@ -195,7 +195,7 @@ private fun OverviewCard(
             Text(
                 text = stringResource(modeRes),
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface, // ADR-090: a title is not a verdict
             )
             val tripText = if (trip != null) {
                 tripHeadline(trip)

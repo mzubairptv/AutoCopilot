@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -375,6 +376,13 @@ internal fun AuroCopilotScreen(
                     .heightIn(min = 76.dp)
                     .semantics { contentDescription = micDescription },
             ) {
+                // ADR-090: the glyph beside the word; the word stays (the row's measured height and
+                // the button's accessible name are unchanged).
+                androidx.compose.material3.Icon(
+                    com.aurocopilot.ui.analytics.theme.AuroIcons.Mic,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 8.dp).size(24.dp),
+                )
                 Text(labelText(LabelSpec(R.string.shell_mic)))
             }
             // Port-ladder rung 2 (ADR-064): the field and its Send control are NOT RENDERED while
@@ -404,6 +412,11 @@ internal fun AuroCopilotScreen(
                         .heightIn(min = 76.dp)
                         .semantics { contentDescription = sendDescription },
                 ) {
+                    androidx.compose.material3.Icon(
+                        com.aurocopilot.ui.analytics.theme.AuroIcons.Send,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 8.dp).size(22.dp),
+                    )
                     Text(labelText(LabelSpec(R.string.shell_send)))
                 }
             }
@@ -1227,15 +1240,38 @@ internal fun verificationBadgeLabel(outcome: UiCommandOutcome?): LabelSpec = whe
     is UiCommandOutcome.ReadOutcome -> LabelSpec(R.string.shell_verify_read, listOf(outcome.observed))
 }
 
+/**
+ * ADR-090 (guardian): the badge's colour as a closed TONE, one per meaning (ADR-049 D5). Before, every
+ * outcome that was not success or CLOSE_MATCH fell into the error colour — including a pending
+ * confirmation (waiting for the driver's yes) and a plain read (a value, no verdict at all).
+ */
+internal enum class BadgeTone { NONE, VERIFIED, CAVEAT, FAILURE, NEUTRAL }
+
+/** Exhaustive over the closed outcome vocabulary — a new arm is a compile error here, not a default. */
+internal fun verificationBadgeTone(outcome: UiCommandOutcome?): BadgeTone = when (outcome) {
+    null -> BadgeTone.NONE
+    is UiCommandOutcome.VerifiedOutcome -> when {
+        !outcome.claimed -> BadgeTone.FAILURE
+        // A caveat is not a failure, but it must not wear the success colour either.
+        outcome.state == VerificationState.CLOSE_MATCH -> BadgeTone.CAVEAT
+        else -> BadgeTone.VERIFIED
+    }
+    // Executed but not confirmed, or waiting for the driver: qualified states, neither success nor failure.
+    UiCommandOutcome.UnverifiedOutcome, UiCommandOutcome.ConfirmationOutcome -> BadgeTone.CAVEAT
+    is UiCommandOutcome.DeniedOutcome, UiCommandOutcome.RefusedOutcome -> BadgeTone.FAILURE
+    // A read reports a value; it is no verdict.
+    is UiCommandOutcome.ReadOutcome -> BadgeTone.NEUTRAL
+}
+
 @Composable
 private fun VerificationBadge(outcome: UiCommandOutcome?) {
-    val color = when {
-        outcome == null -> MaterialTheme.colorScheme.outline
-        // A caveat is not a failure, but it must not wear the success colour either.
-        outcome is UiCommandOutcome.VerifiedOutcome &&
-            outcome.state == VerificationState.CLOSE_MATCH -> MaterialTheme.colorScheme.tertiary
-        outcome.verified -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.error
+    val color = when (verificationBadgeTone(outcome)) {
+        BadgeTone.NONE -> MaterialTheme.colorScheme.outline
+        // ADR-090: the verified colour by NAME — the scheme's primary is the neutral accent now.
+        BadgeTone.VERIFIED -> com.aurocopilot.aaos.ui.theme.ShellColors.ShellVerified
+        BadgeTone.CAVEAT -> com.aurocopilot.aaos.ui.theme.ShellColors.ShellCaveat
+        BadgeTone.FAILURE -> com.aurocopilot.aaos.ui.theme.ShellColors.ShellError
+        BadgeTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     // P3 (ADR-050): the verdict, spoken alongside the visible text — see
     // [verificationStateDescription] for why the two are different strings.

@@ -49,7 +49,7 @@ fun TripSummaryCard(
                     if (isInProgress) R.string.analytics_trip_in_progress else R.string.analytics_trip_latest,
                 ),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface, // ADR-090: a title is not a verdict
             )
             TripRow(
                 label = stringResource(R.string.analytics_distance),
