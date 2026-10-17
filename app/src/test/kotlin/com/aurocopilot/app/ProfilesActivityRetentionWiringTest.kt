@@ -1,0 +1,212 @@
+package com.aurocopilot.app
+
+import com.aurocopilot.agent.conversation.CommandTurnOutcome
+import com.aurocopilot.agent.conversation.TurnChannel
+import com.aurocopilot.agent.respond.TurnResponse
+import com.aurocopilot.app.activity.TurnActivity
+import com.aurocopilot.app.demo.DemoSlmScripts
+import com.aurocopilot.app.engine.AsrBinding
+import com.aurocopilot.app.engine.RecognitionCallback
+import com.aurocopilot.app.engine.SpeechRecognitionEngine
+import com.aurocopilot.app.engine.SpeechRecognitionEngineFactory
+import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.ResponseMode
+import com.aurocopilot.domain.analytics.ActivityKind
+import com.aurocopilot.domain.analytics.ActivityOutcome
+import com.aurocopilot.domain.analytics.ProfileLanguage
+import com.aurocopilot.domain.analytics.RetentionPeriod
+import com.aurocopilot.domain.analytics.RetentionPolicy
+import com.aurocopilot.domain.analytics.VehicleDataOrigin
+import com.aurocopilot.vehicleintegration.ScriptedDriveVehicleAdapter
+import com.aurocopilot.voice.AudioChunk
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+
+/**
+ * ADR-089: driver profiles, the activity log and data retention, wired through the composition
+ * root — attribution, closed-values-only storage, the simulated build's separate file, the sweep,
+ * and the selected driver's language reaching the speech recognizer.
+ */
+class ProfilesActivityRetentionWiringTest {
+
+    private val dir: Path = Files.createTempDirectory("profiles-wiring")
+    private val t0: Instant = Instant.parse("2026-10-17T08:00:00Z")
+    private var now: Instant = t0
+
+    private fun graph(
+        asrBinding: AsrBinding = AsrBinding.FAKE,
+        recognizer: SpeechRecognitionEngineFactory? = null,
+    ) = AuroCopilotGraph(
+        modelScript = DemoSlmScripts.standard(),
+        clock = { now },
+        driverRosterFile = dir.resolve("drivers.json"),
+        activityLogFile = dir.resolve("activity.json"),
+        retentionPolicyFile = dir.resolve("retention.json"),
+        asrBinding = asrBinding,
+        platformAsrFactory = recognizer,
+    )
+
+    @Test
+    fun `a typed command is recorded as the selected driver's verified request, by its tool id`() {
+        val g = graph()
+        val roster = assertNotNull(g.driverRoster)
+        assertNull(roster.add("Sam", ProfileLanguage.EN))
+        g.textTurns.process(g.textTurns.openSession(), "set the temperature to 22", Language.EN)
+
+        val entry = assertNotNull(g.activityLog).entries.value.first()
+        assertEquals(ActivityKind.TEXT_REQUEST, entry.kind)
+        assertEquals(ActivityOutcome.VERIFIED, entry.outcome)
+        assertEquals("set_hvac_temperature", entry.subject)
+        assertEquals(roster.active?.id, entry.profileId)
+    }
+
+    @Test
+    fun `the stored activity never contains what the driver said`() {
+        val g = graph()
+        g.textTurns.process(g.textTurns.openSession(), "set the temperature to 22", Language.EN)
+        val file = Files.readString(dir.resolve("activity.json"))
+        assertFalse(file.contains("temperature to 22"), file)
+        assertFalse(file.contains("Done"), "nor what the car replied: $file")
+    }
+
+    @Test
+    fun `with no driver selected, activity is recorded unattributed`() {
+        val g = graph()
+        g.textTurns.process(g.textTurns.openSession(), "set the temperature to 22", Language.EN)
+        assertNull(assertNotNull(g.activityLog).entries.value.first().profileId)
+    }
+
+    @Test
+    fun `a spoken turn is recorded as a voice request`() = runBlocking {
+        val g = graph(AsrBinding.PLATFORM_ON_DEVICE, SpeechRecognitionEngineFactory { Recognizer("set the temperature to 22") })
+        g.voiceSession.interaction(speech())
+        assertEquals(ActivityKind.VOICE_REQUEST, assertNotNull(g.activityLog).entries.value.first().kind)
+    }
+
+    @Test
+    fun `the selected driver's language is the language the recognizer listens for`() = runBlocking {
+        val recognizer = Recognizer("درجہ حرارت 22 ڈگری کر دو")
+        val g = graph(AsrBinding.PLATFORM_ON_DEVICE, SpeechRecognitionEngineFactory { recognizer })
+        assertNull(assertNotNull(g.driverRoster).add("Ayesha", ProfileLanguage.UR))
+        g.voiceSession.interaction(speech())
+        assertEquals("ur-PK", recognizer.lastTag)
+    }
+
+    @Test
+    fun `the sweep prunes activity past the driver's period and records that it ran`() {
+        val g = graph()
+        g.textTurns.process(g.textTurns.openSession(), "set the temperature to 22", Language.EN)
+        assertTrue(assertNotNull(g.retentionPolicy).set(RetentionPolicy(activity = RetentionPeriod.DAYS_7)))
+
+        now = t0.plus(Duration.ofDays(8))
+        val report = assertNotNull(assertNotNull(g.retentionSweeper).sweep())
+        assertEquals(1, report.activityRemoved)
+        assertEquals(listOf(ActivityKind.DATA_PRUNED), g.activityLog!!.entries.value.map { it.kind })
+    }
+
+    @Test
+    fun `a simulated build keeps its activity in its own file`() {
+        val simulator = ScriptedDriveVehicleAdapter(clock = { now })
+        val g = AuroCopilotGraph(
+            adapter = simulator,
+            modelScript = DemoSlmScripts.standard(),
+            clock = { now },
+            dataOrigin = VehicleDataOrigin.SIMULATED,
+            activityLogFile = dir.resolve("activity.json"),
+        )
+        g.textTurns.process(g.textTurns.openSession(), "set the temperature to 22", Language.EN)
+        assertTrue(Files.exists(dir.resolve("activity.simulated.json")))
+        assertFalse(Files.exists(dir.resolve("activity.json")), "simulated activity never lands in the real log")
+    }
+
+    @Test
+    fun `a CLOSE_MATCH command is recorded with its caveat, never as plain verified (spec 8, ADR-017)`() {
+        val reply = TurnResponse("x", Language.EN, ResponseMode.CONFIRM_RESULT)
+        fun verified(state: com.aurocopilot.domain.VerificationState) = CommandTurnOutcome(
+            UUID.randomUUID(),
+            reply,
+            result = com.aurocopilot.tooling.CommandResult.Verified(command = command(), record = record(state)),
+        )
+        assertEquals(ActivityOutcome.VERIFIED, TurnActivity.outcomeOf(verified(com.aurocopilot.domain.VerificationState.MATCHED)))
+        assertEquals(ActivityOutcome.VERIFIED_CLOSE, TurnActivity.outcomeOf(verified(com.aurocopilot.domain.VerificationState.CLOSE_MATCH)))
+    }
+
+    @Test
+    fun `while conversation saving is revoked on a durable store, the sweep does not claim to prune conversation`() {
+        val g = AuroCopilotGraph(
+            modelScript = DemoSlmScripts.standard(),
+            clock = { now },
+            memoryDirectory = dir.resolve("memory"),
+            retentionPolicyFile = dir.resolve("retention.json"),
+        )
+        assertTrue(assertNotNull(g.retentionPolicy).set(RetentionPolicy()))
+        g.textTurns.process(g.textTurns.openSession(), "set the temperature to 22", Language.EN)
+        assertTrue(g.conversationStore.countAll() > 0, "the turn is held in memory, not on disk (scope revoked)")
+        now = t0.plus(Duration.ofDays(400))
+        assertEquals(0, assertNotNull(assertNotNull(g.retentionSweeper).sweep()).conversationTurnsRemoved)
+        assertTrue(g.conversationStore.countAll() > 0, "nothing was claimed or removed while saving is revoked")
+    }
+
+    @Test
+    fun `outcome mapping - only a licensing record is verified, answers are answered, nothing handled is not`() {
+        val reply = TurnResponse("x", Language.EN, ResponseMode.CONFIRM_RESULT)
+        val none = CommandTurnOutcome(UUID.randomUUID(), reply, result = null)
+        assertEquals(ActivityOutcome.NOT_HANDLED, TurnActivity.outcomeOf(none))
+        assertNull(TurnActivity.subjectOf(none, toolName = null))
+        assertNull(TurnActivity.subjectOf(none, toolName = "turn_on_lights"), "an id outside the catalog is never stored")
+        assertEquals(ActivityKind.VOICE_REQUEST, TurnActivity.kindOf(TurnChannel.VOICE))
+    }
+
+    private class Recognizer(private val text: String) : SpeechRecognitionEngine {
+        var lastTag: String? = null
+        override fun unavailableReason(): String? = null
+        override fun recognize(pcm16Mono: ByteArray, sampleRateHz: Int, languageTag: String, callback: RecognitionCallback) {
+            lastTag = languageTag
+            callback.onResult(text)
+        }
+        override fun cancel() = Unit
+        override fun close() = Unit
+    }
+
+    private fun command() = com.aurocopilot.domain.VehicleCommand(
+        schemaVersion = com.aurocopilot.domain.CURRENT_SCHEMA_VERSION,
+        commandId = UUID.randomUUID(),
+        correlationId = UUID.randomUUID(),
+        capability = "HVAC_TEMPERATURE_CONTROL",
+        action = com.aurocopilot.domain.CommandAction.SET,
+        arguments = emptyMap(),
+        safetyClassification = com.aurocopilot.domain.SafetyClassification.COMFORT,
+        authorizationRef = UUID.randomUUID(),
+        timestamp = t0,
+        timeout = 1000,
+    )
+
+    private fun record(state: com.aurocopilot.domain.VerificationState) = com.aurocopilot.domain.VerificationRecord(
+        schemaVersion = com.aurocopilot.domain.CURRENT_SCHEMA_VERSION,
+        commandId = UUID.randomUUID(),
+        propertyId = "HVAC_TEMPERATURE_CONTROL",
+        strategy = com.aurocopilot.domain.VerificationStrategy.entries.first(),
+        state = state,
+        targetValue = com.aurocopilot.domain.Value.NumberValue(22.0),
+        observedValue = com.aurocopilot.domain.Value.NumberValue(22.0),
+        toleranceClass = com.aurocopilot.domain.ToleranceClass.entries.first(),
+        startedAt = t0,
+        resolvedAt = t0,
+    )
+
+    private fun speech(): List<AudioChunk> {
+        val bytes = ByteArray(64)
+        for (i in bytes.indices step 2) bytes[i + 1] = 90
+        return listOf(AudioChunk(bytes))
+    }
+}

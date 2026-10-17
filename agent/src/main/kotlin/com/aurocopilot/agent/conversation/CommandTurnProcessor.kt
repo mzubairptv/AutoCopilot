@@ -134,6 +134,12 @@ class CommandTurnProcessor(
      */
     private val decodeProgress: ((turnId: UUID, partial: PartialToken) -> Unit)? = null,
     /**
+     * ADR-089: told about every COMPLETED turn and the channel it came in on (the activity log's
+     * producer). A mirror, like [decodeProgress]: it cannot alter the outcome, and a fault in it
+     * is contained — a broken activity log must never break the driver's turn. Null = none.
+     */
+    private val turnObserver: ((CommandTurnOutcome, TurnChannel) -> Unit)? = null,
+    /**
      * The analytics turn leg (ADR-070 ACR-A/ACR-E pathway): a deterministic,
      * analytics-shaped answer for the utterance, or null when this turn is not an analytics
      * question.
@@ -189,6 +195,7 @@ class CommandTurnProcessor(
         sessionId: UUID,
         utterance: String,
         language: Language? = null,
+        channel: TurnChannel = TurnChannel.TEXT,
     ): CommandTurnOutcome {
         require(utterance.isNotBlank()) { "process: utterance must not be blank" }
 
@@ -196,7 +203,18 @@ class CommandTurnProcessor(
         // Sprint 21 (ADR-037): record only a COMPLETED turn. A pipeline that threw records
         // nothing — there is no reply to pair with the utterance (ConversationRecorder).
         recorder?.recordTurn(sessionId, utterance, outcome)
+        observe(outcome, channel)
         return outcome
+    }
+
+    /** ADR-089: the observer sees completed turns only; its own fault is contained. */
+    private fun observe(outcome: CommandTurnOutcome, channel: TurnChannel) {
+        val observer = turnObserver ?: return
+        try {
+            observer(outcome, channel)
+        } catch (_: RuntimeException) {
+            // A mirror that throws loses its own record, never the driver's turn.
+        }
     }
 
     /** The turn spine, separated so [process] has exactly one place to record from. */
@@ -238,11 +256,13 @@ class CommandTurnProcessor(
         utterance: String,
         pending: PendingConfirmation,
         language: Language? = null,
+        channel: TurnChannel = TurnChannel.TEXT,
     ): CommandTurnOutcome {
         // The fail-closed binding check runs inside the internal function, so a caller with
         // no §13.2 authority still throws BEFORE anything is recorded (ADR-037).
         val outcome = processConfirmationInternal(sessionId, utterance, pending, language)
         recorder?.recordTurn(sessionId, utterance, outcome)
+        observe(outcome, channel)
         return outcome
     }
 
@@ -270,7 +290,7 @@ class CommandTurnProcessor(
                 )
                 val response = responder.respondToCommand(reDriven, language)
                 conversationManager.completeTurn(turn.turnId)
-                CommandTurnOutcome(turnId = turn.turnId, response = response, result = reDriven)
+                CommandTurnOutcome(turnId = turn.turnId, response = response, result = reDriven, toolName = pending.toolName)
             }
 
             ConfirmationVerdict.DENY -> {
@@ -576,7 +596,7 @@ class CommandTurnProcessor(
             // not a group-read binding, which is why the branch is keyed on the accepted entry
             // rather than folded into readRoute's group-read shape.
             if (accepted.toolCall.toolName == MvpToolCatalog.QUERY_VEHICLE_ANALYTICS.name) {
-                return analyticsReadRoute(accepted.toolCall, language, turnId)
+                return analyticsReadRoute(accepted.toolCall, language, turnId).copy(toolName = accepted.toolCall.toolName)
             }
             // ADR-087 D3 (a measured deviation from ACR-N1's migration text, recorded there): the
             // bound model routes analytics QUESTIONS to a group read — set 5 measured both
@@ -589,7 +609,7 @@ class CommandTurnProcessor(
                 conversationManager.completeTurn(turnId)
                 return analyticsOutcome(answer, turnId)
             }
-            return readRoute(accepted.toolCall, tool.capability, language, turnId)
+            return readRoute(accepted.toolCall, tool.capability, language, turnId).copy(toolName = accepted.toolCall.toolName)
         }
         val action = CommandAction.SET
         val requiredParameter = tool.schema.parameters.entries.firstOrNull { it.value.required }?.key
@@ -617,6 +637,7 @@ class CommandTurnProcessor(
             response = response,
             result = result,
             pendingConfirmation = pending,
+            toolName = accepted.toolCall.toolName,
         )
     }
 
@@ -746,7 +767,15 @@ data class CommandTurnOutcome(
      * sections ([KnowledgeTurnAnswer.sources]) a surface shows. Null on every other arm.
      */
     val knowledge: KnowledgeTurnAnswer? = null,
+    /**
+     * ADR-089: the catalog id of the tool the turn ran (or re-drove), when it ran one — a closed
+     * id, for the activity log. Null when no tool ran.
+     */
+    val toolName: String? = null,
 )
+
+/** ADR-089: how a turn reached the processor — closed. */
+enum class TurnChannel { TEXT, VOICE }
 
 /**
  * Sprint 14 (ADR-027): the turn-outcome form of a §13.2 pending confirmation. All fields

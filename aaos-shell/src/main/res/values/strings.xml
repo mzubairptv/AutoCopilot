@@ -113,6 +113,10 @@
     <string name="shell_nav_trips">Trips</string>
     <string name="shell_nav_service">Service</string>
     <string name="shell_service_unavailable">The service schedule is not available in this session.</string>
+    <string name="shell_nav_activity">Activity</string>
+    <string name="shell_nav_drivers">Drivers</string>
+    <!-- ADR-089: the graph holds no profile stores in this session (a degraded bind). -->
+    <string name="shell_profiles_unavailable">Driver profiles and activity are not available in this session.</string>
     <string name="shell_nav_system">System</string>
     <string name="shell_status_title">System status</string>
     <string name="shell_status_vehicle_platform">Vehicle data: from the car</string>

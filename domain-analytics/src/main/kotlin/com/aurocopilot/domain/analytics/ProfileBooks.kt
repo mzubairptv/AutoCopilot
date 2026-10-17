@@ -1,0 +1,225 @@
+package com.aurocopilot.domain.analytics
+
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * ADR-089: the single writers for the roster, the activity log and the retention policy — the
+ * MaintenanceController convention, in plain Kotlin so the JVM composition root can own them and
+ * the shell can render them:
+ *
+ *  - every change is SAVED before it is PUBLISHED — a save that throws leaves the shown state
+ *    unchanged and states the failure, so the screen never shows what the file does not hold;
+ *  - a LOAD problem stays stated after later saves (the store kept the original aside);
+ *  - failures carry an exception CLASS NAME only.
+ *
+ * All three are thread-safe: the activity book is written from the turn thread and the trip
+ * observer, the sweep runs on its own schedule, and the shell edits from the main thread.
+ */
+sealed interface BookIssue {
+    data class Load(val kind: StoreProblem) : BookIssue
+    data class SaveFailed(val cause: String) : BookIssue
+}
+
+/** The driver roster's writer. */
+class DriverRosterBook(
+    private val store: DriverRosterStore,
+    private val clock: () -> Instant = { Instant.now() },
+    private val idGenerator: () -> UUID = { UUID.randomUUID() },
+) {
+    private val lock = Any()
+    private val loadIssue: BookIssue?
+    private val _roster: MutableStateFlow<DriverRoster>
+    private val _issue: MutableStateFlow<BookIssue?>
+
+    init {
+        val loaded = store.load()
+        loadIssue = loaded.kind?.let { BookIssue.Load(it) }
+        _roster = MutableStateFlow(loaded.roster.normalized())
+        _issue = MutableStateFlow(loadIssue)
+    }
+
+    val roster: StateFlow<DriverRoster> get() = _roster
+    val issue: StateFlow<BookIssue?> get() = _issue
+
+    /** The selected driver right now, or null when there are no profiles. */
+    val active: DriverProfile? get() = _roster.value.active
+
+    fun add(name: String, language: ProfileLanguage): RosterRefusal? =
+        apply { add(name, language, idGenerator(), clock()) }
+
+    fun update(id: UUID, name: String, language: ProfileLanguage): RosterRefusal? =
+        apply { update(id, name, language) }
+
+    fun select(id: UUID): RosterRefusal? = apply { select(id) }
+
+    fun remove(id: UUID): RosterRefusal? = apply { remove(id) }
+
+    /** Null when applied (or when a save failed — see [issue]); otherwise the stated refusal. */
+    private fun apply(edit: DriverRoster.() -> RosterEdit): RosterRefusal? = synchronized(lock) {
+        when (val result = _roster.value.edit()) {
+            is RosterEdit.Refused -> result.reason
+            is RosterEdit.Applied -> {
+                try {
+                    store.save(result.roster)
+                    _roster.value = result.roster
+                    _issue.value = loadIssue
+                } catch (e: Exception) {
+                    _issue.value = BookIssue.SaveFailed(e.javaClass.simpleName)
+                }
+                null
+            }
+        }
+    }
+}
+
+/** The activity log's writer. Records closed values only (see [ActivityEntry]). */
+class ActivityBook(
+    private val store: ActivityLogStore,
+    private val clock: () -> Instant = { Instant.now() },
+    private val idGenerator: () -> UUID = { UUID.randomUUID() },
+) {
+    private val lock = Any()
+    private val loadIssue: BookIssue?
+    private val _entries: MutableStateFlow<List<ActivityEntry>>
+    private val _issue: MutableStateFlow<BookIssue?>
+
+    init {
+        val loaded = store.load()
+        loadIssue = loaded.kind?.let { BookIssue.Load(it) }
+        _entries = MutableStateFlow(loaded.entries)
+        _issue = MutableStateFlow(loadIssue)
+    }
+
+    /** Newest first. */
+    val entries: StateFlow<List<ActivityEntry>> get() = _entries
+    val issue: StateFlow<BookIssue?> get() = _issue
+
+    fun record(kind: ActivityKind, outcome: ActivityOutcome?, subject: String?, profileId: UUID?) {
+        val entry = ActivityEntry(idGenerator(), clock(), profileId, kind, outcome, subject)
+        commit { it.appendNewest(entry) }
+    }
+
+    /** Retention: removes entries that happened before [cutoff]; returns how many. */
+    fun removeBefore(cutoff: Instant): Int = commitCounting { entries -> entries.filterNot { it.isPastRetention(cutoff) } }
+
+    /** Removes the entries attributed to one driver (their profile was deleted). */
+    fun removeForProfile(profileId: UUID): Int = commitCounting { entries -> entries.filterNot { it.profileId == profileId } }
+
+    /** The driver's "erase activity". */
+    fun clear(): Int = commitCounting { emptyList() }
+
+    private fun commitCounting(change: (List<ActivityEntry>) -> List<ActivityEntry>): Int = synchronized(lock) {
+        val before = _entries.value.size
+        if (!commit(change)) return 0
+        before - _entries.value.size
+    }
+
+    private fun commit(change: (List<ActivityEntry>) -> List<ActivityEntry>): Boolean = synchronized(lock) {
+        val next = change(_entries.value)
+        if (next == _entries.value) return true
+        try {
+            store.save(next)
+            _entries.value = next
+            _issue.value = loadIssue
+            true
+        } catch (e: Exception) {
+            _issue.value = BookIssue.SaveFailed(e.javaClass.simpleName)
+            false
+        }
+    }
+}
+
+/** The retention policy's writer. A policy that could not be READ suspends pruning (see [prunable]). */
+class RetentionBook(private val store: RetentionPolicyStore) {
+    private val lock = Any()
+    private val _policy: MutableStateFlow<RetentionPolicy>
+    private val _issue: MutableStateFlow<BookIssue?>
+
+    /**
+     * Guardian (ADR-089): set by a failed LOAD, cleared ONLY by a successful save. Kept apart from
+     * [issue] because a later failed save replaces the shown issue — and must not thereby turn
+     * pruning back on while the policy in memory is still the guess.
+     */
+    @Volatile private var loadFailed: Boolean
+
+    init {
+        val loaded = store.load()
+        _policy = MutableStateFlow(loaded.policy)
+        _issue = MutableStateFlow(loaded.kind?.let { BookIssue.Load(it) })
+        loadFailed = loaded.kind != null
+    }
+
+    val policy: StateFlow<RetentionPolicy> get() = _policy
+    val issue: StateFlow<BookIssue?> get() = _issue
+
+    /**
+     * True when the shown policy is the driver's own saved choice. False after a failed load:
+     * the default shown then is a guess, and pruning on a guess could delete history the driver
+     * chose to keep — so nothing is pruned until the driver saves a policy again.
+     */
+    val prunable: Boolean get() = !loadFailed
+
+    fun set(policy: RetentionPolicy): Boolean = synchronized(lock) {
+        try {
+            store.save(policy)
+            _policy.value = policy
+            _issue.value = null
+            loadFailed = false
+            true
+        } catch (e: Exception) {
+            _issue.value = BookIssue.SaveFailed(e.javaClass.simpleName)
+            false
+        }
+    }
+}
+
+/** One store the sweep prunes: removes what is older than the cutoff and returns how many. */
+fun interface RetentionTarget {
+    fun removeBefore(cutoff: Instant): Int
+}
+
+/**
+ * The retention sweep: applies the driver's policy to every bound store and records what it
+ * removed (counts only) in the activity log. A store that throws is reported by class name and
+ * the others are still pruned; a policy that could not be read prunes nothing.
+ */
+class RetentionSweeper(
+    private val policy: RetentionBook,
+    private val trips: RetentionTarget?,
+    private val activity: ActivityBook?,
+    private val conversation: RetentionTarget?,
+    private val clock: () -> Instant = { Instant.now() },
+) {
+    private val _lastReport = MutableStateFlow<RetentionSweepReport?>(null)
+
+    /** The last sweep's report; null before the first sweep (or when pruning is suspended). */
+    val lastReport: StateFlow<RetentionSweepReport?> get() = _lastReport
+
+    fun sweep(): RetentionSweepReport? {
+        if (!policy.prunable) return null
+        val now = clock()
+        val chosen = policy.policy.value
+        val failures = mutableListOf<String>()
+        fun prune(target: RetentionTarget?, period: RetentionPeriod): Int = try {
+            target?.removeBefore(period.cutoff(now)) ?: 0
+        } catch (e: Exception) {
+            failures += e.javaClass.simpleName
+            0
+        }
+        val report = RetentionSweepReport(
+            at = now,
+            tripsRemoved = prune(trips, chosen.trips),
+            activityRemoved = prune(activity?.let { book -> RetentionTarget(book::removeBefore) }, chosen.activity),
+            conversationTurnsRemoved = prune(conversation, chosen.conversation),
+            failures = failures,
+        )
+        if (report.removedAnything) {
+            activity?.record(ActivityKind.DATA_PRUNED, outcome = null, subject = null, profileId = null)
+        }
+        _lastReport.value = report
+        return report
+    }
+}

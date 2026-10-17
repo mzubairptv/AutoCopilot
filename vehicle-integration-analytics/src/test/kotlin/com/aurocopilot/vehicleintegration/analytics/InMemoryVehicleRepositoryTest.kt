@@ -433,4 +433,60 @@ class InMemoryVehicleRepositoryTest {
         assertNull(repo.getLatest("VEHICLE_SPEED"))
         assertTrue(repo.getTrips(t0, t0.plusSeconds(10)).isEmpty())
     }
+
+    // ------------------------------------------------------------------ retention (ADR-089)
+
+    private fun storedTrip(endedDaysAgo: Long): TripSummary {
+        val end = t0.minus(Duration.ofDays(endedDaysAgo))
+        return TripSummary(
+            tripId = UUID.nameUUIDFromBytes("stored-$endedDaysAgo".toByteArray()),
+            vehicleScope = "test_vehicle",
+            startTime = end.minusSeconds(900),
+            endTime = end,
+            durationSeconds = 900,
+        )
+    }
+
+    @Test
+    fun `retention removes only trips that ended before the cutoff and persists the shorter history`() {
+        val store = InMemoryTripHistoryStore(
+            loadResult = TripHistoryLoadResult(listOf(storedTrip(100), storedTrip(40), storedTrip(2)), null),
+        )
+        val repo = repository(store = store)
+
+        assertEquals(2, repo.removeTripsEndedBefore(t0.minus(Duration.ofDays(30))))
+        assertEquals(listOf(storedTrip(2).tripId), repo.getTrips(Instant.EPOCH, t0).map { it.tripId })
+        assertEquals(listOf(storedTrip(2).tripId), store.saved!!.map { it.tripId }, "the file follows")
+    }
+
+    @Test
+    fun `retention never touches the trip in progress and saves nothing when nothing is due`() {
+        val store = InMemoryTripHistoryStore(loadResult = TripHistoryLoadResult(listOf(storedTrip(2)), null))
+        val repo = repository(store = store)
+        recordSpeed(repo, 10.0, t0)
+        assertNotNull(repo.getCurrentTrip())
+
+        assertEquals(0, repo.removeTripsEndedBefore(t0.minus(Duration.ofDays(10))))
+        assertNotNull(repo.getCurrentTrip(), "a trip still being driven is never pruned")
+        assertNull(store.saved, "no change, no write")
+    }
+
+    @Test
+    fun `erasing trip history removes every completed trip and persists the empty history`() {
+        val store = InMemoryTripHistoryStore(loadResult = TripHistoryLoadResult(listOf(storedTrip(5), storedTrip(1)), null))
+        val repo = repository(store = store)
+        assertEquals(2, repo.removeAllTrips())
+        assertTrue(repo.getTrips(Instant.EPOCH, t0).isEmpty())
+        assertEquals(emptyList(), store.saved)
+    }
+
+    @Test
+    fun `a removal whose save fails removes nothing, reports zero, and is disclosed`() {
+        val store = InMemoryTripHistoryStore(loadResult = TripHistoryLoadResult(listOf(storedTrip(100)), null), failOnSave = true)
+        val repo = repository(store = store)
+        assertEquals(0, repo.removeTripsEndedBefore(t0), "a removal the file did not take did not happen")
+        assertEquals(1, repo.getTrips(Instant.EPOCH, t0).size, "the screen keeps what the file still holds")
+        assertNotNull(repo.getTripHistoryProblem())
+        assertEquals(0, repo.removeAllTrips())
+    }
 }

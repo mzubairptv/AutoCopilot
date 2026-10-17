@@ -67,6 +67,16 @@ interface VehicleRepository {
     fun getCurrentTrip(): TripSummary?
 
     /**
+     * ADR-089 retention: removes completed trips that ended before [cutoff] and returns how many.
+     * No default body on purpose — a repository that silently kept everything would turn the
+     * driver's retention choice into a promise nothing keeps.
+     */
+    fun removeTripsEndedBefore(cutoff: Instant): Int
+
+    /** ADR-089: removes every completed trip (the driver's erase); returns how many. */
+    fun removeAllTrips(): Int
+
+    /**
      * Non-null when the persisted trip history could not be read at startup. The history
      * then starts empty and the next save replaces the unreadable file — the problem is
      * stated, never silent.

@@ -105,6 +105,7 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Sprint 24 (ADR-040): name of the at-rest key file inside a durable-memory directory.
@@ -429,6 +430,12 @@ class AuroCopilotGraph(
     maintenanceFile: java.nio.file.Path? = null,
     /** Dashboard-favourites rung: where the driver's pinned signals persist (null = none). */
     dashboardPreferencesFile: java.nio.file.Path? = null,
+    /** ADR-089: the driver roster (null = no profiles; activity is then unattributed). */
+    driverRosterFile: java.nio.file.Path? = null,
+    /** ADR-089: the activity log (null = none). A SIMULATED graph keeps its own `.simulated` file. */
+    activityLogFile: java.nio.file.Path? = null,
+    /** ADR-089: the driver's retention choices (null = no retention sweep). */
+    retentionPolicyFile: java.nio.file.Path? = null,
 ) {
 
     init {
@@ -466,6 +473,54 @@ class AuroCopilotGraph(
      */
     val dashboardPreferencesStore: com.aurocopilot.domain.analytics.DashboardPreferencesStore? =
         dashboardPreferencesFile?.let { com.aurocopilot.vehicleintegration.analytics.JsonDashboardPreferencesStore(it) }
+
+    /**
+     * ADR-089: who drives this car (on-device only). Selecting a driver changes language and
+     * attribution — never what the car is allowed to do: the policy engine has no input from it.
+     */
+    val driverRoster: com.aurocopilot.domain.analytics.DriverRosterBook? = driverRosterFile?.let {
+        com.aurocopilot.domain.analytics.DriverRosterBook(
+            com.aurocopilot.vehicleintegration.analytics.JsonDriverRosterStore(it),
+            clock,
+            ids,
+        )
+    }
+
+    /**
+     * ADR-089: the activity log — closed values only, never the words. A SIMULATED graph keeps its
+     * own file, like the trip history, so simulated trips never appear in a real car's activity.
+     */
+    val activityLog: com.aurocopilot.domain.analytics.ActivityBook? = activityLogFile?.let { path ->
+        com.aurocopilot.domain.analytics.ActivityBook(
+            com.aurocopilot.vehicleintegration.analytics.JsonActivityLogStore(
+                if (dataOrigin == VehicleDataOrigin.SIMULATED) simulatedSibling(path) else path,
+            ),
+            clock,
+            ids,
+        )
+    }
+
+    /** ADR-089: the driver's retention periods. */
+    val retentionPolicy: com.aurocopilot.domain.analytics.RetentionBook? = retentionPolicyFile?.let {
+        com.aurocopilot.domain.analytics.RetentionBook(com.aurocopilot.vehicleintegration.analytics.JsonRetentionPolicyStore(it))
+    }
+
+    /** ADR-089: the selected driver's id, for attribution; null with no roster or no profile. */
+    private fun activeDriverId(): java.util.UUID? = driverRoster?.active?.id
+
+    /** ADR-089: one completed turn → one activity entry (closed values only). */
+    private fun recordTurnActivity(
+        outcome: com.aurocopilot.agent.conversation.CommandTurnOutcome,
+        channel: com.aurocopilot.agent.conversation.TurnChannel,
+    ) {
+        val log = activityLog ?: return
+        log.record(
+            kind = com.aurocopilot.app.activity.TurnActivity.kindOf(channel),
+            outcome = com.aurocopilot.app.activity.TurnActivity.outcomeOf(outcome),
+            subject = com.aurocopilot.app.activity.TurnActivity.subjectOf(outcome, outcome.toolName),
+            profileId = activeDriverId(),
+        )
+    }
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
     val auditLog = InMemoryBoundedAuditLog(capacity = 256)
@@ -550,14 +605,35 @@ class AuroCopilotGraph(
         } else null
     }
 
+    /** ADR-089: completed trips → activity entries, while collection runs. */
+    private var tripActivityJob: kotlinx.coroutines.Job? = null
+
     /** Start telemetry collection; no-op when analytics is disabled. */
     fun startAnalytics() {
         telemetryCollector?.start()
+        val repository = vehicleRepository
+        val log = activityLog
+        if (repository != null && log != null && tripActivityJob?.isActive != true) {
+            // The stream REPLAYS its last trip to a new collector, so a rebind would re-record a trip
+            // already logged (or one since erased): only trips that end after collection starts count.
+            val collectingSince = clock()
+            tripActivityJob = analyticsScope.launch {
+                // Only trips that ENDED: the stream also carries the trip that just started.
+                repository.observeTrips().collect { trip ->
+                    val end = trip.endTime
+                    if (end != null && !end.isBefore(collectingSince)) {
+                        log.record(com.aurocopilot.domain.analytics.ActivityKind.TRIP_RECORDED, null, null, activeDriverId())
+                    }
+                }
+            }
+        }
     }
 
     /** Stop telemetry collection; recorded history and completed trips stay available. */
     fun stopAnalytics() {
         telemetryCollector?.stop()
+        tripActivityJob?.cancel()
+        tripActivityJob = null
     }
 
     /**
@@ -604,8 +680,11 @@ class AuroCopilotGraph(
         memoryStorage?.let { DurablePreferenceMemoryStore(it) } ?: InMemoryPreferenceMemoryStore()
     val vehicleMemoryStore: VehicleMemoryStore =
         memoryStorage?.let { DurableVehicleMemoryStore(it) } ?: InMemoryVehicleMemoryStore()
-    val conversationStore: ConversationMemoryStore =
-        memoryStorage?.let { DurableConversationMemoryStore(it) } ?: InMemoryConversationMemoryStore()
+    // ADR-089 (guardian): one monitor around the store — the turn recorder and the retention purge
+    // write from different threads, and neither implementation is synchronized.
+    val conversationStore: ConversationMemoryStore = com.aurocopilot.app.memory.SynchronizedConversationStore(
+        memoryStorage?.let { DurableConversationMemoryStore(it) } ?: InMemoryConversationMemoryStore(),
+    )
 
     // The fourth §19 logical store (`agent_checkpoint_store`) is deliberately NOT constructed
     // here. Its durable implementation exists and is tested in :memory, but nothing in this
@@ -648,10 +727,10 @@ class AuroCopilotGraph(
 
     // ---- the analytics turn leg (ADR-070 ACR-A/ACR-E pathway) ----
     //
-    // Analytics reaches the agent as a deterministic REPLY LEG on the existing turn spine,
-    // not as tool entries. ADR-070's ACR-A freezes the catalog at eight and states that a
-    // ninth tool name is a guardian blocker; ACR-E accepts telemetry as additive,
-    // schema-versioned CONTEXT. A turn leg is the shape both allow.
+    // Analytics reaches the agent as a deterministic REPLY LEG on the existing turn spine and,
+    // since ACR-N1 (ADR-086/087), through ONE read-only catalog tool whose answers this same
+    // narrator renders (AnalyticsQueryToolSource). ACR-E keeps telemetry itself additive,
+    // schema-versioned CONTEXT — never tools.
     //
     // The unit system is a USER PREFERENCE (Phase 16), resolved once here from the
     // preference store. An absent or unrecognised stored value falls back to METRIC rather
@@ -1025,7 +1104,34 @@ class AuroCopilotGraph(
         decodeProgress = decodeProgress,
         analytics = analyticsNarrator,
         knowledge = knowledgeLeg,
+        // ADR-089: the activity log's producer — a contained mirror, never a decision point.
+        turnObserver = if (activityLogFile != null) ::recordTurnActivity else null,
     )
+
+    /**
+     * ADR-089: the retention sweep over everything this device records — completed trips, the
+     * activity log, and saved conversation turns (the §20 conversation store; its own consent gate
+     * still decides what is saved at all). Null without a retention policy file. The shell runs it
+     * at start-up and periodically; it prunes nothing while the policy cannot be read.
+     */
+    val retentionSweeper: com.aurocopilot.domain.analytics.RetentionSweeper? = retentionPolicy?.let { policy ->
+        com.aurocopilot.domain.analytics.RetentionSweeper(
+            policy = policy,
+            trips = vehicleRepository?.let { repo -> com.aurocopilot.domain.analytics.RetentionTarget(repo::removeTripsEndedBefore) },
+            activity = activityLog,
+            // ADR-089 (guardian): an age-based purge REWRITES the durable store, and a rewrite is a
+            // gated write — refused while the driver has revoked conversation saving. Pruning then
+            // would empty memory but not the disk, and report counts the file does not reflect. So
+            // with a durable store and the scope revoked, the purge waits (0 removed) until saving is
+            // allowed again; the driver's own "clear" is a deletion and works in every state.
+            conversation = com.aurocopilot.domain.analytics.RetentionTarget { cutoff ->
+                val durableAndRevoked = memoryDirectory != null &&
+                    !memoryPersistence.allowsPersistence(com.aurocopilot.memory.MemoryStoreId.CONVERSATION)
+                if (durableAndRevoked) 0 else conversationStore.purgeOlderThan(cutoff)
+            },
+            clock = clock,
+        )
+    }
 
     /**
      * The L2→L3 voice turn API (ADR-020 D1/D2). Sprint 13 (ADR-026): voice turns DELEGATE
@@ -1075,7 +1181,16 @@ class AuroCopilotGraph(
                 engines = requireNotNull(platformAsrFactory) {
                     "AuroCopilotGraph: asrBinding=PLATFORM_ON_DEVICE needs a platformAsrFactory — the shell supplies it"
                 },
-                languageTag = { com.aurocopilot.app.engine.asrLocaleTagFor(asrLanguage()) },
+                // ADR-089: the selected driver's language wins; the shell's choice otherwise.
+                languageTag = {
+                    val driverLanguage = driverRoster?.active?.language?.let {
+                        when (it) {
+                            com.aurocopilot.domain.analytics.ProfileLanguage.EN -> com.aurocopilot.domain.Language.EN
+                            com.aurocopilot.domain.analytics.ProfileLanguage.UR -> com.aurocopilot.domain.Language.UR_SCRIPT
+                        }
+                    }
+                    com.aurocopilot.app.engine.asrLocaleTagFor(driverLanguage ?: asrLanguage())
+                },
             ),
             // No defaultLanguage: the session's LanguageIdentifier labels the transcript.
         )

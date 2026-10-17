@@ -18,6 +18,7 @@ import com.aurocopilot.domain.analytics.TelemetrySnapshot
 import com.aurocopilot.domain.analytics.TripSummary
 import com.aurocopilot.domain.analytics.VehicleDataProvider
 import com.aurocopilot.domain.analytics.VehicleRepository
+import com.aurocopilot.domain.analytics.isPastRetention
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -217,6 +218,12 @@ class FakeAnalyticsRepository : VehicleRepository {
         (completedTrips + listOfNotNull(current)).firstOrNull { it.tripId == tripId }
 
     override fun getCurrentTrip(): TripSummary? = current
+    override fun removeTripsEndedBefore(cutoff: Instant): Int {
+        val before = completedTrips.size
+        completedTrips.removeAll { it.isPastRetention(cutoff) }
+        return before - completedTrips.size
+    }
+    override fun removeAllTrips(): Int = completedTrips.size.also { completedTrips.clear() }
     override fun getTripHistoryProblem(): String? = problem
     override fun observeLatest(metricId: String): Flow<MetricValue.Success> = emptyFlow()
     override fun observeLatestMetrics(metricIds: Set<String>): Flow<Map<String, MetricValue>> = emptyFlow()

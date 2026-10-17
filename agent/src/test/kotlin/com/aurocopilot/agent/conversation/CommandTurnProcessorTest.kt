@@ -110,6 +110,7 @@ class CommandTurnProcessorTest {
         decodeProgress: ((turnId: UUID, partial: PartialToken) -> Unit)? = null,
         analytics: AnalyticsTurnLeg? = null,
         analyticsSource: AnalyticsQuerySource? = null,
+        turnObserver: ((CommandTurnOutcome, TurnChannel) -> Unit)? = null,
     ): Harness {
         val adapter = MapVehicleAdapter(caps, ids = ::nextId, clock = clock)
         val audit = InMemoryBoundedAuditLog(capacity = 64)
@@ -151,6 +152,7 @@ class CommandTurnProcessorTest {
             audit = audit,
             decodeProgress = decodeProgress,
             analytics = analytics,
+            turnObserver = turnObserver,
         )
         return Harness(adapter, manager, processor, audit)
     }
@@ -691,6 +693,39 @@ class CommandTurnProcessorTest {
         assertTrue(h.audit.events().any { it.type == SecurityEventType.MODEL_FAILURE })
         assertEquals("LAST_TRIP", assertNotNull(outcome.analytics).queryKind)
         assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted)
+    }
+
+    // ------------------------------------------------- the turn observer (ADR-089)
+
+    @Test
+    fun `the observer sees each completed turn with its channel and the tool it ran`() {
+        val seen = mutableListOf<Triple<String?, TurnChannel, CommandResult?>>()
+        val h = harness(script, turnObserver = { outcome, channel -> seen += Triple(outcome.toolName, channel, outcome.result) })
+        val session = h.processor.openSession()
+        h.processor.process(session, "set the temperature to 22", Language.EN)
+        h.processor.process(session, "what is the hvac state", Language.EN, TurnChannel.VOICE)
+
+        assertEquals("set_hvac_temperature", seen[0].first)
+        assertEquals(TurnChannel.TEXT, seen[0].second)
+        assertIs<CommandResult.Verified>(seen[0].third)
+        assertEquals("get_hvac_state", seen[1].first)
+        assertEquals(TurnChannel.VOICE, seen[1].second)
+    }
+
+    @Test
+    fun `a throwing observer never breaks the driver's turn`() {
+        val h = harness(script, turnObserver = { _, _ -> throw IllegalStateException("activity log broken") })
+        val outcome = h.processor.process(h.processor.openSession(), "set the temperature to 22", Language.EN)
+        assertIs<CommandResult.Verified>(outcome.result)
+        assertTrue(outcome.response.text.startsWith("Done — "))
+    }
+
+    @Test
+    fun `a turn that ran no tool carries no tool name`() {
+        var toolName: String? = "unset"
+        val h = harness(script, turnObserver = { outcome, _ -> toolName = outcome.toolName })
+        h.processor.process(h.processor.openSession(), "turn on the interior lights", Language.EN)
+        assertNull(toolName)
     }
 
     @Test

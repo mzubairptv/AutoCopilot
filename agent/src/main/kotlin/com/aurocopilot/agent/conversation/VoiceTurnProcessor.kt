@@ -112,7 +112,7 @@ class VoiceTurnProcessor(
         if (confidence < minAsrConfidence) {
             return VoiceTurnOutcome(turnId = null, response = responder.repeatRequest(language))
         }
-        val outcome = productionDelegate.processConfirmation(sessionId, text, pending, language)
+        val outcome = productionDelegate.processConfirmation(sessionId, text, pending, language, TurnChannel.VOICE)
         return VoiceTurnOutcome(
             turnId = outcome.turnId,
             response = outcome.response,
@@ -145,7 +145,7 @@ class VoiceTurnProcessor(
         // owns normalization (idempotent), the turn lifecycle, and the outcome.
         val productionDelegate = delegate
         if (productionDelegate != null) {
-            val outcome = productionDelegate.process(sessionId, text, language)
+            val outcome = productionDelegate.process(sessionId, text, language, TurnChannel.VOICE)
             return VoiceTurnOutcome(
                 turnId = outcome.turnId,
                 response = outcome.response,

@@ -76,6 +76,13 @@ interface AnalyticsUiState {
     /** The shell feeds the live driving mode here (single writer). */
     fun updateDrivingMode(mode: UxMode)
 
+    /**
+     * ADR-089: re-reads the trip list after trips were REMOVED (a retention sweep or the driver's
+     * erase). The trip stream only announces new trips, so without this a pruned trip would stay
+     * on screen — a stale figure presented as current history.
+     */
+    fun refreshTrips()
+
     /** The battery level from the vehicle's EV telemetry (%). May be unavailable if the
      * vehicle does not expose EV_BATTERY_LEVEL.
      */
@@ -202,12 +209,7 @@ class DefaultAnalyticsUiState(
             }
         }
 
-        val completed = repository.getTrips(Instant.EPOCH, clock()).filter { !it.isInProgress }
-        _recentTrips.value = completed.take(TRIP_LIMIT)
-        _currentTrip.value = repository.getCurrentTrip()
-        _latestScore.value = completed.firstOrNull { it.drivingScore != null }?.drivingScore
-        _tripHistoryProblem.value = repository.getTripHistoryProblem()
-        _tripHistoryProblemKind.value = repository.getTripHistoryProblemKind()
+        refreshTrips()
 
         if (metricIds.isNotEmpty()) {
             scope.launch {
@@ -245,6 +247,16 @@ class DefaultAnalyticsUiState(
                 diagnosticsSource?.let { _diagnostics.value = it.readDiagnostics() }
             }
         }
+    }
+
+    override fun refreshTrips() {
+        val completed = repository.getTrips(Instant.EPOCH, clock()).filter { !it.isInProgress }
+        _recentTrips.value = completed.take(TRIP_LIMIT)
+        _currentTrip.value = repository.getCurrentTrip()
+        // The latest score is the newest SURVIVING scored trip — never one that was just removed.
+        _latestScore.value = completed.firstOrNull { it.drivingScore != null }?.drivingScore
+        _tripHistoryProblem.value = repository.getTripHistoryProblem()
+        _tripHistoryProblemKind.value = repository.getTripHistoryProblemKind()
     }
 
     override fun updateDrivingMode(mode: UxMode) {

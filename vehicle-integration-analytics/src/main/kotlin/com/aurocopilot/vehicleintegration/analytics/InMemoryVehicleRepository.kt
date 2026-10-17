@@ -9,6 +9,7 @@ import com.aurocopilot.domain.analytics.TripHistoryStore
 import com.aurocopilot.domain.analytics.TripSummary
 import com.aurocopilot.domain.analytics.VehicleRepository
 import com.aurocopilot.domain.analytics.VehicleRepositoryConfig
+import com.aurocopilot.domain.analytics.isPastRetention
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -199,10 +200,46 @@ class InMemoryVehicleRepository(
         val durationSeconds = finalized.durationSeconds ?: 0L
         if (durationSeconds < config.minTripDuration.seconds) return
 
-        trips.add(0, finalized)
-        while (trips.size > config.maxStoredTrips) trips.removeAt(trips.size - 1)
+        synchronized(trips) {
+            trips.add(0, finalized)
+            while (trips.size > config.maxStoredTrips) trips.removeAt(trips.size - 1)
+            persistTrips()
+        }
         tripsFlow.tryEmit(finalized)
-        persistTrips()
+    }
+
+    /**
+     * ADR-089 retention: removes every completed trip that ENDED before [cutoff]. The trip in
+     * progress is never touched. The shorter history is SAVED FIRST and the trips leave memory
+     * only if it was saved — a removal the file did not take did not happen (0, and the failure is
+     * the stated trip-history problem). Synchronized on the trip list because the sweep runs on its
+     * own schedule, not on the collector's thread.
+     */
+    override fun removeTripsEndedBefore(cutoff: Instant): Int = synchronized(trips) {
+        replaceTrips(trips.filterNot { it.isPastRetention(cutoff) })
+    }
+
+    /** ADR-089: the driver's "erase trip history" — every completed trip; saved before it is shown. */
+    override fun removeAllTrips(): Int = synchronized(trips) { replaceTrips(emptyList()) }
+
+    /** Save-then-publish for a removal; returns how many trips left, or 0 when the save failed. */
+    private fun replaceTrips(kept: List<TripSummary>): Int {
+        val removed = trips.size - kept.size
+        if (removed == 0) return 0
+        tripHistoryStore?.let { store ->
+            try {
+                store.save(kept.sortedBy { it.startTime })
+            } catch (e: Exception) {
+                tripHistoryProblem = "trips could not be removed from the saved history (${e.javaClass.simpleName})"
+                tripHistoryProblemKind = com.aurocopilot.domain.analytics.TripHistoryProblem.SAVE_FAILED
+                return 0
+            }
+            tripHistoryProblem = null
+            tripHistoryProblemKind = null
+        }
+        trips.clear()
+        trips.addAll(kept)
+        return removed
     }
 
     private fun persistTrips() {
@@ -288,7 +325,7 @@ class InMemoryVehicleRepository(
     override fun getTrips(start: Instant, end: Instant): List<TripSummary> {
         val all = buildList {
             currentTrip?.let { add(it) }
-            addAll(trips)
+            synchronized(trips) { addAll(trips) }
         }
         return all
             .filter { it.startTime >= start && it.startTime <= end }
@@ -296,7 +333,7 @@ class InMemoryVehicleRepository(
     }
 
     override fun getTrip(tripId: UUID): TripSummary? =
-        trips.firstOrNull { it.tripId == tripId } ?: currentTrip?.takeIf { it.tripId == tripId }
+        synchronized(trips) { trips.firstOrNull { it.tripId == tripId } } ?: currentTrip?.takeIf { it.tripId == tripId }
 
     override fun getCurrentTrip(): TripSummary? = currentTrip
 

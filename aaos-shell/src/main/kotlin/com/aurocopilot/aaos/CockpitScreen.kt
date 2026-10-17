@@ -43,7 +43,19 @@ import com.aurocopilot.ui.analytics.AnalyticsUiState
  * knowledge base can do. There are no vehicle controls here by decision (plan J-3: a tap-to-command
  * path is an ACR) — climate and audio appear on LIVE as read-only signals.
  */
-internal enum class ShellDestination { COPILOT, LIVE, DIAGNOSTICS, TRIPS, SERVICE, SYSTEM }
+internal enum class ShellDestination { COPILOT, LIVE, DIAGNOSTICS, TRIPS, SERVICE, ACTIVITY, DRIVERS, SYSTEM }
+
+/**
+ * ADR-089: the driver roster, the activity log, the retention policy and its sweep, and the
+ * driver's trip erase — the graph's books, held as one value so the surfaces get them together.
+ */
+internal data class ProfileBooks(
+    val roster: com.aurocopilot.domain.analytics.DriverRosterBook?,
+    val activity: com.aurocopilot.domain.analytics.ActivityBook?,
+    val retention: com.aurocopilot.domain.analytics.RetentionBook?,
+    val sweeper: com.aurocopilot.domain.analytics.RetentionSweeper?,
+    val eraseTrips: (() -> Int)?,
+)
 
 /** Whether the vehicle side is bound — the System surface's first line. */
 internal enum class VehicleLink { CONNECTED, CONNECTING, NOT_CONNECTED }
@@ -111,6 +123,8 @@ internal fun destinationLabel(destination: ShellDestination): LabelSpec = when (
     ShellDestination.DIAGNOSTICS -> LabelSpec(R.string.shell_nav_diagnostics)
     ShellDestination.TRIPS -> LabelSpec(R.string.shell_nav_trips)
     ShellDestination.SERVICE -> LabelSpec(R.string.shell_nav_service)
+    ShellDestination.ACTIVITY -> LabelSpec(R.string.shell_nav_activity)
+    ShellDestination.DRIVERS -> LabelSpec(R.string.shell_nav_drivers)
     ShellDestination.SYSTEM -> LabelSpec(R.string.shell_nav_system)
 }
 
@@ -134,6 +148,7 @@ internal fun CockpitScreen(
     needsAttention: Boolean,
     maintenance: com.aurocopilot.ui.analytics.MaintenanceController? = null,
     pins: com.aurocopilot.ui.analytics.PinnedSignalsController? = null,
+    profiles: ProfileBooks? = null,
     copilot: @Composable () -> Unit,
     systemControls: @Composable () -> Unit,
 ) {
@@ -173,9 +188,38 @@ internal fun CockpitScreen(
                         Text(labelText(LabelSpec(R.string.shell_service_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
                     }
                 }
+                ShellDestination.ACTIVITY -> Column(Modifier.fillMaxSize()) {
+                    FrameHeader(drivingMode, systemStatus.dataOrigin)
+                    val activity = profiles?.activity
+                    if (activity != null) {
+                        com.aurocopilot.ui.analytics.ActivitySurface(activity, profiles.roster, drivingMode, Modifier.fillMaxSize().padding(24.dp))
+                    } else {
+                        Text(labelText(LabelSpec(R.string.shell_profiles_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
+                    }
+                }
+                ShellDestination.DRIVERS -> Column(Modifier.fillMaxSize()) {
+                    FrameHeader(drivingMode, systemStatus.dataOrigin)
+                    val roster = profiles?.roster
+                    if (roster != null) {
+                        com.aurocopilot.ui.analytics.DriversSurface(roster, profiles.activity, drivingMode, Modifier.fillMaxSize().padding(24.dp))
+                    } else {
+                        Text(labelText(LabelSpec(R.string.shell_profiles_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
+                    }
+                }
                 ShellDestination.SYSTEM -> Column(Modifier.fillMaxSize()) {
                     FrameHeader(drivingMode, systemStatus.dataOrigin)
-                    SystemSurface(systemStatus, drivingMode, systemControls)
+                    SystemSurface(systemStatus, drivingMode) {
+                        systemControls()
+                        profiles?.retention?.let { retention ->
+                            com.aurocopilot.ui.analytics.DataPrivacyCard(
+                                retention = retention,
+                                sweeper = profiles.sweeper,
+                                onEraseTrips = profiles.eraseTrips,
+                                activity = profiles.activity,
+                                drivingMode = drivingMode,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -214,7 +258,7 @@ private fun VehicleSurface(
             ShellDestination.LIVE -> LiveSurface(analyticsUiState, modifier, pins)
             ShellDestination.DIAGNOSTICS -> DiagnosticsSurface(analyticsUiState, modifier, maintenance)
             ShellDestination.TRIPS -> TripsSurface(analyticsUiState, modifier)
-            ShellDestination.COPILOT, ShellDestination.SERVICE, ShellDestination.SYSTEM -> error("not a vehicle surface: $destination")
+            else -> error("not a vehicle surface: $destination")
         }
     } else {
         Text(

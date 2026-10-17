@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -162,6 +163,7 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     private var analyticsUiState by retained(ShellSession::analyticsUiState)
     private var maintenance by retained(ShellSession::maintenance)
+    private var profileBooks by retained(ShellSession::profileBooks)
     private var pins by retained(ShellSession::pins)
 
     /** The analytics collectors' parent job; replaced (not stacked) on a graph rebind. */
@@ -561,6 +563,20 @@ class AuroCopilotActivity : ComponentActivity() {
             // P2 (ADR-049): the chrome language wraps the theme, so `stringResource` resolves
             // through a locale-adjusted Context everywhere below — including inside Material3's
             // own composition — and the chrome's layout direction follows the same value.
+            // ADR-089: selecting a driver switches the interface to their language — once per
+            // selection (retained key), so a later manual toggle is not undone by a recreation.
+            val activeDriver = profileBooks?.roster?.roster?.collectAsState()?.value?.active
+            val activeDriverKey = activeDriver?.let { "${it.id}:${it.language}" }
+            androidx.compose.runtime.LaunchedEffect(activeDriverKey) {
+                if (activeDriverKey != null && activeDriverKey != shell.lastAppliedDriver) {
+                    shell.lastAppliedDriver = activeDriverKey
+                    val wanted = if (activeDriver.language == com.aurocopilot.domain.analytics.ProfileLanguage.UR) ChromeLanguage.UR else ChromeLanguage.EN
+                    if (chromeLanguage != wanted) {
+                        chromeLanguage = wanted
+                        chromeLanguageStore?.write(wanted)
+                    }
+                }
+            }
             ChromeLanguageProvider(chromeLanguage) {
                 AuroCopilotTheme {
                     // Plan Phase 6: the cockpit frame around the unchanged Copilot surface.
@@ -573,6 +589,7 @@ class AuroCopilotActivity : ComponentActivity() {
                         analyticsUiState = analyticsUiState,
                         maintenance = maintenance,
                         pins = pins,
+                        profiles = profileBooks,
                         systemControls = { SystemControls() },
                         copilot = { AuroCopilotScreen(
                         state = screenState,
@@ -637,6 +654,7 @@ class AuroCopilotActivity : ComponentActivity() {
             graph = injected()
             observeDrivingState()
             initializeAnalytics()
+            initializeProfiles()
             session = graph?.textTurns?.openSession()
             pending = null
             pendingLanguage = null
@@ -674,6 +692,7 @@ class AuroCopilotActivity : ComponentActivity() {
         if (graph != null) {
             observeDrivingState()
             initializeAnalytics()
+            initializeProfiles()
             // The simulator's clock: one advance per second, so its telemetry streams behave
             // like a continuous property and its driving state follows the scripted drive.
             result.simulator?.let { simulator ->
@@ -753,6 +772,46 @@ class AuroCopilotActivity : ComponentActivity() {
             pins = loadedPins
         }
         g.startAnalytics()
+    }
+
+    /** ADR-089: the retention loop's job — retained, cancelled and replaced on every (re)bind. */
+    private var profilesJob by retained(ShellSession::profilesJob)
+
+    /**
+     * ADR-089: the driver's books (constructed with the graph) and the retention sweep — at bind,
+     * then every [RETENTION_SWEEP_INTERVAL_MS] while the session lives, on the store dispatcher.
+     * Independent of analytics: conversation and activity retention must run even on a bind with no
+     * analytics pipeline. ONE observer of the sweep report refreshes the trip list whenever any sweep
+     * (the loop's, or the one a period change triggers) removed trips — no pruned trip stays on screen.
+     */
+    private fun initializeProfiles() {
+        val g = graph ?: return
+        profilesJob?.cancel()
+        val job = SupervisorJob(uiScope.coroutineContext[Job])
+        profilesJob = job
+        val session = shell
+        val repository = g.vehicleRepository
+        profileBooks = ProfileBooks(
+            roster = g.driverRoster,
+            activity = g.activityLog,
+            retention = g.retentionPolicy,
+            sweeper = g.retentionSweeper,
+            // An erase is not a sweep, so it refreshes the trip list itself (StateFlows are thread-safe).
+            eraseTrips = repository?.let { r -> { r.removeAllTrips().also { if (it > 0) session.analyticsUiState?.refreshTrips() } } },
+        )
+        val sweeper = g.retentionSweeper ?: return
+        val scope = CoroutineScope(uiScope.coroutineContext + job)
+        scope.launch {
+            sweeper.lastReport.collect { report ->
+                if ((report?.tripsRemoved ?: 0) > 0) session.analyticsUiState?.refreshTrips()
+            }
+        }
+        scope.launch(com.aurocopilot.ui.analytics.StoreDispatcher) {
+            while (true) {
+                sweeper.sweep()
+                kotlinx.coroutines.delay(RETENTION_SWEEP_INTERVAL_MS)
+            }
+        }
     }
 
     /**
@@ -1272,6 +1331,10 @@ class AuroCopilotActivity : ComponentActivity() {
                 dataOrigin = VEHICLE_SOURCE,
                 maintenanceFile = java.nio.file.Path.of(app.filesDir.absolutePath, "maintenance.json"),
                 dashboardPreferencesFile = java.nio.file.Path.of(app.filesDir.absolutePath, "dashboard_pins.json"),
+                // ADR-089: on-device only — the roster, the activity log, the retention choices.
+                driverRosterFile = java.nio.file.Path.of(app.filesDir.absolutePath, "drivers.json"),
+                activityLogFile = java.nio.file.Path.of(app.filesDir.absolutePath, "activity.json"),
+                retentionPolicyFile = java.nio.file.Path.of(app.filesDir.absolutePath, "retention.json"),
             )
             var memoryError: UiMemoryError? = null
             val graph = try {
@@ -1318,6 +1381,12 @@ class AuroCopilotActivity : ComponentActivity() {
 
         /** Delay between handshake attempts; [CONNECTION_RETRY_COUNT] minus 1 fires total. */
         const val CONNECTION_RETRY_DELAY_MS = 1_500L
+
+        /**
+         * ADR-089: how often the retention sweep runs while the app is open (it also runs at
+         * every bind). Periods are whole days, so a few hours late is never days late.
+         */
+        const val RETENTION_SWEEP_INTERVAL_MS = 6L * 60 * 60 * 1000
 
         /**
          * A3 startup-closure: the cause shown when a turn is attempted with no bound graph

@@ -103,7 +103,8 @@ class MemoryDurabilityWiringTest {
         withTempDir { dir ->
             val graph = graph(dir)
             assertIs<DurablePreferenceMemoryStore>(graph.preferenceStore)
-            assertIs<DurableConversationMemoryStore>(graph.conversationStore)
+            // ADR-089: the durable store sits behind one lock (two writers, two threads).
+            assertIs<DurableConversationMemoryStore>(assertIs<com.aurocopilot.app.memory.SynchronizedConversationStore>(graph.conversationStore).delegate)
         }
     }
 

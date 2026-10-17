@@ -386,3 +386,73 @@ and are **outside that sign-off** until marked here.
 | narrator unrecognisedCode (romanUr / urScript) | an unrecognised code {code} | na-maloom code {code} / نامعلوم کوڈ {code} | |
 | _Voice rung (2026-10-17, ADR-088), `aaos-shell/values-ur` — not native-reviewed:_ | | | |
 | `shell_mic_recognition_failed` | MIC — voice recognition is not available right now. Type your request instead. | مائیک — آواز کی شناخت ابھی دستیاب نہیں۔ اپنی درخواست ٹائپ کریں۔ | |
+| _Drivers, activity, data and privacy (2026-10-17, ADR-089), `ui-analytics/values-ur` — not native-reviewed:_ | | | |
+| `analytics_activity_title` | Activity | سرگرمی | |
+| `analytics_activity_privacy` | Only what happened is kept, never what was said. Stored on this device only. | صرف یہ محفوظ ہوتا ہے کہ کیا ہوا، یہ کبھی نہیں کہ کیا کہا گیا۔ صرف اسی ڈیوائس پر محفوظ۔ | |
+| `analytics_activity_empty` | No activity recorded yet. | ابھی کوئی سرگرمی درج نہیں۔ | |
+| `analytics_activity_filter_all` | Everyone | سب | |
+| `analytics_activity_unattributed` | No driver | کوئی ڈرائیور نہیں | |
+| `analytics_activity_count` | Entries: %1$d | اندراجات: %1$d | |
+| `analytics_activity_problem` | Activity log problem: %1$s | سرگرمی کے ریکارڈ میں مسئلہ: %1$s | |
+| `analytics_activity_save_failed` | Activity could not be saved (%1$s). | سرگرمی محفوظ نہیں ہو سکی (%1$s)۔ | |
+| `analytics_activity_kind_voice` | Voice request | آواز سے درخواست | |
+| `analytics_activity_kind_text` | Typed request | لکھی ہوئی درخواست | |
+| `analytics_activity_kind_trip` | Trip recorded | سفر درج ہوا | |
+| `analytics_activity_kind_driver` | Driver switched | ڈرائیور تبدیل ہوا | |
+| `analytics_activity_kind_pruned` | Old data removed (retention) | پرانا ڈیٹا ہٹایا گیا (مدت کے مطابق) | |
+| `analytics_activity_kind_erased` | Data erased | ڈیٹا مٹا دیا گیا | |
+| `analytics_activity_outcome_verified` | done and verified | مکمل اور تصدیق شدہ | |
+| `analytics_activity_outcome_unverified` | ran, not confirmed | چلایا گیا، تصدیق نہیں ہوئی | |
+| `analytics_activity_outcome_denied` | not allowed | اجازت نہیں | |
+| `analytics_activity_outcome_answered` | answered | جواب دیا گیا | |
+| `analytics_activity_outcome_confirm` | waiting for your confirmation | آپ کی تصدیق کا انتظار | |
+| `analytics_activity_outcome_not_handled` | not handled | انجام نہیں دیا گیا | |
+| `analytics_activity_subject_temperature` | Climate temperature | اے سی کا درجہ حرارت | |
+| `analytics_activity_subject_hvac_power` | Climate on/off | اے سی آن/بند | |
+| `analytics_activity_subject_fan` | Fan speed | پنکھے کی رفتار | |
+| `analytics_activity_subject_volume` | Volume | آواز کی بلندی | |
+| `analytics_activity_subject_state` | Vehicle state | گاڑی کی حالت | |
+| `analytics_activity_subject_capabilities` | Vehicle features | گاڑی کی خصوصیات | |
+| `analytics_activity_subject_hvac_state` | Climate state | اے سی کی حالت | |
+| `analytics_activity_subject_audio_state` | Audio state | آڈیو کی حالت | |
+| `analytics_activity_subject_analytics` | Trip and driving data | سفر اور ڈرائیونگ کا ڈیٹا | |
+| `analytics_activity_subject_knowledge` | Knowledge answer | معلوماتی جواب | |
+| `analytics_drivers_title` | Drivers | ڈرائیور | |
+| `analytics_drivers_intro` | Profiles live on this device only. A profile sets the language; it never changes what the car is allowed to do. | پروفائل صرف اسی ڈیوائس پر رہتے ہیں۔ پروفائل زبان طے کرتا ہے؛ یہ کبھی نہیں بدلتا کہ گاڑی کو کیا کرنے کی اجازت ہے۔ | |
+| `analytics_drivers_empty` | No driver profiles yet. Add one below. | ابھی کوئی ڈرائیور پروفائل نہیں۔ نیچے شامل کریں۔ | |
+| `analytics_drivers_active` | Driving now | اب چلا رہے ہیں | |
+| `analytics_drivers_select` | Switch to this driver | اس ڈرائیور پر جائیں | |
+| `analytics_drivers_delete` | Delete profile | پروفائل حذف کریں | |
+| `analytics_drivers_delete_note` | Deleting a profile also erases its activity. | پروفائل حذف کرنے سے اس کی سرگرمی بھی مٹ جاتی ہے۔ | |
+| `analytics_drivers_add_title` | Add a driver | ڈرائیور شامل کریں | |
+| `analytics_drivers_field_name` | Name | نام | |
+| `analytics_drivers_language_en` | English | English | |
+| `analytics_drivers_language_ur` | اردو | اردو | |
+| `analytics_drivers_add` | Add driver | ڈرائیور شامل کریں | |
+| `analytics_drivers_form_locked` | Adding and switching drivers is available while parked. | ڈرائیور شامل کرنا اور بدلنا گاڑی کھڑی ہونے پر دستیاب ہے۔ | |
+| `analytics_drivers_refused_blank` | Enter a name. | نام درج کریں۔ | |
+| `analytics_drivers_refused_long` | Use 30 characters or fewer. | 30 یا اس سے کم حروف استعمال کریں۔ | |
+| `analytics_drivers_refused_taken` | A driver with this name already exists. | اس نام کا ڈرائیور پہلے سے موجود ہے۔ | |
+| `analytics_drivers_refused_full` | This car already has the maximum of 8 drivers. | اس گاڑی میں پہلے ہی زیادہ سے زیادہ 8 ڈرائیور ہیں۔ | |
+| `analytics_drivers_refused_unknown` | That driver no longer exists. | یہ ڈرائیور اب موجود نہیں۔ | |
+| `analytics_drivers_problem` | Driver profiles problem: %1$s | ڈرائیور پروفائلز میں مسئلہ: %1$s | |
+| `analytics_drivers_save_failed` | Driver profiles could not be saved (%1$s). | ڈرائیور پروفائلز محفوظ نہیں ہو سکے (%1$s)۔ | |
+| `analytics_data_title` | Data and privacy | ڈیٹا اور رازداری | |
+| `analytics_data_local` | Everything is stored on this device. Nothing is sent to the cloud. | سب کچھ اسی ڈیوائس پر محفوظ ہے۔ کچھ بھی کلاؤڈ پر نہیں بھیجا جاتا۔ | |
+| `analytics_data_keep_trips` | Keep trips for | سفر اتنی دیر رکھیں | |
+| `analytics_data_keep_activity` | Keep activity for | سرگرمی اتنی دیر رکھیں | |
+| `analytics_data_keep_conversation` | Keep saved conversations for | محفوظ گفتگو اتنی دیر رکھیں | |
+| `analytics_data_days` | %1$d days | %1$d دن | |
+| `analytics_data_last_sweep` | Last cleanup removed: trips %1$d, activity %2$d, conversation turns %3$d. | آخری صفائی میں ہٹایا گیا: سفر %1$d، سرگرمی %2$d، گفتگو کے حصے %3$d۔ | |
+| `analytics_data_last_sweep_none` | No cleanup has run yet since the app started. | ایپ شروع ہونے کے بعد ابھی کوئی صفائی نہیں ہوئی۔ | |
+| `analytics_data_sweep_failed` | Cleanup could not reach every store (%1$s). | صفائی ہر ذخیرے تک نہیں پہنچ سکی (%1$s)۔ | |
+| `analytics_data_paused` | Retention settings could not be read, so nothing is being removed. Choose your settings again. | مدت کی ترتیبات پڑھی نہیں جا سکیں، اس لیے کچھ نہیں ہٹایا جا رہا۔ اپنی ترتیبات دوبارہ منتخب کریں۔ | |
+| `analytics_data_save_failed` | Retention settings could not be saved (%1$s). | مدت کی ترتیبات محفوظ نہیں ہو سکیں (%1$s)۔ | |
+| `analytics_data_erase_trips` | Erase trip history | سفر کی تاریخ مٹائیں | |
+| `analytics_data_erase_activity` | Erase activity | سرگرمی مٹائیں | |
+| `analytics_data_erased` | Erased: %1$d | مٹائے گئے: %1$d | |
+| _Shell rail (2026-10-17, ADR-089), `aaos-shell/values-ur` — not native-reviewed:_ | | | |
+| `shell_nav_activity` | Activity | سرگرمی | |
+| `shell_nav_drivers` | Drivers | ڈرائیور | |
+| `shell_profiles_unavailable` | Driver profiles and activity are not available in this session. | اس سیشن میں ڈرائیور پروفائل اور سرگرمی دستیاب نہیں۔ | |
+| `analytics_activity_outcome_verified_close` | done, close to what you asked (verified) | ہو گیا، آپ کی درخواست کے قریب (تصدیق شدہ) | |

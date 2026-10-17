@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 private val cardShape = RoundedCornerShape(AuroShape.CardRadius)
 
 @Composable
-private fun FeatureCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun FeatureCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -62,7 +62,7 @@ private fun FeatureCard(modifier: Modifier = Modifier, content: @Composable () -
 }
 
 @Composable
-private fun Line(text: String, modifier: Modifier = Modifier, strong: Boolean = false, muted: Boolean = false) {
+internal fun Line(text: String, modifier: Modifier = Modifier, strong: Boolean = false, muted: Boolean = false) {
     Text(
         text = text,
         style = if (strong) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodyLarge,

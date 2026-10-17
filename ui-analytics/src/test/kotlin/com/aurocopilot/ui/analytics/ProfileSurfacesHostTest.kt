@@ -1,0 +1,279 @@
+package com.aurocopilot.ui.analytics
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import com.aurocopilot.domain.UxMode
+import com.aurocopilot.domain.analytics.ActivityBook
+import com.aurocopilot.domain.analytics.ActivityEntry
+import com.aurocopilot.domain.analytics.ActivityKind
+import com.aurocopilot.domain.analytics.ActivityLoadResult
+import com.aurocopilot.domain.analytics.ActivityLogStore
+import com.aurocopilot.domain.analytics.ActivityOutcome
+import com.aurocopilot.domain.analytics.DriverProfile
+import com.aurocopilot.domain.analytics.DriverRoster
+import com.aurocopilot.domain.analytics.DriverRosterBook
+import com.aurocopilot.domain.analytics.DriverRosterStore
+import com.aurocopilot.domain.analytics.ProfileLanguage
+import com.aurocopilot.domain.analytics.RetentionBook
+import com.aurocopilot.domain.analytics.RetentionLoadResult
+import com.aurocopilot.domain.analytics.RetentionPeriod
+import com.aurocopilot.domain.analytics.RetentionPolicy
+import com.aurocopilot.domain.analytics.RetentionPolicyStore
+import com.aurocopilot.domain.analytics.RetentionSweeper
+import com.aurocopilot.domain.analytics.RetentionTarget
+import com.aurocopilot.domain.analytics.RosterLoadResult
+import com.aurocopilot.domain.analytics.StoreProblem
+import com.aurocopilot.ui.analytics.theme.AuroColors
+import com.github.takahirom.roborazzi.captureRoboImage
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * ADR-089 host validation — NO emulator: the Drivers, Activity and Data-and-privacy surfaces
+ * composed under Robolectric, asserted on the semantics tree, captured by Roborazzi. Not an AAOS
+ * display (approximate theme, no rail); layout floors stay device proofs.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w1240dp-h792dp-land-mdpi")
+class ProfileSurfacesHostTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun str(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
+
+    private val t0: Instant = Instant.parse("2026-10-17T08:00:00Z")
+    private var ids = 0
+    private fun id(): UUID = UUID.nameUUIDFromBytes("host-${ids++}".toByteArray())
+
+    private class Roster(var roster: DriverRoster = DriverRoster()) : DriverRosterStore {
+        override fun load() = RosterLoadResult(roster, null)
+        override fun save(roster: DriverRoster) {
+            this.roster = roster
+        }
+    }
+
+    private class Activity(var entries: List<ActivityEntry> = emptyList()) : ActivityLogStore {
+        override fun load() = ActivityLoadResult(entries, null)
+        override fun save(entries: List<ActivityEntry>) {
+            this.entries = entries
+        }
+    }
+
+    private class Retention(val result: RetentionLoadResult = RetentionLoadResult(RetentionPolicy(), null)) : RetentionPolicyStore {
+        var saved: RetentionPolicy? = null
+        override fun load() = result
+        override fun save(policy: RetentionPolicy) {
+            saved = policy
+        }
+    }
+
+    private fun render(content: @androidx.compose.runtime.Composable () -> Unit) {
+        compose.setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    background = AuroColors.Background,
+                    surface = AuroColors.Surface,
+                    surfaceContainerLow = AuroColors.SurfaceVariant,
+                    onSurface = AuroColors.OnSurface,
+                    onSurfaceVariant = AuroColors.OnSurfaceVariant,
+                    outline = AuroColors.Outline,
+                    error = AuroColors.Error,
+                ),
+            ) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalStoreDispatcher provides kotlinx.coroutines.Dispatchers.Unconfined) {
+                    Box(Modifier.fillMaxSize().background(AuroColors.Background).padding(24.dp)) { content() }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun sam() = DriverProfile(id(), "Sam", ProfileLanguage.EN, t0)
+    private fun ayesha() = DriverProfile(id(), "Ayesha", ProfileLanguage.UR, t0)
+
+    // ------------------------------------------------------------------ drivers
+
+    @Test
+    fun `parked - the roster shows who is driving, and a new driver can be added`() {
+        val s = sam(); val a = ayesha()
+        val store = Roster(DriverRoster(listOf(s, a), activeId = s.id))
+        val book = DriverRosterBook(store, { t0 }, ::id)
+        render { DriversSurface(book, activity = null, drivingMode = UxMode.PARKED) }
+
+        compose.onNodeWithText("Sam").assertExists()
+        compose.onNodeWithText("Ayesha").assertExists()
+        assertEquals(1, compose.onAllNodesWithTag("driver-active", useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/drivers_parked.png")
+
+        compose.onNodeWithTag("driver-field-name").performScrollTo().performTextInput("Bilal")
+        compose.onNodeWithTag("driver-add").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("Sam", "Ayesha", "Bilal"), store.roster.profiles.map { it.name }, "saved, then shown")
+        compose.onNodeWithText("Bilal").assertExists()
+    }
+
+    @Test
+    fun `a duplicate name is refused with the stated reason and nothing is saved`() {
+        val store = Roster(DriverRoster(listOf(sam())))
+        val book = DriverRosterBook(store, { t0 }, ::id)
+        render { DriversSurface(book, activity = null, drivingMode = UxMode.PARKED) }
+        compose.onNodeWithTag("driver-field-name").performScrollTo().performTextInput("sam")
+        compose.onNodeWithTag("driver-add").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(str(R.string.analytics_drivers_refused_taken)).assertExists()
+        assertEquals(1, store.roster.profiles.size)
+    }
+
+    @Test
+    fun `switching driver is recorded, deleting one erases their activity`() {
+        val s = sam(); val a = ayesha()
+        val book = DriverRosterBook(Roster(DriverRoster(listOf(s, a), activeId = s.id)), { t0 }, ::id)
+        val activityStore = Activity(listOf(ActivityEntry(id(), t0, a.id, ActivityKind.TEXT_REQUEST, ActivityOutcome.ANSWERED, "knowledge")))
+        val activity = ActivityBook(activityStore, { t0 }, ::id)
+        render { DriversSurface(book, activity, drivingMode = UxMode.PARKED) }
+
+        compose.onNodeWithTag("driver-select").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(a.id, book.active?.id)
+        assertEquals(ActivityKind.DRIVER_SWITCHED, activity.entries.value.first().kind)
+
+        compose.onAllNodesWithTag("driver-delete")[1].performScrollTo().performClick()
+        compose.waitForIdle()
+        assertTrue(activity.entries.value.none { it.profileId == a.id }, "Ayesha's activity went with her profile")
+    }
+
+    @Test
+    fun `while driving there is no form and no switch or delete`() {
+        val book = DriverRosterBook(Roster(DriverRoster(listOf(sam(), ayesha()))), { t0 }, ::id)
+        render { DriversSurface(book, activity = null, drivingMode = UxMode.DRIVING) }
+        compose.onNodeWithTag(DRIVERS_FORM_TEST_TAG).assertDoesNotExist()
+        compose.onNodeWithTag("driver-select").assertDoesNotExist()
+        compose.onNodeWithTag("driver-delete").assertDoesNotExist()
+        compose.onNodeWithText(str(R.string.analytics_drivers_form_locked)).assertExists()
+    }
+
+    @Test
+    fun `an absent driving mode locks like driving`() {
+        val book = DriverRosterBook(Roster(), { t0 }, ::id)
+        render { DriversSurface(book, activity = null, drivingMode = null) }
+        compose.onNodeWithTag(DRIVERS_FORM_TEST_TAG).assertDoesNotExist()
+        compose.onNodeWithText(str(R.string.analytics_drivers_empty)).assertExists()
+    }
+
+    // ------------------------------------------------------------------ activity
+
+    @Test
+    fun `activity reads as kind, subject and outcome per driver, and filters by driver`() {
+        val s = sam(); val a = ayesha()
+        val roster = DriverRosterBook(Roster(DriverRoster(listOf(s, a), s.id)), { t0 }, ::id)
+        val activity = ActivityBook(
+            Activity(
+                listOf(
+                    ActivityEntry(id(), t0.plusSeconds(30), a.id, ActivityKind.VOICE_REQUEST, ActivityOutcome.DENIED, "set_audio_volume"),
+                    ActivityEntry(id(), t0.plusSeconds(20), s.id, ActivityKind.TEXT_REQUEST, ActivityOutcome.VERIFIED, "set_hvac_temperature"),
+                    ActivityEntry(id(), t0.plusSeconds(10), null, ActivityKind.TRIP_RECORDED, null, null),
+                ),
+            ),
+            { t0 },
+            ::id,
+        )
+        render { ActivitySurface(activity, roster, UxMode.PARKED, zone = ZoneOffset.UTC) }
+
+        val verified = listOf(
+            str(R.string.analytics_activity_kind_text),
+            str(R.string.analytics_activity_subject_temperature),
+            str(R.string.analytics_activity_outcome_verified),
+        ).joinToString(" · ")
+        compose.onNodeWithText(verified).assertExists()
+        compose.onNodeWithText("2026-10-17 08:00 · ${str(R.string.analytics_activity_unattributed)}").assertExists()
+        compose.onNodeWithText(str(R.string.analytics_activity_count, 3)).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/activity_log.png")
+
+        compose.onNodeWithTag("activity-filter-${a.id}").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(str(R.string.analytics_activity_count, 1)).assertExists()
+    }
+
+    @Test
+    fun `a subject id this build has no label for is never shown raw`() {
+        val activity = ActivityBook(
+            Activity(listOf(ActivityEntry(id(), t0, null, ActivityKind.TEXT_REQUEST, ActivityOutcome.ANSWERED, "future_tool_id"))),
+            { t0 },
+            ::id,
+        )
+        render { ActivitySurface(activity, roster = null, drivingMode = UxMode.PARKED, zone = ZoneOffset.UTC) }
+        assertEquals(0, compose.onAllNodesWithText("future_tool_id", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `no activity is a stated empty line`() {
+        render { ActivitySurface(ActivityBook(Activity(), { t0 }, ::id), roster = null, drivingMode = UxMode.PARKED) }
+        compose.onNodeWithText(str(R.string.analytics_activity_empty)).assertExists()
+    }
+
+    // ------------------------------------------------------------------ data and privacy
+
+    @Test
+    fun `choosing a period saves it and sweeps, and the report states counts`() {
+        val store = Retention()
+        val book = RetentionBook(store)
+        val sweeper = RetentionSweeper(book, RetentionTarget { 4 }, activity = null, conversation = RetentionTarget { 2 }, clock = { t0 })
+        var erased = 0
+        render { DataPrivacyCard(book, sweeper, onEraseTrips = { erased++; 7 }, activity = null, drivingMode = UxMode.PARKED) }
+
+        compose.onNodeWithText(str(R.string.analytics_data_last_sweep_none)).assertExists()
+        compose.onNodeWithTag("retention-trips-7").performClick()
+        compose.waitForIdle()
+        assertEquals(RetentionPeriod.DAYS_7, store.saved?.trips)
+        compose.onNodeWithText(str(R.string.analytics_data_last_sweep, 4, 0, 2)).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/data_privacy.png")
+
+        compose.onNodeWithTag("erase-trips").performClick()
+        compose.waitForIdle()
+        assertEquals(1, erased)
+        compose.onNodeWithText(str(R.string.analytics_data_erased, 7)).assertExists()
+    }
+
+    @Test
+    fun `an unreadable policy states that nothing is being removed`() {
+        val book = RetentionBook(Retention(RetentionLoadResult(RetentionPolicy(), "broken", StoreProblem.UNREADABLE)))
+        render { DataPrivacyCard(book, sweeper = null, onEraseTrips = null, activity = null, drivingMode = UxMode.PARKED) }
+        compose.onNodeWithTag("retention-paused").assertExists()
+    }
+
+    @Test
+    fun `while driving the retention choices are shown but cannot be changed, and nothing can be erased`() {
+        val book = RetentionBook(Retention())
+        render { DataPrivacyCard(book, sweeper = null, onEraseTrips = { 1 }, activity = null, drivingMode = UxMode.DRIVING) }
+        compose.onNodeWithTag("retention-trips-7").assertIsNotEnabled()
+        compose.onNodeWithTag("erase-trips").assertDoesNotExist()
+    }
+}

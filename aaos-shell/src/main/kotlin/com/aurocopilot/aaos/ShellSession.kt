@@ -71,7 +71,23 @@ internal class ShellSession : ViewModel() {
 
     /** Favourites rung: the driver's pinned signals (null when the graph has no store). */
     var pins: com.aurocopilot.ui.analytics.PinnedSignalsController? by mutableStateOf(null)
+
+    /** ADR-089: the roster, activity and retention books (null until the bind lands). */
+    var profileBooks: ProfileBooks? by mutableStateOf(null)
+
+    /**
+     * ADR-089: the driver (id + language) whose language the chrome last switched to. Retained, so
+     * a recreation does not re-apply it over a manual toggle the driver made afterwards.
+     */
+    var lastAppliedDriver: String? = null
     var analyticsScopeJob: Job? = null
+
+    /**
+     * ADR-089 (guardian): the retention loop's job, RETAINED like [analyticsScopeJob] — as a plain
+     * Activity field a recreation lost it, and the next rebind left the old graph's loop writing the
+     * same activity file as the new one (a lost-update path on driver data).
+     */
+    var profilesJob: Job? = null
     var simulatorJob: Job? = null
 
     var pushToTalkStatusLabel: LabelSpec? by mutableStateOf(null)
