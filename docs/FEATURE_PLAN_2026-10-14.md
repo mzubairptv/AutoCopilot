@@ -1,5 +1,9 @@
 # Feature plan 2026-10-14 — the discovery line, the Firebase device batch, and two new ACR drafts
 
+> **STATUS 2026-10-17:** R6 (ninth tool) landed as ADR-087 and R7 (OBD-II) as ADR-091, alongside the
+> user-requested rungs ADR-088 (on-device voice), ADR-089 (profiles, activity, retention) and ADR-090 (UI).
+> R5 — the device batch — is consolidated in `docs/DEVICE_SESSION_RUNBOOK.md`; the gate stands at 1782/0/0.
+
 **Status: APPROVED DIRECTION (user decisions recorded 2026-10-14 via the three-question ruling).
 No code change has been made by this document; each rung below lands through the normal loop —
 implementer pass → tester pass → guardian pass → its own ADR.**
