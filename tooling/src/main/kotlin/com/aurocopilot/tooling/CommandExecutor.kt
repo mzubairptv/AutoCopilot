@@ -8,6 +8,7 @@ import com.aurocopilot.domain.CommandLifecycleState
 import com.aurocopilot.domain.CommandOutcome
 import com.aurocopilot.domain.DenyReason
 import com.aurocopilot.domain.ErrorType
+import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.PolicyDecision
 import com.aurocopilot.domain.PolicyConfiguration
@@ -85,14 +86,30 @@ class CommandExecutor(
      * so §13.2 could not trigger at the composed rung.
      */
     private val policyConfiguration: PolicyConfiguration = PolicyConfiguration(),
+
+    /**
+     * ACR-N1 (the accepted ninth tool): the analytics answer seam. The `query_vehicle_analytics`
+     * read executes through the SAME policy → authorize gates as every other GET and then
+     * resolves through the bound source (the composition root binds the `:agent-analytics`
+     * implementation — the GroupReadExecutor port shape). Unbound = fail-closed: the read
+     * refuses rather than improvising an adapter read for an analytics tool.
+     */
+    private val analytics: AnalyticsQuerySource? = null,
 ) {
 
     /**
      * Executes one validated [ToolCall] as [action] against its required capability. For a
      * write/action (SET/EXECUTE), [targetValue] is the value the command must be verified
-     * against. Read requests (GET) return the observed value without execution.
+     * against. Read requests (GET) return the observed value without execution. [requestLanguage]
+     * is the request's register, carried only so the analytics read renders in the register the
+     * driver asked in (ACR-N1) — no other branch consults it.
      */
-    fun execute(toolCall: ToolCall, action: CommandAction, targetValue: Value?): CommandResult =
+    fun execute(
+        toolCall: ToolCall,
+        action: CommandAction,
+        targetValue: Value?,
+        requestLanguage: Language? = null,
+    ): CommandResult =
         // Single-flight (Sprint 11, ADR-023 D3; closes ADR-022's concurrency risk note):
         // one command's lifecycle transitions must never interleave with another's. The
         // MVP posture is one-voice-at-a-time (roadmap §29); the monitor serializes the
@@ -100,7 +117,7 @@ class CommandExecutor(
         // race between register/advance and the terminal transition. Reentrant for the
         // same thread (§13.2's confirm path re-enters through executeConfirmed).
         synchronized(executionLock) {
-            executeLocked(toolCall, action, targetValue)
+            executeLocked(toolCall, action, targetValue, requestLanguage)
         }
 
     /**
@@ -138,15 +155,19 @@ class CommandExecutor(
         }
     }
 
+    // (Analytics reads are GET-class, so the §13.2 confirm arm never reaches them and no
+    // requestLanguage is needed here — the confirm path predates ACR-N1 and stays byte-identical.)
+
     private fun executeLocked(
         toolCall: ToolCall,
         action: CommandAction,
         targetValue: Value?,
+        requestLanguage: Language? = null,
         confirmationSatisfied: Boolean = false,
     ): CommandResult {
         require(action != CommandAction.GET || targetValue == null) { "GET requests carry no verification target" }
         if (action == CommandAction.GET) {
-            return read(toolCall)
+            return read(toolCall, requestLanguage)
         }
         require(targetValue != null) { "SET/EXECUTE requests require a targetValue to verify against (Phase 0.5 §4)" }
 
@@ -162,7 +183,10 @@ class CommandExecutor(
     }
 
     /** Read branch: policy-gated GET, no execution, no write lifecycle (Part 3 read path). */
-    private fun read(toolCall: ToolCall): CommandResult {
+    private fun read(toolCall: ToolCall, requestLanguage: Language? = null): CommandResult {
+        if (toolCall.toolName == MvpToolCatalog.QUERY_VEHICLE_ANALYTICS.name) {
+            return analyticsRead(toolCall, requestLanguage)
+        }
         val decision = policyDecision(toolCall, CommandAction.GET)
         if (decision.outcome == PolicyOutcome.DENY) {
             auditDenial(decision, toolCall)
@@ -176,6 +200,77 @@ class CommandExecutor(
         } catch (failure: Exception) {
             CommandResult.Refused(RefusalReason.OBSERVATION_FAILED, commandId = null)
         }
+    }
+
+    /**
+     * ACR-N1: the analytics read — authorized FIRST, then resolved.
+     *
+     * Authorization. The entry's capability is the catalog's whole-vehicle group specifier
+     * `"*"` (the same one `get_vehicle_state` carries), and the registry holds no capability
+     * literally named `"*"` — so the single-capability gate would deny every analytics read as
+     * an unknown capability, by construction (the defect the first cut of this arm shipped
+     * with). The existing authorization for `"*"` is the group-read one (ADR-023 D1): resolve
+     * the specifier against the registry's readable, supported members and ask the UNCHANGED
+     * [PolicyEngine] about each one. An analytics answer is a roll-up over those signals, so it
+     * is authorized iff at least one of them is: no member at all denies as a capability error
+     * (the engine's own answer for `"*"`), and every member denied returns the first denial,
+     * audited exactly as a single read's denial is. No policy-engine change, no second rule.
+     *
+     * Resolution. The bound kind argument is one of the twelve closed ids (the L5 validator's
+     * closed enum saw to that before the ToolCall existed) and the implementation re-derives
+     * its member strictly — an unknown id refuses rather than guessing a sibling (spec §0). No
+     * analytics source bound (a graph with no analytics runnable) refuses as a stated
+     * observation failure — never an adapter read for an analytics tool, never a crash.
+     */
+    private fun analyticsRead(toolCall: ToolCall, requestLanguage: Language?): CommandResult {
+        analyticsDenial(toolCall)?.let { return it }
+        val source = analytics ?: return CommandResult.Refused(RefusalReason.OBSERVATION_FAILED, commandId = null)
+        val kind = when (val value = requireNotNull(toolCall.boundArguments["kind"]) {
+            "CommandExecutor: the analytics read carries no 'kind' — the L5 validator requires it"
+        }) {
+            is Value.StringValue -> value.v
+            else -> throw IllegalArgumentException(
+                "CommandExecutor: the analytics 'kind' argument was decoded as ${value::class.simpleName}, " +
+                    "not the expected string enum (ACR-N1)"
+            )
+        }
+        return try {
+            CommandResult.ReadResult(
+                toolCallId = toolCall.toolCallId,
+                observed = Value.StringValue(source.answer(kind, requestLanguage).text),
+            )
+        } catch (failure: RuntimeException) {
+            CommandResult.Refused(RefusalReason.OBSERVATION_FAILED, commandId = null)
+        }
+    }
+
+    /**
+     * The `"*"` group authorization for [analyticsRead]; null = authorized. Each member is asked
+     * with NO arguments, as a group read's member is: the `kind` argument is a query selector,
+     * not a value written to any property, so type-checking it against a member's data type
+     * (policy step 5) would deny for a reason that has nothing to do with the read.
+     */
+    private fun analyticsDenial(toolCall: ToolCall): CommandResult.Denied? {
+        val members = if (toolCall.requiredCapability == GroupReadExecutor.ALL_CAPABILITIES) {
+            capabilityRegistry.all.filter { it.readable && it.supported }
+        } else {
+            listOfNotNull(capabilityRegistry.find(toolCall.requiredCapability))
+        }
+        if (members.isEmpty()) {
+            val decision = policyDecision(toolCall, CommandAction.GET)
+            auditDenial(decision, toolCall)
+            return CommandResult.Denied(decision, permissionDenialFor(decision, toolCall))
+        }
+        var firstDenial: Pair<PolicyDecision, ToolCall>? = null
+        for (member in members) {
+            val memberCall = toolCall.copy(requiredCapability = member.id, boundArguments = emptyMap())
+            val decision = policyDecision(memberCall, CommandAction.GET)
+            if (decision.outcome != PolicyOutcome.DENY) return null
+            if (firstDenial == null) firstDenial = decision to memberCall
+        }
+        val (decision, memberCall) = checkNotNull(firstDenial)
+        auditDenial(decision, memberCall)
+        return CommandResult.Denied(decision, permissionDenialFor(decision, memberCall))
     }
 
     private fun write(

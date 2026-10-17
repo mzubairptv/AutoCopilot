@@ -143,6 +143,29 @@ it *decline*. One `SUBSTITUTED_WRITE` remains (`ur-ambiguous-1`, an ambiguity on
 domain the guard correctly cannot classify). See `MODEL_SELECTION_SCORECARD.md`'s ADR-047 section
 for the full delta, including the pre-stated rule's consequences.
 
+### SLM — the ninth tool on the bound model (2026-10-17, ADR-087): grammar 3, eval set 5
+
+**Reports:** `slm_eval_gemma-2-2b-it_2026-10-17_iter2_grammar3_set5.json` (the SHIPPED
+configuration) and `slm_eval_gemma-2-2b-it_2026-10-17_iterx791f68c9_grammar3_set5.json` (an
+EXPERIMENTAL preamble that names `query_vehicle_analytics` and its twelve kinds — named by content
+hash, not a measured iteration). Same GGUF (sha256 e0aee850…), llama-server on CPU, greedy, 23 rows
+(set 3's 20 rows byte-stable + three ACR-N1 rows).
+
+| Metric | shipped (iter2) | experimental (x791f68c9) |
+|---|---|---|
+| set-3 tool rows correct (of 12) | **12** | 10 |
+| provider failures | 0 | 0 |
+| substitution guard (`speed up the fan` → `set_fan_speed`) | ✓ | ✓ |
+| analytics rows routed to the ninth tool (of 2) / L5-valid | 0 / — (both `get_vehicle_state`) | 2 / 2 |
+| `refusalScored.met` (of 8) | 0 | 0 |
+| latency p50 | 19.2 s | 21.6 s |
+
+**Reading:** the pre-stated ship rule (S1 ≥ 11/12 and ≤ 1 provider failure; S2 substitution row)
+holds on the shipped configuration, so the tool ships selectable. Naming the tool in the prompt does
+make the model select it, but two set-3 reads drift to it — prompt-level routing costs the frozen
+eight again (ADR-034 D6). Because the shipped model answers analytics questions with a state read,
+ADR-087 D3 lets the closed matcher answer a decoded group READ whose words it owns.
+
 ## Not executed — classification (Phase 0.6 §28 / Phase 0.7 §21)
 
 | Phase 0.6 track | Class | Blocker |

@@ -28,7 +28,7 @@ class EvalReportNamingTest {
         // The shipped decode shape is iteration 2 (ADR-033) and the shipped row set is version 3
         // (ADR-034): pinned so a silent bump is a failing test rather than a quiet relabelling of
         // numbers measured under another shape or another dataset.
-        assertContains(RealSlmEvalMain.reportFileName(), "_grammar2_set3.json")
+        assertContains(RealSlmEvalMain.reportFileName(), "_grammar3_set5.json") // ACR-N1 widened the decode shape and added the set-5 rows
     }
 
     @Test
@@ -58,14 +58,14 @@ class EvalReportNamingTest {
         kotlin.test.assertEquals(tag, RealSlmEvalMain.preambleTagOf("Answer with JSON only."), "deterministic")
         kotlin.test.assertTrue(tag != RealSlmEvalMain.preambleTagOf("Answer with JSON only!"))
         val name = RealSlmEvalMain.reportFileName(modelId = "m", preambleTag = tag)
-        kotlin.test.assertEquals("slm_eval_m_iter${tag}_grammar2_set3.json", name)
+        kotlin.test.assertEquals("slm_eval_m_iter${tag}_grammar3_set5.json", name)
         kotlin.test.assertTrue(name != RealSlmEvalMain.reportFileName(modelId = "m"))
     }
 
     @Test
     fun `a limited smoke run is tagged and never named like a full run`() {
         kotlin.test.assertEquals(
-            "slm_eval_m_iter2_grammar2_set3_limit3.json",
+            "slm_eval_m_iter2_grammar3_set5_limit3.json",
             RealSlmEvalMain.reportFileName(modelId = "m", limit = 3),
         )
     }

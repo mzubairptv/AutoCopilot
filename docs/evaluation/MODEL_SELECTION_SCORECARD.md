@@ -622,3 +622,13 @@ any of the four conditions leaves the binding unchanged, recorded — that outco
   Recorded in ADR-081.
 - **Still not measured:** the user's `LFM2.5-350M-QAD-Q4_0.gguf`. It is not on this machine, and this
   project does not download models.
+
+## The bound model under the ninth tool (2026-10-17, ADR-087): grammar 3, set 5 — binding unchanged
+
+- **Configuration:** `gemma-2-2b-it` Q4_K_M (base), preamble iteration 2, grammar iteration 3 (the
+  `requestedTool` enum widened by `query_vehicle_analytics`, ACR-N1), eval set 5 (23 rows).
+- **Result:** set-3 tool rows 12/12, 0 provider failures, substitution row correct, analytics rows
+  0/2 (decoded to `get_vehicle_state`), refusal met 0/8, p50 19.2 s — the pre-stated ship rule is
+  met; see `EVALUATION_INDEX.md` for the experimental-preamble comparison (10/12, not adopted).
+- **Selection:** unchanged — **OPEN — MODEL BENCHMARK**. This row measures a catalog change on the
+  bound model; it is not a candidate comparison.

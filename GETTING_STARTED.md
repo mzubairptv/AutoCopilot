@@ -119,6 +119,7 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **Discovery** | — (**ADR-083**) | **Capability-discovery rung: the vendor context-binding table behind `getCapabilities()` (LANDED).** Live exposure re-verify owed to the device batch | **not run** | no (fakes) | repo JVM gate PASS (`:vehicle-integration` 171) |
 | **Telemetry** | — (**ADR-084**) | **EV energy context bindings + `DrivingContext.gear`'s first real source + one shared bitmask decoder (LANDED).** EV-image re-verify owed to the device batch | **not run** | no (fakes) | repo JVM gate PASS; demo 16/16 |
 | **EV shell cards** | — (**ADR-085**) | **EV battery/charge/capacity/rate reach the cockpit surfaces + R4 closures (OKF read, adapter-side DenyReason members, listener unregistration) (LANDED).** EV-image re-verify and the new section's UR-chrome floor owed to the device batch | **not run** | no (fakes) | `./gradlew test --rerun-tasks` 1636/0/0; demo 16/16 |
+| **Ninth tool** | — (**ADR-086**, **ADR-087**) | **ACR-N1/O1/V1 acceptance filed; `query_vehicle_analytics` implemented, fixed (denied-on-every-call; live-read prefix), measured (set 5: set-3 tool rows 12/12, analytics routed by the matcher on a decoded read) and shipped selectable (LANDED).** | **not run** | no (fakes) | `./gradlew test --rerun-tasks` 1662/0/0; demo 16/16 |
 
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
 build and self-verify with `./gradlew test` and never touch the emulator. You get a working,

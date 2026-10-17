@@ -2,6 +2,7 @@ package com.aurocopilot.app
 
 import com.aurocopilot.agent.analytics.AnalyticsNarrator
 import com.aurocopilot.agent.analytics.AnalyticsQueries
+import com.aurocopilot.agent.analytics.AnalyticsQueryToolSource
 import com.aurocopilot.agent.analytics.Units
 import com.aurocopilot.agent.conversation.CommandTurnProcessor
 import com.aurocopilot.agent.conversation.ConversationManager
@@ -893,6 +894,10 @@ class AuroCopilotGraph(
         clock = clock,
         audit = auditLog,
         policyConfiguration = policyConfiguration,
+        // ACR-N1: the ninth tool's analytics arm — the same narrator the rule leg uses,
+        // one wording authority. Unbound (no analytics runnable) leaves the tool registered
+        // but its reads refuse fail-closed rather than improvising an adapter read.
+        analytics = analyticsNarrator?.let(::AnalyticsQueryToolSource),
     )
     val assembler = ContextAssembler(
         adapter = adapter,

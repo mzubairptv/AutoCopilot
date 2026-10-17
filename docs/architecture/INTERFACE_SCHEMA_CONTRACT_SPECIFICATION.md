@@ -178,6 +178,14 @@ set_fan_speed                { params: { speed: number(required, min=0, max=7), 
 set_audio_volume             { params: { level: number(required, min=0, max=100) },
                               capability: "AUDIO_VOLUME_CONTROL", safety: INFOTAINMENT,
                               exec: SET_PROPERTY, verify: { strategy: BOUNDED_POLLING, tolerance: EXACT_MATCH } }
+
+query_vehicle_analytics     { params: { kind: enum(required, closed set of 12 analytics kinds
+                                              — VEHICLE_STATUS | CURRENT_SPEED | CURRENT_RPM |
+                                              LAST_TRIP | AVERAGE_SPEED | EFFICIENCY | DRIVING_SCORE |
+                                              SCORE_EXPLANATION | TRIP_COMPARISON |
+                                              DISTANCE_OVER_PERIOD | TREND | VEHICLE_HEALTH) },
+                              capability: "*", safety: READ_ONLY,
+                              exec: GET_PROPERTY, verify: { strategy: NONE, tolerance: EXACT_MATCH } }
 ```
 
 `min`/`max` values shown for `temperature`/`fan speed`/`volume` are **NEW — NAMED HERE**, placeholder
@@ -198,6 +206,17 @@ No entry exists for lighting (`get_lighting_state`/`set_interior_light`) — per
 outside the smallest MVP and must not be added to the live catalog without an explicit scope
 decision. No entry exists, and none may ever be added, for steering/braking/accelerator/ADAS/airbag/
 autonomous-driving/emergency-system/immobilizer control (§8.1 exclusion list, ADR-008).
+
+**Post-freeze amendment (ACR-N1, accepted by the user 2026-10-14):** the catalog above grew from
+its original eight entries to NINE with one additive READ-ONLY entry, `query_vehicle_analytics` —
+one tool whose `kind` argument carries the twelve already-closed analytics query kinds, not twelve
+new tools. The ADR-008 exclusion is untouched: every kind is a read-only roll-up over signals,
+history, or derived stats; none sets, turns, unlocks, or clears anything, and the entry is legal
+iff the kinds stay closed and read-only forever — a member that ever carries control semantics
+needs its own ACR. The twelve wire ids are test-pinned equal to `AnalyticsQueryKind` (whose
+`when(kind)` narration is exhaustive), so a member added on one side only fails the gate. The decode
+grammar's `requestedTool` enum widened with the id (`GRAMMAR_ITERATION` 2 → 3; mechanism per
+ADR-033, refusal still expressible through the untouched null branch).
 
 ---
 

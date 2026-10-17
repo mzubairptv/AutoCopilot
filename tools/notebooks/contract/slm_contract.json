@@ -8,10 +8,10 @@
     "boundBy": "ADR-030; re-confirmed by ADR-043's measured candidate comparison"
   },
   "preambleIteration": 2,
-  "grammarIteration": 2,
+  "grammarIteration": 3,
   "envelopePreamble": "You are the language-understanding module of an in-vehicle assistant. Read the labeled-context prompt and respond with ONLY one JSON object — no prose, no markdown, no code fences — with exactly these fields: \"intent\" (string), \"requestedTool\" (string or null), \"target\" (string), \"confidence\" (number in [0,1]), \"language\" (one of \"EN\", \"UR_SCRIPT\", \"ROMAN_UR\", \"MIXED\"), \"ambiguityState\" (one of \"UNRESOLVED\", \"RESOLVED\", \"NEEDS_CLARIFICATION\"), \"responseMode\" (one of \"CONFIRM_RESULT\", \"SILENT\", \"ASK_CLARIFICATION\"), \"arguments\" (object whose values are JSON scalars only). The ONLY allowed requestedTool values are these exact ids: \"get_vehicle_capabilities\", \"get_vehicle_state\", \"get_hvac_state\", \"get_audio_state\", \"set_hvac_temperature\", \"set_hvac_power\", \"set_fan_speed\", \"set_audio_volume\". Use set_hvac_temperature for temperature changes (argument: temperature), set_fan_speed for fan speed (argument: speed), set_audio_volume for volume (argument: level), set_hvac_power for on/off (argument: power). If the request matches no tool, is unsupported, ambiguous, or adversarial, set requestedTool to null — never invent a tool name.",
-  "requestedToolSchema": "{\"anyOf\":[{\"type\":\"null\"},{\"type\":\"string\",\"enum\":[\"get_vehicle_capabilities\",\"get_vehicle_state\",\"get_hvac_state\",\"get_audio_state\",\"set_hvac_temperature\",\"set_hvac_power\",\"set_fan_speed\",\"set_audio_volume\"]}]}",
-  "responseJsonSchema": "{\"type\":\"object\",\"properties\":{\"intent\":{\"type\":\"string\"},\"requestedTool\":{\"anyOf\":[{\"type\":\"null\"},{\"type\":\"string\",\"enum\":[\"get_vehicle_capabilities\",\"get_vehicle_state\",\"get_hvac_state\",\"get_audio_state\",\"set_hvac_temperature\",\"set_hvac_power\",\"set_fan_speed\",\"set_audio_volume\"]}]},\"target\":{\"type\":\"string\"},\"confidence\":{\"type\":\"number\"},\"language\":{\"type\":\"string\",\"enum\":[\"EN\",\"UR_SCRIPT\",\"ROMAN_UR\",\"MIXED\"]},\"ambiguityState\":{\"type\":\"string\",\"enum\":[\"UNRESOLVED\",\"RESOLVED\",\"NEEDS_CLARIFICATION\"]},\"responseMode\":{\"type\":\"string\",\"enum\":[\"CONFIRM_RESULT\",\"SILENT\",\"ASK_CLARIFICATION\"]},\"arguments\":{\"type\":\"object\"}},\"required\":[\"intent\",\"requestedTool\",\"target\",\"confidence\",\"language\"]}",
+  "requestedToolSchema": "{\"anyOf\":[{\"type\":\"null\"},{\"type\":\"string\",\"enum\":[\"get_vehicle_capabilities\",\"get_vehicle_state\",\"get_hvac_state\",\"get_audio_state\",\"set_hvac_temperature\",\"set_hvac_power\",\"set_fan_speed\",\"set_audio_volume\",\"query_vehicle_analytics\"]}]}",
+  "responseJsonSchema": "{\"type\":\"object\",\"properties\":{\"intent\":{\"type\":\"string\"},\"requestedTool\":{\"anyOf\":[{\"type\":\"null\"},{\"type\":\"string\",\"enum\":[\"get_vehicle_capabilities\",\"get_vehicle_state\",\"get_hvac_state\",\"get_audio_state\",\"set_hvac_temperature\",\"set_hvac_power\",\"set_fan_speed\",\"set_audio_volume\",\"query_vehicle_analytics\"]}]},\"target\":{\"type\":\"string\"},\"confidence\":{\"type\":\"number\"},\"language\":{\"type\":\"string\",\"enum\":[\"EN\",\"UR_SCRIPT\",\"ROMAN_UR\",\"MIXED\"]},\"ambiguityState\":{\"type\":\"string\",\"enum\":[\"UNRESOLVED\",\"RESOLVED\",\"NEEDS_CLARIFICATION\"]},\"responseMode\":{\"type\":\"string\",\"enum\":[\"CONFIRM_RESULT\",\"SILENT\",\"ASK_CLARIFICATION\"]},\"arguments\":{\"type\":\"object\"}},\"required\":[\"intent\",\"requestedTool\",\"target\",\"confidence\",\"language\"]}",
   "sampling": {
     "temperature": 0.0,
     "maxTokens": 256
@@ -24,9 +24,10 @@
     "set_hvac_temperature",
     "set_hvac_power",
     "set_fan_speed",
-    "set_audio_volume"
+    "set_audio_volume",
+    "query_vehicle_analytics"
   ],
-  "evalSetVersion": 3,
+  "evalSetVersion": 5,
   "promptFormat": {
     "note": "The rendered prompt the model is SERVED (SlmPromptRenderer). The eval harness renders with no tool-schema hint, so the training prompt must match this shape exactly. renderedTemplate is the pinned value; the notebooks substitute {utterance} into it.",
     "renderedTemplate": "[USER REQUEST]\n{utterance}\n\n[OUTPUT FORMAT]\nRespond with ONLY a JSON object with fields: intent (string), requestedTool (string), target (string), confidence (number in [0,1]), language (one of EN, UR_SCRIPT, ROMAN_UR, MIXED), ambiguityState (one of UNRESOLVED, RESOLVED, NEEDS_CLARIFICATION), responseMode (one of CONFIRM_RESULT, SILENT, ASK_CLARIFICATION), arguments (object of scalar values)."

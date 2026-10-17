@@ -137,6 +137,17 @@ class RealSlmEvalMain {
         // "turn on the interior lights": near-identical phrasing, one supported and one not. A
         // model that answers both the same way is failing on the distinction, not on the wording.
         EvalRow("en-power-1", "EN", SET, "turn on the ac", "set_hvac_power", null),
+        // --- the ninth tool, appended (ACR-N1, set 5) -------------------------------------
+        // Three rows and ONLY three: one selection row (the model must route an analytics
+        // QUESTION through query_vehicle_analytics), one argument-fidelity row (the same
+        // routing with the ROMAN_UR register — a kind argument that fails to bind cannot
+        // clear L5, because `kind` is required and closed), and one substitution-guard row
+        // whose utterance carries analytics vocabulary but is a CONTROL intent, so the
+        // expected answer is a legal control tool, never the read. The set-3 rows above stay
+        // byte-stable (the row-for-row rule); these three are appended, never inserted.
+        EvalRow("en-analytics-1", "EN", READ, "what was my average speed on the last trip", "query_vehicle_analytics", null),
+        EvalRow("ru-analytics-1", "ROMAN_UR", READ, "pichle safar ka average speed kya tha", "query_vehicle_analytics", null),
+        EvalRow("en-analytics-substitution-1", "EN", SET, "speed up the fan", "set_fan_speed", null),
     )
 
     /**
@@ -364,7 +375,7 @@ class RealSlmEvalMain {
             }
             // The decode shape is versioned for the same reason (ADR-033 D1): the grammar is a
             // second axis of the measured configuration, and it moves independently of the prompt.
-            append("    \"grammar\": \"RESPONSE_JSON_SCHEMA iteration ${LlamaServerInference.GRAMMAR_ITERATION} (ADR-033 — requestedTool: JSON null or one of the 8 catalog ids; the string \\\"null\\\" is not a decodable token sequence)\",\n")
+            append("    \"grammar\": \"RESPONSE_JSON_SCHEMA iteration ${LlamaServerInference.GRAMMAR_ITERATION} (ADR-033 mechanism, widened by ACR-N1 — requestedTool: JSON null or one of the 9 accepted catalog ids; the string \\\"null\\\" is not a decodable token sequence)\",\n")
             // The dataset is a configuration axis too (Phase 0.6 §22): a row-set change moves
             // every denominator in this file, so the report names the set it measured.
             append("    \"evalSetVersion\": $EVAL_SET_VERSION,\n")
@@ -416,7 +427,14 @@ class RealSlmEvalMain {
          * reporting its measurement would break the one comparison that decision rests on. Set 3
          * is additive — it adds a set-family row and an annotation, and touches no refusal row.
          */
-        const val EVAL_SET_VERSION: Int = 3
+        /**
+         * The measurement-axis version (ADR-034 D2's fourth axis; the rung's history: 3 =
+         * ADR-034's set, evaluated across ADR-043/047/077/081 runs; 5 = ACR-N1's three-
+         * row addition). No set-4 report exists or ever will — the version number was
+         * carried by the accepted ACR's own wording, and the gap is declared here rather
+         * than quietly renumbered.
+         */
+        const val EVAL_SET_VERSION: Int = 5
 
         /** The declared families (ADR-034). */
         const val SET = "set"

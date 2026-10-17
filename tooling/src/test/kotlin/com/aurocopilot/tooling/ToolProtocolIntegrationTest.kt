@@ -199,11 +199,11 @@ class ToolProtocolIntegrationTest {
 
     @Test
     fun `unknown tool terminates the turn at validation - nothing reaches policy or vehicle`() {
-        val intent = slm.intent("set_interior_light") // not in the frozen catalog (spec §3.1)
+        val intent = slm.intent("set_interior_light") // not in the catalog (spec §3.1)
         val rejected = validator.validate(intent) as IntentValidationResult.Rejected
         assertEquals(IntentState.REJECTED, rejected.intent.state)
         // The chain stopped at L5 by construction: no command exists, nothing was registered.
-        assertEquals(8, tools.all.size)
+        assertEquals(9, tools.all.size) // 8 frozen + the accepted ninth (ACR-N1)
     }
 
     @Test
@@ -218,7 +218,7 @@ class ToolProtocolIntegrationTest {
         val rejected = validator.validate(intent) as IntentValidationResult.Rejected
         assertEquals(IntentState.REJECTED, rejected.intent.state)
         // Nothing reached policy or the vehicle: no command was minted for the refusal.
-        assertEquals(8, tools.all.size)
+        assertEquals(9, tools.all.size) // 8 frozen + the accepted ninth (ACR-N1)
     }
 
     @Test

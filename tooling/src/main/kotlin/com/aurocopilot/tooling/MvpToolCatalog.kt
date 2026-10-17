@@ -177,7 +177,62 @@ object MvpToolCatalog {
         verification = VerificationSemantics(ToolVerificationStrategy.BOUNDED_POLLING, ToleranceClass.EXACT_MATCH),
     )
 
-    /** The frozen catalog, exactly as pinned by spec §3.1 — nothing more, nothing less. */
+    /**
+     * ACR-N1 (the accepted ninth tool): the twelve CLOSED analytics query kinds the one
+     * read-only tool's `kind` argument may carry. The twelve wire ids are NAME-IDENTICAL
+     * with `:agent-analytics`'s `AnalyticsQueryKind` members — the correspondence is pinned
+     * by a test THERE (the differential-pin pattern the §7 denyReason mapping uses), because
+     * no `:tooling`→`:agent-analytics` edge may exist (it would be a cycle). The list is
+     * closed data, like [ZONE_VALUES]: a new member must land here AND there in one record.
+     */
+    val QUERY_VEHICLE_ANALYTICS_KINDS: List<String> = listOf(
+        "VEHICLE_STATUS",
+        "CURRENT_SPEED",
+        "CURRENT_RPM",
+        "LAST_TRIP",
+        "AVERAGE_SPEED",
+        "EFFICIENCY",
+        "DRIVING_SCORE",
+        "SCORE_EXPLANATION",
+        "TRIP_COMPARISON",
+        "DISTANCE_OVER_PERIOD",
+        "TREND",
+        "VEHICLE_HEALTH",
+    )
+
+    /**
+     * ACR-N1: the accept-recorded NINTH tool — one READ-ONLY entry whose single required
+     * `kind` argument carries one of the twelve already-closed analytics query kinds. It
+     * is a GET-property-class read (an analytics roll-up over existing signals/history),
+     * never a control surface: no kind sets, turns, unlocks or clears anything (ADR-008),
+     * and the wire `denyReason` family it can land in is the generic refusal the L4 badge
+     * already renders (ADR-067). Executed through the SAME policy → authorize → observe
+     * chain as every other GET — the executor's analytics arm runs only AFTER the policy
+     * gate, never beside it.
+     */
+    val QUERY_VEHICLE_ANALYTICS: Tool = Tool(
+        schemaVersion = CURRENT_SCHEMA_VERSION,
+        name = "query_vehicle_analytics",
+        schema = ToolSchema(
+            parameters = mapOf(
+                "kind" to ParameterSpec(
+                    type = ParameterType.ENUM,
+                    required = true,
+                    // A new member is a compile-visible data change here AND in
+                    // :agent-analytics in the same record — never one side only.
+                    enumValues = QUERY_VEHICLE_ANALYTICS_KINDS,
+                    min = null,
+                    max = null,
+                ),
+            ),
+        ),
+        capability = "*",
+        safetyClassification = SafetyClassification.READ_ONLY,
+        execution = ExecutionSemantics.GET_PROPERTY,
+        verification = VerificationSemantics(ToolVerificationStrategy.NONE, ToleranceClass.EXACT_MATCH),
+    )
+
+    /** The catalog, exactly as pinned by spec §3.1 as accepted (9 tools after ACR-N1). */
     val ALL: List<Tool> = listOf(
         GET_VEHICLE_CAPABILITIES,
         GET_VEHICLE_STATE,
@@ -187,5 +242,6 @@ object MvpToolCatalog {
         SET_HVAC_POWER,
         SET_FAN_SPEED,
         SET_AUDIO_VOLUME,
+        QUERY_VEHICLE_ANALYTICS,
     )
 }

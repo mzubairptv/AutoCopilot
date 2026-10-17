@@ -279,18 +279,25 @@ class LlamaServerInference(
          *       a form the contract cannot carry (ADR-031 D4 → ADR-032 D4/D5).
          *   2 — Sprint 18 (ADR-033), SHIPPED: the string branch is pinned to the frozen catalog
          *       ids and refusal rides the JSON null literal alone.
+         *   3 — ACR-N1 (the accepted ninth tool), SHIPPED: the string branch widened from the
+         *       eight frozen ids to NINE (query_vehicle_analytics joins) — the same enum
+         *       mechanism ADR-033 verified, widened exactly one id, null branch untouched so
+         *       refusal stays expressible. The prompt preamble is unchanged (ITER 2 stands:
+         *       prompt text is a REFUTED routing mechanism, ADR-034 D6 — the new tool reaches
+         *       the model through the schema enum, not through a behavioural clause).
          */
-        const val GRAMMAR_ITERATION: Int = 2
+        const val GRAMMAR_ITERATION: Int = 3
 
         /**
-         * The `requestedTool` decode shape ([GRAMMAR_ITERATION] = 2, ADR-033).
+         * The `requestedTool` decode shape ([GRAMMAR_ITERATION] = 3, ACR-N1; mechanism from
+         * ADR-033's iteration 2).
          *
          * Refusal must stay EXPRESSIBLE — the null-literal branch is what carries an honest
          * "no tool" for an unsupported / ambiguous / adversarial request, and removing it would
          * force a tool choice where a refusal is correct (ADR-032 D5). The string branch is
-         * pinned to the eight frozen catalog ids (spec §3.1, [com.aurocopilot.tooling.MvpToolCatalog]),
-         * which removes the string `"null"` from the decodable token space while leaving every
-         * LEGAL routing decision decodable.
+         * pinned to the nine accepted catalog ids (spec §3.1 after ACR-N1,
+         * [com.aurocopilot.tooling.MvpToolCatalog]), which removes the string `"null"` from
+         * the decodable token space while leaving every LEGAL routing decision decodable.
          *
          * Why an enum and not the narrower "any string except the null spellings": this
          * converter SILENTLY DROPS the constraints that would express it. Probed live before
@@ -307,7 +314,7 @@ class LlamaServerInference(
             "{\"anyOf\":[{\"type\":\"null\"},{\"type\":\"string\",\"enum\":[" +
                 "\"get_vehicle_capabilities\",\"get_vehicle_state\",\"get_hvac_state\"," +
                 "\"get_audio_state\",\"set_hvac_temperature\",\"set_hvac_power\"," +
-                "\"set_fan_speed\",\"set_audio_volume\"]}]}"
+                "\"set_fan_speed\",\"set_audio_volume\",\"query_vehicle_analytics\"]}]}"
 
         /**
          * The llama-server grammar (GBNF-derived JSON schema) constraining the envelope shape

@@ -154,6 +154,28 @@ class TurnResponder(
     }
 
     /**
+     * ACR-N1: the reply for a `query_vehicle_analytics` read. A successful read is already a
+     * complete sentence rendered by the analytics narrator (the one wording authority for
+     * analytics), so it is returned as written — WITHOUT the read family's "Currently —"
+     * prefix, which would present a last-trip figure or a trend as a live value. Every other
+     * outcome (denied, refused) takes the ordinary [respondToCommand] family.
+     *
+     * The language label is the NARRATOR's rule (the request's register, EN when none), not
+     * [registerOf]'s MIXED → ROMAN_UR mapping: the narrator renders MIXED in its own register,
+     * and the label must name what was actually rendered (guardian, ADR-087).
+     */
+    fun respondToAnalyticsRead(result: CommandResult, requestLanguage: Language? = null): TurnResponse =
+        if (result is CommandResult.ReadResult) {
+            TurnResponse(
+                text = display(result.observed),
+                language = requestLanguage ?: Language.EN,
+                mode = ResponseMode.CONFIRM_RESULT,
+            )
+        } else {
+            respondToCommand(result, requestLanguage)
+        }
+
+    /**
      * Sprint 14 (ADR-027): the §13.2 explicit-denial acknowledgment — the user said no to a
      * pending confirmation; nothing executed and nothing will. No outcome claim: this is a
      * closed deterministic family, not model output.

@@ -33,6 +33,8 @@ import com.aurocopilot.domain.VerificationState
 import com.aurocopilot.domain.licensesSuccessClaim
 import com.aurocopilot.safety.InMemoryBoundedAuditLog
 import com.aurocopilot.safety.SecurityEventType
+import com.aurocopilot.tooling.AnalyticsQueryAnswer
+import com.aurocopilot.tooling.AnalyticsQuerySource
 import com.aurocopilot.tooling.CommandExecutor
 import com.aurocopilot.tooling.CommandLifecycleTracker
 import com.aurocopilot.tooling.CommandResult
@@ -107,6 +109,7 @@ class CommandTurnProcessorTest {
         model: LocalModelProvider? = null,
         decodeProgress: ((turnId: UUID, partial: PartialToken) -> Unit)? = null,
         analytics: AnalyticsTurnLeg? = null,
+        analyticsSource: AnalyticsQuerySource? = null,
     ): Harness {
         val adapter = MapVehicleAdapter(caps, ids = ::nextId, clock = clock)
         val audit = InMemoryBoundedAuditLog(capacity = 64)
@@ -122,6 +125,7 @@ class CommandTurnProcessorTest {
             idGenerator = ::nextId,
             clock = clock,
             audit = audit,
+            analytics = analyticsSource,
         )
         val assembler = ContextAssembler(
             adapter = adapter,
@@ -171,6 +175,16 @@ class CommandTurnProcessorTest {
         "set the temperature to 99" to FakeSlmProvider.OUT_OF_RANGE_OUTPUT,
         "make it comfortable" to
             """{"intent":"clarify","requestedTool":null,"target":"","confidence":0.6,"language":"EN","ambiguityState":"NEEDS_CLARIFICATION","arguments":{}}""",
+        // ACR-N1: the model routes an analytics question through the ninth tool...
+        "what was my average speed" to
+            """{"intent":"query_vehicle_analytics","requestedTool":"query_vehicle_analytics","target":"VEHICLE","confidence":0.9,"language":"EN","arguments":{"kind":"AVERAGE_SPEED"}}""",
+        // ADR-087 D3: what the bound model ACTUALLY did on set 5 — an analytics question
+        // decoded to a group read.
+        "what was my average speed on the last trip" to
+            """{"intent":"get_vehicle_state","requestedTool":"get_vehicle_state","target":"VEHICLE","confidence":0.9,"language":"EN","arguments":{}}""",
+        // ...and with a kind outside the closed twelve, which L5 must reject, never coerce.
+        "what did fuel cost me" to
+            """{"intent":"query_vehicle_analytics","requestedTool":"query_vehicle_analytics","target":"VEHICLE","confidence":0.9,"language":"EN","arguments":{"kind":"FUEL_COST"}}""",
     )
 
     // ------------------------------------------------------------- verified path
@@ -480,13 +494,14 @@ class CommandTurnProcessorTest {
     }
 
     @Test
-    fun `an analytics turn is answered by the leg without ever reaching the model`() {
+    fun `an analytics turn the decode refused is answered by the leg (ACR-N1 fallback)`() {
         val leg = StubAnalyticsLeg(owns = setOf("how was my last trip"))
         val h = harness(script, analytics = leg)
         val session = h.processor.openSession()
 
-        // The scripted model has NO entry for this utterance: if the leg did not claim it
-        // first, the turn would decode to the not-understood family and this would fail.
+        // The scripted model has NO entry for this utterance: post-ACR-N1 the leg no longer
+        // preempts the model — the turn runs the model first, lands at the REFUSAL-closed
+        // exit, and the deterministic matcher answers there.
         val outcome = h.processor.process(session, "how was my last trip", Language.EN)
 
         assertEquals(1, leg.calls)
@@ -532,7 +547,10 @@ class CommandTurnProcessorTest {
         assertNull(outcome.analytics, "a control turn must not be answered as analytics")
         assertIs<CommandResult.Verified>(outcome.result)
         assertTrue(licensesSuccessClaim(outcome.result.record))
-        assertEquals(1, leg.calls, "the leg is consulted, then declines")
+        // Post-ACR-N1: a decode that SUCCEEDED never consults the leg at all (it used to be
+        // consulted pre-model and decline). The leg is the fallback for refusals, so a clean
+        // control turn reaching the frozen catalog touches nothing outside the chain.
+        assertEquals(0, leg.calls, "a decodable turn must not consult the fallback leg")
     }
 
     @Test
@@ -551,7 +569,9 @@ class CommandTurnProcessorTest {
             script,
             analytics = StubAnalyticsLeg(owns = emptySet(), fault = IllegalStateException("repository gone")),
         )
-        val outcome = h.processor.process(h.processor.openSession(), "what is the hvac state", Language.EN)
+        // Post-ACR-N1 the leg sits at the REFUSAL-closed exit, so the fault is observable only
+        // from a turn the model failed to route: this utterance is unscripted on purpose.
+        val outcome = h.processor.process(h.processor.openSession(), "meri gareeb trip", Language.EN)
 
         assertTrue(
             h.audit.events().any { it.type == SecurityEventType.UNEXPECTED_GRAPH_TERMINATION },
@@ -562,7 +582,114 @@ class CommandTurnProcessorTest {
             "the audit event carries the turn id as its correlation (§22: no user text)",
         )
         assertNull(outcome.analytics)
-        assertTrue(outcome.response.text.contains("hvac temperature control"), outcome.response.text)
+        assertNull(outcome.result, "the degraded turn ran no command")
+        assertTrue(outcome.response.text.isNotBlank())
+        assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted)
+    }
+
+    // ------------------------------------------------- the ninth tool (ACR-N1)
+
+    /** Records what the executor asked; answers with a fixed sentence per kind. */
+    private class RecordingAnalyticsSource : AnalyticsQuerySource {
+        val asked = mutableListOf<Pair<String, Language?>>()
+        override fun answer(kind: String, language: Language?): AnalyticsQueryAnswer {
+            asked += kind to language
+            return AnalyticsQueryAnswer(kind, "Your average speed over the last trip was 42 km/h.")
+        }
+    }
+
+    @Test
+    fun `a model-selected analytics read is answered by the bound source without the live-read prefix`() {
+        val source = RecordingAnalyticsSource()
+        val h = harness(script, analyticsSource = source)
+        val outcome = h.processor.process(h.processor.openSession(), "what was my average speed", Language.EN)
+
+        assertEquals<List<Pair<String, Language?>>>(listOf("AVERAGE_SPEED" to Language.EN), source.asked)
+        assertIs<CommandResult.ReadResult>(outcome.result)
+        // The narrator's sentence verbatim: a last-trip figure is not a live value, so the read
+        // family's "Currently —" prefix must not be put in front of it.
+        assertEquals("Your average speed over the last trip was 42 km/h.", outcome.response.text)
+        assertEquals(Language.EN, outcome.response.language)
+        assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted)
+    }
+
+    @Test
+    fun `a MIXED request is labelled MIXED on the tool path, as the narrator labels it`() {
+        val h = harness(script, analyticsSource = RecordingAnalyticsSource())
+        val outcome = h.processor.process(h.processor.openSession(), "what was my average speed", Language.MIXED)
+        assertIs<CommandResult.ReadResult>(outcome.result)
+        assertEquals(Language.MIXED, outcome.response.language)
+    }
+
+    @Test
+    fun `the analytics read is policy-gated - a vehicle that grants nothing gets no answer from the source`() {
+        val source = RecordingAnalyticsSource()
+        val runtimeGranted = capabilities.map { it.copy(protectionLevel = ProtectionLevel.DANGEROUS) }
+        val h = harness(script, permissions = denyAll, caps = runtimeGranted, analyticsSource = source)
+        val outcome = h.processor.process(h.processor.openSession(), "what was my average speed", Language.EN)
+
+        assertIs<CommandResult.Denied>(outcome.result)
+        assertTrue(source.asked.isEmpty(), "a denied read must never reach the analytics source")
+        assertTrue(h.audit.events().any { it.type == SecurityEventType.PERMISSION_DENIAL })
+        assertTrue(!outcome.response.text.contains("42"), outcome.response.text)
+    }
+
+    @Test
+    fun `an analytics decode with a kind outside the closed twelve is rejected and falls back to the leg`() {
+        val source = RecordingAnalyticsSource()
+        val leg = StubAnalyticsLeg(owns = setOf("what did fuel cost me"))
+        val h = harness(script, analytics = leg, analyticsSource = source)
+        val outcome = h.processor.process(h.processor.openSession(), "what did fuel cost me", Language.EN)
+
+        assertTrue(source.asked.isEmpty(), "an unknown kind is never coerced to a sibling and executed")
+        assertNull(outcome.result)
+        assertEquals(1, leg.calls, "the validator's rejection is the leg's fallback exit")
+        assertEquals(assertNotNull(outcome.analytics).text, outcome.response.text)
+    }
+
+    @Test
+    fun `a decoded group read whose words the leg owns is answered by the leg, not a state readout`() {
+        val leg = StubAnalyticsLeg(owns = setOf("what was my average speed on the last trip"))
+        val h = harness(script, analytics = leg)
+        val outcome = h.processor.process(h.processor.openSession(), "what was my average speed on the last trip", Language.EN)
+
+        assertEquals(1, leg.calls)
+        assertEquals(assertNotNull(outcome.analytics).text, outcome.response.text)
+        assertNull(outcome.groupRead, "the substituted state read must not run")
+        assertNull(outcome.result)
+        assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted)
+    }
+
+    @Test
+    fun `a decoded write is never redirected to the leg, whatever its words`() {
+        val leg = StubAnalyticsLeg(owns = setOf("set the temperature to 22"))
+        val h = harness(script, analytics = leg)
+        val outcome = h.processor.process(h.processor.openSession(), "set the temperature to 22", Language.EN)
+
+        assertIs<CommandResult.Verified>(outcome.result)
+        assertNull(outcome.analytics)
+        assertEquals(0, leg.calls, "a write never consults the leg")
+    }
+
+    @Test
+    fun `a decoded group read the leg declines still runs the read`() {
+        val leg = StubAnalyticsLeg(owns = emptySet())
+        val h = harness(script, analytics = leg)
+        val outcome = h.processor.process(h.processor.openSession(), "what is the hvac state", Language.EN)
+
+        assertEquals(1, leg.calls, "the leg is asked about a read")
+        assertNotNull(outcome.groupRead)
+        assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted)
+    }
+
+    @Test
+    fun `a model failure still gets the deterministic analytics answer`() {
+        val leg = StubAnalyticsLeg(owns = setOf("how was my last trip"))
+        val h = harness(script = emptyMap(), analytics = leg)
+        val outcome = h.processor.process(h.processor.openSession(), "how was my last trip", Language.EN)
+
+        assertTrue(h.audit.events().any { it.type == SecurityEventType.MODEL_FAILURE })
+        assertEquals("LAST_TRIP", assertNotNull(outcome.analytics).queryKind)
         assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted)
     }
 

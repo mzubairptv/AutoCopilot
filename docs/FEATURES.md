@@ -23,7 +23,7 @@ Conventions used below:
 | Domain model & wire contracts | Vehicle state/command/result/event/error, Intent/ToolCall/Tool, Context, ConversationTurn, tagged-union `Value`, closed enums, schema versioning | `:domain` | `domain/VehicleState.kt`, `domain/Intent.kt`, `domain/Tool.kt`, `domain/Value.kt`, `domain/Wire.kt` | `:domain:test` |
 | Capability discovery | Deterministic capability registry; capability vs. state separation; unit/area metadata | `:domain`, `:vehicle-integration` | `domain/CapabilityRegistry.kt`, `vehicle-integration/aaos/AaosCapabilityCatalog.kt` | `:domain:test`, `:vehicle-integration:test` |
 | Policy & verification | Fail-closed policy engine (deny reasons incl. the `DenyReason` taxonomy), verification engine and records — the "no success without verification" chain | `:domain` | `domain/PolicyEngine.kt`, `domain/DenyReason.kt`, `domain/VerificationEngine.kt` | `:domain:test` |
-| Tool catalog & command lifecycle | The frozen 8-tool MVP catalog, registry, raw-utterance intent validation, command lifecycle, `CommandExecutor` (policy → authorize → execute → observe → verify) | `:tooling` | `tooling/MvpToolCatalog.kt`, `tooling/IntentValidator.kt`, `tooling/CommandExecutor.kt`, `tooling/CommandLifecycle.kt` | `:tooling:test` |
+| Tool catalog & command lifecycle | The tool catalog — the frozen 8 MVP tools plus the accepted ninth, read-only `query_vehicle_analytics` (ACR-N1, ADR-087; authorized as a `"*"` group read), registry, raw-utterance intent validation, command lifecycle, `CommandExecutor` (policy → authorize → execute → observe → verify) | `:tooling` | `tooling/MvpToolCatalog.kt`, `tooling/IntentValidator.kt`, `tooling/CommandExecutor.kt`, `tooling/CommandLifecycle.kt` | `:tooling:test` |
 | Group reads & confirmations | Capsule/group read execution; §13.2 confirmation correlation (the only approval authority) | `:tooling` | `tooling/GroupReadExecutor.kt`, `tooling/ConfirmationCorrelation.kt` | `:tooling:test` |
 | Mock vehicle rung | Pure-Kotlin `VehicleAdapter` used by every deterministic rung and demo | `:vehicle-integration` | `vehicle-integration/MockVehicleAdapter.kt` | `:vehicle-integration:test` |
 | Drive simulator (no OBD-II, no VHAL injection) | Deterministic SIMULATED vehicle: a 10-minute scripted loop (park, hard pull-away, cruise, hard stop, idle at a light, second leg, park) with internally consistent speed/RPM/fuel/odometer/gear/ignition/coolant/ambient, 1 Hz continuous samples, DRIVE-not-PARK restricts like AAOS IDLING; climate/audio writes verified against simulated state via the mock. Selected per DEBUG build (`-Paaos.vehicleSource=SIMULATED`, default PLATFORM, unknown values fail the build; RELEASE is always PLATFORM); the graph refuses a simulator bound without the SIMULATED declaration, and a SIMULATED graph keeps its own trip-history file (`*.simulated.json`) so demo trips never load as real history; the binding DECLARES `VehicleDataOrigin.SIMULATED`, which drives the shell's always-on SIMULATED DATA chip and a suffix on every grounded analytics answer. Undeclared graphs label nothing (scored demo unchanged) | `:vehicle-integration`, `:domain-analytics`, `:agent-analytics`, `:app`, `:aaos-shell` | `vehicle-integration/ScriptedDriveVehicleAdapter.kt` | `:vehicle-integration:test` (`ScriptedDriveVehicleAdapterTest`), `:vehicle-integration-analytics:test` (`SimulatedDriveAnalyticsTest` — one trip per loop through the real provider/repository/engine, reproducible), `:app:test` (`SimulatedVehicleWiringTest`) |
@@ -49,9 +49,10 @@ Conventions used below:
 ## Analytics (post-Sprint-27 rung)
 
 Analytics is a feature area of its own, deliberately split across four modules so no layer reaches
-outside its boundary. It is delivered as a deterministic **turn leg** and a dashboard — **not** as
-new tool-catalog entries; the MVP catalog stays frozen at eight tools (ADR-070 ACR-A: "a ninth tool
-name is a guardian blocker"; ACR-E: telemetry is additive context, "never tools").
+outside its boundary. It is delivered as a deterministic **turn leg**, a dashboard, and — since
+ACR-N1 (ADR-086/087) — ONE read-only catalog tool, `query_vehicle_analytics`, whose `kind` argument
+is the twelve closed query kinds. Every answer, whichever path reaches it, is rendered by the same
+narrator. Telemetry itself stays additive context, never tools (ADR-070 ACR-E).
 
 | Piece | What it does | Module | Entry point |
 |---|---|---|---|
@@ -62,9 +63,12 @@ name is a guardian blocker"; ACR-E: telemetry is additive context, "never tools"
 | Dashboard | Compose cards + UI state over the analytics ports (overview, telemetry, trips, charts, score insights, data health), EN/UR resources, driving-mode aware | `:ui-analytics` | `ui-analytics/AnalyticsDashboard.kt`, `AnalyticsUiState.kt` |
 | Wiring | `AuroCopilotGraph` constructs the queries + narrator, resolves the unit preference, passes the leg into the turn processor, and the shell renders the dashboard | `:app`, `:aaos-shell` | `app/AuroCopilotGraph.kt`, `aaos-shell/AuroCopilotScreen.kt` |
 
-**Wiring status (stated, not implied):** the narrator is bound through the turn spine; the
-wire-shaped `Map<String, Value>` query methods are the surface a future ACR-gated tool registration
-would call, and nothing registers them today. Every number in an analytics reply comes from recorded
+**Wiring status (stated, not implied):** the narrator is bound through the turn spine and behind
+the ninth tool (`AnalyticsQueryToolSource`, bound in `:app`). Routing, as measured on the bound
+model (ADR-087): the model decodes analytics questions to `get_vehicle_state`, so the closed matcher
+answers a decoded group READ whose words it owns, and answers again at the refusal / model-failure
+exits; a model-selected `query_vehicle_analytics` runs the executor path. Writes are never
+redirected. Every number in an analytics reply comes from recorded
 telemetry or the deterministic engine — the SLM never computes one. Device-measured behaviours of
 the analytics pass (powertrain property types, change-driven subscriptions, clock ticks that end
 stationary trips, scrollable dashboard) are recorded in the code comments at their binding sites.
@@ -76,7 +80,7 @@ stationary trips, scrollable dashboard) are recorded in the code comments at the
 | Decide where new code belongs / whether an import is allowed | `.claude/skills/aaos-architecture/SKILL.md`, then the freeze doc |
 | Add or change a wire type | `docs/architecture/INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` + `.claude/skills/aaos-contract-spec/SKILL.md` |
 | Add a vehicle property / capability | `vehicle-integration/aaos/AaosCapabilityCatalog.kt` + `MetricBindings` in `:vehicle-integration-analytics` (analytics-facing) + the boundary checklist in the port skills |
-| Add an analytics question | `AnalyticsQueryKind` + `AnalyticsIntentMatcher` (closed tables) and the narrator branch + tests — never a new tool |
+| Add an analytics question | `AnalyticsQueryKind` + `AnalyticsIntentMatcher` (closed tables) + the narrator branch + `MvpToolCatalog.QUERY_VEHICLE_ANALYTICS_KINDS` (pinned equal by `AnalyticsQueryToolSourceTest`) — a new KIND, never a new tool |
 | Change reply wording | `agent/respond/TurnResponder.kt` or `agent-analytics/AnalyticsRegisterTexts.kt` (per register); keep chrome in resources |
 | Touch memory persistence | `:memory` durability path + `MemoryPersistence` consent controls |
 | Add a UI surface | `:ui-analytics` / `:aaos-shell`; check the layout floors and string-resource guards first |

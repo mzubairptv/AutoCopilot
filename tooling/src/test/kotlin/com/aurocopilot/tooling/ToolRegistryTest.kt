@@ -18,8 +18,8 @@ import kotlin.test.assertTrue
 class ToolRegistryTest {
 
     @Test
-    fun `catalog holds exactly the eight frozen MVP tools`() {
-        assertEquals(8, MvpToolCatalog.ALL.size)
+    fun `catalog holds exactly the nine accepted tools (spec 3-1 after ACR-N1)`() {
+        assertEquals(9, MvpToolCatalog.ALL.size)
         assertEquals(
             setOf(
                 "get_vehicle_capabilities",
@@ -30,6 +30,7 @@ class ToolRegistryTest {
                 "set_hvac_power",
                 "set_fan_speed",
                 "set_audio_volume",
+                "query_vehicle_analytics",
             ),
             MvpToolCatalog.ALL.map { it.name }.toSet(),
         )
@@ -98,9 +99,9 @@ class ToolRegistryTest {
     }
 
     @Test
-    fun `registry defaults to the frozen catalog and resolves by exact name`() {
+    fun `registry defaults to the accepted catalog and resolves by exact name`() {
         val registry = ToolRegistry()
-        assertEquals(8, registry.all.size)
+        assertEquals(9, registry.all.size)
         assertEquals(
             MvpToolCatalog.SET_HVAC_TEMPERATURE,
             registry.lookup("set_hvac_temperature"),

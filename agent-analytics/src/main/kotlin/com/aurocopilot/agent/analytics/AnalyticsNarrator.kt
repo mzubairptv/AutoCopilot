@@ -56,9 +56,27 @@ class AnalyticsNarrator(
         // An explicit register wins (voice LangID / validated decode); otherwise the
         // utterance's own script decides. Never coerced from Urdu into English.
         val register = language ?: matcher.detectRegister(utterance)
-        val answer = narrate(kind, register, utterance).copy(language = register)
-        if (!simulatedData || !answer.grounded) return answer
-        return answer.copy(text = answer.text + texts.forRegister(register).simulatedSuffix)
+        return decorate(narrate(kind, register, utterance), register)
+    }
+
+    /**
+     * ACR-N1 (the ninth tool): kind-ADDRESSED narration. The tool path arrives with the kind
+     * already selected — by the model through `query_vehicle_analytics`, validated closed at
+     * L5 — not with an utterance to match, so the two window kinds take their deterministic
+     * defaults (no invented window to parse from nothing). The register rules are the rule
+     * leg's: an explicit register wins; none supplied renders in EN, because nothing was
+     * detected to coerce. Same narration machinery, same one rule about numbers.
+     */
+    fun answerKind(kind: AnalyticsQueryKind, language: Language?): AnalyticsTurnAnswer {
+        val register = language ?: Language.EN
+        return decorate(narrate(kind, register, ""), register)
+    }
+
+    /** The register/simulator dressing both narration entries share (extracted, not copied). */
+    private fun decorate(answer: AnalyticsTurnAnswer, register: Language): AnalyticsTurnAnswer {
+        val dressed = answer.copy(language = register)
+        if (!simulatedData || !dressed.grounded) return dressed
+        return dressed.copy(text = dressed.text + texts.forRegister(register).simulatedSuffix)
     }
 
     private fun narrate(

@@ -17,6 +17,7 @@ import com.aurocopilot.domain.Value
 import com.aurocopilot.safety.SecurityAuditLog
 import com.aurocopilot.safety.SecurityEvent
 import com.aurocopilot.safety.SecurityEventType
+import com.aurocopilot.domain.ExecutionSemantics
 import com.aurocopilot.tooling.CommandExecutor
 import com.aurocopilot.tooling.CommandResult
 import com.aurocopilot.tooling.ConfirmationCorrelationRegistry
@@ -25,6 +26,7 @@ import com.aurocopilot.tooling.GroupEntry
 import com.aurocopilot.tooling.GroupReadExecutor
 import com.aurocopilot.tooling.GroupReadResult
 import com.aurocopilot.tooling.IntentValidationResult
+import com.aurocopilot.tooling.MvpToolCatalog
 import com.aurocopilot.tooling.ToolRegistry
 import java.time.Instant
 import java.util.UUID
@@ -318,6 +320,53 @@ class CommandTurnProcessor(
         }
     }
 
+    /**
+     * ACR-N1 migration: the analytics leg's answer as a turn outcome, at the two exits where
+     * the chain produced no command — a validator rejection (the REFUSAL-closed decode) and a
+     * model failure. Null when the leg is unbound, declines the utterance, or faults (the
+     * fault is audited inside [analyticsAnswerFor], never swallowed). Analytics takes the
+     * rejection exits before the knowledge leg, matching the leg's historical precedence.
+     */
+    private fun analyticsOutcomeFor(
+        normalized: String,
+        language: Language?,
+        turnId: UUID,
+    ): CommandTurnOutcome? {
+        // Like knowledgeOutcomeFor: both call sites complete the turn BEFORE the leg is
+        // consulted, so this builder only shapes the outcome — it must never re-complete
+        // a turn the caller already closed (ConversationManager refuses a second close).
+        return analyticsAnswerFor(normalized, language, turnId)?.let { analyticsOutcome(it, turnId) }
+    }
+
+    private fun analyticsOutcome(answer: AnalyticsTurnAnswer, turnId: UUID): CommandTurnOutcome =
+        CommandTurnOutcome(
+            turnId = turnId,
+            response = TurnResponse(
+                text = answer.text,
+                language = answer.language,
+                mode = ResponseMode.CONFIRM_RESULT,
+            ),
+            result = null,
+            analytics = answer,
+        )
+
+    /**
+     * ACR-N1: the ninth tool's read route — through the executor, whose policy gate decides
+     * first, and whose analytics arm (bound source or the fail-closed refusal) answers after.
+     * The answer text is the narrator's own sentence; the responder returns it without the
+     * live-read prefix, and denials/refusals take the ordinary command families.
+     */
+    private fun analyticsReadRoute(
+        toolCall: com.aurocopilot.domain.ToolCall,
+        language: Language?,
+        turnId: UUID,
+    ): CommandTurnOutcome {
+        val result = executor.execute(toolCall, CommandAction.GET, null, language)
+        val response = responder.respondToAnalyticsRead(result, language)
+        conversationManager.completeTurn(turnId)
+        return CommandTurnOutcome(turnId = turnId, response = response, result = result)
+    }
+
     /** The shared turn spine (assemble → model → decode/validate → route), try/caught. */
     private fun runTurn(
         sessionId: UUID,
@@ -326,22 +375,15 @@ class CommandTurnProcessor(
         language: Language?,
     ): CommandTurnOutcome {
         return try {
-            // The analytics leg runs BEFORE context assembly and the model: it is a
-            // deterministic read-only answer, and a turn it owns never becomes a model
-            // request at all.
-            analyticsAnswerFor(normalized, language, turn.turnId)?.let { answer ->
-                conversationManager.completeTurn(turn.turnId)
-                return CommandTurnOutcome(
-                    turnId = turn.turnId,
-                    response = TurnResponse(
-                        text = answer.text,
-                        language = answer.language,
-                        mode = ResponseMode.CONFIRM_RESULT,
-                    ),
-                    result = null,
-                    analytics = answer,
-                )
-            }
+            // ACR-N1 migration: the analytics leg NO LONGER preempts the model. It used to
+            // answer before context assembly — but that ordering (a) kept a parallel
+            // success-wording authority authoritative while the frozen chain also existed, and
+            // (b) made the ninth tool's selection permanently unscoreable, because a turn the
+            // leg owns never reaches the model. Now the tool path gets the turn first: analytics
+            // questions can be SELECTED by the model through the closed ninth tool, and the
+            // deterministic matcher answers only at the two exits where the chain produced no
+            // command (a validator rejection / a model failure) — the same exits the knowledge
+            // leg uses, and analytics takes them first.
             val pack = assembler.assemble(sessionId, turn.turnId, normalized)
             val intent = if (decodeProgress != null) {
                 // Streaming leg (rung 26, ADR-042 D4): block on the streamed turn, mirror
@@ -416,6 +458,10 @@ class CommandTurnProcessor(
                 )
             )
             conversationManager.completeTurn(turn.turnId)
+            // ACR-N1 migration: a model FAILURE is the other no-command exit the matcher covers
+            // (it answered these turns before, when it ran pre-model) — an analytics question
+            // must not lose its deterministic answer because the model could not be reached.
+            analyticsOutcomeFor(normalized, language, turn.turnId)?.let { return it }
             // Plan Phase 4: a question the model could not handle may still be answerable from
             // the local corpus; the audit event above is recorded either way.
             knowledgeOutcomeFor(normalized, language, turn.turnId, allowAbstain = true)
@@ -503,6 +549,12 @@ class CommandTurnProcessor(
             // Plan Phase 4: an ambiguous COMMAND keeps its clarification; an unsupported or
             // not-understood turn that is phrased as a question may be a knowledge question.
             if (validation.intent.state != IntentState.AMBIGUOUS) {
+                // ACR-N1 migration: a decode the validator refused is exactly the REFUSAL-closed
+                // exit the matcher became the fallback for — an analytics question the model
+                // declined to route still gets its deterministic answer here. Analytics takes
+                // the refusal exits before the knowledge leg, matching the leg's historical
+                // precedence (it used to run before the model itself).
+                analyticsOutcomeFor(normalized, language, turnId)?.let { return it }
                 val allowAbstain = validation.intent.state != IntentState.REJECTED
                 knowledgeOutcomeFor(normalized, language, turnId, allowAbstain)?.let { return it }
             }
@@ -516,8 +568,27 @@ class CommandTurnProcessor(
         val tool = requireNotNull(toolRegistry.lookup(accepted.toolCall.toolName)) {
             "CommandTurnProcessor: validated ToolCall names a tool missing from the registry — structural defect"
         }
-        val isRead = tool.schema.parameters.values.none { it.required }
+        val isRead = tool.schema.parameters.values.none { it.required } ||
+            tool.execution == ExecutionSemantics.GET_PROPERTY
         if (isRead) {
+            // ACR-N1: the ninth tool is a GET-property-class read WITH a required argument —
+            // the read family with its `kind` bound. It needs the executor (its policy gate),
+            // not a group-read binding, which is why the branch is keyed on the accepted entry
+            // rather than folded into readRoute's group-read shape.
+            if (accepted.toolCall.toolName == MvpToolCatalog.QUERY_VEHICLE_ANALYTICS.name) {
+                return analyticsReadRoute(accepted.toolCall, language, turnId)
+            }
+            // ADR-087 D3 (a measured deviation from ACR-N1's migration text, recorded there): the
+            // bound model routes analytics QUESTIONS to a group read — set 5 measured both
+            // analytics rows decoding to get_vehicle_state — and a decode that succeeds never
+            // reaches the refusal exits where the matcher answers. So a decoded group READ whose
+            // utterance the closed matcher owns is answered by the matcher instead: a last-trip
+            // average is not a current-state readout. Reads only — a decoded WRITE is never
+            // redirected, and the matcher's own control guard declines control utterances.
+            analyticsAnswerFor(normalized, language, turnId)?.let { answer ->
+                conversationManager.completeTurn(turnId)
+                return analyticsOutcome(answer, turnId)
+            }
             return readRoute(accepted.toolCall, tool.capability, language, turnId)
         }
         val action = CommandAction.SET
