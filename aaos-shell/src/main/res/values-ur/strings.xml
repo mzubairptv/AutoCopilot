@@ -86,6 +86,7 @@
     <string name="shell_nav_activity">سرگرمی</string>
     <string name="shell_nav_drivers">ڈرائیور</string>
     <string name="shell_profiles_unavailable">اس سیشن میں ڈرائیور پروفائل اور سرگرمی دستیاب نہیں۔</string>
+    <string name="shell_activity_custody_unavailable">سرگرمی کا ریکارڈ بند ہے: اس گاڑی کا محفوظ کلید اسٹوریج دستیاب نہیں، اور یہ ریکارڈ کبھی بغیر خفیہ کاری کے نہیں رکھا جاتا۔</string>
     <string name="shell_nav_system">سسٹم</string>
     <string name="shell_status_title">سسٹم کی حالت</string>
     <string name="shell_status_vehicle_platform">گاڑی کا ڈیٹا: گاڑی سے</string>

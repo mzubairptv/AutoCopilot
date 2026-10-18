@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 
 private val cardShape = RoundedCornerShape(AuroShape.CardRadius)
 
+/** The shared card frame every dashboard feature uses: full width, low-emphasis surface, standard padding. */
 @Composable
 internal fun FeatureCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(
@@ -61,6 +62,7 @@ internal fun FeatureCard(modifier: Modifier = Modifier, content: @Composable () 
     }
 }
 
+/** One line of card text: [strong] for a title, [muted] for secondary detail; plain body text otherwise. */
 @Composable
 internal fun Line(text: String, modifier: Modifier = Modifier, strong: Boolean = false, muted: Boolean = false) {
     Text(
@@ -134,6 +136,7 @@ internal fun SensorDetail(
 
 // ---------------------------------------------------------------------- health report
 
+/** The one-glance health summary: vehicle-raised warnings, stored codes, data freshness and service due — each stated, never inferred. */
 @Composable
 internal fun HealthReportCard(report: HealthReport) {
     FeatureCard(Modifier.testTag(HEALTH_REPORT_TEST_TAG)) {
@@ -164,6 +167,7 @@ internal fun HealthReportCard(report: HealthReport) {
 
 // ---------------------------------------------------------------------- trip computer
 
+/** Totals across recorded trips; a total only appears when at least one trip carried that figure, and says how many did. */
 @Composable
 internal fun TripTotalsCard(totals: TripTotals) {
     FeatureCard(Modifier.testTag(TRIP_TOTALS_TEST_TAG)) {
@@ -328,6 +332,7 @@ private fun AddMaintenanceForm(onAdd: suspend (MaintenanceInput.Valid) -> Boolea
     }
 }
 
+/** The string that explains each maintenance-form refusal to the driver. */
 internal fun inputErrorRes(error: MaintenanceInputError): Int = when (error) {
     MaintenanceInputError.NAME_MISSING -> R.string.analytics_service_error_name
     MaintenanceInputError.NAME_TOO_LONG -> R.string.analytics_service_error_name_long

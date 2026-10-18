@@ -8,6 +8,7 @@ import com.aurocopilot.domain.analytics.DriverRoster
 import com.aurocopilot.domain.analytics.ProfileLanguage
 import com.aurocopilot.domain.analytics.RetentionPeriod
 import com.aurocopilot.domain.analytics.RetentionPolicy
+import com.aurocopilot.domain.analytics.StoreCipher
 import com.aurocopilot.domain.analytics.StoreProblem
 import java.nio.file.Files
 import java.nio.file.Path
@@ -15,6 +16,7 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -115,6 +117,53 @@ class JsonProfileStoresTest {
         val loaded = JsonActivityLogStore(file).load()
         assertEquals(listOf(newer), loaded.entries)
         assertEquals(StoreProblem.ENTRIES_SKIPPED, loaded.kind)
+    }
+
+    /** Stand-in for the real AES-GCM provider: framed, keyed, and refuses anything it did not seal. */
+    private class ToyCipher(private val key: Byte) : StoreCipher {
+        override fun seal(plaintext: ByteArray): ByteArray = MAGIC + plaintext.map { (it.toInt() xor key.toInt()).toByte() }
+        override fun open(sealed: ByteArray): ByteArray {
+            check(sealed.size >= MAGIC.size && sealed.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) { "not sealed" }
+            val body = sealed.copyOfRange(MAGIC.size, sealed.size).map { (it.toInt() xor key.toInt()).toByte() }.toByteArray()
+            check(body.firstOrNull() == '{'.code.toByte()) { "wrong key" }
+            return body
+        }
+        companion object { val MAGIC = byteArrayOf(0x53, 0x45) }
+    }
+
+    private val entry = ActivityEntry(uuid(20), t0, sam.id, ActivityKind.VOICE_REQUEST, ActivityOutcome.VERIFIED, "set_fan_speed")
+
+    @Test
+    fun `ADR-092 - a sealed activity log round-trips and nothing on disk is readable as JSON`() {
+        val file = dir.resolve("activity.json")
+        val store = JsonActivityLogStore(file, ToyCipher(0x5A))
+        store.save(listOf(entry))
+        assertEquals(listOf(entry), store.load().entries)
+
+        val onDisk = String(Files.readAllBytes(file), Charsets.ISO_8859_1)
+        listOf("formatVersion", "VOICE_REQUEST", "set_fan_speed", sam.id.toString()).forEach {
+            assertFalse(onDisk.contains(it), "'$it' is sealed, never on disk in the clear")
+        }
+        assertFalse(Files.exists(dir.resolve("activity.json.tmp")), "no plaintext temp file is left behind")
+    }
+
+    @Test
+    fun `ADR-092 - a plaintext or foreign-key file is unreadable, untouched, and kept aside before the next save`() {
+        val file = dir.resolve("activity.json")
+        JsonActivityLogStore(file).save(listOf(entry)) // a plaintext file the sealed store did not write
+        val plaintext = Files.readAllBytes(file)
+
+        val sealed = JsonActivityLogStore(file, ToyCipher(0x5A))
+        val loaded = sealed.load()
+        assertTrue(loaded.entries.isEmpty(), "plaintext is never read as if it were sealed")
+        assertEquals(StoreProblem.UNREADABLE, loaded.kind)
+        assertTrue(plaintext.contentEquals(Files.readAllBytes(file)), "a failed open writes nothing")
+
+        sealed.save(emptyList())
+        assertTrue(plaintext.contentEquals(Files.readAllBytes(sealed.backupFile)), "the unreadable original survives")
+
+        val otherKey = JsonActivityLogStore(file, ToyCipher(0x11)).load()
+        assertEquals(StoreProblem.UNREADABLE, otherKey.kind, "another key's file is unreadable, not empty")
     }
 
     @Test

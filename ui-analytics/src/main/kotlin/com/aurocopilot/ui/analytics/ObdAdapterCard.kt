@@ -45,6 +45,7 @@ sealed interface ObdAdapterState {
 }
 
 const val OBD_CARD_TEST_TAG: String = "obd-card"
+/** Stable test tag for the "use this adapter" action of one paired adapter. */
 fun obdUseTestTag(adapter: PairedAdapter): String = "obd-use-${adapter.address}"
 
 /**

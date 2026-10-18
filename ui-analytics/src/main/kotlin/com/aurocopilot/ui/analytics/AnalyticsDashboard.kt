@@ -145,6 +145,7 @@ private fun MetricsSection(
     }
 }
 
+/** Charts for every chartable metric the vehicle published; states that there is nothing to chart rather than drawing empty axes. */
 @Composable
 internal fun ChartsSection(
     descriptors: List<MetricDescriptor>,

@@ -101,6 +101,7 @@ fun activityOutcomeIsFailure(outcome: ActivityOutcome?): Boolean =
 fun activityFor(entries: List<ActivityEntry>, profileId: UUID?): List<ActivityEntry> =
     if (profileId == null) entries else entries.filter { it.profileId == profileId }
 
+/** The string that explains each roster refusal (blank, too long, duplicate name, full, unknown profile). */
 fun rosterRefusalRes(reason: RosterRefusal): Int = when (reason) {
     RosterRefusal.NAME_BLANK -> R.string.analytics_drivers_refused_blank
     RosterRefusal.NAME_TOO_LONG -> R.string.analytics_drivers_refused_long
@@ -109,6 +110,7 @@ fun rosterRefusalRes(reason: RosterRefusal): Int = when (reason) {
     RosterRefusal.UNKNOWN_PROFILE -> R.string.analytics_drivers_refused_unknown
 }
 
+/** The display name of a driver's language, in the current chrome language. */
 fun languageRes(language: ProfileLanguage): Int = when (language) {
     ProfileLanguage.EN -> R.string.analytics_drivers_language_en
     ProfileLanguage.UR -> R.string.analytics_drivers_language_ur
@@ -120,7 +122,9 @@ const val DRIVERS_SURFACE_TEST_TAG: String = "drivers-surface"
 const val DRIVERS_FORM_TEST_TAG: String = "drivers-form"
 const val ACTIVITY_SURFACE_TEST_TAG: String = "activity-surface"
 const val DATA_PRIVACY_TEST_TAG: String = "data-privacy"
+/** Stable test tag for one driver row (ids, not names, so tests survive renames). */
 fun driverRowTestTag(id: UUID): String = "driver-$id"
+/** Stable test tag for one activity row. */
 fun activityRowTestTag(id: UUID): String = "activity-$id"
 private const val ACTIVITY_ROWS = 50
 

@@ -27,6 +27,7 @@ data class TripTrend(val metric: TripTrendMetric, val values: List<Double?>) {
     val withValue: Int get() = values.count { it != null }
 }
 
+/** The last [maxTrips] completed trips' values for [metric], oldest first; a trip without that figure is a null gap, never a zero. */
 fun tripTrend(trips: List<TripSummary>, metric: TripTrendMetric, maxTrips: Int = MAX_TREND_TRIPS): TripTrend {
     val recent = trips.filter { !it.isInProgress }.sortedBy { it.startTime }.takeLast(maxTrips)
     return TripTrend(metric, recent.map { it.valueFor(metric) })
@@ -48,6 +49,7 @@ fun offeredTrendMetrics(trips: List<TripSummary>): List<TripTrendMetric> = TripT
     metric == TripTrendMetric.SCORE || metric == TripTrendMetric.DISTANCE || tripTrend(trips, metric).withValue > 0
 }
 
+/** The label shown for each trip-trend metric. */
 fun trendMetricLabelRes(metric: TripTrendMetric): Int = when (metric) {
     TripTrendMetric.SCORE -> R.string.analytics_trend_score
     TripTrendMetric.DISTANCE -> R.string.analytics_trend_distance

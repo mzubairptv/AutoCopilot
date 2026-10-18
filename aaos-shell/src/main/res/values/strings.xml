@@ -118,6 +118,8 @@
     <string name="shell_nav_drivers">Drivers</string>
     <!-- ADR-089: the graph holds no profile stores in this session (a degraded bind). -->
     <string name="shell_profiles_unavailable">Driver profiles and activity are not available in this session.</string>
+    <!-- ADR-092: the activity log is sealed at rest; without secure key storage it is not kept at all. -->
+    <string name="shell_activity_custody_unavailable">The activity log is off: this car\'s secure key storage is not available, and the log is never kept unencrypted.</string>
     <string name="shell_nav_system">System</string>
     <string name="shell_status_title">System status</string>
     <string name="shell_status_vehicle_platform">Vehicle data: from the car</string>

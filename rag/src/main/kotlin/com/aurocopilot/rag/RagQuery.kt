@@ -60,6 +60,10 @@ enum class RagStatus {
     LOW_RELEVANCE,
 }
 
+/**
+ * How a result was retrieved: HYBRID (lexical + dense), or LEXICAL_FALLBACK when the vector index is
+ * absent, no embedding provider is bound, or the provider failed at query time (stated, never silent).
+ */
 enum class RagRetrievalMode { HYBRID, LEXICAL_FALLBACK }
 
 /**

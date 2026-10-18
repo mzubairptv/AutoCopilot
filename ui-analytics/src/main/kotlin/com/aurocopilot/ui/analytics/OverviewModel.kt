@@ -44,6 +44,10 @@ enum class WarningHeadline {
     NOTHING_REPORTED,
 }
 
+/**
+ * Home's warnings headline, scoped to what the vehicle reports: no warning signals at all says so;
+ * otherwise any active warning wins, then any unknown, else nothing reported.
+ */
 fun warningHeadline(lines: List<WarningLine>): WarningHeadline = when {
     lines.isEmpty() -> WarningHeadline.NO_WARNING_SIGNALS
     lines.any { it.state == WarningState.ACTIVE } -> WarningHeadline.REPORTED

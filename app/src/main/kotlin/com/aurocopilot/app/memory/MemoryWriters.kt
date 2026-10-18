@@ -60,6 +60,7 @@ class VehicleMemoryWriter(
     }
 }
 
+/** Writes the driver's explicit preferences (today: the response register) to the §20-gated preference store. */
 class PreferenceMemoryWriter(
     private val store: PreferenceMemoryStore,
     private val clock: () -> Instant,

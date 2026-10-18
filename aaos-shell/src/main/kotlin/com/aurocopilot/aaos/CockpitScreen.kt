@@ -60,6 +60,8 @@ internal data class ProfileBooks(
     val retention: com.aurocopilot.domain.analytics.RetentionBook?,
     val sweeper: com.aurocopilot.domain.analytics.RetentionSweeper?,
     val eraseTrips: (() -> Int)?,
+    /** ADR-092: no activity log because its key has no secure custody — stated, never plaintext. */
+    val activityCustodyUnavailable: Boolean = false,
 )
 
 /** Whether the vehicle side is bound — the System surface's first line. */
@@ -123,6 +125,7 @@ internal fun effectiveDestination(
 internal fun railOffered(drivingMode: UxMode, needsAttention: Boolean): Boolean =
     drivingSurfaceLockFor(drivingMode).navigation && !needsAttention
 
+/** The rail label for each destination (bilingual resources via [LabelSpec]). */
 internal fun destinationLabel(destination: ShellDestination): LabelSpec = when (destination) {
     ShellDestination.COPILOT -> LabelSpec(R.string.shell_nav_copilot)
     ShellDestination.HOME -> LabelSpec(R.string.shell_nav_home)
@@ -250,7 +253,8 @@ internal fun CockpitScreen(
                     if (activity != null) {
                         com.aurocopilot.ui.analytics.ActivitySurface(activity, profiles.roster, drivingMode, Modifier.fillMaxSize().padding(24.dp))
                     } else {
-                        Text(labelText(LabelSpec(R.string.shell_profiles_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
+                        val reason = if (profiles?.activityCustodyUnavailable == true) R.string.shell_activity_custody_unavailable else R.string.shell_profiles_unavailable
+                        Text(labelText(LabelSpec(reason)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
                     }
                 }
                 ShellDestination.DRIVERS -> Column(Modifier.fillMaxSize()) {

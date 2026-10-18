@@ -1205,6 +1205,7 @@ internal fun drivingModeStateDescription(mode: UxMode): LabelSpec = when (mode) 
     UxMode.UNKNOWN -> LabelSpec(R.string.shell_a11y_driving_mode_unknown)
 }
 
+/** The verification badge's words for a command outcome. Only MATCHED reads as plain success; CLOSE_MATCH carries its caveat (spec §8). */
 internal fun verificationBadgeLabel(outcome: UiCommandOutcome?): LabelSpec = when (outcome) {
     null -> LabelSpec(R.string.shell_verify_none)
     is UiCommandOutcome.VerifiedOutcome -> when (outcome.state) {

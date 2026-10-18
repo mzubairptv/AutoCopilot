@@ -2,6 +2,7 @@ package com.aurocopilot.aaos.ui.theme
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.core.content.edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocal
 import androidx.compose.runtime.CompositionLocalProvider
@@ -86,7 +87,7 @@ internal class SharedPreferencesChromeLanguageStore(context: Context) : ChromeLa
             ?: ChromeLanguage.DEFAULT
 
     override fun write(language: ChromeLanguage) {
-        preferences.edit().putString(KEY_CHROME_LANGUAGE, language.name).apply()
+        preferences.edit { putString(KEY_CHROME_LANGUAGE, language.name) }
     }
 
     private companion object {
@@ -125,6 +126,7 @@ internal class InMemoryChromeLanguageStore(
  */
 internal enum class TurnDirection { LTR, RTL, AUTO }
 
+/** The reading direction of a turn's text, from the language it is written in — not from the chrome language. */
 internal fun textDirectionFor(language: Language): TurnDirection = when (language) {
     Language.UR_SCRIPT -> TurnDirection.RTL
     Language.EN -> TurnDirection.LTR

@@ -13,6 +13,10 @@ import com.aurocopilot.domain.analytics.MetricValue
 import com.aurocopilot.domain.analytics.ScoreComponentIds
 import com.aurocopilot.domain.analytics.TripSummary
 import com.aurocopilot.domain.analytics.UnavailableReasons
+import com.aurocopilot.tooling.AnalyticsSensorGate
+import com.aurocopilot.tooling.AnalyticsSensorRequirements
+import com.aurocopilot.tooling.AnalyticsSensors
+import com.aurocopilot.tooling.SensorAccess
 import java.time.Duration
 import java.time.Instant
 import kotlin.math.abs
@@ -49,6 +53,12 @@ class AnalyticsNarrator(
      * the register's [RegisterTexts.simulatedSuffix]; false (the default) changes nothing.
      */
     private val simulatedData: Boolean = false,
+    /**
+     * ADR-092: the policy engine's answer for each sensor an answer reads — asked on BOTH paths (the
+     * rule leg and the ninth tool), so neither can speak from a signal the driver has not permitted.
+     * The composition root binds the executor's gate; [AnalyticsSensorGate.UNGATED] is for unit tests.
+     */
+    private val sensorGate: AnalyticsSensorGate = AnalyticsSensorGate.UNGATED,
 ) : AnalyticsTurnLeg {
 
     override fun answer(utterance: String, language: Language?): AnalyticsTurnAnswer? {
@@ -88,6 +98,12 @@ class AnalyticsNarrator(
         // every branch as a parameter. Nothing is stored on the instance, so concurrent
         // narrations cannot observe each other's register and no cleanup is needed on throw.
         val text = texts.forRegister(register)
+        // ADR-092: a fixed-sensor answer is refused, stated, when the policy denies ANY sensor it
+        // reads (never answered "from the rest"); a roll-up filters per signal inside its branch.
+        val sensors = sensorsFor(kind, utterance)
+        if (sensors is AnalyticsSensors.AllOf && sensors.ids.sorted().any { sensorGate.access(it) == SensorAccess.DENIED }) {
+            return unavailable(text.notPermitted, UnavailableReasons.SENSOR_NOT_PERMITTED, kind.name)
+        }
         return when (kind) {
             AnalyticsQueryKind.VEHICLE_STATUS -> vehicleStatus(text)
             AnalyticsQueryKind.CURRENT_SPEED -> singleLiveMetric(MetricIds.VEHICLE_SPEED, kind, text)
@@ -111,7 +127,13 @@ class AnalyticsNarrator(
         // All discovered statuses are read ONCE; the unfiltered list is what supplies the
         // refusal reason (a metric may be present but erroring), while only the readable
         // ones become facts and prose.
-        val allStatuses = queries.metricStatuses()
+        val discovered = queries.metricStatuses()
+        // ADR-092: a roll-up names only signals the policy permits; when the car HAS signals and
+        // none is permitted, that is said — it is not the same as "no live signals".
+        val allStatuses = discovered.filter(::permitted)
+        if (discovered.isNotEmpty() && allStatuses.isEmpty()) {
+            return unavailable(text.notPermitted, UnavailableReasons.SENSOR_NOT_PERMITTED, "VEHICLE_STATUS")
+        }
         val statuses = allStatuses.filter { it.hasValue }
         if (statuses.isEmpty()) {
             return unavailable(text.noLiveMetrics, noSignalReason(allStatuses), "VEHICLE_STATUS")
@@ -531,7 +553,12 @@ class AnalyticsNarrator(
      * source on this platform, so the answer says what is fresh and what is stale and stops.
      */
     private fun vehicleHealth(text: RegisterTexts): AnalyticsTurnAnswer {
-        val health = queries.healthSummary()
+        // ADR-092: counted over permitted signals only. Evaluated per signal ONCE (a denial is audited).
+        val allowed = queries.metricStatuses().map { it.id }.associateWith { sensorGate.access(it) != SensorAccess.DENIED }
+        if (allowed.isNotEmpty() && allowed.values.none { it }) {
+            return unavailable(text.notPermitted, UnavailableReasons.SENSOR_NOT_PERMITTED, "VEHICLE_HEALTH")
+        }
+        val health = queries.healthSummary { allowed[it] == true }
         if (health.totalCount == 0) {
             return unavailable(text.noHealthData, UnavailableReasons.NO_TELEMETRY_RECORDED, "VEHICLE_HEALTH")
         }
@@ -774,6 +801,20 @@ class AnalyticsNarrator(
 
     private fun trendMetricFor(utterance: String): String =
         if (matcher.matchesAny(utterance, RPM_WORDS)) MetricIds.ENGINE_RPM else MetricIds.VEHICLE_SPEED
+
+    /**
+     * ADR-092: the sensors THIS answer reads — the shared map, except a trend, whose metric the
+     * utterance names (the tool path has none, so it is the speed trend the map lists).
+     */
+    internal fun sensorsFor(kind: AnalyticsQueryKind, utterance: String): AnalyticsSensors =
+        if (kind == AnalyticsQueryKind.TREND) {
+            AnalyticsSensors.AllOf(setOf(trendMetricFor(utterance)))
+        } else {
+            checkNotNull(AnalyticsSensorRequirements.forKind(kind.name)) { "no sensor set for analytics kind ${kind.name}" }
+        }
+
+    /** A roll-up member is shown unless the policy denies it (a derived or absent id has nothing to deny). */
+    private fun permitted(status: MetricStatus): Boolean = sensorGate.access(status.id) != SensorAccess.DENIED
 
     private fun ageText(seconds: Long): String = when {
         seconds < 60 -> "${seconds}s"

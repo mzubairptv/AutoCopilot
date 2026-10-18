@@ -3,6 +3,7 @@ package com.aurocopilot.aaos
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
 import android.content.Context
+import androidx.core.content.edit
 import com.aurocopilot.domain.analytics.ObdTransport
 import com.aurocopilot.domain.analytics.PairedAdapter
 import com.aurocopilot.ui.analytics.ObdAdapterState
@@ -58,6 +59,9 @@ internal class BluetoothObdTransport private constructor(private val socket: Blu
         fun open(context: Context, address: String): BluetoothObdTransport {
             val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
                 ?: throw IOException("this head unit offers no Bluetooth adapter")
+            // Checked explicitly so a revoked permission is the stated OBD_PERMISSION_NEEDED reason
+            // (the source maps SecurityException to it), never an opaque platform failure.
+            if (!hasBluetoothConnect(context)) throw SecurityException("BLUETOOTH_CONNECT is not granted")
             val socket = adapter.getRemoteDevice(address).createRfcommSocketToServiceRecord(SPP)
             try {
                 socket.connect()
@@ -80,11 +84,14 @@ internal class ObdAdapterPrefs(context: Context) {
     }
 
     fun write(adapter: PairedAdapter) {
-        prefs.edit().putString(KEY_ADDRESS, adapter.address).putString(KEY_NAME, adapter.name).apply()
+        prefs.edit {
+            putString(KEY_ADDRESS, adapter.address)
+            putString(KEY_NAME, adapter.name)
+        }
     }
 
     fun clear() {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
     }
 
     private companion object {
@@ -93,13 +100,33 @@ internal class ObdAdapterPrefs(context: Context) {
     }
 }
 
-/** The devices already paired with the head unit (needs BLUETOOTH_CONNECT); null when there is no Bluetooth. */
+/**
+ * The devices already paired with the head unit, sorted by name; null when there is no Bluetooth.
+ *
+ * BLUETOOTH_CONNECT is checked HERE, at the call that needs it, rather than trusted to the caller:
+ * the driver can revoke it from system settings at any moment. Without it this throws
+ * `SecurityException` — exactly what the platform throws if the permission is revoked between the
+ * check and the call — so both cases reach the caller the same way ([computeObdState] maps it to
+ * "permission needed"), never as an empty list that would read as "nothing paired".
+ */
 internal fun pairedAdapters(context: Context): List<PairedAdapter>? {
     val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
+    // A direct checkSelfPermission (not the hasBluetoothConnect wrapper): lint's MissingPermission
+    // check only recognises the platform call itself in the same function.
+    if (context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) !=
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) {
+        throw SecurityException("BLUETOOTH_CONNECT is not granted")
+    }
     return adapter.bondedDevices.orEmpty()
         .map { PairedAdapter(it.address, it.name ?: it.address) }
         .sortedBy { it.name.lowercase() }
 }
+
+/** True while this app holds BLUETOOTH_CONNECT (a runtime permission the driver can revoke at any time). */
+internal fun hasBluetoothConnect(context: Context): Boolean =
+    context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
 
 /**
  * The card's state for this device right now — application context only (it is called from the
@@ -109,13 +136,12 @@ internal fun pairedAdapters(context: Context): List<PairedAdapter>? {
 internal fun computeObdState(app: Context, reading: Boolean, platformBuild: Boolean, permissionBlocked: Boolean): ObdAdapterState? {
     if (!platformBuild) return null
     val bluetooth = app.getSystemService(BluetoothManager::class.java)?.adapter != null
-    val granted = app.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) ==
-        android.content.pm.PackageManager.PERMISSION_GRANTED
+    val granted = hasBluetoothConnect(app)
     val paired = if (bluetooth && granted) {
         try {
             pairedAdapters(app).orEmpty()
         } catch (e: SecurityException) {
-            return ObdAdapterState.PermissionNeeded
+            return ObdAdapterState.PermissionNeeded // revoked between the check and the listing
         }
     } else {
         emptyList()

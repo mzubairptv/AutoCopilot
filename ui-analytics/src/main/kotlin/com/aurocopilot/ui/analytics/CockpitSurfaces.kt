@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -149,11 +150,14 @@ fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier, pins: 
 
         SectionScaffold(R.string.analytics_all_signals, null) {
             val discoveredIds = descriptors.map { it.id }.toSet()
+            val known = KNOWN_VEHICLE_METRICS.size
             Text(
-                text = stringResource(
-                    R.string.analytics_signals_summary,
+                // Pluralised on the TOTAL, which is the noun the sentence counts ("of N known signals").
+                text = pluralStringResource(
+                    R.plurals.analytics_signals_summary,
+                    known,
                     KNOWN_VEHICLE_METRICS.count { it in discoveredIds },
-                    KNOWN_VEHICLE_METRICS.size,
+                    known,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

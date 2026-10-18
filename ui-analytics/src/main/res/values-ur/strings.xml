@@ -76,9 +76,18 @@
     <string name="analytics_mode_locked_unknown">تعامل محدود — گاڑی چلانے کی حالت کی تصدیق نہیں ہوئی</string>
 
     <!-- ============================================================ health -->
-    <string name="analytics_health_fresh">%1$d سگنل تازہ</string>
-    <string name="analytics_health_stale">%1$d پرانے</string>
-    <string name="analytics_health_no_data">%1$d بغیر ڈیٹا</string>
+    <plurals name="analytics_health_fresh">
+        <item quantity="one">%1$d سگنل تازہ</item>
+        <item quantity="other">%1$d سگنل تازہ</item>
+    </plurals>
+    <plurals name="analytics_health_stale">
+        <item quantity="one">%1$d پرانا</item>
+        <item quantity="other">%1$d پرانے</item>
+    </plurals>
+    <plurals name="analytics_health_no_data">
+        <item quantity="one">%1$d بغیر ڈیٹا</item>
+        <item quantity="other">%1$d بغیر ڈیٹا</item>
+    </plurals>
     <string name="analytics_health_diagnostics_unavailable">اس گاڑی میں تشخیصی کوڈز کا کوئی ذریعہ نہیں — صحت صرف ڈیٹا کی دستیابی دکھاتی ہے۔</string>
     <string name="analytics_health_trip_history_problem">سفر کی تاریخ کا مسئلہ: %1$s</string>
     <string name="analytics_health_no_issues">تمام دریافت شدہ سگنل موجود ہیں۔</string>
@@ -128,7 +137,10 @@
     <string name="analytics_all_signals">تمام سگنلز</string>
     <string name="analytics_glance">ایک نظر میں</string>
     <string name="analytics_gauge_beyond_scale">گیج کے پیمانے سے باہر</string>
-    <string name="analytics_signals_summary">%2$d معلوم سگنلز میں سے %1$d اس ایپ کو دستیاب ہیں</string>
+    <plurals name="analytics_signals_summary">
+        <item quantity="one">%2$d معلوم سگنل میں سے %1$d اس ایپ کو دستیاب ہے</item>
+        <item quantity="other">%2$d معلوم سگنلز میں سے %1$d اس ایپ کو دستیاب ہیں</item>
+    </plurals>
     <string name="analytics_recent_trips">حالیہ سفر</string>
     <string name="analytics_trips_none">ابھی کوئی مکمل سفر نہیں</string>
 

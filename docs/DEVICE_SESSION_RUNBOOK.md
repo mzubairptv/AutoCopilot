@@ -8,10 +8,11 @@ protocol: nothing is silently dropped). Tick items off in the rung ADR that owns
 
 | | |
 |---|---|
-| Last commit before the session | `3013466` (ADR-091) on `sprint27-device-proof-closure` |
-| JVM gate | `./gradlew test --rerun-tasks --continue` → **1782 / 0 / 0** |
+| Last commit before the session | `9d3a6a0` on `sprint27-device-proof-closure`, plus the uncommitted ADR-092 pre-session pass (commit it before the session) |
+| JVM gate | `./gradlew test --rerun-tasks --continue` → **1805 / 0 / 0** (ADR-092, 2026-10-18) |
+| Lint | `./gradlew lintDebug` → **0 errors** (`:aaos-shell` keeps one intentional `OldTargetApi` warning; `:ui-analytics` clean) |
 | §28 demo | `./gradlew :app:run` → **16/16** |
-| Device tests | 18 instrumented classes under `aaos-shell/src/androidTest` — **compiled, never run since ADR-068** |
+| Device tests | 19 instrumented classes under `aaos-shell/src/androidTest` (incl. ADR-092's `BluetoothPermissionDeviceTest`) — **compiled and dexed, never run since ADR-068** |
 | Maestro flows | 8 flows under `aaos-shell/maestro/` — **written, never run** |
 
 ## 1. Build the artifacts (host — no emulator needed)
@@ -56,10 +57,22 @@ binds CarService. A phone image will install but every vehicle surface states "n
   selection; the 6-hour sweep under real process lifetimes; activity-write latency on the turn thread.
 - **ADR-090 (UI):** the nine-item, 140 dp rail with two-line labels on the 792 dp window in EN and UR;
   Home's floors; `LayoutRegressionDeviceTest` on the Copilot surface (Mic/Send gained glyphs and width).
-- **ADR-091 (OBD-II):** does the image expose a Bluetooth adapter to apps? The BLUETOOTH_CONNECT
-  request (ask → deny → blocked → settings route); pairing an ELM327 and "Read codes now" on a real
-  car. **Not yet written:** the ACR-D instrumented audit for this permission (forced-state seam,
-  counted-request hook, `DEVICE_PROOF|…` test) — write it before relying on the batch to prove it.
+- **ADR-091 (OBD-II):** does the image expose a Bluetooth adapter to apps? Pairing an ELM327 and
+  "Read codes now" on a real car (manual — no Compose rule can drive pairing or the system dialog).
+- **ADR-092 (pre-session pass):**
+  - `BluetoothPermissionDeviceTest` — ACR-D's audit for BLUETOOTH_CONNECT, **written** (no grant
+    helper): derived state without a grant, ask-once, and blocked → settings. Collect its three
+    `DEVICE_PROOF|BLUETOOTH_PERMISSION|…` lines from logcat (tag `AAOS_BT_PERMISSION_DEVICE_PROOF`).
+    Run it on a FRESH install — a reused emulator that already granted Bluetooth fails proof 1 by design.
+  - Manual: tap "Allow Bluetooth" → the system dialog appears; deny twice → the card shows the
+    settings route and opens this app's settings page.
+  - The activity log on the device: `files/activity.json` is ciphertext (`adb shell run-as
+    com.aurocopilot.aaos cat files/activity.json` shows no readable entry), and
+    `files/activity-custody/` holds the wrapped key. If the image's Keystore refuses, the Activity
+    surface must say the log is off — never show a plaintext log.
+  - Analytics on the image's permission states: ask "what is my current speed" and "how is my car";
+    with a car permission denied, the answer must be the stated "not permitted" line (all three
+    registers), and a roll-up must omit the denied signal.
 
 ### Carried from earlier rungs (FEATURE_PLAN_2026-10-14 §4)
 - ACR-D per-permission device audit (F-4); `AnalyticsDashboardDeviceTest` (F-5).
@@ -69,15 +82,16 @@ binds CarService. A phone image will install but every vehicle surface states "n
 - ADR-082: range / oil exposure on the image. ADR-083/084/085: vendor and EV property exposure re-verify.
 - ADR-068 residue: UR-chrome layout floors; ADR-067's DENIED-badge wrap test.
 
-## 4. Decisions waiting for you (not blocking the session)
+## 4. Decisions — all resolved by the user (2026-10-17, ADR-092)
 
-1. **Voice default** (above, ADR-088).
-2. **Activity log and the §20 consent gate** (ADR-089): it stores no words, but should it follow the
-   conversation-saving switch, or be encrypted at rest like the §20 stores?
-3. **Per-kind analytics authorization** (ADR-087): the ninth tool authorizes "any readable signal";
-   a kind → capability map would gate each answer on exactly the signals it reads.
-4. **Retiring the analytics rule leg** (ACR-N1 migration) once a measured gate proves the tool path —
-   on today's bound model the model routes analytics questions to a state read, so the leg still answers.
+1. **Voice default:** scripted (FAKE) stays the default per ADR-058; the on-device recognizer stays
+   opt-in. Not reopened in the session.
+2. **Activity log:** independent of Save Conversations, **sealed at rest** (AES-256-GCM,
+   Keystore-wrapped key), pruned on its own retention period — implemented.
+3. **Analytics authorization:** every answer is scoped to the exact sensors it reads, on the tool
+   path AND the rule leg — implemented.
+4. **Rule-based analytics fallbacks:** retained until the ninth tool passes the full analytics
+   evaluation with no regression on the set-3 tool rows (12/12), recorded in an ADR.
 
 ## 5. What the session must not change
 

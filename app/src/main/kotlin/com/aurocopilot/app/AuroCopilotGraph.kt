@@ -434,6 +434,15 @@ class AuroCopilotGraph(
     driverRosterFile: java.nio.file.Path? = null,
     /** ADR-089: the activity log (null = none). A SIMULATED graph keeps its own `.simulated` file. */
     activityLogFile: java.nio.file.Path? = null,
+    /**
+     * ADR-092: custody of the activity log's at-rest key. The log is ALWAYS sealed (AES-256-GCM,
+     * ADR-040's provider) — there is no flag to write it in plaintext. Null keeps the pure-JVM
+     * [FileKeySource] beside the log (`<log>.key`); the Android entry binds the Keystore-wrapped
+     * custody. Independent of [memoryDirectory] and of the conversation-saving consent: the activity
+     * log holds no words, follows its own retention period, and is kept whether or not
+     * conversations are saved.
+     */
+    activityKeySource: AtRestKeySource? = null,
     /** ADR-089: the driver's retention choices (null = no retention sweep). */
     retentionPolicyFile: java.nio.file.Path? = null,
     /**
@@ -500,11 +509,15 @@ class AuroCopilotGraph(
      * ADR-089: the activity log — closed values only, never the words. A SIMULATED graph keeps its
      * own file, like the trip history, so simulated trips never appear in a real car's activity.
      */
-    val activityLog: com.aurocopilot.domain.analytics.ActivityBook? = activityLogFile?.let { path ->
+    val activityLog: com.aurocopilot.domain.analytics.ActivityBook? = activityLogFile?.let { requested ->
+        val path = if (dataOrigin == VehicleDataOrigin.SIMULATED) simulatedSibling(requested) else requested
+        // ADR-092: sealed at rest, always. The key is read once, here, so a custody failure stops
+        // construction before any entry is written — it never degrades into a plaintext log.
+        val cipher = com.aurocopilot.app.engine.SafetyBackedStoreCipher(
+            AesGcmEncryptionProvider(activityKeySource ?: FileKeySource(activityKeyFile(path))),
+        )
         com.aurocopilot.domain.analytics.ActivityBook(
-            com.aurocopilot.vehicleintegration.analytics.JsonActivityLogStore(
-                if (dataOrigin == VehicleDataOrigin.SIMULATED) simulatedSibling(path) else path,
-            ),
+            com.aurocopilot.vehicleintegration.analytics.JsonActivityLogStore(path, cipher),
             clock,
             ids,
         )
@@ -780,6 +793,12 @@ class AuroCopilotGraph(
             units = analyticsUnits,
             clock = clock,
             simulatedData = dataOrigin == com.aurocopilot.domain.analytics.VehicleDataOrigin.SIMULATED,
+            // ADR-092: every analytics answer — rule leg AND ninth tool — asks the executor's policy
+            // engine about each sensor it reads (denials audited). [executor] is declared below; the
+            // gate only runs during a turn, after construction has finished.
+            sensorGate = com.aurocopilot.tooling.AnalyticsSensorGate { sensor ->
+                executor.analyticsSensorAccess(sensor, ids())
+            },
         )
     }
 
@@ -1282,6 +1301,13 @@ class AuroCopilotGraph(
             val extension = if ("." in name) "." + name.substringAfterLast(".") else ""
             return path.resolveSibling("$stem.simulated$extension")
         }
+
+        /**
+         * ADR-092: `activity.json` → `activity.json.key`, the pure-JVM custody of the activity log's
+         * at-rest key — beside the log it seals, so the two always travel (and are erased) together.
+         */
+        internal fun activityKeyFile(log: java.nio.file.Path): java.nio.file.Path =
+            log.resolveSibling("${log.fileName}.key")
 
         /**
          * P6 (ADR-056): the vehicle-memory scope the graph reads and writes. Same literal as

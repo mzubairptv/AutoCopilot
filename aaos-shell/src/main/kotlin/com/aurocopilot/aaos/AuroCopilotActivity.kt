@@ -276,9 +276,19 @@ class AuroCopilotActivity : ComponentActivity() {
     private fun bluetoothBlocked(): Boolean =
         shell.bluetoothRequested && !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)
 
-    /** "Allow Bluetooth": ask while the platform would show a dialog; otherwise open this app's settings. */
-    private fun onAllowBluetooth() {
+    /**
+     * "Allow Bluetooth" — the card's one permission action: ask while the platform would show a
+     * dialog; otherwise open this app's settings. `internal` so the ACR-D device audit drives the
+     * exact entry the card calls. The requested flag flips BEFORE the launch (the ADR-048 rule: a
+     * process death mid-dialog must not forget that a request happened).
+     */
+    internal fun onAllowBluetooth() {
+        val recorder = bluetoothActionRecorder
         if (shell.obdState == com.aurocopilot.ui.analytics.ObdAdapterState.PermissionBlocked) {
+            if (recorder != null) {
+                recorder.settingsLaunches++
+                return
+            }
             startActivity(
                 android.content.Intent(
                     android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -286,15 +296,46 @@ class AuroCopilotActivity : ComponentActivity() {
                 ),
             )
         } else {
+            shell.bluetoothRequested = true
+            if (recorder != null) {
+                recorder.requestLaunches++
+                return
+            }
             bluetoothPermissionRequest.launch(Manifest.permission.BLUETOOTH_CONNECT)
         }
     }
+
+    /**
+     * ADR-092 — ACR-D's per-permission device audit for BLUETOOTH_CONNECT, on the ADR-048 P1 seam.
+     * Non-null ONLY while an instrumented test drives this activity: it records which platform
+     * action the gate chose and suppresses the launch (a system dialog or the settings app would
+     * turn the assertion into a hang). It never changes the DECISION — that is what is under test.
+     */
+    private var bluetoothActionRecorder: PermissionActionRecorder? = null
+
+    /**
+     * Forces the derived adapter state and installs the recorder. `bluetoothRequested` is set to
+     * match, so the forced state is one the derivation could have produced (BLOCKED implies a prior
+     * request). While installed, [refreshObdState] does not re-derive over the forced state.
+     */
+    internal fun installBluetoothTestSeam(
+        state: com.aurocopilot.ui.analytics.ObdAdapterState,
+        recorder: PermissionActionRecorder,
+    ) {
+        bluetoothActionRecorder = recorder
+        shell.bluetoothRequested = state == com.aurocopilot.ui.analytics.ObdAdapterState.PermissionBlocked
+        shell.obdState = state
+    }
+
+    /** The adapter state the shell derived (or a test forced) — read by the ACR-D audit. */
+    internal val obdStateForAudit: com.aurocopilot.ui.analytics.ObdAdapterState? get() = shell.obdState
 
     /**
      * ACR-O1 (ADR-091): re-derives the OBD-II card's state. Application context only — the read
      * that calls this runs in the session scope, which outlives any one Activity.
      */
     internal fun refreshObdState() {
+        if (bluetoothActionRecorder != null) return // a forced audit state is not re-derived over
         shell.obdState = computeObdState(applicationContext, shell.obdReading, OBD_PATH, bluetoothBlocked())
     }
 
@@ -872,6 +913,7 @@ class AuroCopilotActivity : ComponentActivity() {
             sweeper = g.retentionSweeper,
             // An erase is not a sweep, so it refreshes the trip list itself (StateFlows are thread-safe).
             eraseTrips = repository?.let { r -> { r.removeAllTrips().also { if (it > 0) session.analyticsUiState?.refreshTrips() } } },
+            activityCustodyUnavailable = session.activityCustodyUnavailable,
         )
         val sweeper = g.retentionSweeper ?: return
         val scope = CoroutineScope(uiScope.coroutineContext + job)
@@ -1360,6 +1402,15 @@ class AuroCopilotActivity : ComponentActivity() {
             // (the graph must not hold a screen the retained session outlives).
             val knowledgeBundle = app.assets.open(KNOWLEDGE_BUNDLE_ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }
             val tripFile = java.nio.file.Path.of(app.filesDir.absolutePath, "analytics_trips.json")
+            // ADR-092: the activity log is sealed under a Keystore-wrapped key in its own directory,
+            // resolved ONCE before either attempt so a Keystore refusal costs the activity log only —
+            // never the bind, and never a plaintext log (stated on the Activity surface).
+            val activityKey = try {
+                AndroidKeystoreKeySource(app.filesDir.toPath().resolve(ACTIVITY_CUSTODY_DIRECTORY))
+            } catch (e: Exception) {
+                null
+            }
+            session.activityCustodyUnavailable = activityKey == null
             fun build(durable: Boolean) = AuroCopilotGraph(
                 adapter = adapter,
                 permissions = PlatformShellPermissionState(app),
@@ -1407,7 +1458,8 @@ class AuroCopilotActivity : ComponentActivity() {
                 dashboardPreferencesFile = java.nio.file.Path.of(app.filesDir.absolutePath, "dashboard_pins.json"),
                 // ADR-089: on-device only — the roster, the activity log, the retention choices.
                 driverRosterFile = java.nio.file.Path.of(app.filesDir.absolutePath, "drivers.json"),
-                activityLogFile = java.nio.file.Path.of(app.filesDir.absolutePath, "activity.json"),
+                activityLogFile = activityKey?.let { java.nio.file.Path.of(app.filesDir.absolutePath, "activity.json") },
+                activityKeySource = activityKey,
                 retentionPolicyFile = java.nio.file.Path.of(app.filesDir.absolutePath, "retention.json"),
                 // ACR-O1 (ADR-091): a PLATFORM build may read stored codes through the paired adapter the
                 // driver chose; a SIMULATED build keeps its labelled demo codes. Null from the factory = none chosen.
@@ -1453,6 +1505,12 @@ class AuroCopilotActivity : ComponentActivity() {
 
         /** Plan Phase 2: the side-loaded model's directory under the app's private files area. */
         const val MODEL_DIRECTORY_NAME = "models"
+
+        /**
+         * ADR-092: where the activity log's wrapped key lives — its own directory, so it can never
+         * collide with the durable memory's wrapped key (same blob name) in [MEMORY_DIRECTORY_NAME].
+         */
+        const val ACTIVITY_CUSTODY_DIRECTORY = "activity-custody"
 
         /**
          * A3 startup-crash closure: the bounded CarService-handshake retry window. The
@@ -1576,6 +1634,15 @@ class AuroCopilotActivity : ComponentActivity() {
  * launch and counts the decision, so the test asserts the GATE, not a dialog's side effects.
  */
 internal class MicActionRecorder {
+    var requestLaunches: Int = 0
+    var settingsLaunches: Int = 0
+}
+
+/**
+ * ADR-092 (ACR-D): the same record for any other runtime permission's gate — first used by
+ * BLUETOOTH_CONNECT. See [AuroCopilotActivity.installBluetoothTestSeam].
+ */
+internal class PermissionActionRecorder {
     var requestLaunches: Int = 0
     var settingsLaunches: Int = 0
 }

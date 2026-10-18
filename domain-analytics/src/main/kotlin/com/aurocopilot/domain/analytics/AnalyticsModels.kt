@@ -89,6 +89,12 @@ object UnavailableReasons {
 
     /** Nothing has been recorded yet — distinct from a signal that does not exist. */
     const val NO_TELEMETRY_RECORDED = "no telemetry has been recorded yet"
+
+    /**
+     * ADR-092: the vehicle exposes a signal this answer reads, and the policy engine denies reading
+     * it. Distinct from absence: the data may exist, this app may not use it for the answer.
+     */
+    const val SENSOR_NOT_PERMITTED = "a signal this answer reads is not permitted"
 }
 
 /** Closed category set for grouping metrics in the UI and in query answers. */

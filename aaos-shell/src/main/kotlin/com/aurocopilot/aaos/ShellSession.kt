@@ -1,6 +1,7 @@
 package com.aurocopilot.aaos
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -85,6 +86,12 @@ internal class ShellSession : ViewModel() {
     var profileBooks: ProfileBooks? by mutableStateOf(null)
 
     /**
+     * ADR-092: the Keystore refused custody for the activity log's key, so this session keeps NO
+     * activity log (never a plaintext one). Set by the bind before the graph is published.
+     */
+    @Volatile var activityCustodyUnavailable: Boolean = false
+
+    /**
      * ADR-089: the driver (id + language) whose language the chrome last switched to. Retained, so
      * a recreation does not re-apply it over a manual toggle the driver made afterwards.
      */
@@ -123,7 +130,7 @@ internal class ShellSession : ViewModel() {
     var voicePendingLanguage: Language? = null
 
     var turnPhase by mutableStateOf(UiTurnPhase.IDLE)
-    var partialTokenCount by mutableStateOf(0)
+    var partialTokenCount by mutableIntStateOf(0) // primitive-backed: ticks once per decoded token
     var turnFailure by mutableStateOf<UiTurnFailure?>(null)
     var memoryError: UiMemoryError? = null
 

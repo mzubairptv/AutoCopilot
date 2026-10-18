@@ -70,6 +70,7 @@ data class AnalyticsRegisterTexts(
         ignitionStates = listOf("ghair mutayyan", "lock", "band", "accessory", "on", "start ho raha hai"),
         oilLevels = listOf("intehai kam", "kam", "theek", "zyada", "sensor ki kharabi"),
         unrecognisedCode = "na-maloom code {code}",
+        notPermitted = "Is jawab ke liye zaroori gaari ka data parhne ki ijazat nahi hai.",
     ),
     val urScript: RegisterTexts = RegisterTexts(
         vehicleStatus = "{summary}۔ یہ آپ کی گاڑی کا موجودہ حال ہے۔",
@@ -121,6 +122,7 @@ data class AnalyticsRegisterTexts(
         // Same rule as the Roman-Urdu table: the window phrase is authored, not inherited
         // from the English default.
         trendWindow = "30 منٹ",
+        notPermitted = "اس جواب کے لیے ضروری گاڑی کا ڈیٹا پڑھنے کی اجازت نہیں ہے۔",
     ),
 ) {
 
@@ -196,6 +198,8 @@ data class RegisterTexts(
     /** AOSP VehicleOilLevel 0..4 (CRITICALLY_LOW, LOW, NORMAL, HIGH, ERROR), in this register. */
     val oilLevels: List<String> = listOf("critically low", "low", "normal", "high", "a sensor error"),
     val unrecognisedCode: String = "an unrecognised code {code}",
+    /** ADR-092: a sensor this answer reads is not permitted — refused, stated, never answered from the rest. */
+    val notPermitted: String = "I'm not permitted to read the vehicle data this answer needs.",
 ) {
     /** Duration rendered in this register's own phrasing. */
     fun durationText(seconds: Long): String = when {

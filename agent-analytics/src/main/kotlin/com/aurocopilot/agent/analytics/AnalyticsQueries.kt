@@ -347,13 +347,16 @@ class AnalyticsQueries(
         )
     }
 
-    /** Data-health counts, typed. Deliberately about DATA availability, never diagnosis. */
-    fun healthSummary(): HealthSummary {
+    /**
+     * Data-health counts, typed. Deliberately about DATA availability, never diagnosis. ADR-092:
+     * only the signals [include] admits are counted (the narrator passes its sensor gate).
+     */
+    fun healthSummary(include: (String) -> Boolean = { true }): HealthSummary {
         val now = clock()
         var fresh = 0
         var stale = 0
         var noData = 0
-        for (descriptor in provider.getAvailableMetrics()) {
+        for (descriptor in provider.getAvailableMetrics().filter { include(it.id) }) {
             when (val reading = repository.getLatestOrError(descriptor.id)) {
                 is MetricValue.Success ->
                     if (reading.timestamp >= now.minusMillis(descriptor.minSampleIntervalMs * 10)) {

@@ -89,6 +89,7 @@ enum class MaintenanceDue { OK, DUE_SOON, OVERDUE }
 /** Distance half: a due state, or UNKNOWN when the current odometer or the last reading is missing. */
 enum class MaintenanceDistance { NOT_TRACKED, UNKNOWN, KNOWN }
 
+/** Where one service item stands right now: due state, and the distance/time remaining when they can be known. */
 data class MaintenanceStatus(
     val item: MaintenanceItem,
     /** The most urgent of the two halves that are known; null when neither half can be judged. */

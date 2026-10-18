@@ -17,6 +17,8 @@ import com.aurocopilot.domain.analytics.ProfileLanguage
 import com.aurocopilot.domain.analytics.RetentionPeriod
 import com.aurocopilot.domain.analytics.RetentionPolicy
 import com.aurocopilot.domain.analytics.VehicleDataOrigin
+import com.aurocopilot.safety.AesGcmEncryptionProvider
+import com.aurocopilot.safety.FileKeySource
 import com.aurocopilot.vehicleintegration.ScriptedDriveVehicleAdapter
 import com.aurocopilot.voice.AudioChunk
 import java.nio.file.Files
@@ -70,13 +72,69 @@ class ProfilesActivityRetentionWiringTest {
         assertEquals(roster.active?.id, entry.profileId)
     }
 
+    /** ADR-092: the activity file opened with its own key — the plaintext a key holder would see. */
+    private fun decryptedActivity(log: Path = dir.resolve("activity.json")): String = String(
+        AesGcmEncryptionProvider(FileKeySource(AuroCopilotGraph.activityKeyFile(log))).decrypt(Files.readAllBytes(log)),
+        Charsets.UTF_8,
+    )
+
     @Test
     fun `the stored activity never contains what the driver said`() {
         val g = graph()
         g.textTurns.process(g.textTurns.openSession(), "set the temperature to 22", Language.EN)
-        val file = Files.readString(dir.resolve("activity.json"))
+        val file = decryptedActivity()
+        assertTrue(file.contains("set_hvac_temperature"), "the closed tool id is what is kept: $file")
         assertFalse(file.contains("temperature to 22"), file)
         assertFalse(file.contains("Done"), "nor what the car replied: $file")
+    }
+
+    @Test
+    fun `ADR-092 - the activity log is sealed at rest - nothing on disk reads as an entry`() {
+        val g = graph()
+        g.textTurns.process(g.textTurns.openSession(), "set the temperature to 22", Language.EN)
+        val onDisk = String(Files.readAllBytes(dir.resolve("activity.json")), Charsets.ISO_8859_1)
+        listOf("formatVersion", "TEXT_REQUEST", "set_hvac_temperature", "VERIFIED").forEach {
+            assertFalse(onDisk.contains(it), "'$it' must never be on disk in the clear")
+        }
+        assertTrue(Files.exists(AuroCopilotGraph.activityKeyFile(dir.resolve("activity.json"))), "the JVM key sits beside the log")
+        // and a later graph over the same files reads it back — sealed is not lost
+        assertEquals(ActivityKind.TEXT_REQUEST, assertNotNull(graph().activityLog).entries.value.first().kind)
+    }
+
+    @Test
+    fun `ADR-092 - a log sealed under another key is stated unreadable, never shown empty or overwritten unseen`() {
+        val log = dir.resolve("activity.json")
+        val first = graph()
+        first.textTurns.process(first.textTurns.openSession(), "set the temperature to 22", Language.EN)
+        val original = Files.readAllBytes(log)
+        Files.delete(AuroCopilotGraph.activityKeyFile(log)) // custody lost: a fresh key is minted
+        val book = assertNotNull(graph().activityLog)
+        assertEquals(
+            com.aurocopilot.domain.analytics.BookIssue.Load(com.aurocopilot.domain.analytics.StoreProblem.UNREADABLE),
+            book.issue.value,
+        )
+        assertTrue(book.entries.value.isEmpty())
+        assertTrue(original.contentEquals(Files.readAllBytes(log)), "a failed open writes nothing")
+    }
+
+    @Test
+    fun `ADR-092 - activity is kept and pruned on its own period while conversation saving is revoked`() {
+        val g = AuroCopilotGraph(
+            modelScript = DemoSlmScripts.standard(),
+            clock = { now },
+            memoryDirectory = dir.resolve("memory"), // durable store, conversation scope revoked (the default)
+            activityLogFile = dir.resolve("activity.json"),
+            retentionPolicyFile = dir.resolve("retention.json"),
+        )
+        g.textTurns.process(g.textTurns.openSession(), "set the temperature to 22", Language.EN)
+        assertTrue(decryptedActivity().contains("TEXT_REQUEST"), "recorded to disk though conversations are not saved")
+
+        assertTrue(assertNotNull(g.retentionPolicy).set(RetentionPolicy(activity = RetentionPeriod.DAYS_7, conversation = RetentionPeriod.DAYS_365)))
+        now = t0.plus(Duration.ofDays(8))
+        val report = assertNotNull(assertNotNull(g.retentionSweeper).sweep())
+        assertEquals(1, report.activityRemoved, "the activity period applies on its own")
+        assertEquals(0, report.conversationTurnsRemoved, "and does not touch conversations")
+        assertFalse(decryptedActivity().contains("TEXT_REQUEST"), "the pruned entry is gone from disk too")
     }
 
     @Test

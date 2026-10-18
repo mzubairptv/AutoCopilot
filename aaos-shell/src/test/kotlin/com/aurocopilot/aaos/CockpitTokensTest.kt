@@ -25,7 +25,8 @@ class CockpitTokensTest {
 
     private fun windowColor(name: String): Color {
         val xml = Files.readString(moduleRoot.resolve("src/main/res/values/colors.xml"))
-        val hex = Regex("""<color name="$name">#([0-9A-Fa-f]{8})</color>""").find(xml)?.groupValues?.get(1)
+        // Other attributes (e.g. tools:ignore) may follow the name; only the name and value matter.
+        val hex = Regex("""<color name="$name"[^>]*>#([0-9A-Fa-f]{8})</color>""").find(xml)?.groupValues?.get(1)
             ?: fail("colors.xml has no $name")
         return Color(java.lang.Long.parseLong(hex, 16))
     }

@@ -25,11 +25,13 @@ fun interface KnowledgeSource {
     fun retrieve(utterance: String, coarseDomains: List<String>): KnowledgeContext?
 }
 
+/** Supplies the driver's stored preferences to context assembly (Phase 0.4 user context). */
 fun interface UserPreferenceSource {
     /** Returns [UserContext] or null ("no preference store"). */
     fun preferences(): UserContext?
 }
 
+/** Supplies the current driving context (speed, gear, UX mode) when it is safety-relevant to the turn. */
 fun interface DrivingContextSource {
     /** Returns [DrivingContext] or null ("not safety-relevant"). */
     fun drivingContext(): DrivingContext?

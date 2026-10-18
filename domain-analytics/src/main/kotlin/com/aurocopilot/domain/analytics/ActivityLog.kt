@@ -99,6 +99,17 @@ interface ActivityLogStore {
     fun save(entries: List<ActivityEntry>)
 }
 
+/**
+ * ADR-092: seals a store's bytes at rest. `open(seal(x)) == x`, and [open] THROWS on anything it
+ * did not seal (plaintext, another key, a modified file) — it never returns a best guess. The
+ * composition root binds the platform's AES-256-GCM provider (`:safety`, ADR-040); this port exists
+ * only because `:vehicle-integration-analytics` must not name `:safety` (no new module edge).
+ */
+interface StoreCipher {
+    fun seal(plaintext: ByteArray): ByteArray
+    fun open(sealed: ByteArray): ByteArray
+}
+
 /** Newest first, bounded: a log the driver can read, not an unbounded trail. */
 fun List<ActivityEntry>.appendNewest(entry: ActivityEntry): List<ActivityEntry> =
     (listOf(entry) + this).take(MAX_ACTIVITY_ENTRIES)

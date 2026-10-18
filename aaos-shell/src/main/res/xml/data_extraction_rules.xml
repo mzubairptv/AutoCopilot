@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Everything this app stores stays on this head unit (the offline guarantee, Phase 0 Refinement §20):
+  trips, the activity log, driver profiles, saved conversations and their keys. `allowBackup="false"`
+  only covers Android 11 and earlier; on Android 12+ these rules are what the platform reads, so
+  every domain is excluded from BOTH cloud backup and device-to-device transfer.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </device-transfer>
+</data-extraction-rules>

@@ -137,6 +137,7 @@ private fun MetricReading(
     }
 }
 
+/** A successful reading as display text: enum codes decoded through their own table (unknown codes shown as such), numbers formatted with their unit. */
 @Composable
 internal fun successText(value: Value, descriptor: MetricDescriptor): String {
     // An enum-coded signal reads as a NAME, not a quantity: the code is decoded through the

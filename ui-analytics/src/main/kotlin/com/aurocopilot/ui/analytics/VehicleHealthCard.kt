@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,9 +49,9 @@ fun VehicleHealthCard(
 
             Text(
                 text = listOf(
-                    stringResource(R.string.analytics_health_fresh, health.freshCount),
-                    stringResource(R.string.analytics_health_stale, health.staleCount),
-                    stringResource(R.string.analytics_health_no_data, health.noDataCount),
+                    pluralStringResource(R.plurals.analytics_health_fresh, health.freshCount, health.freshCount),
+                    pluralStringResource(R.plurals.analytics_health_stale, health.staleCount, health.staleCount),
+                    pluralStringResource(R.plurals.analytics_health_no_data, health.noDataCount, health.noDataCount),
                 ).joinToString("  ·  "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

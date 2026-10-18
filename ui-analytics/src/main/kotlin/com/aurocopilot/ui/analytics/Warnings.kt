@@ -23,6 +23,7 @@ enum class WarningState {
     UNKNOWN,
 }
 
+/** One vehicle warning signal as shown: which signal, whether it is raised, and how fresh the reading is. */
 data class WarningLine(val metricId: String, val state: WarningState, val status: DataStatus)
 
 /** The vehicle warning signals this surface knows how to state, in display order. */

@@ -41,6 +41,7 @@ enum class HealthHeadline {
     NOTHING_REPORTED,
 }
 
+/** The data behind [HealthReportCard] — counts only, computed by [healthReport]; a figure that cannot be known is null, never zero. */
 data class HealthReport(
     val headline: HealthHeadline,
     /** Vehicle-raised warnings currently active. */
@@ -56,6 +57,7 @@ data class HealthReport(
     val servicesDueSoon: Int,
 )
 
+/** Builds the [HealthReport] from what the vehicle published and the driver's service log. Pure, so the JVM tests pin it. */
 fun healthReport(
     descriptors: List<MetricDescriptor>,
     readings: Map<String, MetricValue>,
@@ -102,6 +104,7 @@ data class TripTotals(
     val totalIdleSeconds: Long?,
 )
 
+/** Sums the COMPLETED trips; each total counts only the trips that carried that figure (an in-progress trip is never counted). */
 fun tripTotals(trips: List<TripSummary>): TripTotals {
     val done = trips.filter { !it.isInProgress }
     val km = done.mapNotNull { it.distanceKm }
@@ -136,6 +139,7 @@ fun currentOdometerKm(readings: Map<String, MetricValue>, now: Instant): Double?
 /** Closed set of form problems; each has its own message resource. */
 enum class MaintenanceInputError { NAME_MISSING, NAME_TOO_LONG, NO_INTERVAL, BAD_DISTANCE, BAD_MONTHS, BAD_ODOMETER }
 
+/** The maintenance form, parsed: either a valid entry or the single reason it was refused. */
 sealed interface MaintenanceInput {
     data class Valid(val name: String, val intervalKm: Double?, val intervalMonths: Int?, val lastServiceKm: Double?) : MaintenanceInput
     data class Invalid(val error: MaintenanceInputError) : MaintenanceInput

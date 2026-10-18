@@ -28,6 +28,7 @@ import java.time.ZoneId
 enum class OverviewLink { LIVE, DIAGNOSTICS, TRIPS, ACTIVITY }
 
 const val OVERVIEW_SURFACE_TEST_TAG: String = "overview-surface"
+/** Stable test tag for each Home "open" link. */
 fun overviewLinkTestTag(link: OverviewLink): String = "overview-open-${link.name.lowercase()}"
 
 /**

@@ -1,5 +1,6 @@
 package com.aurocopilot.vehicleintegration.analytics
 
+import com.aurocopilot.domain.analytics.StoreCipher
 import com.aurocopilot.domain.analytics.StoreProblem
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -25,8 +26,17 @@ import kotlinx.serialization.json.jsonPrimitive
  *    `<file>.unreadable-backup` — entries the app could not read are never destroyed by an edit;
  *  - problems are reported as a closed [StoreProblem] plus a diagnostic that carries an exception
  *    CLASS NAME only (a message can carry a path).
+ *
+ * ADR-092: with a [cipher] the whole file — the version marker included — is sealed bytes. A file
+ * the cipher cannot open (plaintext, another key, modified) is UNREADABLE, left untouched, and kept
+ * aside before the next save like any other unreadable file; it is never read as plaintext.
  */
-internal class VersionedJsonFile(private val file: Path, private val formatVersion: Int, private val what: String) {
+internal class VersionedJsonFile(
+    private val file: Path,
+    private val formatVersion: Int,
+    private val what: String,
+    private val cipher: StoreCipher? = null,
+) {
 
     private var lastLoadLostData = false
 
@@ -44,8 +54,15 @@ internal class VersionedJsonFile(private val file: Path, private val formatVersi
     fun read(): Read {
         lastLoadLostData = false
         if (!Files.exists(file)) return Read.Missing
+        val text = try {
+            val bytes = Files.readAllBytes(file)
+            String(cipher?.open(bytes) ?: bytes, Charsets.UTF_8)
+        } catch (e: Exception) {
+            val verb = if (cipher != null) "could not be opened (sealed at rest)" else "could not be read"
+            return failed("$what file $verb: ${e.javaClass.simpleName}", StoreProblem.UNREADABLE)
+        }
         return try {
-            val root = Json.parseToJsonElement(Files.readString(file)).jsonObject
+            val root = Json.parseToJsonElement(text).jsonObject
             val version = root["formatVersion"]?.jsonPrimitive?.intOrNull
                 ?: return failed("$what file is missing its formatVersion marker", StoreProblem.UNREADABLE)
             if (version != formatVersion) {
@@ -71,7 +88,8 @@ internal class VersionedJsonFile(private val file: Path, private val formatVersi
         val root = JsonObject(mapOf("formatVersion" to JsonPrimitive(formatVersion)) + body)
         file.parent?.let { Files.createDirectories(it) }
         val temp = file.resolveSibling("${file.fileName}.tmp")
-        Files.writeString(temp, root.toString())
+        val bytes = root.toString().toByteArray(Charsets.UTF_8)
+        Files.write(temp, cipher?.seal(bytes) ?: bytes)
         try {
             Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } catch (e: AtomicMoveNotSupportedException) {

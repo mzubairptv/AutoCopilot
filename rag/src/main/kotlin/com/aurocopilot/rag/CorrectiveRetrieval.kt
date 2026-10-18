@@ -55,6 +55,7 @@ fun interface QueryRewriter {
     fun rewrite(query: String): String
 }
 
+/** Corrective retrieval's rewriter: keeps only the query's content terms (drops filler words); returns the query unchanged when nothing would change. */
 class FillerStrippingQueryRewriter : QueryRewriter {
     override fun rewrite(query: String): String {
         val content = contentTerms(query)

@@ -14,6 +14,7 @@ import com.aurocopilot.domain.PolicyDecision
 import com.aurocopilot.domain.PolicyConfiguration
 import com.aurocopilot.domain.PolicyEngine
 import com.aurocopilot.domain.PolicyOutcome
+import com.aurocopilot.domain.SafetyClassification
 import com.aurocopilot.domain.ToleranceClass
 import com.aurocopilot.domain.ToleranceConfiguration
 import com.aurocopilot.domain.ToolCall
@@ -234,6 +235,11 @@ class CommandExecutor(
                     "not the expected string enum (ACR-N1)"
             )
         }
+        // ADR-092: the kind's OWN sensors, on top of the group precondition above. An id outside the
+        // closed twelve has no sensor set and refuses here (the source would refuse it too).
+        val sensors = AnalyticsSensorRequirements.forKind(kind)
+            ?: return CommandResult.Refused(RefusalReason.OBSERVATION_FAILED, commandId = null)
+        if (sensors is AnalyticsSensors.AllOf) kindDenial(toolCall, sensors.ids)?.let { return it }
         return try {
             CommandResult.ReadResult(
                 toolCallId = toolCall.toolCallId,
@@ -271,6 +277,58 @@ class CommandExecutor(
         val (decision, memberCall) = checkNotNull(firstDenial)
         auditDenial(decision, memberCall)
         return CommandResult.Denied(decision, permissionDenialFor(decision, memberCall))
+    }
+
+    /**
+     * ADR-092: every sensor in [ids] that this vehicle exposes must be allowed — the first denial is
+     * returned and audited exactly as a single read's is. A sensor the vehicle does not expose is
+     * skipped: the answer cannot contain its data, so there is nothing to authorize.
+     */
+    private fun kindDenial(toolCall: ToolCall, ids: Set<String>): CommandResult.Denied? {
+        for (id in ids.sorted()) {
+            val member = capabilityRegistry.find(id)?.takeIf { it.readable && it.supported } ?: continue
+            val memberCall = toolCall.copy(requiredCapability = member.id, boundArguments = emptyMap())
+            val decision = policyDecision(memberCall, CommandAction.GET)
+            if (decision.outcome == PolicyOutcome.DENY) {
+                auditDenial(decision, memberCall)
+                return CommandResult.Denied(decision, permissionDenialFor(decision, memberCall))
+            }
+        }
+        return null
+    }
+
+    /**
+     * ADR-092: the [AnalyticsSensorGate] the composition root binds into the narrator, so the rule
+     * leg and the tool path ask the SAME policy engine the same question — "may [sensorId] be read,
+     * with no arguments, as a READ_ONLY GET?" A denial is audited under [correlationId] (the turn),
+     * exactly as the executor audits its own. No lock: the evaluation is a pure policy read.
+     */
+    fun analyticsSensorAccess(sensorId: String, correlationId: UUID): SensorAccess {
+        val member = capabilityRegistry.find(sensorId)?.takeIf { it.readable && it.supported }
+            ?: return SensorAccess.NOT_PRESENT
+        val decision = policy.evaluate(
+            toolCallId = correlationId,
+            capabilityId = member.id,
+            action = CommandAction.GET,
+            arguments = emptyMap(),
+            safetyClassification = SafetyClassification.READ_ONLY,
+            permissionState = permissionState,
+            confirmationSatisfied = false,
+        )
+        if (decision.outcome != PolicyOutcome.DENY) return SensorAccess.PERMITTED
+        audit?.record(
+            SecurityEvent.of(
+                type = if (decision.denyReason == ErrorType.PERMISSION_ERROR) {
+                    SecurityEventType.PERMISSION_DENIAL
+                } else {
+                    SecurityEventType.POLICY_DENIAL
+                },
+                occurredAt = clock(),
+                correlationId = correlationId,
+                errorType = decision.denyReason,
+            )
+        )
+        return SensorAccess.DENIED
     }
 
     private fun write(

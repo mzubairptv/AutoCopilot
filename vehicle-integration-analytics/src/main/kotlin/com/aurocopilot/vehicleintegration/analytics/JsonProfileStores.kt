@@ -15,6 +15,7 @@ import com.aurocopilot.domain.analytics.RetentionPeriod
 import com.aurocopilot.domain.analytics.RetentionPolicy
 import com.aurocopilot.domain.analytics.RetentionPolicyStore
 import com.aurocopilot.domain.analytics.RosterLoadResult
+import com.aurocopilot.domain.analytics.StoreCipher
 import com.aurocopilot.domain.analytics.StoreProblem
 import com.aurocopilot.vehicleintegration.analytics.VersionedJsonFile.Companion.optionalEnum
 import com.aurocopilot.vehicleintegration.analytics.VersionedJsonFile.Companion.optionalString
@@ -102,10 +103,13 @@ class JsonDriverRosterStore(file: Path) : DriverRosterStore {
  * ADR-089: the activity log as one local JSON file — `{ formatVersion, entries[] }`, newest first.
  * Entries hold closed values only (see [ActivityEntry]); a subject that is not a closed id fails
  * the entry on read exactly as it fails construction.
+ *
+ * ADR-092: with a [cipher] the file is sealed at rest. The composition root ALWAYS passes one — the
+ * activity log is never written in plaintext on a device; null exists for the store-convention tests.
  */
-class JsonActivityLogStore(file: Path) : ActivityLogStore {
+class JsonActivityLogStore(file: Path, cipher: StoreCipher? = null) : ActivityLogStore {
 
-    private val json = VersionedJsonFile(file, FORMAT_VERSION, "activity log")
+    private val json = VersionedJsonFile(file, FORMAT_VERSION, "activity log", cipher)
 
     val backupFile: Path get() = json.backupFile
 

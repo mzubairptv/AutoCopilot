@@ -240,6 +240,89 @@ class QueryVehicleAnalyticsToolTest {
         }
     }
 
+    // ---- ADR-092: each kind is authorized on exactly the sensors it reads ----
+
+    private fun sensor(id: String) = MockVehicleAdapter.DEFAULT_CAPABILITIES.first().copy(
+        id = id,
+        category = "POWERTRAIN",
+        writable = false,
+        protectionLevel = ProtectionLevel.DANGEROUS,
+    )
+
+    /** Speed, RPM and fuel rate exposed; HVAC + audio too. Only the ids in [allowed] are granted. */
+    private val drivetrain = dangerous + listOf("VEHICLE_SPEED", "ENGINE_RPM", "ENGINE_FUEL_RATE").map(::sensor)
+
+    private fun granting(vararg allowed: String) = object : PermissionState {
+        override fun granted(capabilityId: String): Boolean? = capabilityId in allowed
+        override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = capabilityId in allowed
+    }
+
+    @Test
+    fun `ADR-092 - a speed answer needs speed - another granted signal no longer authorizes it`() {
+        val source = RecordingSource()
+        val audit = InMemoryBoundedAuditLog(capacity = 64)
+        val result = executor(permissions = granting("HVAC_TEMPERATURE_CONTROL"), caps = drivetrain, source = source, audit = audit)
+            .execute(call(Value.StringValue("CURRENT_SPEED")), CommandAction.GET, null)
+
+        assertEquals(ErrorType.PERMISSION_ERROR, assertIs<CommandResult.Denied>(result).decision.denyReason)
+        assertTrue(source.asked.isEmpty(), "the source is never asked for a denied sensor's answer")
+        assertEquals(1, audit.events().count { it.type == SecurityEventType.PERMISSION_DENIAL })
+    }
+
+    @Test
+    fun `ADR-092 - the granted sensor answers its own kind, and only its own`() {
+        val e = executor(permissions = granting("VEHICLE_SPEED"), caps = drivetrain)
+        assertIs<CommandResult.ReadResult>(e.execute(call(Value.StringValue("CURRENT_SPEED")), CommandAction.GET, null))
+        assertIs<CommandResult.Denied>(e.execute(call(Value.StringValue("CURRENT_RPM")), CommandAction.GET, null))
+    }
+
+    @Test
+    fun `ADR-092 - a trip answer that can carry consumption needs the exposed fuel-rate sensor too`() {
+        val withoutFuel = executor(permissions = granting("VEHICLE_SPEED"), caps = drivetrain)
+        assertIs<CommandResult.Denied>(withoutFuel.execute(call(Value.StringValue("LAST_TRIP")), CommandAction.GET, null))
+        assertIs<CommandResult.ReadResult>(withoutFuel.execute(call(Value.StringValue("DISTANCE_OVER_PERIOD")), CommandAction.GET, null))
+
+        val withFuel = executor(permissions = granting("VEHICLE_SPEED", "ENGINE_FUEL_RATE"), caps = drivetrain)
+        assertIs<CommandResult.ReadResult>(withFuel.execute(call(Value.StringValue("LAST_TRIP")), CommandAction.GET, null))
+    }
+
+    @Test
+    fun `ADR-092 - a sensor the vehicle does not expose needs no grant, and a roll-up is filtered downstream`() {
+        // No battery-power signal on this car: LAST_TRIP cannot contain its data, so it is not asked.
+        val e = executor(permissions = granting("VEHICLE_SPEED", "ENGINE_FUEL_RATE"), caps = drivetrain)
+        assertIs<CommandResult.ReadResult>(e.execute(call(Value.StringValue("LAST_TRIP")), CommandAction.GET, null))
+        // VEHICLE_STATUS keeps ADR-087 D2's any-of precondition; the narrator shows permitted signals only.
+        assertIs<CommandResult.ReadResult>(e.execute(call(Value.StringValue("VEHICLE_STATUS")), CommandAction.GET, null))
+    }
+
+    @Test
+    fun `ADR-092 - the narrator's gate asks the same policy - permitted, denied (audited), or not present`() {
+        val audit = InMemoryBoundedAuditLog(capacity = 64)
+        val e = executor(permissions = granting("VEHICLE_SPEED"), caps = drivetrain, audit = audit)
+        val turn = nextId()
+        assertEquals(SensorAccess.PERMITTED, e.analyticsSensorAccess("VEHICLE_SPEED", turn))
+        assertEquals(SensorAccess.DENIED, e.analyticsSensorAccess("ENGINE_RPM", turn))
+        assertEquals(SensorAccess.NOT_PRESENT, e.analyticsSensorAccess("HV_BATTERY_POWER_KW", turn))
+        assertEquals(1, audit.events().count { it.type == SecurityEventType.PERMISSION_DENIAL && it.correlationId == turn })
+    }
+
+    @Test
+    fun `ADR-092 - the sensor map covers exactly the twelve closed kinds, and nothing else`() {
+        MvpToolCatalog.QUERY_VEHICLE_ANALYTICS_KINDS.forEach { kind ->
+            assertTrue(AnalyticsSensorRequirements.forKind(kind) != null, "no sensor set for $kind")
+        }
+        assertEquals(null, AnalyticsSensorRequirements.forKind("FUEL_COST"))
+        assertEquals(null, AnalyticsSensorRequirements.forKind("last_trip"))
+    }
+
+    @Test
+    fun `ADR-092 - a kind outside the twelve that bypassed the validator refuses before the source`() {
+        val source = RecordingSource()
+        val result = executor(source = source).execute(call(Value.StringValue("FUEL_COST")), CommandAction.GET, null)
+        assertEquals(RefusalReason.OBSERVATION_FAILED, assertIs<CommandResult.Refused>(result).reason)
+        assertTrue(source.asked.isEmpty())
+    }
+
     @Test
     fun `a single-capability read is unchanged by the analytics arm`() {
         val source = RecordingSource()

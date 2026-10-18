@@ -68,6 +68,15 @@ android {
     // compile time. Independent of minSdk/targetSdk 35 (the Automotive API-35 image).
     compileSdk = 37
 
+    // The chrome switches language at runtime (EN ⇄ UR, ADR-049) from resources inside the app.
+    // A bundle split by language would install only the device's language and the in-app toggle
+    // would then find no Urdu strings — so every language ships in every install (fully offline).
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     defaultConfig {
         applicationId = "com.aurocopilot.aaos"
         minSdk = 35            // the Automotive API-35 image is the dev rung (ADR-029)

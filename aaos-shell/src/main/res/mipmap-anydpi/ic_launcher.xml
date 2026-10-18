@@ -2,16 +2,18 @@
 <!--
   P3 (ADR-050): the adaptive icon.
 
-  Only `mipmap-anydpi-v26` exists, and that is sufficient rather than lazy: the shell's minSdk is
-  35 (the Automotive API-35 image, ADR-029), so the `-v26` qualifier always matches and there is
-  no density bucket to fall back to. Committing PNG fallbacks for API levels this app cannot
+  Only `mipmap-anydpi` exists, and that is sufficient rather than lazy: the shell's minSdk is
+  35 (the Automotive API-35 image, ADR-029), so adaptive icons are always supported (the old
+  `-v26` qualifier was redundant and lint flagged it) and there is no density bucket to fall back to. Committing PNG fallbacks for API levels this app cannot
   install on would be six binary files that can never be loaded.
 
   `monochrome` is deliberately absent: themed icons need a single-colour layer whose contrast the
   launcher controls, and shipping one without checking it against the launcher's own tint would be
   an icon that might render as a solid blob. Stated as a boundary, not overlooked.
 -->
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="MonochromeLauncherIcon">
     <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>

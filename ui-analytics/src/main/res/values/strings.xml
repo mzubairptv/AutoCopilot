@@ -78,9 +78,19 @@
     <string name="analytics_mode_locked_unknown">Interactions limited — driving state not confirmed</string>
 
     <!-- ============================================================ health -->
-    <string name="analytics_health_fresh">%1$d signals fresh</string>
-    <string name="analytics_health_stale">%1$d stale</string>
-    <string name="analytics_health_no_data">%1$d with no data</string>
+    <!-- Plurals, so a count of one never reads "1 signals" (lint PluralsCandidate). -->
+    <plurals name="analytics_health_fresh">
+        <item quantity="one">%1$d signal fresh</item>
+        <item quantity="other">%1$d signals fresh</item>
+    </plurals>
+    <plurals name="analytics_health_stale">
+        <item quantity="one">%1$d stale</item>
+        <item quantity="other">%1$d stale</item>
+    </plurals>
+    <plurals name="analytics_health_no_data">
+        <item quantity="one">%1$d with no data</item>
+        <item quantity="other">%1$d with no data</item>
+    </plurals>
     <string name="analytics_health_diagnostics_unavailable">No diagnostic-code source on this vehicle — health shows data availability only.</string>
     <string name="analytics_health_trip_history_problem">Trip history problem: %1$s</string>
     <string name="analytics_health_no_issues">All discovered signals are present.</string>
@@ -131,7 +141,11 @@
     <string name="analytics_all_signals">All signals</string>
     <string name="analytics_glance">At a glance</string>
     <string name="analytics_gauge_beyond_scale">Beyond the gauge scale</string>
-    <string name="analytics_signals_summary">%1$d of %2$d known signals available to this app</string>
+    <!-- The quantity is the TOTAL (%2$d): "1 of 1 known signal", "3 of 20 known signals". -->
+    <plurals name="analytics_signals_summary">
+        <item quantity="one">%1$d of %2$d known signal available to this app</item>
+        <item quantity="other">%1$d of %2$d known signals available to this app</item>
+    </plurals>
     <string name="analytics_recent_trips">Recent trips</string>
     <string name="analytics_trips_none">No completed trips yet</string>
 

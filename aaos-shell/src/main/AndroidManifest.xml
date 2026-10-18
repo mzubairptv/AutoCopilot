@@ -63,7 +63,8 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.AuroCopilot"
-        android:allowBackup="false">
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
 
         <!-- NOTE: no <uses-library android:name="android.car"> — the API-35 AAOS image
              places android.car on the BOOT classpath (verified: /system/etc/permissions

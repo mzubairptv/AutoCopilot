@@ -278,6 +278,7 @@ interface AgentGraphPort {
     fun execute(request: AgentGraphRequest): AgentGraphResult
 }
 
+/** One turn's input to the agent graph: the (non-blank) utterance and the ids that tie it to its session. */
 data class AgentGraphRequest(
     val utterance: String,
     val sessionId: java.util.UUID,
@@ -288,6 +289,7 @@ data class AgentGraphRequest(
     }
 }
 
+/** How a graph run ended: the terminal reached, the final state, and how many steps it took (bounded by the graph). */
 data class AgentGraphResult(
     val terminal: GraphTerminal,
     val state: GraphState,

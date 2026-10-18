@@ -25,6 +25,7 @@ data class DashboardPreferences(val pinnedMetricIds: List<String> = emptyList())
     }
 }
 
+/** A load of the pinned-signals preferences, plus a stated problem when the file could not be fully read. */
 data class DashboardPreferencesLoadResult(
     val preferences: DashboardPreferences,
     val problem: String?,
