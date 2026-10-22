@@ -81,6 +81,33 @@ class ObdHeadUnitTest {
     }
 
     @Test
+    fun `a revoked permission makes the loop close a connected link`() = runBlocking {
+        var closed = false
+        val elm = object : ObdLink {
+            override fun send(command: String): String = when (command) {
+                "0100" -> "4100" + "%08X".format(1L shl (31 - (0x0D - 1))) + "\r"
+                "010D" -> "410D00\r"
+                else -> "OK\r"
+            }
+            override fun close() { closed = true }
+        }
+        var held = true
+        val obd = ObdLiveVehicleAdapter(ObdLinkOpener { elm }, HeadUnitPermissionState { held })
+        val loop = launch(start = CoroutineStart.UNDISPATCHED) { runObdLive(obd, adapterChosen = { true }, permissionHeld = { held }) }
+        yield()
+        assertEquals(ObdLinkState.CONNECTED, obd.linkState)
+        held = false
+        // The next loop turn (after one poll interval) sees WAIT and drops the link.
+        val dropped = kotlinx.coroutines.withTimeoutOrNull(5_000) {
+            while (obd.linkState == ObdLinkState.CONNECTED) kotlinx.coroutines.delay(50)
+            true
+        }
+        loop.cancelAndJoin()
+        assertEquals(true, dropped)
+        assertTrue(closed)
+    }
+
+    @Test
     fun `cancelling the loop closes the link and the driving state is UNKNOWN`() = runBlocking {
         var closed = false
         val elm = object : ObdLink {

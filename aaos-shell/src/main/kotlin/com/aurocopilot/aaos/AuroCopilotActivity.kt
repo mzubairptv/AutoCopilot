@@ -803,12 +803,15 @@ class AuroCopilotActivity : ComponentActivity() {
         shell.bindJob = null
         simulatorJob?.cancel()
         obdLiveJob?.cancel()
-        // A rebind replaces the graph: release the old one's CarService connection first (I-07).
-        graph?.close()
+        // A rebind replaces the graph: release the old one's CarService connection first (I-07) —
+        // but never ON the UI thread (ADR-100 guardian F1): closing can wait on a Bluetooth connect
+        // in flight (the head unit's OBD link, up to its 10 s deadline) or an inference in flight.
+        val closing = graph
         graph = null
         // Rung 27 test seam first (ADR-038 D4): an injected graph IS the graph — no fallback,
         // no custody override of the factory's own choices.
         graphFactoryOverride?.let { injected ->
+            closing?.close() // test seam: injected fakes close at once, as before
             graph = injected()
             observeDrivingState()
             initializeAnalytics()
@@ -822,7 +825,12 @@ class AuroCopilotActivity : ComponentActivity() {
         // the retained session), so nothing it holds may reference a destroyed screen.
         val app = applicationContext
         val retainedSession = shell
-        shell.bindJob = uiScope.launch {
+        // ATOMIC + NonCancellable: a superseding rebind can cancel this job, but never before the old
+        // graph is closed — the close runs first, off Main, and the new construction only after it.
+        shell.bindJob = uiScope.launch(start = kotlinx.coroutines.CoroutineStart.ATOMIC) {
+            closing?.let { old ->
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { old.close() }
+            }
             // The construction always runs to completion; a result nobody will use — this bind was
             // superseded, or the session cleared mid-bind — is CLOSED, never dropped with its
             // CarService connection open (see [constructUnlessSuperseded]).

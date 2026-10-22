@@ -1,7 +1,8 @@
 # ADR-100 — The Android head-unit build: `-Paaos.vehicleSource=OBD_ADAPTER` (Android 12+, OBD-II live data)
 
 **Date:** 2026-10-22
-**Status:** ACCEPTED. Implemented, host-built and linted; the guardian audits this commit. Device
+**Status:** ACCEPTED. Implemented, host-built and linted; guardian **CLEAR TO PROCEED**, and its F1 defect is fixed
+(see below). Device
 behaviour is owed to the device session.
 **Implements:** ACR-H1 (ADR-099), the user's 2026-10-22 decisions, using the adapter from ADR-098.
 
@@ -86,7 +87,31 @@ These need a real Android 12/13 head unit, or a phone, with an ELM327:
 - permission grant, then pair, then choose;
 - live tiles fill in;
 - the 5 s parked hold unlocks the rail, and moving locks it;
-- pulling the adapter's power reads UNKNOWN within about 4 s;
+- pulling the adapter's power reads UNKNOWN within 5 s (a 4 s gap plus one 1 s watchdog tick);
 - stored codes read over the shared link;
 - voice stated unavailable on Android 12;
 - the 4 s gap and 1 s tick measured against a real adapter.
+
+## Guardian follow-up (2026-10-22)
+
+- **F1, fixed: a possible UI freeze on rebind.**
+  - `bindGraph` closed the old graph on the main thread. On a head unit that waits on the OBD loop's
+    in-flight Bluetooth connect (up to its 10 s deadline), which can freeze the UI (an ANR).
+  - The old graph now closes inside the new bind job, on IO, *before* the new construction. That
+    keeps I-07's order (release the old connection first).
+  - The job starts `ATOMIC` and the close runs `NonCancellable`, so a superseding rebind can never
+    skip the close.
+  - The injected-graph test seam still closes at once.
+- **F2, intended:** a command-policy refusal escaping the live loop crashes the process loudly
+  (ADR-091's rule) after the `finally` has closed the link and set UNKNOWN.
+- **Tests added:**
+  - the watchdog drives the stream to UNKNOWN after a backwards clock jump;
+  - a revoked permission makes the loop close a connected link.
+
+  Not added: the close/connect race with a latch, and a build-script text pin. Both are recorded
+  for a later pass.
+- **Docs:** the lock re-engages within **5 s** (a 4 s gap plus one 1 s tick), which is the
+  runbook's pass bound. The stale ADR-098 FEATURES row is corrected.
+
+Gates: `:vehicle-integration` 213/0, `:aaos-shell` 119/0. Lint is 0 errors on both variants
+(OldTargetApi only), and `assembleDebugAndroidTest` passes.

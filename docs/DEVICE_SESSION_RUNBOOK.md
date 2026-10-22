@@ -133,8 +133,8 @@ Build it with `./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAP
    live tiles fill in within about 5 s.
 3. With the ignition on and the car still, the rail unlocks after about 5 s. Once moving, it locks at
    once.
-4. Pull the adapter's power. The lock re-engages within about 4 s (watchdog), and the tiles go stale
-   after 10 s.
+4. Pull the adapter's power. The lock re-engages within 5 s (a 4 s gap plus one 1 s watchdog
+   tick; the pass bound is 5 s or less), and the tiles go stale after 10 s.
 5. Read the stored codes. They arrive over the shared link, and the live tiles keep updating.
 6. On Android 12 (API 31/32), voice says "on-device voice input needs Android 13 or later". Typed
    turns work.

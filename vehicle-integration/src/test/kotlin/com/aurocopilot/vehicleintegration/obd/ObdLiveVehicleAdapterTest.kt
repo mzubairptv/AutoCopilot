@@ -542,6 +542,19 @@ class ObdLiveVehicleAdapterTest {
         assertEquals(StateStatus.STALE, obd.getVehicleState().getValue("VEHICLE_SPEED").status)
     }
 
+    @Test
+    fun `after a backwards clock jump the watchdog drives the STREAM to UNKNOWN, not only drivingState`() = runBlocking {
+        val (elm, _) = stoppedCar()
+        val obd = ObdLiveVehicleAdapter(ObdLinkOpener { elm }, permission, clock = { now }, watchdogTick = Duration.ofMillis(10))
+        obd.connect()
+        obd.poll(); repeat(5) { now = now.plusSeconds(1); obd.poll() }
+        assertEquals(UxMode.PARKED, obd.drivingStateUpdates.value)
+        now = now.minusSeconds(60)
+        val expired = withTimeoutOrNull(2_000) { obd.drivingStateUpdates.first { it == UxMode.UNKNOWN } }
+        assertEquals(UxMode.UNKNOWN, expired)
+        obd.close()
+    }
+
     private companion object {
         /** Unit tests drive the clock by hand; the watchdog is exercised only by the B3 tests. */
         val QUIET: Duration = Duration.ofHours(1)
