@@ -6,6 +6,7 @@ import com.aurocopilot.domain.CapabilitySource
 import com.aurocopilot.domain.CommandOutcome
 import com.aurocopilot.domain.ErrorLayer
 import com.aurocopilot.domain.ErrorType
+import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.ProtectionLevel
 import com.aurocopilot.domain.SafetyLevel
 import com.aurocopilot.domain.StateStatus
@@ -18,6 +19,7 @@ import com.aurocopilot.domain.VehicleCommandResult
 import com.aurocopilot.domain.VehicleError
 import com.aurocopilot.domain.VehicleState
 import com.aurocopilot.domain.VehicleStateSnapshot
+import com.aurocopilot.domain.computeGrantability
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -62,10 +64,18 @@ enum class ObdLinkState { NO_ADAPTER_CHOSEN, CONNECTED, PERMISSION_NEEDED, UNREA
  *
  * - **Discovery is the car's own answer.** [connect] asks mode 01 PIDs 00/20/40 which PIDs the car
  *   supports; only those in [PIDS] become capabilities. Nothing is assumed present.
- * - **Reads never block.** [getProperty] serves the last polled sample, and only while it is younger
- *   than [maxSampleAge]; an older one is refused (VEHICLE_ERROR), never shown as current. [poll] does
- *   the Bluetooth I/O and must run off the main thread.
- * - **Writes are refused.** Every capability is read-only, `setProperty`/`executeCommand` answer
+ * - **Reads never wait on Bluetooth.** The I/O ([connect], [poll], [disconnect] — blocking, off the
+ *   main thread) holds its own lock; reads take only the state lock, which no I/O is held under.
+ *   [getProperty] serves the last polled sample only while it is younger than [maxSampleAge]; an
+ *   older one is refused (VEHICLE_ERROR), never shown as current. Value streams do not replay, so a
+ *   late subscriber never receives an old sample as a new one.
+ * - **Failures are reported.** A PID that stops answering (NO DATA, a malformed or short reply)
+ *   puts one VEHICLE_ERROR on [subscriptionErrors] when it starts failing (ADR-019 D1), not one per
+ *   poll; a lost link closes the line and reports too.
+ * - **Grants are computed (spec §4).** [linkProtection] is the protection level of the permission
+ *   that opens the link (BLUETOOTH_CONNECT is DANGEROUS on API 31+); `grantableToThisApp` comes from
+ *   [permissions] through `computeGrantability`, never hard-coded.
+ * - **Writes are refused.** Every capability is read-only; `setProperty`/`executeCommand` answer
  *   REPORTED_FAILURE / CAPABILITY_ERROR. Climate tools therefore find no capability on a head unit.
  * - **No driving state.** [drivingState] keeps the port's default UNKNOWN: ADR-062 forbids inferring
  *   it from speed or gear, and a head unit has no platform driving-state service. UNKNOWN is the
@@ -73,17 +83,25 @@ enum class ObdLinkState { NO_ADAPTER_CHOSEN, CONNECTED, PERMISSION_NEEDED, UNREA
  */
 class ObdLiveVehicleAdapter(
     private val opener: ObdLinkOpener,
+    private val permissions: PermissionState,
+    private val linkProtection: ProtectionLevel = ProtectionLevel.DANGEROUS,
     private val clock: () -> Instant = { Instant.now() },
     private val idGenerator: () -> UUID = { UUID.randomUUID() },
     private val maxSampleAge: Duration = DEFAULT_MAX_SAMPLE_AGE,
 ) : VehicleAdapter {
 
-    private val lock = Any()
-    private var link: ObdLink? = null
+    /** Serialises the Bluetooth I/O. Never taken by a read. */
+    private val ioLock = Any()
+
+    /** Guards [supported], [samples] and [failing]. Never held across I/O. */
+    private val stateLock = Any()
+
+    private var link: ObdLink? = null // guarded by ioLock
     private var supported: List<ObdPid> = emptyList()
     private val samples = HashMap<String, Pair<Value, Instant>>()
+    private val failing = HashSet<String>()
     private val flows: Map<String, MutableSharedFlow<Value>> =
-        PIDS.associate { it.capabilityId to MutableSharedFlow(replay = 1, extraBufferCapacity = 64) }
+        PIDS.associate { it.capabilityId to MutableSharedFlow(replay = 0, extraBufferCapacity = 64) }
     private val errors = MutableSharedFlow<VehicleError>(extraBufferCapacity = 64)
 
     @Volatile var linkState: ObdLinkState = ObdLinkState.NO_ADAPTER_CHOSEN
@@ -93,82 +111,111 @@ class ObdLiveVehicleAdapter(
      * Opens the link, configures the adapter and discovers the car's supported PIDs (blocking I/O).
      * Discovery that finds nothing leaves the adapter with no capabilities — honest absence.
      */
-    fun connect(): ObdLinkState = synchronized(lock) {
+    fun connect(): ObdLinkState = synchronized(ioLock) {
         closeLink()
         val opened = try {
-            opener.open() ?: return setState(ObdLinkState.NO_ADAPTER_CHOSEN)
+            opener.open() ?: return linkState(ObdLinkState.NO_ADAPTER_CHOSEN)
         } catch (e: SecurityException) {
-            return setState(ObdLinkState.PERMISSION_NEEDED)
+            return linkState(ObdLinkState.PERMISSION_NEEDED)
         } catch (e: Exception) {
-            return setState(ObdLinkState.UNREACHABLE)
+            return linkState(ObdLinkState.UNREACHABLE)
         }
         try {
             for (command in SETUP) {
                 if (send(opened, command).contains('?')) {
                     opened.close()
-                    return setState(ObdLinkState.UNREADABLE)
+                    return linkState(ObdLinkState.UNREADABLE)
                 }
             }
             val found = discoverSupported(opened)
             link = opened
-            supported = PIDS.filter { it.pid in found }
-            setState(ObdLinkState.CONNECTED)
+            synchronized(stateLock) {
+                supported = PIDS.filter { it.pid in found }
+                failing.clear()
+            }
+            linkState(ObdLinkState.CONNECTED)
+        } catch (e: IllegalArgumentException) {
+            // A command-POLICY refusal (ObdCommandRefusedException) is a defect in the command
+            // list, never an unreachable adapter: loud, as ADR-091 settled for the codes source.
+            opened.close()
+            throw e
         } catch (e: ObdCommandNotAllowedException) {
             opened.close()
             throw e
         } catch (e: SecurityException) {
             opened.close()
-            setState(ObdLinkState.PERMISSION_NEEDED)
+            linkState(ObdLinkState.PERMISSION_NEEDED)
         } catch (e: Exception) {
             opened.close()
-            setState(ObdLinkState.UNREACHABLE)
+            linkState(ObdLinkState.UNREACHABLE)
         }
     }
 
     /**
-     * Reads every supported PID once (blocking I/O) and publishes the samples. A PID the car does
-     * not answer this round keeps no new sample (its old one ages out); a lost link closes the line,
-     * reports a VEHICLE_ERROR on [subscriptionErrors], and the next [connect] starts over.
+     * Reads every supported PID once (blocking I/O) and publishes the samples. A PID that does not
+     * answer keeps no new sample (its old one ages out) and is reported once when it starts failing;
+     * a lost link closes the line, reports a VEHICLE_ERROR, and the next [connect] starts over.
      */
     fun poll() {
         val published = mutableListOf<Pair<String, Value>>()
-        synchronized(lock) {
+        val reported = mutableListOf<VehicleError>()
+        synchronized(ioLock) {
             val open = link ?: return
+            val pids = synchronized(stateLock) { supported }
             try {
-                for (pid in supported) {
-                    val value = PidDecoder.decode(pid, send(open, "01%02X".format(pid.pid))) ?: continue
-                    samples[pid.capabilityId] = value to clock()
-                    published += pid.capabilityId to value
+                for (pid in pids) {
+                    val value = PidDecoder.decode(pid, send(open, "01%02X".format(pid.pid)))
+                    val at = clock()
+                    synchronized(stateLock) {
+                        if (value != null) {
+                            samples[pid.capabilityId] = value to at
+                            failing.remove(pid.capabilityId)
+                        } else if (failing.add(pid.capabilityId)) {
+                            reported += newError(ErrorType.VEHICLE_ERROR, "OBD-II PID '${pid.capabilityId}' gave no readable reply")
+                        }
+                    }
+                    if (value != null) published += pid.capabilityId to value
                 }
+            } catch (e: IllegalArgumentException) {
+                throw e
             } catch (e: ObdCommandNotAllowedException) {
                 throw e
             } catch (e: Exception) {
                 closeLink()
                 linkState = if (e is SecurityException) ObdLinkState.PERMISSION_NEEDED else ObdLinkState.UNREACHABLE
-                errors.tryEmit(newError(ErrorType.VEHICLE_ERROR, "OBD-II link lost: ${e.javaClass.simpleName}"))
+                reported += newError(ErrorType.VEHICLE_ERROR, "OBD-II link lost: ${e.javaClass.simpleName}")
             }
         }
         for ((id, value) in published) flows[id]?.tryEmit(value)
+        for (error in reported) errors.tryEmit(error)
     }
 
-    /** Closes the link (the driver removed the adapter). Capabilities stay as discovered; reads age out. */
-    fun disconnect() = synchronized(lock) {
+    /** Closes the link (the driver removed the adapter; blocking). Capabilities stay as discovered; reads age out. */
+    fun disconnect() = synchronized(ioLock) {
         closeLink()
         linkState = ObdLinkState.NO_ADAPTER_CHOSEN
     }
 
-    override fun getCapabilities(): List<VehicleCapability> = synchronized(lock) { supported.map(::capabilityOf) }
+    override fun getCapabilities(): List<VehicleCapability> =
+        synchronized(stateLock) { supported }.map { pid ->
+            val capability = capabilityOf(pid)
+            // spec §4 pure rule (as amended by ADR-095), the same call the AAOS adapter makes.
+            capability.copy(grantableToThisApp = computeGrantability(capability, permissions))
+        }
 
-    override fun getProperty(id: String): Value = synchronized(lock) {
-        if (supported.none { it.capabilityId == id }) {
+    override fun getProperty(id: String): Value {
+        val (known, sample) = synchronized(stateLock) {
+            (supported.any { it.capabilityId == id }) to samples[id]
+        }
+        if (!known) {
             throw VehicleAdapterException(newError(ErrorType.CAPABILITY_ERROR, "getProperty: '$id' is not a PID this car supports"))
         }
-        val (value, at) = samples[id]
+        val (value, at) = sample
             ?: throw VehicleAdapterException(newError(ErrorType.VEHICLE_ERROR, "getProperty: no reading of '$id' yet"))
         if (Duration.between(at, clock()) > maxSampleAge) {
             throw VehicleAdapterException(newError(ErrorType.VEHICLE_ERROR, "getProperty: last reading of '$id' is too old"))
         }
-        value
+        return value
     }
 
     override fun subscribeToProperty(id: String): Flow<Value> = flows[id]?.asSharedFlow() ?: emptyFlow()
@@ -181,10 +228,11 @@ class ObdLiveVehicleAdapter(
     override fun executeCommand(cmd: VehicleCommand): VehicleCommandResult =
         refused(cmd.commandId, cmd.correlationId, "executeCommand: the OBD-II adapter is read-only ('${cmd.capability}')")
 
-    override fun getVehicleState(): VehicleStateSnapshot = synchronized(lock) {
+    override fun getVehicleState(): VehicleStateSnapshot {
         val now = clock()
-        supported.mapNotNull { pid ->
-            val (value, at) = samples[pid.capabilityId] ?: return@mapNotNull null
+        val (pids, held) = synchronized(stateLock) { supported to HashMap(samples) }
+        return pids.mapNotNull { pid ->
+            val (value, at) = held[pid.capabilityId] ?: return@mapNotNull null
             pid.capabilityId to VehicleState(
                 schemaVersion = CURRENT_SCHEMA_VERSION,
                 propertyId = pid.capabilityId,
@@ -202,7 +250,7 @@ class ObdLiveVehicleAdapter(
 
     // ---- internals ----
 
-    private fun setState(state: ObdLinkState): ObdLinkState {
+    private fun linkState(state: ObdLinkState): ObdLinkState {
         linkState = state
         return state
     }
@@ -237,11 +285,11 @@ class ObdLiveVehicleAdapter(
         readable = true,
         writable = false,
         supported = true,
-        // No platform permission guards a mode-01 read; the Bluetooth permission is the shell's
-        // gate, and the shell's permission state states whether it is held.
-        protectionLevel = ProtectionLevel.NORMAL,
+        // The protection level of the permission that opens the link; no car permission exists here.
+        protectionLevel = linkProtection,
         safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
-        grantableToThisApp = true,
+        // Replaced in getCapabilities by computeGrantability (spec §4); never served as is.
+        grantableToThisApp = false,
         dataType = CapabilityDataType.FLOAT,
         unit = pid.unit,
         source = CapabilitySource.SYSTEM,

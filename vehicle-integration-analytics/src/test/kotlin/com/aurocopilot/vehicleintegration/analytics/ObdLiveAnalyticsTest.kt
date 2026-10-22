@@ -23,6 +23,11 @@ class ObdLiveAnalyticsTest {
 
     private val now = Instant.parse("2026-10-22T10:00:00Z")
 
+    private object GrantAll : com.aurocopilot.domain.PermissionState {
+        override fun granted(capabilityId: String): Boolean = true
+        override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = null
+    }
+
     private class Elm : ObdTransport {
         val replies = mapOf(
             "ATZ" to "ELM327 v1.5\r>", "ATE0" to "OK\r>", "ATL0" to "OK\r>", "ATS0" to "OK\r>",
@@ -48,7 +53,7 @@ class ObdLiveAnalyticsTest {
 
     @Test
     fun `live OBD data binds to the dashboard metrics in their own units`() {
-        val obd = ObdLiveVehicleAdapter(ObdLinkOpener { policed(Elm()) }, clock = { now })
+        val obd = ObdLiveVehicleAdapter(ObdLinkOpener { policed(Elm()) }, GrantAll, clock = { now })
         obd.connect()
         obd.poll()
         val provider = AdapterVehicleDataProvider(obd, clock = { now })

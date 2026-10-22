@@ -1,7 +1,20 @@
 package com.aurocopilot.vehicleintegration.obd
 
 import com.aurocopilot.domain.CommandOutcome
+import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
+import com.aurocopilot.domain.CommandAction
+import com.aurocopilot.domain.SafetyClassification
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
+import kotlin.test.assertNotNull
 import com.aurocopilot.domain.ErrorType
+import com.aurocopilot.domain.PermissionState
+import com.aurocopilot.domain.ProtectionLevel
+import com.aurocopilot.domain.VehicleCommand
 import com.aurocopilot.domain.StateStatus
 import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.Value
@@ -67,8 +80,16 @@ class ObdLiveVehicleAdapterTest {
         }
     }
 
+    /** The head unit's answer for the Bluetooth permission that opens the link. */
+    private class LinkPermission(var held: Boolean?) : PermissionState {
+        override fun granted(capabilityId: String): Boolean? = held
+        override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = null
+    }
+
+    private val permission = LinkPermission(true)
+
     private fun adapter(elm: ScriptedElm?, opener: ObdLinkOpener = ObdLinkOpener { elm }) =
-        ObdLiveVehicleAdapter(opener, clock = { now })
+        ObdLiveVehicleAdapter(opener, permission, clock = { now })
 
     @Test
     fun `discovery offers exactly the PIDs the car says it supports`() {
@@ -216,10 +237,123 @@ class ObdLiveVehicleAdapterTest {
 
     @Test
     fun `a sample within the age limit is served`() {
-        val obd = ObdLiveVehicleAdapter(ObdLinkOpener { ScriptedElm(carReplies()) }, clock = { now }, maxSampleAge = Duration.ofSeconds(30))
+        val obd = ObdLiveVehicleAdapter(ObdLinkOpener { ScriptedElm(carReplies()) }, permission, clock = { now }, maxSampleAge = Duration.ofSeconds(30))
         obd.connect()
         obd.poll()
         now = now.plusSeconds(29)
         assertEquals(20.0, (obd.getProperty("VEHICLE_SPEED") as Value.NumberValue).v, 1e-9)
+    }
+
+    // ---- guardian fixes on ADR-098 (fix-before-wiring) ----
+
+    @Test
+    fun `a PID that stops answering is reported once, not every poll (ADR-019 D1)`() = runBlocking {
+        val replies = carReplies()
+        val obd = adapter(ScriptedElm(replies))
+        obd.connect()
+        obd.poll()
+        val seen = mutableListOf<String>()
+        val subscribed = CompletableDeferred<Unit>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            obd.subscriptionErrors.onSubscription { subscribed.complete(Unit) }.collect { seen += it.internalDetail }
+        }
+        subscribed.await()
+        replies["010D"] = "NO DATA\r\r>"
+        repeat(3) { obd.poll() }
+        replies["010D"] = "410D48\r\r>"
+        obd.poll()
+        replies["010D"] = "410D\r\r>" // short reply: failing again
+        obd.poll()
+        yield()
+        collector.cancel()
+        assertEquals(2, seen.count { "VEHICLE_SPEED" in it }, "seen: $seen")
+    }
+
+    @Test
+    fun `a late subscriber is not handed an old sample as a new one`() = runBlocking {
+        val obd = adapter(ScriptedElm(carReplies()))
+        obd.connect()
+        obd.poll()
+        now = now.plusSeconds(60)
+        val late = withTimeoutOrNull(200) { obd.subscribeToProperty("VEHICLE_SPEED").first() }
+        assertNull(late, "the 60-second-old sample must not be replayed")
+    }
+
+    @Test
+    fun `grantability is computed from the permission state, never hard-coded (spec section 4)`() {
+        val obd = adapter(ScriptedElm(carReplies()))
+        obd.connect()
+        assertTrue(obd.getCapabilities().all { it.grantableToThisApp })
+        permission.held = false
+        assertTrue(obd.getCapabilities().none { it.grantableToThisApp })
+        permission.held = null // unknown is not granted
+        assertTrue(obd.getCapabilities().none { it.grantableToThisApp })
+        assertTrue(obd.getCapabilities().all { it.protectionLevel == ProtectionLevel.DANGEROUS })
+        val legacy = ObdLiveVehicleAdapter(ObdLinkOpener { ScriptedElm(carReplies()) }, permission, ProtectionLevel.NORMAL, clock = { now })
+        legacy.connect()
+        assertTrue(legacy.getCapabilities().all { it.protectionLevel == ProtectionLevel.NORMAL })
+    }
+
+    @Test
+    fun `a command is refused with an error reference`() {
+        val obd = adapter(ScriptedElm(carReplies()))
+        obd.connect()
+        val command = VehicleCommand(
+            schemaVersion = CURRENT_SCHEMA_VERSION,
+            commandId = UUID.randomUUID(),
+            correlationId = UUID.randomUUID(),
+            capability = "HVAC_TEMPERATURE",
+            action = CommandAction.SET,
+            arguments = mapOf("value" to Value.NumberValue(22.0)),
+            safetyClassification = SafetyClassification.COMFORT,
+            authorizationRef = UUID.randomUUID(),
+            timestamp = now,
+            timeout = 10_000,
+        )
+        val result = obd.executeCommand(command)
+        assertEquals(CommandOutcome.REPORTED_FAILURE, result.outcome)
+        assertEquals(command.commandId, result.commandId)
+        assertNotNull(result.errorRef)
+        assertNotNull(obd.setProperty("ENGINE_RPM", Value.NumberValue(1.0)).errorRef)
+    }
+
+    @Test
+    fun `reads answer while a poll is blocked on Bluetooth`() {
+        val replies = carReplies()
+        val inSend = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var blockNext = false
+        val slow = object : ObdLink {
+            override fun send(command: String): String {
+                if (blockNext) { inSend.countDown(); release.await(5, TimeUnit.SECONDS) }
+                return replies[command] ?: "NO DATA\r\r>"
+            }
+            override fun close() = Unit
+        }
+        val obd = ObdLiveVehicleAdapter(ObdLinkOpener { slow }, permission, clock = { now })
+        obd.connect()
+        obd.poll()
+        blockNext = true
+        val poller = Thread { obd.poll() }.apply { start() }
+        assertTrue(inSend.await(5, TimeUnit.SECONDS))
+        val started = System.nanoTime()
+        assertEquals(20.0, (obd.getProperty("VEHICLE_SPEED") as Value.NumberValue).v, 1e-9)
+        assertTrue(obd.getCapabilities().isNotEmpty())
+        obd.getVehicleState()
+        val waitedMs = (System.nanoTime() - started) / 1_000_000
+        release.countDown()
+        poller.join(5_000)
+        assertTrue(waitedMs < 1_000, "reads waited ${waitedMs} ms on the I/O")
+    }
+
+    @Test
+    fun `a command-policy refusal from the transport is loud, not an unreachable adapter`() {
+        val refusing = object : ObdLink {
+            override fun send(command: String): String = throw IllegalArgumentException("OBD command refused")
+            override fun close() = Unit
+        }
+        assertFailsWith<IllegalArgumentException> {
+            ObdLiveVehicleAdapter(ObdLinkOpener { refusing }, permission, clock = { now }).connect()
+        }
     }
 }
