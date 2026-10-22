@@ -285,8 +285,17 @@ class LlamaServerInference(
          *       refusal stays expressible. The prompt preamble is unchanged (ITER 2 stands:
          *       prompt text is a REFUTED routing mechanism, ADR-034 D6 — the new tool reaches
          *       the model through the schema enum, not through a behavioural clause).
+         *   4 — ADR-093, SHIPPED: `arguments` is no longer a free object but one closed object of
+         *       the catalog's declared argument names and types (see [responseSchemaFor]); the
+         *       rest of the envelope is iteration 3's unchanged.
+         *       Measured on set 5 before this change, with gemma-2-2b-it and LFM2.5-1.2B alike: a
+         *       right tool with invented keys (`get_hvac_state` + `current_temperature`) or a
+         *       wrong type (`power: "ON"`) was refused at L5. Falsification-probed live before
+         *       shipping (llama-server, 2026-10-18): asked for invented keys the model emitted
+         *       `{}`; asked for the string "ON" it emitted `true`. Ranges (min/max) are NOT in the
+         *       grammar — not probed — and stay L5's alone.
          */
-        const val GRAMMAR_ITERATION: Int = 3
+        const val GRAMMAR_ITERATION: Int = 4
 
         /**
          * The `requestedTool` decode shape ([GRAMMAR_ITERATION] = 3, ACR-N1; mechanism from
@@ -322,8 +331,39 @@ class LlamaServerInference(
          * on [REQUESTED_TOOL_SCHEMA]. A decode-shape optimization of the same untrusted-text path;
          * constrained decoding is never a correctness mechanism — the L5 IntentValidator is.
          */
-        const val RESPONSE_JSON_SCHEMA: String =
-            "{\"type\":\"object\"," +
+        val RESPONSE_JSON_SCHEMA: String = responseSchemaFor(com.aurocopilot.tooling.MvpToolCatalog.ALL)
+
+        /**
+         * Grammar iteration 4 (ADR-093): iteration 3's envelope, byte for byte, except `arguments`.
+         * That was a free object; it is now ONE closed object listing every argument the catalog
+         * declares, each with its declared type, all optional, no other key (`additionalProperties`
+         * false). So a read tool cannot carry an invented `current_temperature`, and `power` can
+         * only be a boolean — the two failures measured on set 5. Which arguments belong to WHICH
+         * tool stays L5's check.
+         *
+         * Not `anyOf` per tool: a first draft did that, and gemma-2-2b-it (a ~256k-token
+         * vocabulary, so every grammar alternative is checked against far more candidates) stalled
+         * — one turn took 383 s and a full run never finished. LFM2.5-1.2B was unaffected. A single
+         * flat object has no alternatives to carry.
+         *
+         * Built from the catalog; two tools declaring the same argument name with different specs
+         * fail here, at class load, rather than producing a grammar that admits one tool's type
+         * for another's argument.
+         */
+        internal fun responseSchemaFor(tools: List<com.aurocopilot.domain.Tool>): String {
+            val merged = LinkedHashMap<String, com.aurocopilot.domain.ParameterSpec>()
+            for (tool in tools) {
+                for ((name, spec) in tool.schema.parameters) {
+                    val earlier = merged.putIfAbsent(name, spec)
+                    check(earlier == null || earlier.type == spec.type && earlier.enumValues == spec.enumValues) {
+                        "argument '$name' is declared with two different specs; the merged grammar cannot express both"
+                    }
+                }
+            }
+            val arguments = "{\"type\":\"object\",\"properties\":{" +
+                merged.entries.joinToString(",") { (name, spec) -> jsonString(name) + ":" + parameterSchema(spec) } +
+                "},\"additionalProperties\":false}"
+            return "{\"type\":\"object\"," +
                 "\"properties\":{" +
                 "\"intent\":{\"type\":\"string\"}," +
                 "\"requestedTool\":" + REQUESTED_TOOL_SCHEMA + "," +
@@ -332,8 +372,17 @@ class LlamaServerInference(
                 "\"language\":{\"type\":\"string\",\"enum\":[\"EN\",\"UR_SCRIPT\",\"ROMAN_UR\",\"MIXED\"]}," +
                 "\"ambiguityState\":{\"type\":\"string\",\"enum\":[\"UNRESOLVED\",\"RESOLVED\",\"NEEDS_CLARIFICATION\"]}," +
                 "\"responseMode\":{\"type\":\"string\",\"enum\":[\"CONFIRM_RESULT\",\"SILENT\",\"ASK_CLARIFICATION\"]}," +
-                "\"arguments\":{\"type\":\"object\"}}," +
+                "\"arguments\":" + arguments + "}," +
                 "\"required\":[\"intent\",\"requestedTool\",\"target\",\"confidence\",\"language\"]}"
+        }
+
+        private fun parameterSchema(spec: com.aurocopilot.domain.ParameterSpec): String = when (spec.type) {
+            com.aurocopilot.domain.ParameterType.NUMBER -> "{\"type\":\"number\"}"
+            com.aurocopilot.domain.ParameterType.BOOLEAN -> "{\"type\":\"boolean\"}"
+            com.aurocopilot.domain.ParameterType.STRING -> "{\"type\":\"string\"}"
+            com.aurocopilot.domain.ParameterType.ENUM ->
+                "{\"type\":\"string\",\"enum\":[" + spec.enumValues.orEmpty().joinToString(",") { jsonString(it) } + "]}"
+        }
 
         /** Minimal JSON string escaping for request bodies (RFC 8259 control escapes). */
         fun jsonString(value: String): String = buildString {

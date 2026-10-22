@@ -125,6 +125,7 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **UI** | — (**ADR-090**) | **Home overview + icon rail + meaningful colour (accent ≠ verified; no alarm-red categories) (LANDED).** Rail and Home floors owed to the device batch | **not run** | no (fakes) | `./gradlew test --rerun-tasks` 1747/0/0; demo 16/16 |
 | **OBD-II** | — (**ADR-091**) | **Read-only stored trouble codes through a paired ELM327 adapter (LANDED).** Image Bluetooth exposure and a real adapter owed to the device batch | **not run** | no (fakes) | `./gradlew test --rerun-tasks` 1782/0/0; demo 16/16 |
 | **Pre-session** | — (**ADR-092**) | **Activity log sealed at rest; analytics answers scoped to their exact sensors on both paths; BLUETOOTH_CONNECT device audit written; lint 0 errors across all modules (LANDED).** | **not run** | no (fakes) | `./gradlew test --rerun-tasks` 1805/0/0; demo 16/16 |
+| **Real models (host)** | — (**ADR-093**) | **Write grounding in the validator + decode grammar 4 + eval on normalized input (LANDED).** gemma-2-2b-it and LFM2.5-1.2B measured end to end on the host; no unasked writes; defaults unchanged | **not run** | no (llama-server on the host) | `./gradlew test --rerun-tasks` 1812/0/0; demo 16/16 (scripted), 15/16 gemma, 14/16 LFM-1.2B |
 
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
 build and self-verify with `./gradlew test` and never touch the emulator. You get a working,

@@ -53,7 +53,7 @@ class SlmBindingWiringTest {
         // Same model id, preamble, grammar and sampling temperature: a device run under the
         // same parameters is comparable to a JVM eval run by the versioned configuration.
         assertEquals(LlamaServerInference.MODEL_ID, LlamaServerInferenceDeviceCapable().let { LlamaServerInference.MODEL_ID })
-        assertEquals(LlamaServerInference.GRAMMAR_ITERATION, 3) // widened by one id, ACR-N1
+        assertEquals(LlamaServerInference.GRAMMAR_ITERATION, 4) // closed arguments object, ADR-093
         assertEquals(LlamaServerInference.SAMPLING_TEMPERATURE, 0.0)
         assertEquals(LlamaServerInference.PREAMBLE_ITERATION, 2)
     }

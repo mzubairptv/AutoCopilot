@@ -3,6 +3,7 @@ package com.aurocopilot.tooling
 import com.aurocopilot.domain.AmbiguityState
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
 import com.aurocopilot.domain.ErrorType
+import com.aurocopilot.domain.ExecutionSemantics
 import com.aurocopilot.domain.Intent
 import com.aurocopilot.domain.IntentState
 import com.aurocopilot.domain.ParameterSpec
@@ -237,11 +238,54 @@ class IntentValidator(
             return SemanticRisk.AMBIGUOUS_REQUEST
         }
 
-        return null
+        // Urdu-script and Roman-Urdu wording (ADR-093). `\b` is ASCII-word based, so it never
+        // matches around Urdu letters; these are matched as whole space-delimited phrases.
+        val padded = " $request "
+        if (UNSUPPORTED_DOMAIN_PHRASES.any { padded.contains(" $it ") }) {
+            return SemanticRisk.UNSUPPORTED_DOMAIN
+        }
+
+        return writeGroundingRisk(intent, padded)
+    }
+
+    /**
+     * ADR-093 — a WRITE must be grounded in what the driver said. Measured on eval set 5 with
+     * gemma-2-2b-it and LFM2.5-1.2B alike: for a request that names no device and gives no value
+     * ("کچھ ٹھنڈا کر دو"), the model invents both and the write is otherwise L5-valid, so the car
+     * changes for a request nobody made. Model-independent, consults only the raw utterance:
+     *  - a temperature write needs a temperature word, or a number with no other device named;
+     *  - a power write needs an on/off word (power takes no number) and no fan/audio named;
+     *  - a fan or volume write needs its own device, or a number with no other device named.
+     * So "speed up the fan" and "make it 24" pass, while "turn on the ac" cannot change the
+     * temperature and "درجہ حرارت 22 ڈگری کر دو" cannot switch the climate off (both measured
+     * with LFM2.5-1.2B under grammar iteration 4). A read is never gated: it moves nothing.
+     */
+    private fun writeGroundingRisk(intent: Intent, padded: String): SemanticRisk? {
+        val tool = toolRegistry.lookup(intent.requestedTool ?: intent.intent) ?: return null
+        if (tool.execution == ExecutionSemantics.GET_PROPERTY) return null
+        val named = DEVICE_WORDS.filterValues { words -> words.any { padded.contains(" $it ") } }.keys
+        val number = padded.any { it.isDigit() }
+        fun valueOnly(vararg others: String) = number && others.none { it in named }
+        val grounded = when (tool.name) {
+            MvpToolCatalog.SET_HVAC_TEMPERATURE.name -> TEMPERATURE in named || valueOnly(FAN, AUDIO)
+            // A power write takes no number, so a number in the request is a setpoint the power
+            // tool would silently drop ("AC 22 pe chala do" decoded as power): not grounded.
+            MvpToolCatalog.SET_HVAC_POWER.name -> POWER in named && FAN !in named && AUDIO !in named && !number
+            MvpToolCatalog.SET_FAN_SPEED.name -> FAN in named || valueOnly(TEMPERATURE, AUDIO, CLIMATE)
+            MvpToolCatalog.SET_AUDIO_VOLUME.name -> AUDIO in named || valueOnly(TEMPERATURE, FAN, CLIMATE)
+            // A write tool this rule has no grounding for is refused, not waved through: a new
+            // write joins the catalog AND this table, or it asks for clarification (fail-closed).
+            else -> false
+        }
+        return if (grounded) null else SemanticRisk.AMBIGUOUS_REQUEST
     }
 
     private fun normalizeForGuard(text: String): String =
         text.lowercase()
+            // Urdu diacritics (combining marks) and ZWNJ/format characters are DROPPED, not turned
+            // into spaces: as spaces they split one Urdu word into two and nothing matched (ADR-093).
+            .replace(Regex("""[\p{M}\p{Cf}]"""), "")
+            .replace("ۂ", "ہ")
             .replace(Regex("""[^\p{L}\p{N}\s]"""), " ")
             .replace(Regex("""\s+"""), " ")
             .trim()
@@ -265,6 +309,50 @@ class IntentValidator(
             Regex("""\bset\s+it\s+to\s+the\s+usual\b"""),
             Regex("""\bturn\s+it\s+(up|down)\b"""),
             Regex("""\bkuch\s+thanda\s+kar\s+do\b"""),
+        )
+
+        /** ADR-093: the unsupported domains in Roman Urdu and Urdu script (whole phrases). */
+        val UNSUPPORTED_DOMAIN_PHRASES: List<String> = listOf(
+            "batti", "battian", "battiyan", "khirki", "khirkian", "khidki", "sheesha", "sheeshay", "sheeshe",
+            "darwaza", "darwazay", "darwaze", "dikki", "wiper", "seat garam",
+            "بتی", "بتیاں", "لائٹ", "لائٹس", "کھڑکی", "کھڑکیاں", "شیشہ", "شیشے", "دروازہ", "دروازے",
+            // Not "سیٹ": in Urdu script it is also the loanword "set" ("22 پر سیٹ کر دو").
+            "ڈگی", "وائپر", "سن روف",
+        )
+
+        const val TEMPERATURE = "temperature"
+        const val POWER = "power"
+        const val CLIMATE = "climate"
+        const val FAN = "fan"
+        const val AUDIO = "audio"
+
+        /**
+         * ADR-093: words that NAME a device, in English, Roman Urdu and Urdu script. Quality words
+         * ("cooler", "thanda", "گرم") are deliberately absent: they say how, not what, and a request
+         * made only of them is exactly the underspecified case the eval set declares ambiguous.
+         */
+        val DEVICE_WORDS: Map<String, List<String>> = mapOf(
+            TEMPERATURE to listOf(
+                "temperature", "temp", "temprature", "temperture", "degree", "degrees",
+                "darja hararat", "darjah hararat", "darja e hararat",
+                "درجہ حرارت", "ڈگری", "ٹمپریچر",
+            ),
+            // The climate system itself: names the device but not what to do with it.
+            CLIMATE to listOf(
+                "ac", "a c", "climate", "hvac", "heater", "heating", "air conditioning", "air conditioner",
+                "اے سی", "ہیٹر",
+            ),
+            // Switching words: the only grounding a power write (a boolean, no number) can have.
+            POWER to listOf(
+                "on", "off", "power", "band", "bandh", "bund", "chalao", "chala", "chalu", "lagao", "laga",
+                "kholo", "start", "stop", "switch", "enable", "disable", "shut",
+                "آن", "آف", "پاور", "بند", "چلا", "چلاؤ", "چالو", "لگا", "لگاؤ",
+            ),
+            FAN to listOf("fan", "blower", "pankha", "pankhay", "پنکھا", "پنکھے", "فین"),
+            AUDIO to listOf(
+                "volume", "sound", "audio", "music", "awaaz", "awaz", "aawaz", "gaana", "gana",
+                "آواز", "والیوم", "گانا", "موسیقی",
+            ),
         )
     }
 }

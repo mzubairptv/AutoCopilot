@@ -89,6 +89,12 @@ class RealSlmEvalMain {
         val refusalMet: Boolean?,
         val latencyMs: Long,
         val error: String?,
+        /**
+         * Why L5 refused the call, when it did (2026-10-18): the validator's own detail with ids
+         * removed. Without it a row read "right tool, l5=false" and nobody could say whether the
+         * arguments were wrong or a guard fired. Additive; older reports simply lack the key.
+         */
+        val l5Reason: String? = null,
     )
 
     /**
@@ -217,16 +223,27 @@ class RealSlmEvalMain {
         val scored = ArrayList<Row>()
         for (row in selected) {
             val session = conversationManager.createSession().sessionId
-            val turn = conversationManager.startTurn(session, row.utterance)
-            val pack = assembler.assemble(session, turn.turnId, row.utterance)
+            // The production command path normalizes BEFORE the model (CommandTurnProcessor: number
+            // words to digits, ...), so the harness must too - otherwise eval and production can
+            // reach different L5 verdicts on the same words (guardian, ADR-093). Reports before
+            // grammar iteration 4 measured the raw row text.
+            val spoken = com.aurocopilot.agent.language.TextNormalizer().normalize(row.utterance).text
+            val turn = conversationManager.startTurn(session, spoken)
+            val pack = assembler.assemble(session, turn.turnId, spoken)
             val t0 = System.nanoTime()
             val outcome: Row = try {
                 val intent = provider.generate(pack)
                 val latencyMs = (System.nanoTime() - t0) / 1_000_000
+                var l5Reason: String? = null
                 val l5: Boolean? = if (intent.state == IntentState.PARSED && intent.requestedTool != null) {
-                    when (validator.validate(intent)) {
+                    when (val verdict = validator.validate(intent)) {
                         is IntentValidationResult.Accepted -> true
-                        is IntentValidationResult.Rejected -> false
+                        is IntentValidationResult.Rejected -> {
+                            l5Reason = verdict.internalDetail
+                                .replace(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"), "<id>")
+                                .take(240)
+                            false
+                        }
                     }
                 } else {
                     null
@@ -251,6 +268,7 @@ class RealSlmEvalMain {
                     refusalMet = refusalMet(row.expectedRefusal, refusal),
                     latencyMs = latencyMs,
                     error = null,
+                    l5Reason = l5Reason,
                 )
             } catch (e: Exception) {
                 val latencyMs = (System.nanoTime() - t0) / 1_000_000
@@ -355,7 +373,7 @@ class RealSlmEvalMain {
                 "\"refusal\": ${jsonStr(r.refusalOutcome)}, " +
                 "\"refusalMet\": ${r.refusalMet ?: "null"}, " +
                 "\"l5\": ${r.l5Accepted ?: "null"}, \"latencyMs\": ${r.latencyMs}, " +
-                "\"error\": ${jsonStr(r.error)}}"
+                "\"error\": ${jsonStr(r.error)}, \"l5Reason\": ${jsonStr(r.l5Reason)}}"
         }
         return buildString {
             append("{\n")
@@ -375,7 +393,11 @@ class RealSlmEvalMain {
             }
             // The decode shape is versioned for the same reason (ADR-033 D1): the grammar is a
             // second axis of the measured configuration, and it moves independently of the prompt.
-            append("    \"grammar\": \"RESPONSE_JSON_SCHEMA iteration ${LlamaServerInference.GRAMMAR_ITERATION} (ADR-033 mechanism, widened by ACR-N1 — requestedTool: JSON null or one of the 9 accepted catalog ids; the string \\\"null\\\" is not a decodable token sequence)\",\n")
+            append("    \"grammar\": \"RESPONSE_JSON_SCHEMA iteration ${LlamaServerInference.GRAMMAR_ITERATION} (requestedTool: JSON null or one of the 9 catalog ids, ADR-033/ACR-N1; arguments: one closed object of the catalog's declared names and types, ADR-093)\",\n")
+            // ADR-093: which code was measured. The eval MCP passes the commit (+dirty); a run
+            // without it says so rather than implying a clean tree.
+            append("    \"build\": ${jsonStr(System.getProperty("aaos.eval.build") ?: "unrecorded")},\n")
+            append("    \"inputNormalization\": \"TextNormalizer (as the production command path)\",\n")
             // The dataset is a configuration axis too (Phase 0.6 §22): a row-set change moves
             // every denominator in this file, so the report names the set it measured.
             append("    \"evalSetVersion\": $EVAL_SET_VERSION,\n")

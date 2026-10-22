@@ -74,6 +74,15 @@ binds CarService. A phone image will install but every vehicle surface states "n
     with a car permission denied, the answer must be the stated "not permitted" line (all three
     registers), and a roll-up must omit the denied signal.
 
+### Added after the push (ADR-093, 2026-10-18)
+- **Decode grammar iteration 4 on the device:** with `IN_PROCESS_GGUF`, one turn that carries
+  arguments ("set the temperature to 22") must decode and verify. This checks llama.cpp's in-process
+  `json_schema_to_grammar` on the closed `arguments` object, which was only proven on the host's
+  llama-server. Repeat with `LLAMA_SERVER_DEVICE` if that rung is used.
+- **The lighter model:** side-load `LFM2.5-1.2B-Instruct-Q4_K_M.gguf` (`-Paaos.slmModelFile`) and
+  measure turn latency and memory against `gemma-2-2b-it` on the SoC. On the host it was ~2.6x faster
+  with weaker reads (1/6 against 4/6); the device numbers decide whether that trade is worth it.
+
 ### Carried from earlier rungs (FEATURE_PLAN_2026-10-14 §4)
 - ACR-D per-permission device audit (F-4); `AnalyticsDashboardDeviceTest` (F-5).
 - ADR-076: rail re-measurement, `CockpitDeviceTest` for every destination, all Maestro flows, app-level

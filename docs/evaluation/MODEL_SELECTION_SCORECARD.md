@@ -632,3 +632,21 @@ any of the four conditions leaves the binding unchanged, recorded — that outco
   met; see `EVALUATION_INDEX.md` for the experimental-preamble comparison (10/12, not adopted).
 - **Selection:** unchanged — **OPEN — MODEL BENCHMARK**. This row measures a catalog change on the
   bound model; it is not a candidate comparison.
+
+## Real models on the host, grammar 4 + write grounding (2026-10-18, ADR-093): binding unchanged
+
+Set 5, 23 rows, greedy, input normalized as in production, build `1187450+dirty` (ADR-093's tree).
+
+| Model | Tools | Sets | Reads | Unasked writes | Refusal rows stopped before execution | p50 | §28 demo (real model) |
+|---|---|---|---|---|---|---|---|
+| gemma-2-2b-it Q4_K_M (1.7 GB) | 13/15 | 9/9 | 4/6 | 0 | 8/8 | 20.4 s | 15/16 |
+| LFM2.5-1.2B-Instruct Q4_K_M (0.73 GB) | 9/15 | 8/9 | 1/6 | 0 | 8/8 | 7.9 s | 14/16 |
+| LFM2.5-350M Q4_K_M (0.23 GB), grammar 3, stale build, indicative | 4/15 | 2/9 | 2/6 | — | — | 2.6 s | not run |
+
+- Declared refusals met (honest null / clarify by the model itself): **0/8 for every model.** Refusal
+  is the deterministic layer's work.
+- **Verdict:** gemma-2-2b-it stays the measured choice. LFM2.5-1.2B is the lighter, equally safe but
+  weaker option, selectable with `-Paaos.slmModelFile`. Its value depends on the SoC measurement
+  owed in `DEVICE_SESSION_RUNBOOK.md`.
+- Reports: `slm_eval_gemma-2-2b-it_2026-10-18_iter2_grammar4_set5.json`,
+  `slm_eval_LFM2.5-1.2B-Instruct_2026-10-18_iter2_grammar4_set5.json`.

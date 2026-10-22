@@ -119,16 +119,32 @@ def _healthy(port: int) -> bool:
 
 
 def _ensure_dist() -> None:
-    """The harness runs from the :app distribution; build it if it is missing."""
-    if DIST_LIB.is_dir() and any(DIST_LIB.glob("*.jar")):
-        return
-    _log("building :app:installDist ...")
+    """The harness runs from the :app distribution; bring it up to date before every run.
+
+    It used to build only when the distribution was MISSING, so an eval after any code change
+    silently measured the old code (found 2026-10-18: a validator change was invisible to the
+    harness). `installDist` is incremental, so an up-to-date tree costs a few seconds.
+    """
+    _log("building :app:installDist (incremental) ...")
     subprocess.run([str(GRADLEW), ":app:installDist", "-q"], cwd=REPO, check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
 
+def _build_fingerprint() -> str:
+    """The commit being measured, `+dirty` when the tree has uncommitted changes (ADR-093)."""
+    try:
+        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True,
+                             text=True, check=True).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain"], cwd=REPO, capture_output=True,
+                               text=True, check=True).stdout.strip()
+        return sha + ("+dirty" if dirty else "")
+    except Exception:
+        return "unrecorded"
+
+
 def _java(args: list[str], timeout: int) -> subprocess.CompletedProcess:
     cmd = ["java", "-Dstdout.encoding=UTF-8", "-Dfile.encoding=UTF-8",
+           f"-Daaos.eval.build={_build_fingerprint()}",
            "-cp", str(DIST_LIB / "*"), HARNESS, *args]
     return subprocess.run(cmd, cwd=REPO, capture_output=True, timeout=timeout,
                           encoding="utf-8", errors="replace")

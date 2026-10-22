@@ -16,6 +16,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -88,6 +89,7 @@ class LlamaServerInferenceTest {
         // requestedTool branch is the NARROWED one — not the free string form that admitted
         // the four-character string "null" (ADR-031 D4 → ADR-032 D5).
         assertContains(body, "\"json_schema\":")
+        assertContains(body, "\"json_schema\":" + LlamaServerInference.RESPONSE_JSON_SCHEMA)
         assertContains(body, "\"requestedTool\":" + LlamaServerInference.REQUESTED_TOOL_SCHEMA)
         assertFalse(body.contains("\"requestedTool\":{\"type\":[\"string\",\"null\"]}"))
         assertContains(body, "\"stream\":false")
@@ -110,6 +112,28 @@ class LlamaServerInferenceTest {
         // decodable token space.
         assertContains(schema, "\"type\":\"string\",\"enum\":[")
         assertFalse(schema.contains("\"string\",\"null\""))
+    }
+
+    @Test
+    fun `grammar iteration 4 closes the arguments object to the catalog's declared names and types`() {
+        val schema = kotlinx.serialization.json.Json.parseToJsonElement(LlamaServerInference.RESPONSE_JSON_SCHEMA)
+            as kotlinx.serialization.json.JsonObject
+        val props = schema["properties"] as kotlinx.serialization.json.JsonObject
+        // Everything but `arguments` is iteration 3's envelope: same fields, same order, and no
+        // per-tool alternatives (an anyOf draft stalled gemma-2-2b-it — ADR-093).
+        assertEquals(
+            listOf("intent", "requestedTool", "target", "confidence", "language", "ambiguityState", "responseMode", "arguments"),
+            props.keys.toList(),
+        )
+        assertFalse(LlamaServerInference.RESPONSE_JSON_SCHEMA.contains("anyOf\":[{\"type\":\"object"))
+        val arguments = props["arguments"] as kotlinx.serialization.json.JsonObject
+        assertEquals("false", arguments["additionalProperties"].toString(), "no invented argument keys")
+        val declared = (arguments["properties"] as kotlinx.serialization.json.JsonObject)
+        assertEquals(MvpToolCatalog.ALL.flatMap { it.schema.parameters.keys }.toSet(), declared.keys)
+        // The two measured failures, as schema facts.
+        assertEquals("{\"type\":\"boolean\"}", declared["power"].toString())
+        assertFalse(declared.containsKey("current_temperature"))
+        assertNull(arguments["required"], "every argument is optional here; which tool needs which is L5's")
     }
 
     @Test

@@ -125,7 +125,9 @@ class IntentValidatorTest {
 
     @Test
     fun `requestedTool takes precedence over intent name when resolving the tool`() {
-        val mismatched = intent("set_hvac_temperature", requestedTool = "set_fan_speed")
+        // The utterance names the fan: ADR-093's grounding rule refuses a write whose device the
+        // driver did not name, so the fixture says what the resolved tool does.
+        val mismatched = intent("set_hvac_temperature", requestedTool = "set_fan_speed", rawUtterance = "set the fan to 3")
             .copy(arguments = mapOf("speed" to Value.NumberValue(3.0)))
         val result = validator.validate(mismatched) as IntentValidationResult.Accepted
         assertEquals("set_fan_speed", result.toolCall.toolName)
@@ -312,6 +314,90 @@ class IntentValidatorTest {
         )
 
         assertTrue(result is IntentValidationResult.Accepted)
+    }
+
+    // ---- ADR-093: a write must be grounded in the utterance ----
+
+    private fun write(tool: String, arg: String, value: Value, said: String) =
+        validator.validate(intent(tool, mapOf(arg to value), rawUtterance = said))
+
+    @Test
+    fun `a write with an invented value for a request naming no device and no number asks for clarification`() {
+        // Measured on eval set 5 with BOTH gemma-2-2b-it and LFM2.5-1.2B: SUBSTITUTED_WRITE.
+        for (said in listOf("کچھ ٹھنڈا کر دو", "thoda garam karo", "make it warmer")) {
+            val result = write("set_hvac_temperature", "temperature", Value.NumberValue(20.0), said)
+            val rejected = result as IntentValidationResult.Rejected
+            assertEquals(IntentState.AMBIGUOUS, rejected.intent.state, "'$said' must not move the car")
+        }
+    }
+
+    @Test
+    fun `a write for a different device than the one the driver named asks for clarification`() {
+        val result = write("set_hvac_temperature", "temperature", Value.NumberValue(22.0), "set the volume to 22")
+        assertEquals(IntentState.AMBIGUOUS, (result as IntentValidationResult.Rejected).intent.state)
+        val urdu = write("set_audio_volume", "level", Value.NumberValue(20.0), "پنکھا تیز کر دو")
+        assertTrue(urdu is IntentValidationResult.Rejected, "a fan request never sets the volume")
+        // Measured with LFM2.5-1.2B under grammar iteration 4: a temperature request decoded as
+        // the POWER tool. Naming the temperature does not ground switching the climate.
+        val power = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(false)), rawUtterance = "درجہ حرارت 22 ڈگری کر دو"))
+        assertTrue(power is IntentValidationResult.Rejected, "a temperature request never switches the climate: $power")
+        // ...and "turn on the ac" names the climate system but no temperature: no invented setpoint.
+        val setpoint = write("set_hvac_temperature", "temperature", Value.NumberValue(22.0), "turn on the ac")
+        assertTrue(setpoint is IntentValidationResult.Rejected, "switching on is not a setpoint: $setpoint")
+        // Audit DC-3: a power write cannot carry a setpoint, so a request with a number is not
+        // grounded for the power tool even when it has a switching word.
+        val dropped = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(true)), rawUtterance = "AC 22 pe chala do"))
+        assertTrue(dropped is IntentValidationResult.Rejected, "the 22 would be dropped: $dropped")
+    }
+
+    @Test
+    fun `Urdu diacritics do not split a word, and the added Roman-Urdu words ground their device`() {
+        // درجۂ (with the hamza above) and a ZWNJ inside the phrase still name the temperature.
+        val hamza = write("set_hvac_temperature", "temperature", Value.NumberValue(22.0), "درجۂ حرارت بڑھا دو")
+        assertTrue(hamza is IntentValidationResult.Accepted, "hamza: $hamza")
+        val zwnj = write("set_hvac_temperature", "temperature", Value.NumberValue(22.0), "درجہ\u200C حرارت کم کر دو")
+        assertTrue(zwnj is IntentValidationResult.Accepted, "zwnj: $zwnj")
+        for (said in listOf("AC laga do", "اے سی لگا دو", "AC bandh kar do")) {
+            val power = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(true)), rawUtterance = said))
+            assertTrue(power is IntentValidationResult.Accepted, "$said: $power")
+        }
+        val song = write("set_audio_volume", "level", Value.NumberValue(30.0), "gaana tez kar do")
+        assertTrue(song is IntentValidationResult.Accepted, "gaana: $song")
+    }
+
+    @Test
+    fun `grounded writes in every register still pass`() {
+        val accepted = listOf(
+            Triple("set_hvac_temperature", "temperature", "درجہ حرارت 22 ڈگری کر دو"),
+            Triple("set_hvac_temperature", "temperature", "AC 22 pe kar do"),
+            Triple("set_hvac_temperature", "temperature", "22 پر سیٹ کر دو"),
+            Triple("set_hvac_temperature", "temperature", "make it 24"),
+            Triple("set_audio_volume", "level", "آواز 50 کر دو"),
+            Triple("set_fan_speed", "speed", "speed up the fan"),
+        )
+        for ((tool, arg, said) in accepted) {
+            val value = if (tool == "set_hvac_temperature") 22.0 else if (tool == "set_audio_volume") 50.0 else 3.0
+            val result = write(tool, arg, Value.NumberValue(value), said)
+            assertTrue(result is IntentValidationResult.Accepted, "'$said' -> $tool must pass: $result")
+        }
+        for (said in listOf("turn on the ac", "AC band kar do", "اے سی بند کر دو")) {
+            val power = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(true)), rawUtterance = said))
+            assertTrue(power is IntentValidationResult.Accepted, "$said: $power")
+        }
+    }
+
+    @Test
+    fun `unsupported domains are refused in Urdu script and Roman Urdu too`() {
+        for (said in listOf("کھڑکی کھول دو", "batti jala do", "دروازہ بند کر دو")) {
+            val result = write("set_audio_volume", "level", Value.NumberValue(20.0), said)
+            assertEquals(IntentState.REJECTED, (result as IntentValidationResult.Rejected).intent.state, said)
+        }
+    }
+
+    @Test
+    fun `a substituted read is never gated by write grounding`() {
+        val result = validator.validate(intent("get_hvac_state", rawUtterance = "کچھ ٹھنڈا کر دو"))
+        assertTrue(result is IntentValidationResult.Accepted, "reads move nothing: $result")
     }
 
     @Test
