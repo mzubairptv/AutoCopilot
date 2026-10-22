@@ -132,6 +132,7 @@ Phase 0.7's fourteen").
 | [ADR-095](ADR-095-acr-normal-grantability-declared-permissions.md) | **ACR accepted by the user: spec §4 NORMAL is grantable only when the install holds the permission; CAR_EXTERIOR_ENVIRONMENT and CAR_ENERGY_PORTS declared; the shell's grants derived from each capability's platform permission (it had answered 'granted' for every capability); CAR_POWERTRAIN corrected to NORMAL** (accepted 2026-10-22; amends spec §4, ADR-066 D2, ADR-084, ADR-094; full post-fix gate not re-run — host memory) |
 | [ADR-096](ADR-096-urdu-number-words-reference-verified.md) | **Urdu number words verified against three published references (Wikiversity, Ling, Rekhta — all agree); attested variant and Roman spellings added; diacritized words match (marks between letters only); TextNormalizer v3** (accepted 2026-10-22; a reference check, not a native review) |
 | [ADR-097](ADR-097-gear-codes-platform-values.md) | **Gear codes decoded with the platform's VehicleGear values: the UI and narrator tables were shifted one bit, so PARK read "R" and DRIVE read "P" on a real car** (accepted 2026-10-22; amends ADR-084) |
+| [ADR-098](ADR-098-obd-live-data-adapter.md) | **Head-unit rung, part 1: a read-only OBD-II live-data VehicleAdapter - the car's own supported-PID discovery, J1979 decoding into the bindings' units, stale samples refused, writes refused, driving state UNKNOWN (ADR-062)** (accepted 2026-10-22) |
 
 ## Adding a new ADR / ACR
 
