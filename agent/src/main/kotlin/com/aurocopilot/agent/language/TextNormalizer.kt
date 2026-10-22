@@ -111,7 +111,8 @@ class TextNormalizer {
 
     private fun foldUrduScriptNumberWords(input: String, changes: MutableList<NormalizationChange>): String =
         replaceTracked(input, RULE_UR_SCRIPT_NUMBER, UR_SCRIPT_NUMBER_PATTERN, changes) { match ->
-            UR_SCRIPT_NUMBERS[match.value]?.toString()
+            // A diacritized match is looked up without its marks (ADR-096).
+            UR_SCRIPT_NUMBERS[match.value.replace(COMBINING_MARK, "")]?.toString()
         }
 
     // ------------------------------------------------------------------ helpers
@@ -160,8 +161,8 @@ class TextNormalizer {
 
     companion object {
         /** Rule-set version (normalization is versioned per §27; bump on any rule change). */
-        /** 2 (ADR-094): Roman-Urdu and Urdu-script number words. */
-        const val VERSION: Int = 2
+        /** 2 (ADR-094): Roman-Urdu and Urdu-script number words. 3 (ADR-096): diacritics between letters, attested variants. */
+        const val VERSION: Int = 3
 
         const val RULE_WHITESPACE = "whitespace"
         const val RULE_DIGIT_FOLD = "digit_fold"
@@ -171,6 +172,7 @@ class TextNormalizer {
         const val RULE_EN_NUMBER = "en_number_word"
         const val RULE_ROMAN_UR_NUMBER = "roman_ur_number_word"
         const val RULE_UR_SCRIPT_NUMBER = "ur_script_number_word"
+        private val COMBINING_MARK = Regex("\\p{M}")
 
         private val RUNNING_WHITESPACE = Regex("\\s+")
         private val WHITESPACE = Regex("\\s+")
@@ -233,29 +235,34 @@ class TextNormalizer {
          * listed in docs/urdu-native-review-2026-10-01.md.
          */
         internal val ROMAN_UR_NUMBERS: Map<String, Int> = mapOf(
-            "sifar" to 0, "teen" to 3, "char" to 4, "chaar" to 4,
+            "sifar" to 0, "sifr" to 0, "teen" to 3, "char" to 4, "chaar" to 4,
             "panch" to 5, "paanch" to 5, "chhe" to 6, "chhay" to 6, "saat" to 7, "aath" to 8,
-            "das" to 10, "dus" to 10, "gyarah" to 11, "gyara" to 11, "barah" to 12,
+            "das" to 10, "dus" to 10, "gyarah" to 11, "gyara" to 11, "giarah" to 11, "giara" to 11, "barah" to 12,
             "terah" to 13, "chaudah" to 14, "chauda" to 14, "pandrah" to 15, "pandra" to 15,
             "solah" to 16, "sola" to 16, "satrah" to 17, "satra" to 17, "atharah" to 18, "athara" to 18,
             "unnees" to 19, "unees" to 19, "bees" to 20, "ikkees" to 21, "ikees" to 21,
-            "bais" to 22, "baaees" to 22, "baees" to 22, "teis" to 23, "teyees" to 23,
+            "bais" to 22, "baaees" to 22, "baees" to 22, "teis" to 23, "teyees" to 23, "taees" to 23, "tayees" to 23,
             "chaubees" to 24, "chobees" to 24, "pachees" to 25, "pachchees" to 25,
-            "chabbees" to 26, "chhabbees" to 26, "sattais" to 27, "satayees" to 27,
-            "athais" to 28, "athaees" to 28, "untees" to 29, "tees" to 30,
+            "chabbees" to 26, "chhabbees" to 26, "sattais" to 27, "satayees" to 27, "sataees" to 27,
+            "athais" to 28, "athaees" to 28, "untees" to 29, "unnatees" to 29, "tees" to 30,
             "chalees" to 40, "chalis" to 40, "pachas" to 50, "pachaas" to 50, "sattar" to 70,
-            "nabbe" to 90, "nawway" to 90,
+            "nabbe" to 90, "nawway" to 90, "navvay" to 90, "navve" to 90,
         )
         private val ROMAN_UR_NUMBER_PATTERN =
             Regex("\\b(" + ROMAN_UR_NUMBERS.keys.joinToString("|") + ")\\b", RegexOption.IGNORE_CASE)
 
-        /** Urdu-script number words (ADR-094). Not native-reviewed — see the review sheet. */
+        /**
+         * Urdu-script number words (ADR-094). ADR-096: every entry cross-checked against three
+         * published references (Wikiversity "Urdu Numbers", Ling "Urdu numbers", Rekhta dictionary),
+         * which agree on every value; variant spellings they attest are included. Still not a
+         * native human review — see the review sheet.
+         */
         internal val UR_SCRIPT_NUMBERS: Map<String, Int> = mapOf(
             "صفر" to 0, "تین" to 3, "چار" to 4, "پانچ" to 5, "چھ" to 6, "چھے" to 6,
             "سات" to 7, "آٹھ" to 8, "دس" to 10, "گیارہ" to 11, "بارہ" to 12, "تیرہ" to 13,
             "چودہ" to 14, "پندرہ" to 15, "سولہ" to 16, "سترہ" to 17, "اٹھارہ" to 18, "انیس" to 19,
             "اکیس" to 21, "بائیس" to 22, "تیئیس" to 23, "تئیس" to 23, "چوبیس" to 24,
-            "پچیس" to 25, "چھبیس" to 26, "ستائیس" to 27, "اٹھائیس" to 28, "انتیس" to 29, "تیس" to 30,
+            "پچیس" to 25, "چھبیس" to 26, "چھببیس" to 26, "ستائیس" to 27, "اٹھائیس" to 28, "انتیس" to 29, "تیس" to 30,
             "چالیس" to 40, "پچاس" to 50, "ساٹھ" to 60, "ستر" to 70, "نوے" to 90,
         )
 
@@ -263,10 +270,18 @@ class TextNormalizer {
          * `\b` is ASCII-word based and never sees an Urdu word's edge, so the boundary is "no
          * letter or mark on either side" (a combining mark next to the word means it is part of
          * a longer one). Longest alternatives first, so "چھے" is not read as "چھ" + "ے".
+         *
+         * ADR-096: diacritics (zabar, zer, pesh, shadda — combining marks) may sit between the
+         * letters, as dictionaries print them (چَھّبِیس): `\p{M}*` is allowed BETWEEN letters, so a
+         * diacritized word matches. Not after the last letter — a trailing mark still means a longer
+         * word (guardian: decomposed "در بارۂ", "regarding", would otherwise fold to 12). Only the
+         * matched word is replaced; the rest is untouched.
          */
         private val UR_SCRIPT_NUMBER_PATTERN = Regex(
             "(?<![\\p{L}\\p{M}])(" +
-                UR_SCRIPT_NUMBERS.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } +
+                UR_SCRIPT_NUMBERS.keys.sortedByDescending { it.length }.joinToString("|") { word ->
+                    word.map { Regex.escape(it.toString()) }.joinToString("\\p{M}*")
+                } +
                 ")(?![\\p{L}\\p{M}])",
         )
     }

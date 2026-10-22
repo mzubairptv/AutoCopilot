@@ -123,6 +123,24 @@ class TextNormalizerTest {
     }
 
     @Test
+    fun `reference-attested variant spellings and diacritized words fold (ADR-096)`() {
+        // Rekhta prints 26 with diacritics; Wikiversity and Ling spell it with a doubled ب.
+        assertEquals("AC 26 pe kar do", normalizer.normalize("AC چَھّبِیس pe kar do").text)
+        assertEquals("درجہ حرارت 26 کر دو", normalizer.normalize("درجہ حرارت چھببیس کر دو").text)
+        assertEquals("درجہ حرارت 26 کر دو", normalizer.normalize("درجہ حرارت چھبیس کر دو").text)
+        // Roman-Urdu spellings the references use.
+        for ((word, value) in listOf("taees" to 23, "sataees" to 27, "unnatees" to 29, "giarah" to 11, "navvay" to 90, "sifr" to 0)) {
+            assertEquals("fan $value", normalizer.normalize("fan $word").text, word)
+        }
+        // A diacritic does not turn a longer word into a number: "تیسرا" (third) stays a word.
+        assertEquals("تِیسرا", normalizer.normalize("تِیسرا").text)
+        // A TRAILING mark still ends the match: decomposed "بارۂ" (ہ + hamza above, U+0654, in
+        // "در بارۂ" — "regarding") is not 12 (guardian finding on ADR-096).
+        val izafat = "در بار" + "ۂ" + " میں"
+        assertEquals(izafat, normalizer.normalize(izafat).text)
+    }
+
+    @Test
     fun `every table value is in range`() {
         val all = TextNormalizer.UR_SCRIPT_NUMBERS.values + TextNormalizer.ROMAN_UR_NUMBERS.values
         assertTrue(all.all { it in 0..100 })
