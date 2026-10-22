@@ -517,6 +517,31 @@ class ObdLiveVehicleAdapterTest {
         assertFalse(elm.closed)
     }
 
+    @Test
+    fun `a closed adapter stays spent - no reconnect, no poll, no revived state`() {
+        val elm = ScriptedElm(carReplies())
+        val obd = adapter(elm)
+        obd.connect()
+        obd.close()
+        val sentBefore = elm.sent.size
+        assertEquals(ObdLinkState.NO_ADAPTER_CHOSEN, obd.connect())
+        obd.poll()
+        assertEquals(sentBefore, elm.sent.size, "nothing reaches the adapter after close")
+        assertEquals(UxMode.UNKNOWN, obd.drivingStateUpdates.value)
+    }
+
+    @Test
+    fun `a wall clock that jumps backwards makes readings stale, never fresh`() {
+        val obd = adapter(ScriptedElm(carReplies().apply { put("010D", "410D00\r\r>") }))
+        obd.connect()
+        obd.poll(); repeat(5) { now = now.plusSeconds(1); obd.poll() }
+        assertEquals(UxMode.PARKED, obd.drivingState())
+        now = now.minusSeconds(60) // a time sync moved the clock back
+        assertEquals(UxMode.UNKNOWN, obd.drivingState())
+        assertFailsWith<VehicleAdapterException> { obd.getProperty("VEHICLE_SPEED") }
+        assertEquals(StateStatus.STALE, obd.getVehicleState().getValue("VEHICLE_SPEED").status)
+    }
+
     private companion object {
         /** Unit tests drive the clock by hand; the watchdog is exercised only by the B3 tests. */
         val QUIET: Duration = Duration.ofHours(1)

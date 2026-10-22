@@ -54,7 +54,9 @@ val resolvedAsrBinding = transportProperty("aaos.asrBinding", asrBindingNames, "
 // simulator and declares the data origin SIMULATED, which the shell states on every surface.
 // A build is one or the other — there is no runtime switch that could quietly turn a simulated
 // value into a claimed measurement.
-val vehicleSourceNames = setOf("PLATFORM", "SIMULATED")
+// ADR-100 (ACR-H1): OBD_ADAPTER is the Android HEAD-UNIT build — the vehicle is a paired ELM327 OBD-II
+// adapter, no android.car is touched, and the minimum is Android 12 (minSdk 31, BLUETOOTH_CONNECT only).
+val vehicleSourceNames = setOf("PLATFORM", "SIMULATED", "OBD_ADAPTER")
 val resolvedVehicleSource = transportProperty("aaos.vehicleSource", vehicleSourceNames, "PLATFORM")
 
 // OBD-UI warnings: the simulator's demo scenario (same closed, build-validated seam). Meaningful only
@@ -79,7 +81,9 @@ android {
 
     defaultConfig {
         applicationId = "com.aurocopilot.aaos"
-        minSdk = 35            // the Automotive API-35 image is the dev rung (ADR-029)
+        // The Automotive API-35 image is the dev rung (ADR-029); a head-unit build (ADR-100, the user's
+        // "Android 12+") runs on Android 12 and later.
+        minSdk = if (resolvedVehicleSource == "OBD_ADAPTER") 31 else 35
         targetSdk = 35
         // Rung 22 (ADR-038): the version stops being the Sprint-16 placeholder and becomes
         // sprint-derived. versionCode tracks the sprint number so an upgrade is monotonic and
@@ -176,13 +180,16 @@ android {
             // on a real head unit a simulated release would relax the in-app driving lock while
             // the car moves. The simulator is a debug/demo instrument; asking for it here is
             // overridden, and said so on every build that asks.
-            if (resolvedVehicleSource != "PLATFORM") {
+            // ADR-100: a head-unit (OBD_ADAPTER) release reads the real car too, so it stays OBD_ADAPTER;
+            // only the simulator is overridden.
+            if (resolvedVehicleSource == "SIMULATED") {
                 buildLogger.warn(
-                    "aaos-shell: aaos.vehicleSource=$resolvedVehicleSource applies to DEBUG only — " +
-                        "the release variant is always PLATFORM.",
+                    "aaos-shell: aaos.vehicleSource=SIMULATED applies to DEBUG only — " +
+                        "the release variant reads the real vehicle (PLATFORM).",
                 )
             }
-            buildConfigField("String", "VEHICLE_SOURCE", "\"PLATFORM\"")
+            val releaseSource = if (resolvedVehicleSource == "OBD_ADAPTER") "OBD_ADAPTER" else "PLATFORM"
+            buildConfigField("String", "VEHICLE_SOURCE", "\"$releaseSource\"")
             // Guardian (2026-10-11): the scenario is inert without the simulator; pinned anyway so
             // the release BuildConfig states nothing a release cannot do.
             buildConfigField("String", "SIM_SCENARIO", "\"STANDARD\"")

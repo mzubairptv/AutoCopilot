@@ -171,6 +171,7 @@ class AuroCopilotActivity : ComponentActivity() {
 
     /** Plan Phase 5: the drive simulator's clock on a SIMULATED build; replaced on a rebind. */
     private var simulatorJob by retained(ShellSession::simulatorJob)
+    private var obdLiveJob by retained(ShellSession::obdLiveJob)
 
     /**
      * ADR-045: the last push-to-talk outcome, as a driver-facing status line. Null after a
@@ -388,11 +389,21 @@ class AuroCopilotActivity : ComponentActivity() {
 
     private fun chooseObdAdapter(adapter: com.aurocopilot.domain.analytics.PairedAdapter) {
         ObdAdapterPrefs(applicationContext).write(adapter)
-        readObdNow()
+        // ADR-100: on a head unit the live loop opens the new link itself (within one reconnect
+        // interval); reading codes before it has would state "unreachable" for an adapter that is fine.
+        if (dropObdLiveLink()) refreshObdState() else readObdNow()
+    }
+
+    /** ADR-100: a new choice (or none) closes the head unit's live link; its loop reconnects to the choice. */
+    private fun dropObdLiveLink(): Boolean {
+        val obd = graph?.adapter as? com.aurocopilot.vehicleintegration.obd.ObdLiveVehicleAdapter ?: return false
+        uiScope.launch(Dispatchers.IO) { obd.disconnect() }
+        return true
     }
 
     private fun forgetObdAdapter() {
         ObdAdapterPrefs(applicationContext).clear()
+        dropObdLiveLink()
         graph?.forgetObdDiagnostics()
         shell.analyticsUiState?.refreshDiagnostics()
         refreshObdState()
@@ -791,6 +802,7 @@ class AuroCopilotActivity : ComponentActivity() {
         shell.bindJob?.cancel()
         shell.bindJob = null
         simulatorJob?.cancel()
+        obdLiveJob?.cancel()
         // A rebind replaces the graph: release the old one's CarService connection first (I-07).
         graph?.close()
         graph = null
@@ -843,6 +855,14 @@ class AuroCopilotActivity : ComponentActivity() {
             // like a continuous property and its driving state follows the scripted drive.
             result.simulator?.let { simulator ->
                 simulatorJob = uiScope.launch(Dispatchers.Default) { simulator.run() }
+            }
+            // ADR-100: the head unit's live data — blocking Bluetooth I/O, so on IO; reconnects on
+            // its own when the driver chooses an adapter or grants the permission.
+            result.obdLive?.let { obd ->
+                val app = applicationContext
+                obdLiveJob = uiScope.launch(Dispatchers.IO) {
+                    runObdLive(obd, adapterChosen = { ObdAdapterPrefs(app).read() != null }, permissionHeld = { hasBluetoothConnect(app) })
+                }
             }
             // P6 (ADR-056): the durable conversation store is the record of past turns — read it
             // back so a restart does not present as a fresh install. Reads are deliberately NOT
@@ -1400,15 +1420,31 @@ class AuroCopilotActivity : ComponentActivity() {
             // Plan Phase 5 (J-2): a SIMULATED build binds the deterministic drive simulator and
             // DECLARES that origin to the graph; a PLATFORM build binds CarService.
             val simulator = simulatorFor(VEHICLE_SOURCE, BuildConfig.SIM_SCENARIO)
+            // ADR-100 (ACR-H1): a head-unit build reads the car through the paired OBD-II adapter,
+            // behind ACR-O1's command policy, gated by BLUETOOTH_CONNECT. It never touches android.car.
+            val obdLive = if (VEHICLE_SOURCE == VehicleDataOrigin.OBD_ADAPTER) {
+                com.aurocopilot.vehicleintegration.obd.ObdLiveVehicleAdapter(
+                    opener = {
+                        ObdAdapterPrefs(app).read()?.let { PolicedObdLink(BluetoothObdTransport.open(app, it.address)) }
+                    },
+                    permissions = HeadUnitPermissionState { hasBluetoothConnect(app) },
+                )
+            } else {
+                null
+            }
             // ADR-095: car permissions gate CAR data. The simulated vehicle is not the car and needs
             // none, so a SIMULATED build states that explicitly instead of relying on the old
             // "unknown means granted" default that no longer exists.
             val permissions: com.aurocopilot.domain.PermissionState =
-                if (simulator != null) com.aurocopilot.app.GrantAllPermissions else PlatformShellPermissionState(app)
-            val adapter = simulator ?: aaosVehicleAdapterFromContext(app, permissions)
+                when {
+                    simulator != null -> com.aurocopilot.app.GrantAllPermissions
+                    obdLive != null -> HeadUnitPermissionState { hasBluetoothConnect(app) }
+                    else -> PlatformShellPermissionState(app)
+                }
+            val adapter = simulator ?: obdLive ?: aaosVehicleAdapterFromContext(app, permissions)
             // A3: wait out the cold-boot window BEFORE the first construction attempt — bounded,
             // and on a background thread now, so the sleep blocks nothing the driver sees.
-            for (attempt in 1..(if (simulator != null) 0 else CONNECTION_RETRY_COUNT)) {
+            for (attempt in 1..(if (simulator != null || obdLive != null) 0 else CONNECTION_RETRY_COUNT)) {
                 try {
                     adapter.getCapabilities()
                     break
@@ -1437,7 +1473,7 @@ class AuroCopilotActivity : ComponentActivity() {
             // referenced an Activity scope would deadlock the guarantee this function exists for
             // (the graph must not hold a screen the retained session outlives).
             val knowledgeBundle = app.assets.open(KNOWLEDGE_BUNDLE_ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val tripFile = java.nio.file.Path.of(app.filesDir.absolutePath, "analytics_trips.json")
+            val tripFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "analytics_trips.json")
             // ADR-092: the activity log is sealed under a Keystore-wrapped key in its own directory,
             // resolved ONCE before either attempt so a Keystore refusal costs the activity log only —
             // never the bind, and never a plaintext log (stated on the Activity surface).
@@ -1490,13 +1526,13 @@ class AuroCopilotActivity : ComponentActivity() {
                 enableAnalytics = true,
                 analyticsTripHistoryFile = tripFile,
                 dataOrigin = VEHICLE_SOURCE,
-                maintenanceFile = java.nio.file.Path.of(app.filesDir.absolutePath, "maintenance.json"),
-                dashboardPreferencesFile = java.nio.file.Path.of(app.filesDir.absolutePath, "dashboard_pins.json"),
+                maintenanceFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "maintenance.json"),
+                dashboardPreferencesFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "dashboard_pins.json"),
                 // ADR-089: on-device only — the roster, the activity log, the retention choices.
-                driverRosterFile = java.nio.file.Path.of(app.filesDir.absolutePath, "drivers.json"),
-                activityLogFile = activityKey?.let { java.nio.file.Path.of(app.filesDir.absolutePath, "activity.json") },
+                driverRosterFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "drivers.json"),
+                activityLogFile = activityKey?.let { java.nio.file.Paths.get(app.filesDir.absolutePath, "activity.json") },
                 activityKeySource = activityKey,
-                retentionPolicyFile = java.nio.file.Path.of(app.filesDir.absolutePath, "retention.json"),
+                retentionPolicyFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "retention.json"),
                 // ACR-O1 (ADR-091): a PLATFORM build may read stored codes through the paired adapter the
                 // driver chose; a SIMULATED build keeps its labelled demo codes. Null from the factory = none chosen.
                 obdAdapters = if (VEHICLE_SOURCE == VehicleDataOrigin.PLATFORM) {
@@ -1522,7 +1558,12 @@ class AuroCopilotActivity : ComponentActivity() {
                 }
             }
             if (graph == null) (adapter as? AutoCloseable)?.close()
-            return ShellBindResult(graph = graph, memoryError = memoryError, simulator = if (graph != null) simulator else null)
+            return ShellBindResult(
+                graph = graph,
+                memoryError = memoryError,
+                simulator = if (graph != null) simulator else null,
+                obdLive = if (graph != null) obdLive else null,
+            )
         }
 
         /**
@@ -1565,8 +1606,11 @@ class AuroCopilotActivity : ComponentActivity() {
          */
         const val RETENTION_SWEEP_INTERVAL_MS = 6L * 60 * 60 * 1000
 
-        /** ACR-O1 (ADR-091): only a PLATFORM build has an OBD-II adapter path (SIMULATED keeps its demo codes). */
-        val OBD_PATH: Boolean get() = VEHICLE_SOURCE == VehicleDataOrigin.PLATFORM
+        /**
+         * ACR-O1 (ADR-091): a PLATFORM build has an OBD-II adapter path for stored codes, and (ADR-100) a
+         * head-unit build's whole vehicle IS that adapter. SIMULATED keeps its demo codes.
+         */
+        val OBD_PATH: Boolean get() = VEHICLE_SOURCE == VehicleDataOrigin.PLATFORM || VEHICLE_SOURCE == VehicleDataOrigin.OBD_ADAPTER
 
         /**
          * A3 startup-closure: the cause shown when a turn is attempted with no bound graph

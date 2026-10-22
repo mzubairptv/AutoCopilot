@@ -141,6 +141,7 @@ class ObdLiveVehicleAdapter(
         // Guardian B1: from here the link is gone, so whatever follows — success or any failure exit —
         // starts from UNKNOWN; a failed reconnect can never leave the stream at PARKED.
         updateDrivingState(null, clock())
+        if (closed) return linkState(ObdLinkState.NO_ADAPTER_CHOSEN)
         val opened = try {
             opener.open() ?: return linkState(ObdLinkState.NO_ADAPTER_CHOSEN)
         } catch (e: SecurityException) {
@@ -189,6 +190,7 @@ class ObdLiveVehicleAdapter(
         val published = mutableListOf<Pair<String, Value>>()
         val reported = mutableListOf<VehicleError>()
         synchronized(ioLock) {
+            if (closed) return
             val open = link ?: return
             val pids = synchronized(stateLock) { supported }
             try {
@@ -258,7 +260,7 @@ class ObdLiveVehicleAdapter(
      */
     override fun drivingState(): UxMode {
         val at = synchronized(stateLock) { samples[SPEED_ID]?.second }
-        val fresh = at != null && Duration.between(at, clock()) <= maxSampleAge
+        val fresh = at != null && !olderThan(at, clock(), maxSampleAge)
         return if (fresh) _drivingStateUpdates.value else UxMode.UNKNOWN
     }
 
@@ -272,7 +274,7 @@ class ObdLiveVehicleAdapter(
     private fun expireIfUnseen() {
         synchronized(stateLock) {
             val last = lastSpeedAt
-            if (_drivingStateUpdates.value != UxMode.UNKNOWN && (last == null || Duration.between(last, clock()) > maxReadingGap)) {
+            if (_drivingStateUpdates.value != UxMode.UNKNOWN && (last == null || olderThan(last, clock(), maxReadingGap))) {
                 stationarySince = null
                 _drivingStateUpdates.value = UxMode.UNKNOWN
             }
@@ -288,9 +290,13 @@ class ObdLiveVehicleAdapter(
 
     /** Stops the watchdog and closes the link (the graph closes its adapter on rebind or teardown). */
     override fun close() {
+        closed = true
         watchdog.cancel()
         disconnect()
     }
+
+    /** After [close] the adapter is spent: [connect] and [poll] do nothing, so no state can revive without the watchdog. */
+    @Volatile private var closed = false
 
     /**
      * [speed] is this poll's fresh reading in m/s, or null when there is none. A reading that follows
@@ -300,7 +306,7 @@ class ObdLiveVehicleAdapter(
     private fun updateDrivingState(speed: Double?, at: Instant) {
         synchronized(stateLock) {
             val last = lastSpeedAt
-            val afterGap = last == null || Duration.between(last, at) > maxReadingGap
+            val afterGap = last == null || olderThan(last, at, maxReadingGap)
             if (afterGap) stationarySince = null
             val previous = if (afterGap) UxMode.UNKNOWN else _drivingStateUpdates.value
             lastSpeedAt = if (speed == null || speed.isNaN()) null else at
@@ -341,7 +347,7 @@ class ObdLiveVehicleAdapter(
         }
         val (value, at) = sample
             ?: throw VehicleAdapterException(newError(ErrorType.VEHICLE_ERROR, "getProperty: no reading of '$id' yet"))
-        if (Duration.between(at, clock()) > maxSampleAge) {
+        if (olderThan(at, clock(), maxSampleAge)) {
             throw VehicleAdapterException(newError(ErrorType.VEHICLE_ERROR, "getProperty: last reading of '$id' is too old"))
         }
         return value
@@ -372,12 +378,21 @@ class ObdLiveVehicleAdapter(
                 verified = null,
                 consistent = true,
                 freshness = at,
-                status = if (Duration.between(at, now) > maxSampleAge) StateStatus.STALE else StateStatus.FRESH,
+                status = if (olderThan(at, now, maxSampleAge)) StateStatus.STALE else StateStatus.FRESH,
             )
         }.toMap()
     }
 
     // ---- internals ----
+
+    /**
+     * Whether [from] is more than [limit] before [to]. A NEGATIVE age (the wall clock jumped backwards,
+     * e.g. a time sync) counts as too old, never as fresh (guardian re-audit).
+     */
+    private fun olderThan(from: Instant, to: Instant, limit: Duration): Boolean {
+        val age = Duration.between(from, to)
+        return age.isNegative || age > limit
+    }
 
     private fun linkState(state: ObdLinkState): ObdLinkState {
         linkState = state

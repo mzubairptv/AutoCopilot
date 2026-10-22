@@ -109,6 +109,9 @@ internal class ShellSession : ViewModel() {
     var profilesJob: Job? = null
     var simulatorJob: Job? = null
 
+    /** ADR-100: the head unit's OBD-II live-data loop, retained and replaced on every (re)bind like the simulator's. */
+    var obdLiveJob: Job? = null
+
     var pushToTalkStatusLabel: LabelSpec? by mutableStateOf(null)
     var memoryExpanded: Boolean by mutableStateOf(false)
     /** Plan Phase 6: the cockpit destination; COPILOT (the device-proven surface) at launch. */
@@ -181,6 +184,8 @@ internal data class ShellBindResult(
     val graph: AuroCopilotGraph?,
     val memoryError: UiMemoryError?,
     val simulator: com.aurocopilot.vehicleintegration.ScriptedDriveVehicleAdapter?,
+    /** ADR-100: the head unit's OBD-II live adapter, whose loop the bind starts. */
+    val obdLive: com.aurocopilot.vehicleintegration.obd.ObdLiveVehicleAdapter? = null,
 )
 
 /**

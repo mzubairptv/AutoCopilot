@@ -35,10 +35,21 @@ internal class AndroidSpeechRecognitionEngine(private val context: Context) : Sp
 
     @Volatile private var pipe: Array<ParcelFileDescriptor>? = null
 
-    override fun unavailableReason(): String? =
-        if (SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) null
-        else "this system image has no on-device speech recognizer"
+    // Obsolete on the AAOS build (minSdk 35), needed on the head-unit build (minSdk 31): one source, two minSdks.
+    @android.annotation.SuppressLint("ObsoleteSdkInt")
+    override fun unavailableReason(): String? = when {
+        // ADR-100: a head-unit build runs on Android 12+, but handing the recognizer OUR captured audio
+        // (EXTRA_AUDIO_SOURCE) needs Android 13. Below it the extra is ignored and the recognizer would
+        // open the microphone itself, outside push-to-talk — so voice is stated unavailable instead.
+        android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ->
+            "on-device voice input needs Android 13 or later"
+        SpeechRecognizer.isOnDeviceRecognitionAvailable(context) -> null
+        else -> "this system image has no on-device speech recognizer"
+    }
 
+    // The EXTRA_AUDIO_SOURCE extras are API 33: below it [unavailableReason] answers first, and the
+    // inference never reaches this method (PlatformOnDeviceAsrInference checks it before recognize).
+    @android.annotation.SuppressLint("InlinedApi")
     override fun recognize(pcm16Mono: ByteArray, sampleRateHz: Int, languageTag: String, callback: RecognitionCallback) {
         main.post {
             try {

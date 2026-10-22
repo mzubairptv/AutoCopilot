@@ -122,3 +122,21 @@ binds CarService. A phone image will install but every vehicle surface states "n
 No emulator was ever started on the dev host and none is needed to build. Every result goes into the
 owning ADR with the command and the image it ran on; a failing device proof is a finding for a
 separate fix turn, never patched in the session that measured it.
+
+## Head-unit build (ADR-100) — needs an Android 12/13 head unit or phone and an ELM327
+
+Build it with `./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER`. Then check:
+
+1. It installs and launches with no `android.car` present. The status line reads "Vehicle data: from
+   the OBD-II adapter".
+2. Grant BLUETOOTH_CONNECT, pair the ELM327 in system settings, then choose it on the OBD card. The
+   live tiles fill in within about 5 s.
+3. With the ignition on and the car still, the rail unlocks after about 5 s. Once moving, it locks at
+   once.
+4. Pull the adapter's power. The lock re-engages within about 4 s (watchdog), and the tiles go stale
+   after 10 s.
+5. Read the stored codes. They arrive over the shared link, and the live tiles keep updating.
+6. On Android 12 (API 31/32), voice says "on-device voice input needs Android 13 or later". Typed
+   turns work.
+7. Measure the PID round time. If it is regularly above 3 s, revisit `DEFAULT_MAX_READING_GAP` (4 s).
+
