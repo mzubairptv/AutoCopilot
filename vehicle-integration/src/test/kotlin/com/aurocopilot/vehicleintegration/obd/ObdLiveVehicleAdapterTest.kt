@@ -89,7 +89,7 @@ class ObdLiveVehicleAdapterTest {
     private val permission = LinkPermission(true)
 
     private fun adapter(elm: ScriptedElm?, opener: ObdLinkOpener = ObdLinkOpener { elm }) =
-        ObdLiveVehicleAdapter(opener, permission, clock = { now })
+        ObdLiveVehicleAdapter(opener, permission, clock = { now }, watchdogTick = QUIET)
 
     @Test
     fun `discovery offers exactly the PIDs the car says it supports`() {
@@ -195,7 +195,9 @@ class ObdLiveVehicleAdapterTest {
         replies["010D"] = "410D00\r\r>"
         now = now.plusSeconds(1); obd.poll()
         assertEquals(UxMode.DRIVING, obd.drivingState())
-        now = now.plusSeconds(5); obd.poll()
+        repeat(4) { now = now.plusSeconds(1); obd.poll() }
+        assertEquals(UxMode.DRIVING, obd.drivingState())
+        now = now.plusSeconds(1); obd.poll()
         assertEquals(UxMode.PARKED, obd.drivingState())
     }
 
@@ -205,7 +207,7 @@ class ObdLiveVehicleAdapterTest {
         val elm = ScriptedElm(replies)
         val obd = adapter(elm)
         obd.connect()
-        obd.poll(); now = now.plusSeconds(5); obd.poll()
+        obd.poll(); repeat(5) { now = now.plusSeconds(1); obd.poll() }
         assertEquals(UxMode.PARKED, obd.drivingState())
         // Polling stops without a failure: once the reading ages out the car is not "parked".
         now = now.plus(ObdLiveVehicleAdapter.DEFAULT_MAX_SAMPLE_AGE).plusSeconds(1)
@@ -289,7 +291,7 @@ class ObdLiveVehicleAdapterTest {
 
     @Test
     fun `a sample within the age limit is served`() {
-        val obd = ObdLiveVehicleAdapter(ObdLinkOpener { ScriptedElm(carReplies()) }, permission, clock = { now }, maxSampleAge = Duration.ofSeconds(30))
+        val obd = ObdLiveVehicleAdapter(ObdLinkOpener { ScriptedElm(carReplies()) }, permission, clock = { now }, maxSampleAge = Duration.ofSeconds(30), watchdogTick = QUIET)
         obd.connect()
         obd.poll()
         now = now.plusSeconds(29)
@@ -341,7 +343,7 @@ class ObdLiveVehicleAdapterTest {
         permission.held = null // unknown is not granted
         assertTrue(obd.getCapabilities().none { it.grantableToThisApp })
         assertTrue(obd.getCapabilities().all { it.protectionLevel == ProtectionLevel.DANGEROUS })
-        val legacy = ObdLiveVehicleAdapter(ObdLinkOpener { ScriptedElm(carReplies()) }, permission, ProtectionLevel.NORMAL, clock = { now })
+        val legacy = ObdLiveVehicleAdapter(ObdLinkOpener { ScriptedElm(carReplies()) }, permission, ProtectionLevel.NORMAL, clock = { now }, watchdogTick = QUIET)
         legacy.connect()
         assertTrue(legacy.getCapabilities().all { it.protectionLevel == ProtectionLevel.NORMAL })
     }
@@ -382,7 +384,7 @@ class ObdLiveVehicleAdapterTest {
             }
             override fun close() = Unit
         }
-        val obd = ObdLiveVehicleAdapter(ObdLinkOpener { slow }, permission, clock = { now })
+        val obd = ObdLiveVehicleAdapter(ObdLinkOpener { slow }, permission, clock = { now }, watchdogTick = QUIET)
         obd.connect()
         obd.poll()
         blockNext = true
@@ -405,7 +407,118 @@ class ObdLiveVehicleAdapterTest {
             override fun close() = Unit
         }
         assertFailsWith<IllegalArgumentException> {
-            ObdLiveVehicleAdapter(ObdLinkOpener { refusing }, permission, clock = { now }).connect()
+            ObdLiveVehicleAdapter(ObdLinkOpener { refusing }, permission, clock = { now }, watchdogTick = QUIET).connect()
         }
+    }
+
+    // ---- guardian blockers on ADR-099 (B1-B3) ----
+
+    private fun stoppedCar(): Pair<ScriptedElm, MutableMap<String, String>> {
+        val replies = carReplies().apply { put("010D", "410D00\r\r>") }
+        return ScriptedElm(replies) to replies
+    }
+
+    @Test
+    fun `B1 - a failed reconnect never leaves the stream at PARKED`() {
+        val (elm, _) = stoppedCar()
+        var reachable = true
+        val obd = ObdLiveVehicleAdapter(
+            ObdLinkOpener { if (reachable) elm else throw IOException("out of range") },
+            permission, clock = { now }, watchdogTick = QUIET,
+        )
+        obd.connect()
+        obd.poll(); repeat(5) { now = now.plusSeconds(1); obd.poll() }
+        assertEquals(UxMode.PARKED, obd.drivingStateUpdates.value)
+        reachable = false
+        assertEquals(ObdLinkState.UNREACHABLE, obd.connect())
+        assertEquals(UxMode.UNKNOWN, obd.drivingStateUpdates.value)
+        assertEquals(UxMode.UNKNOWN, obd.drivingState())
+    }
+
+    @Test
+    fun `B2 - a time gap between zero readings restarts the hold`() {
+        val (elm, _) = stoppedCar()
+        val obd = adapter(elm)
+        obd.connect()
+        obd.poll()
+        // Polling stalls for 6 s without a failure, then one more zero reading: no 5 s of stillness was SEEN.
+        now = now.plusSeconds(6); obd.poll()
+        assertEquals(UxMode.UNKNOWN, obd.drivingStateUpdates.value)
+        repeat(4) { now = now.plusSeconds(1); obd.poll() }
+        assertEquals(UxMode.UNKNOWN, obd.drivingStateUpdates.value)
+        now = now.plusSeconds(1); obd.poll()
+        assertEquals(UxMode.PARKED, obd.drivingStateUpdates.value)
+    }
+
+    @Test
+    fun `B2 - DRIVING is not carried across a gap`() {
+        val replies = carReplies() // 72 km/h
+        val obd = adapter(ScriptedElm(replies))
+        obd.connect()
+        obd.poll()
+        assertEquals(UxMode.DRIVING, obd.drivingStateUpdates.value)
+        replies["010D"] = "410D00\r\r>"
+        now = now.plusSeconds(6); obd.poll()
+        assertEquals(UxMode.UNKNOWN, obd.drivingStateUpdates.value)
+    }
+
+    @Test
+    fun `B3 - the STREAM goes UNKNOWN when polling stops without a failure`() = runBlocking {
+        val (elm, _) = stoppedCar()
+        val obd = ObdLiveVehicleAdapter(ObdLinkOpener { elm }, permission, clock = { now }, watchdogTick = Duration.ofMillis(10))
+        obd.connect()
+        obd.poll(); repeat(5) { now = now.plusSeconds(1); obd.poll() }
+        assertEquals(UxMode.PARKED, obd.drivingStateUpdates.value)
+        // No more polls; time passes beyond the reading gap.
+        now = now.plus(ObdLiveVehicleAdapter.DEFAULT_MAX_READING_GAP).plusSeconds(1)
+        val expired = withTimeoutOrNull(2_000) { obd.drivingStateUpdates.first { it == UxMode.UNKNOWN } }
+        assertEquals(UxMode.UNKNOWN, expired)
+        obd.close()
+    }
+
+    @Test
+    fun `B3 - a hung read does not stop the stream going UNKNOWN`() = runBlocking {
+        val replies = carReplies().apply { put("010D", "410D00\r\r>") }
+        val release = CountDownLatch(1)
+        var hang = false
+        val link = object : ObdLink {
+            override fun send(command: String): String {
+                if (hang) release.await(5, TimeUnit.SECONDS)
+                return replies[command] ?: "NO DATA\r\r>"
+            }
+            override fun close() = Unit
+        }
+        val obd = ObdLiveVehicleAdapter(ObdLinkOpener { link }, permission, clock = { now }, watchdogTick = Duration.ofMillis(10))
+        obd.connect()
+        obd.poll(); repeat(5) { now = now.plusSeconds(1); obd.poll() }
+        assertEquals(UxMode.PARKED, obd.drivingStateUpdates.value)
+        hang = true
+        val poller = Thread { obd.poll() }.apply { start() }
+        now = now.plusSeconds(5)
+        val expired = withTimeoutOrNull(2_000) { obd.drivingStateUpdates.first { it == UxMode.UNKNOWN } }
+        release.countDown()
+        poller.join(5_000)
+        assertEquals(UxMode.UNKNOWN, expired)
+        obd.close()
+    }
+
+    @Test
+    fun `a borrowed link sends setup and modes 01-03 only, and never closes the live link`() {
+        val elm = ScriptedElm(carReplies())
+        val obd = adapter(elm)
+        assertNull(obd.borrowedLink(), "no link open, nothing to lend")
+        obd.connect()
+        val borrowed = assertNotNull(obd.borrowedLink())
+        borrowed.send("ATZ"); borrowed.send("03")
+        assertFailsWith<ObdCommandNotAllowedException> { borrowed.send("04") }
+        assertFailsWith<ObdCommandNotAllowedException> { borrowed.send("0902") }
+        assertFalse("04" in elm.sent)
+        borrowed.close()
+        assertFalse(elm.closed)
+    }
+
+    private companion object {
+        /** Unit tests drive the clock by hand; the watchdog is exercised only by the B3 tests. */
+        val QUIET: Duration = Duration.ofHours(1)
     }
 }

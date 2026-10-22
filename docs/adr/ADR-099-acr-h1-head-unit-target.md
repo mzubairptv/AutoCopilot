@@ -89,3 +89,37 @@ audits this commit. The shell build target is ADR-100.
 
 - `:vehicle-integration` 204/0, `:app` 238/0, `:aaos-shell` JVM suite 112/0.
 - The full multi-module gate was not run (host memory; the user asked to skip full runs).
+
+## Guardian blockers fixed (2026-10-22, before any wiring)
+
+The guardian's audit of `3caddba` found three paths that failed open. They were unreachable at the
+time, because nothing constructed the adapter, but they had to be fixed before ADR-100. All three are
+fixed and tested:
+
+- **B1 — a failed reconnect left the stream at PARKED.** `connect()` now resets to UNKNOWN right
+  after closing the old link, so every exit, success or failure, starts from UNKNOWN.
+- **B2 — a time gap did not restart the hold.**
+  - Speed readings more than `DEFAULT_MAX_READING_GAP` (4 s) apart are a gap. The hold restarts,
+    and DRIVING is not carried across the gap either.
+  - Polls run every second, so 4 s leaves room for a slow adapter's full PID round. This value is
+    HARDWARE DEPENDENT and is to be measured in the device session.
+- **B3 — the stream froze when polling stopped or a read hung.**
+  - An adapter-owned watchdog, ticking every 1 s, sets the **stream** UNKNOWN once no speed reading
+    has arrived for 4 s. It takes only the state lock, never the I/O lock that a hung read holds.
+  - The adapter is now `AutoCloseable`, and `AuroCopilotGraph.close()` stops the watchdog and closes
+    the link.
+- **The defect-only rethrow paths** in `poll()` set UNKNOWN before rethrowing.
+
+Optional hardening, also taken:
+- The borrowed link polices its own sends: AT setup and ACR-O1's modes 01–03 only.
+- An `OBD_ADAPTER` graph refuses an `obdAdapters` factory, so a second RFCOMM connection is never
+  opened.
+- Not taken: holding the I/O lock for a whole codes session instead of per command. Interleaving a
+  poll between setup commands fails closed (an unreadable reply), so it was left as is.
+
+Tests:
+- B1, both B2 cases (hold restart, DRIVING not carried) and both B3 cases (polling stopped, read
+  hung) are pinned.
+- The borrowed-link policy and the graph refusal are pinned too.
+
+`:vehicle-integration` 210/0, `:app` 238/0.

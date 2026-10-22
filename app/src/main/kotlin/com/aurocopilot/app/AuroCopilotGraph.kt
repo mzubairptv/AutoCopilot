@@ -466,6 +466,10 @@ class AuroCopilotGraph(
         require(dataOrigin != VehicleDataOrigin.OBD_ADAPTER || adapter is ObdLiveVehicleAdapter) {
             "dataOrigin=OBD_ADAPTER needs the OBD-II live adapter as the vehicle binding — declare PLATFORM or SIMULATED"
         }
+        // One ELM327 serves one connection: a head unit's codes use the live link, never a second RFCOMM factory.
+        require(dataOrigin != VehicleDataOrigin.OBD_ADAPTER || obdAdapters == null) {
+            "an OBD_ADAPTER graph reads stored codes over its live link — obdAdapters must be null"
+        }
         require(adapter !is ObdLiveVehicleAdapter || dataOrigin == VehicleDataOrigin.OBD_ADAPTER) {
             "ObdLiveVehicleAdapter bound with dataOrigin=$dataOrigin — an OBD-II vehicle must be declared " +
                 "VehicleDataOrigin.OBD_ADAPTER"

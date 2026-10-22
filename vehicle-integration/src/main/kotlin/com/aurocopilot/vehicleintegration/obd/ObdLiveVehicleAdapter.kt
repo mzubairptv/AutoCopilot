@@ -25,7 +25,12 @@ import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -97,12 +102,18 @@ class ObdLiveVehicleAdapter(
     private val idGenerator: () -> UUID = { UUID.randomUUID() },
     private val maxSampleAge: Duration = DEFAULT_MAX_SAMPLE_AGE,
     private val parkedAfter: Duration = DEFAULT_PARKED_AFTER,
-) : VehicleAdapter {
+    private val maxReadingGap: Duration = DEFAULT_MAX_READING_GAP,
+    private val watchdogTick: Duration = Duration.ofSeconds(1),
+    watchdogScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) : VehicleAdapter, AutoCloseable {
 
     private val _drivingStateUpdates = MutableStateFlow(UxMode.UNKNOWN)
 
     /** When the current unbroken run of fresh zero-speed readings began (stateLock). */
     private var stationarySince: Instant? = null
+
+    /** When the last fresh speed reading arrived (stateLock); null when the run is broken. */
+    private var lastSpeedAt: Instant? = null
 
     /** Serialises the Bluetooth I/O. Never taken by a read. */
     private val ioLock = Any()
@@ -127,6 +138,9 @@ class ObdLiveVehicleAdapter(
      */
     fun connect(): ObdLinkState = synchronized(ioLock) {
         closeLink()
+        // Guardian B1: from here the link is gone, so whatever follows — success or any failure exit —
+        // starts from UNKNOWN; a failed reconnect can never leave the stream at PARKED.
+        updateDrivingState(null, clock())
         val opened = try {
             opener.open() ?: return linkState(ObdLinkState.NO_ADAPTER_CHOSEN)
         } catch (e: SecurityException) {
@@ -194,8 +208,10 @@ class ObdLiveVehicleAdapter(
                 val speed = published.firstOrNull { it.first == SPEED_ID }?.second as? Value.NumberValue
                 updateDrivingState(speed?.v, clock())
             } catch (e: IllegalArgumentException) {
+                updateDrivingState(null, clock())
                 throw e
             } catch (e: ObdCommandNotAllowedException) {
+                updateDrivingState(null, clock())
                 throw e
             } catch (e: Exception) {
                 closeLink()
@@ -225,8 +241,11 @@ class ObdLiveVehicleAdapter(
     fun borrowedLink(): ObdLink? {
         if (synchronized(ioLock) { link } == null) return null
         return object : ObdLink {
-            override fun send(command: String): String = synchronized(ioLock) {
-                (link ?: throw IOException("the OBD-II link is closed")).send(command)
+            override fun send(command: String): String {
+                // Policed here too (guardian): AT setup and ACR-O1's read-only modes 01-03 only, so a
+                // future borrower that skipped Obd2DiagnosticsSource still cannot reach mode 04+.
+                if (command !in SETUP && !BORROWED.matches(command)) throw ObdCommandNotAllowedException(command)
+                return synchronized(ioLock) { (link ?: throw IOException("the OBD-II link is closed")).send(command) }
             }
 
             override fun close() = Unit
@@ -245,10 +264,46 @@ class ObdLiveVehicleAdapter(
 
     override val drivingStateUpdates: StateFlow<UxMode> = _drivingStateUpdates.asStateFlow()
 
-    /** [speed] is this poll's fresh reading in m/s, or null when there is none. */
+    /**
+     * Guardian B3 (ADR-063: "a dead source is restrictive, not frozen stale"): when no speed reading
+     * has arrived for [maxReadingGap] — polling stopped, or a read hangs — the STREAM goes UNKNOWN
+     * too, not only [drivingState]. Takes only the state lock, never the I/O lock a hung read holds.
+     */
+    private fun expireIfUnseen() {
+        synchronized(stateLock) {
+            val last = lastSpeedAt
+            if (_drivingStateUpdates.value != UxMode.UNKNOWN && (last == null || Duration.between(last, clock()) > maxReadingGap)) {
+                stationarySince = null
+                _drivingStateUpdates.value = UxMode.UNKNOWN
+            }
+        }
+    }
+
+    private val watchdog = watchdogScope.launch {
+        while (true) {
+            delay(watchdogTick.toMillis())
+            expireIfUnseen()
+        }
+    }
+
+    /** Stops the watchdog and closes the link (the graph closes its adapter on rebind or teardown). */
+    override fun close() {
+        watchdog.cancel()
+        disconnect()
+    }
+
+    /**
+     * [speed] is this poll's fresh reading in m/s, or null when there is none. A reading that follows
+     * a gap longer than [maxReadingGap] starts from nothing (guardian B2): nothing seen in the gap
+     * counts toward the hold, and DRIVING is not carried across it either.
+     */
     private fun updateDrivingState(speed: Double?, at: Instant) {
         synchronized(stateLock) {
-            val previous = _drivingStateUpdates.value
+            val last = lastSpeedAt
+            val afterGap = last == null || Duration.between(last, at) > maxReadingGap
+            if (afterGap) stationarySince = null
+            val previous = if (afterGap) UxMode.UNKNOWN else _drivingStateUpdates.value
+            lastSpeedAt = if (speed == null || speed.isNaN()) null else at
             _drivingStateUpdates.value = when {
                 speed == null || speed.isNaN() -> {
                     stationarySince = null
@@ -403,8 +458,18 @@ class ObdLiveVehicleAdapter(
         /** The only data command this adapter sends: a mode-01 (current data) request for one PID. */
         val MODE_01 = Regex("01[0-9A-F]{2}")
 
+        /** What a borrowed link may send besides [SETUP]: ACR-O1's read-only modes 01-03. */
+        private val BORROWED = Regex("0[123][0-9A-F]*")
+
         /** ACR-H1: how long a fresh zero-speed run must last before the car counts as parked (the user's 5 s). */
         val DEFAULT_PARKED_AFTER: Duration = Duration.ofSeconds(5)
+
+        /**
+         * Guardian B2/B3: speed readings further apart than this are a gap — the hold restarts, and with
+         * no reading for this long the stream goes UNKNOWN. Polls run every second; 4 s leaves room for a
+         * slow adapter's full PID round (HARDWARE DEPENDENT — measured in the device session).
+         */
+        val DEFAULT_MAX_READING_GAP: Duration = Duration.ofSeconds(4)
 
         private const val SPEED_ID = "VEHICLE_SPEED"
 

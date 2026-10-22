@@ -92,6 +92,15 @@ class ObdWiringTest {
                 AuroCopilotGraph(adapter = headUnitAdapter(Elm()), modelScript = DemoSlmScripts.standard(), dataOrigin = wrong)
             }
         }
+        // One ELM327, one connection: a head-unit graph refuses a second RFCOMM factory.
+        assertFailsWith<IllegalArgumentException> {
+            AuroCopilotGraph(
+                adapter = headUnitAdapter(Elm()),
+                modelScript = DemoSlmScripts.standard(),
+                dataOrigin = VehicleDataOrigin.OBD_ADAPTER,
+                obdAdapters = { null },
+            )
+        }
     }
 
     /** A head unit's ELM327: speed 0 and stored code P0133. */
