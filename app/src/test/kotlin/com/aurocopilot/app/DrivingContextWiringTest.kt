@@ -217,7 +217,7 @@ class DrivingContextWiringTest {
                 { com.aurocopilot.domain.UxMode.PARKED },
                 speedCapabilityPresent = false,
                 gearCapabilityPresent = true,
-                gearBehaviour = { Value.NumberValue(4.0) }, // VehicleGear.REVERSE — raw code
+                gearBehaviour = { Value.NumberValue(4.0) }, // VehicleGear.PARK (ADR-097) — raw code
             ),
         )
         val session = g.textTurns.openSession()

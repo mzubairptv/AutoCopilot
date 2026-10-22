@@ -634,4 +634,15 @@ class AnalyticsNarratorTest {
 
     /** Local alias so the fact assertions above read as arithmetic, not casts. */
     private typealias AnalyticsValueNumber = com.aurocopilot.agent.conversation.AnalyticsValue.Number
+
+    @Test
+    fun `the narrator says gears with the platform's VehicleGear values (ADR-097)`() {
+        assertEquals("N", CodeWords.GEARS[1L])
+        assertEquals("R", CodeWords.GEARS[2L])
+        assertEquals("P", CodeWords.GEARS[4L])
+        assertEquals("D", CodeWords.GEARS[8L])
+        assertEquals("1", CodeWords.GEARS[16L])
+        assertEquals("9", CodeWords.GEARS[4096L])
+        assertEquals(null, CodeWords.GEARS[8192L])
+    }
 }

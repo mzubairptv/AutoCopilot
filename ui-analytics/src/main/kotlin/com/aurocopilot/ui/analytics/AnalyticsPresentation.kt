@@ -76,32 +76,32 @@ const val ENUM_CODE_UNIT: String = "code"
  * Closed decode table for AAOS `GEAR_SELECTION` (AOSP `VehicleGear`), which travels the VHAL
  * as an integer code.
  *
- * Reconciles the sources rather than copying one: AndroidAutomotive's `gearList` MISSES
- * 32 (FIRST) and mislabels nothing else, and aaos-monitor coerces every unknown to Drive.
- * Both are wrong in the same way — a code that is not in the table must not become a gear.
- * The values are AOSP's, and the six the AAOS Play-Store image actually publishes
- * (`supportedEnumValues: [2, 4, 8, 16, 32, 64]`) are all covered, as is the rest of the
- * platform range so a real vehicle's higher gears decode instead of going blank.
+ * ADR-097: the values are the platform's own `android.car.VehicleGear` (API-35 jar): NEUTRAL 1,
+ * REVERSE 2, PARK 4, DRIVE 8, FIRST 16 … NINTH 4096. Until ADR-097 this table was shifted one bit
+ * (N 2, R 4, P 8, D 16 …), taken from the "[2, 4, 8, 16, 32, 64]" supported-values list the
+ * 2026-10-03 pass attributed to the gear — which was IMPACT_DETECTED's impact-location flags
+ * (ADR-094). On a real car PARK displayed "R" and DRIVE displayed "P". A code that is not in the
+ * table must still not become a gear (aaos-monitor coerces unknowns to Drive; that stays rejected).
  *
  * Lookup returns null for anything else — the caller renders "unrecognised code N". That is
  * the whole point: an open enum here would be a fabrication wearing a label.
  */
 object GearLabels {
 
-    /** AOSP `VehicleGear` codes. */
-    const val NEUTRAL: Long = 2
-    const val REVERSE: Long = 4
-    const val PARK: Long = 8
-    const val DRIVE: Long = 16
-    const val FIRST: Long = 32
-    const val SECOND: Long = 64
-    const val THIRD: Long = 128
-    const val FOURTH: Long = 256
-    const val FIFTH: Long = 512
-    const val SIXTH: Long = 1024
-    const val SEVENTH: Long = 2048
-    const val EIGHTH: Long = 4096
-    const val NINTH: Long = 8192
+    /** AOSP `VehicleGear` codes — the platform jar's values (ADR-097). */
+    const val NEUTRAL: Long = 1
+    const val REVERSE: Long = 2
+    const val PARK: Long = 4
+    const val DRIVE: Long = 8
+    const val FIRST: Long = 16
+    const val SECOND: Long = 32
+    const val THIRD: Long = 64
+    const val FOURTH: Long = 128
+    const val FIFTH: Long = 256
+    const val SIXTH: Long = 512
+    const val SEVENTH: Long = 1024
+    const val EIGHTH: Long = 2048
+    const val NINTH: Long = 4096
 
     private val LABELS: Map<Long, String> = mapOf(
         NEUTRAL to "N",

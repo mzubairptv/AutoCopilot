@@ -273,9 +273,9 @@ class CockpitPresentationTest {
         (0L..4L).forEach { assertTrue(oilLevelLabelRes(it) != null, "oil $it") }
         assertEquals(null, oilLevelLabelRes(5))
         // Audit DC-3: a non-integer or NaN is not truncated into a neighbouring gear.
-        assertEquals(null, GearLabels.labelFor(8.5))
+        assertEquals(null, GearLabels.labelFor(4.5))
         assertEquals(null, GearLabels.labelFor(Double.NaN))
-        assertEquals("P", GearLabels.labelFor(8.0))
+        assertEquals("P", GearLabels.labelFor(4.0))
     }
 
     @Test

@@ -178,9 +178,9 @@ internal fun defaultFakeVhalValues(): Map<FakeVehicleHardware.AreaKey, Any> = ma
         VehiclePropertyIds.INFO_FUEL_CAPACITY,
         AaosAreaIds.GLOBAL,
     ) to 50_000.0f,
-    // VehicleGear.REVERSE (4) — the raw VHAL code, not a label: labelling is presentation's
-    // job, via GearLabels the unknown-rejecting decode table. (The comment used to say PARK:
-    // VehicleGear.PARK is 8, caught in the Rung-2 comment audit.)
+    // VehicleGear.PARK (4) — the raw VHAL code, not a label: labelling is presentation's job, via
+    // GearLabels. (ADR-097: the platform jar says PARK is 4; an earlier "REVERSE (4)" correction
+    // was itself built on the shifted table.)
     FakeVehicleHardware.AreaKey(
         VehiclePropertyIds.GEAR_SELECTION,
         AaosAreaIds.GLOBAL,

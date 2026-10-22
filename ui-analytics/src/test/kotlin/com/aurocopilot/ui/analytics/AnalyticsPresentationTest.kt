@@ -228,24 +228,20 @@ class AnalyticsPresentationTest {
     // ------------------------------------------------------------------ GearLabels
 
     /**
-     * The AAOS Play-Store image publishes `supportedEnumValues: [2, 4, 8, 16, 32, 64]` for
-     * `GEAR_SELECTION`, so every one of those six must decode. 32 (FIRST) is the value
-     * AndroidAutomotive's decode table omits — the gap this table closes.
+     * ADR-097: the platform's own `VehicleGear` values (API-35 android.car jar). The table used to be
+     * shifted one bit, so PARK (4) read "R" and DRIVE (8) read "P" on a real car.
      */
     @Test
-    fun `every gear the verification image publishes decodes`() {
-        for (code in listOf(2L, 4L, 8L, 16L, 32L, 64L)) {
-            assertNotNull(
-                GearLabels.labelFor(code.toDouble()),
-                "the image publishes gear code $code, so it must have a label",
-            )
-        }
-        assertEquals("N", GearLabels.labelFor(2.0))
-        assertEquals("R", GearLabels.labelFor(4.0))
-        assertEquals("P", GearLabels.labelFor(8.0))
-        assertEquals("D", GearLabels.labelFor(16.0))
-        assertEquals("1st", GearLabels.labelFor(32.0))
-        assertEquals("2nd", GearLabels.labelFor(64.0))
+    fun `gear codes decode to the platform's VehicleGear names`() {
+        assertEquals("N", GearLabels.labelFor(1.0))
+        assertEquals("R", GearLabels.labelFor(2.0))
+        assertEquals("P", GearLabels.labelFor(4.0))
+        assertEquals("D", GearLabels.labelFor(8.0))
+        assertEquals("1st", GearLabels.labelFor(16.0))
+        assertEquals("2nd", GearLabels.labelFor(32.0))
+        assertEquals("9th", GearLabels.labelFor(4096.0))
+        // The simulator's PARK (ScriptedDriveVehicleAdapter.GEAR_PARK = 4) reads as P.
+        assertEquals("P", GearLabels.labelFor(4.0))
     }
 
     /**
@@ -270,7 +266,7 @@ class AnalyticsPresentationTest {
      */
     @Test
     fun `an unrecognised gear code is rejected, not coerced`() {
-        for (code in listOf(0.0, 1.0, 5.0, 3.0, 24.0, 999.0, -2.0)) {
+        for (code in listOf(0.0, 3.0, 5.0, 24.0, 999.0, 8192.0, -2.0)) {
             assertNull(
                 GearLabels.labelFor(code),
                 "gear code $code is not a real VehicleGear and must not become one",

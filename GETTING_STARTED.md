@@ -129,6 +129,7 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **Host closures** | — (**ADR-094**) | **Platform property ids, tiers and units corrected; Urdu number words; the non-device recorded items closed (LANDED).** Presence of the corrected ids on the image is unmeasured | **not run** | no (fakes) | `./gradlew test --rerun-tasks` 1836/0/0; demo 16/16 |
 | **Permission ACR** | — (**ADR-095**) | **NORMAL grantability, two permissions declared, platform-derived grants (LANDED).** Full post-fix gate skipped at the user's request (host memory) | **not run** | no (fakes) | targeted suites pass; last full run 1837/0/0 before the guardian fixes |
 | **Urdu numbers** | — (**ADR-096**) | **Number words reference-verified; variants and diacritics (LANDED).** Not a native review | **not run** | no | `:agent:test` 243/0 |
+| **Gear codes** | — (**ADR-097**) | **Gear labels use the platform's VehicleGear values (LANDED)** | **not run** | no | agent-analytics 95/0, ui-analytics 120/0, app 237/0 |
 
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
 build and self-verify with `./gradlew test` and never touch the emulator. You get a working,

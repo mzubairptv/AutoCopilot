@@ -286,9 +286,12 @@ object MetricLabels {
 internal object CodeWords {
     val CODE_METRICS: Set<String> = setOf(MetricIds.GEAR_SELECTION, MetricIds.IGNITION_STATE, MetricIds.ENGINE_OIL_LEVEL)
 
-    /** AOSP VehicleGear: N 2, R 4, P 8, D 16, then gears 1..9 as 32..8192. */
-    private val GEARS: Map<Long, String> = mapOf(2L to "N", 4L to "R", 8L to "P", 16L to "D") +
-        (1..9).associate { (16L shl it) to it.toString() }
+    /**
+     * AOSP VehicleGear, the platform jar's values (ADR-097): N 1, R 2, P 4, D 8, then gears 1..9 as
+     * 16..4096. (It was shifted one bit, copied from the UI table's same mistake.)
+     */
+    internal val GEARS: Map<Long, String> = mapOf(1L to "N", 2L to "R", 4L to "P", 8L to "D") +
+        (1..9).associate { (8L shl it) to it.toString() }
 
     /** The word for [raw] in [text]'s register, or null for an unknown or non-integer code. */
     fun wordFor(metricId: String, raw: Double, text: RegisterTexts): String? {
