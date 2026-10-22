@@ -60,3 +60,9 @@ __pycache__/
 
 # Another tool's session-memory directory (WorkBuddy AI) — not part of this repo's record
 .workbuddy-ai/
+
+# Signing material and machine-local secrets - never committed (release signing reads these
+# from Gradle properties; the debug keystore is the SDK's own)
+*.jks
+*.keystore
+google-services.json
