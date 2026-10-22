@@ -174,12 +174,64 @@ class ObdLiveVehicleAdapterTest {
     }
 
     @Test
-    fun `driving state stays UNKNOWN even when the car reports speed (ADR-062)`() {
-        val obd = adapter(ScriptedElm(carReplies().apply { put("010D", "410D00\r\r>") }))
+    fun `parked only after a fresh zero speed has held for 5 s (ACR-H1)`() {
+        val replies = carReplies().apply { put("010D", "410D00\r\r>") }
+        val obd = adapter(ScriptedElm(replies))
+        assertEquals(UxMode.UNKNOWN, obd.drivingState())
         obd.connect()
+        // First zero reading: not parked yet — never PARKED early.
         obd.poll()
         assertEquals(UxMode.UNKNOWN, obd.drivingState())
+        now = now.plusSeconds(4); obd.poll()
         assertEquals(UxMode.UNKNOWN, obd.drivingStateUpdates.value)
+        now = now.plusSeconds(1); obd.poll()
+        assertEquals(UxMode.PARKED, obd.drivingState())
+        assertEquals(UxMode.PARKED, obd.drivingStateUpdates.value)
+        // Moving again: DRIVING at once.
+        replies["010D"] = "410D05\r\r>"
+        now = now.plusSeconds(1); obd.poll()
+        assertEquals(UxMode.DRIVING, obd.drivingState())
+        // Stopping at a light: stays DRIVING through the hold window, then PARKED.
+        replies["010D"] = "410D00\r\r>"
+        now = now.plusSeconds(1); obd.poll()
+        assertEquals(UxMode.DRIVING, obd.drivingState())
+        now = now.plusSeconds(5); obd.poll()
+        assertEquals(UxMode.PARKED, obd.drivingState())
+    }
+
+    @Test
+    fun `no fresh speed is UNKNOWN - a gap restarts the hold, an aged reading is not parked (ACR-H1)`() {
+        val replies = carReplies().apply { put("010D", "410D00\r\r>") }
+        val elm = ScriptedElm(replies)
+        val obd = adapter(elm)
+        obd.connect()
+        obd.poll(); now = now.plusSeconds(5); obd.poll()
+        assertEquals(UxMode.PARKED, obd.drivingState())
+        // Polling stops without a failure: once the reading ages out the car is not "parked".
+        now = now.plus(ObdLiveVehicleAdapter.DEFAULT_MAX_SAMPLE_AGE).plusSeconds(1)
+        assertEquals(UxMode.UNKNOWN, obd.drivingState())
+        // A speed reply that fails breaks the run: UNKNOWN, and the 5 s hold starts over.
+        replies["010D"] = "NO DATA\r\r>"; obd.poll()
+        assertEquals(UxMode.UNKNOWN, obd.drivingStateUpdates.value)
+        replies["010D"] = "410D00\r\r>"
+        obd.poll(); now = now.plusSeconds(4); obd.poll()
+        assertEquals(UxMode.UNKNOWN, obd.drivingState())
+        // A lost link is UNKNOWN.
+        now = now.plusSeconds(1); obd.poll()
+        assertEquals(UxMode.PARKED, obd.drivingState())
+        elm.failNext = IOException("broken pipe"); obd.poll()
+        assertEquals(UxMode.UNKNOWN, obd.drivingStateUpdates.value)
+    }
+
+    @Test
+    fun `a car that does not report speed is never parked (ACR-H1)`() {
+        val replies = carReplies().apply {
+            put("0100", "4100" + "%08X".format((1L shl (31 - (0x05 - 1))) or 1L) + "\r\r>") // coolant only
+        }
+        val obd = adapter(ScriptedElm(replies))
+        obd.connect()
+        repeat(10) { obd.poll(); now = now.plusSeconds(1) }
+        assertEquals(UxMode.UNKNOWN, obd.drivingState())
     }
 
     @Test

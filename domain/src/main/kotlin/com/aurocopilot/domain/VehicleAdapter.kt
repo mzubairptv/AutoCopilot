@@ -75,7 +75,11 @@ interface VehicleAdapter {
      *  - NEVER throws: a missing source, a refusing read, or a not-yet-answered service
      *    yields [UxMode.UNKNOWN], never [UxMode.PARKED];
      *  - NEVER inferred from gear or speed: the platform's own driving-state service owns
-     *    that derivation, and a second source of truth would silently disagree with it;
+     *    that derivation, and a second source of truth would silently disagree with it.
+     *    ONE exception (ACR-H1, ADR-099, accepted by the user 2026-10-22): an adapter for a
+     *    vehicle that HAS no platform driving-state service (the head unit's OBD-II adapter)
+     *    may derive it from a fresh speed reading — 0 held for 5 s is PARKED, anything it
+     *    cannot see is UNKNOWN. An adapter with a platform service still reads only that;
      *  - a consumer gating behaviour treats [UxMode.UNKNOWN] like [UxMode.DRIVING]
      *    (the restrictive member).
      */

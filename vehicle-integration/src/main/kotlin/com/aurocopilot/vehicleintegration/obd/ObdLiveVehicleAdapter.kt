@@ -10,6 +10,7 @@ import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.domain.ProtectionLevel
 import com.aurocopilot.domain.SafetyLevel
 import com.aurocopilot.domain.StateStatus
+import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.Value
 import com.aurocopilot.domain.VehicleAdapter
 import com.aurocopilot.domain.VehicleAdapterException
@@ -20,11 +21,15 @@ import com.aurocopilot.domain.VehicleError
 import com.aurocopilot.domain.VehicleState
 import com.aurocopilot.domain.VehicleStateSnapshot
 import com.aurocopilot.domain.computeGrantability
+import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -77,9 +82,12 @@ enum class ObdLinkState { NO_ADAPTER_CHOSEN, CONNECTED, PERMISSION_NEEDED, UNREA
  *   [permissions] through `computeGrantability`, never hard-coded.
  * - **Writes are refused.** Every capability is read-only; `setProperty`/`executeCommand` answer
  *   REPORTED_FAILURE / CAPABILITY_ERROR. Climate tools therefore find no capability on a head unit.
- * - **No driving state.** [drivingState] keeps the port's default UNKNOWN: ADR-062 forbids inferring
- *   it from speed or gear, and a head unit has no platform driving-state service. UNKNOWN is the
- *   restrictive member, so the shell behaves as if moving.
+ * - **Driving state from speed — this adapter only (ACR-H1, ADR-099, the user's decision).** A head
+ *   unit has no platform driving-state service, and ADR-062's "never from speed" left it locked for
+ *   good. Here, and only here: a FRESH speed reading of exactly 0 held for [parkedAfter] → PARKED;
+ *   any fresh non-zero reading → DRIVING; a missing, stale or unsupported speed, a lost link, or no
+ *   link → UNKNOWN (restrictive). Inside the hold window the state stays DRIVING if it was, else
+ *   UNKNOWN — never PARKED early. The AAOS adapter still reads the platform service only.
  */
 class ObdLiveVehicleAdapter(
     private val opener: ObdLinkOpener,
@@ -88,7 +96,13 @@ class ObdLiveVehicleAdapter(
     private val clock: () -> Instant = { Instant.now() },
     private val idGenerator: () -> UUID = { UUID.randomUUID() },
     private val maxSampleAge: Duration = DEFAULT_MAX_SAMPLE_AGE,
+    private val parkedAfter: Duration = DEFAULT_PARKED_AFTER,
 ) : VehicleAdapter {
+
+    private val _drivingStateUpdates = MutableStateFlow(UxMode.UNKNOWN)
+
+    /** When the current unbroken run of fresh zero-speed readings began (stateLock). */
+    private var stationarySince: Instant? = null
 
     /** Serialises the Bluetooth I/O. Never taken by a read. */
     private val ioLock = Any()
@@ -133,6 +147,7 @@ class ObdLiveVehicleAdapter(
                 supported = PIDS.filter { it.pid in found }
                 failing.clear()
             }
+            updateDrivingState(null, clock())
             linkState(ObdLinkState.CONNECTED)
         } catch (e: IllegalArgumentException) {
             // A command-POLICY refusal (ObdCommandRefusedException) is a defect in the command
@@ -176,6 +191,8 @@ class ObdLiveVehicleAdapter(
                     }
                     if (value != null) published += pid.capabilityId to value
                 }
+                val speed = published.firstOrNull { it.first == SPEED_ID }?.second as? Value.NumberValue
+                updateDrivingState(speed?.v, clock())
             } catch (e: IllegalArgumentException) {
                 throw e
             } catch (e: ObdCommandNotAllowedException) {
@@ -183,6 +200,7 @@ class ObdLiveVehicleAdapter(
             } catch (e: Exception) {
                 closeLink()
                 linkState = if (e is SecurityException) ObdLinkState.PERMISSION_NEEDED else ObdLinkState.UNREACHABLE
+                updateDrivingState(null, clock())
                 reported += newError(ErrorType.VEHICLE_ERROR, "OBD-II link lost: ${e.javaClass.simpleName}")
             }
         }
@@ -194,6 +212,62 @@ class ObdLiveVehicleAdapter(
     fun disconnect() = synchronized(ioLock) {
         closeLink()
         linkState = ObdLinkState.NO_ADAPTER_CHOSEN
+        updateDrivingState(null, clock())
+    }
+
+    /**
+     * ADR-099: lends the open link to the stored-codes read — one ELM327 cannot serve two Bluetooth
+     * connections. Each send is serialised with polling under the I/O lock; closing the borrowed
+     * link does nothing (the adapter owns it). Null when no link is open. The borrower must police
+     * its commands: the graph hands it only to `Obd2DiagnosticsSource`, which wraps every transport
+     * in ACR-O1's `PolicedObdTransport`.
+     */
+    fun borrowedLink(): ObdLink? {
+        if (synchronized(ioLock) { link } == null) return null
+        return object : ObdLink {
+            override fun send(command: String): String = synchronized(ioLock) {
+                (link ?: throw IOException("the OBD-II link is closed")).send(command)
+            }
+
+            override fun close() = Unit
+        }
+    }
+
+    /**
+     * ACR-H1: the speed-derived answer, and only while the speed reading behind it is still fresh —
+     * a car whose last reading has aged out is UNKNOWN even if polling stopped without a failure.
+     */
+    override fun drivingState(): UxMode {
+        val at = synchronized(stateLock) { samples[SPEED_ID]?.second }
+        val fresh = at != null && Duration.between(at, clock()) <= maxSampleAge
+        return if (fresh) _drivingStateUpdates.value else UxMode.UNKNOWN
+    }
+
+    override val drivingStateUpdates: StateFlow<UxMode> = _drivingStateUpdates.asStateFlow()
+
+    /** [speed] is this poll's fresh reading in m/s, or null when there is none. */
+    private fun updateDrivingState(speed: Double?, at: Instant) {
+        synchronized(stateLock) {
+            val previous = _drivingStateUpdates.value
+            _drivingStateUpdates.value = when {
+                speed == null || speed.isNaN() -> {
+                    stationarySince = null
+                    UxMode.UNKNOWN
+                }
+                speed > 0.0 -> {
+                    stationarySince = null
+                    UxMode.DRIVING
+                }
+                else -> {
+                    val since = stationarySince ?: at.also { stationarySince = it }
+                    when {
+                        Duration.between(since, at) >= parkedAfter -> UxMode.PARKED
+                        previous == UxMode.DRIVING -> UxMode.DRIVING
+                        else -> UxMode.UNKNOWN
+                    }
+                }
+            }
+        }
     }
 
     override fun getCapabilities(): List<VehicleCapability> =
@@ -328,6 +402,11 @@ class ObdLiveVehicleAdapter(
 
         /** The only data command this adapter sends: a mode-01 (current data) request for one PID. */
         val MODE_01 = Regex("01[0-9A-F]{2}")
+
+        /** ACR-H1: how long a fresh zero-speed run must last before the car counts as parked (the user's 5 s). */
+        val DEFAULT_PARKED_AFTER: Duration = Duration.ofSeconds(5)
+
+        private const val SPEED_ID = "VEHICLE_SPEED"
 
         /** A sample older than this is refused rather than shown as the car's current value. */
         val DEFAULT_MAX_SAMPLE_AGE: Duration = Duration.ofSeconds(10)

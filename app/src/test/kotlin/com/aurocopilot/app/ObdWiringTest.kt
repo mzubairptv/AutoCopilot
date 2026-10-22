@@ -7,7 +7,11 @@ import com.aurocopilot.domain.analytics.ObdTransport
 import com.aurocopilot.domain.analytics.ObdTransportFactory
 import com.aurocopilot.domain.analytics.TroubleCode
 import com.aurocopilot.domain.analytics.VehicleDataOrigin
+import com.aurocopilot.domain.PermissionState
 import com.aurocopilot.vehicleintegration.ScriptedDriveVehicleAdapter
+import com.aurocopilot.vehicleintegration.obd.ObdLink
+import com.aurocopilot.vehicleintegration.obd.ObdLinkOpener
+import com.aurocopilot.vehicleintegration.obd.ObdLiveVehicleAdapter
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -79,9 +83,57 @@ class ObdWiringTest {
     }
 
     @Test
-    fun `OBD_ADAPTER is a reading's origin, never a graph's`() {
+    fun `OBD_ADAPTER is a graph's origin only when the binding is the OBD-II adapter, both ways (ADR-099)`() {
         assertFailsWith<IllegalArgumentException> {
             AuroCopilotGraph(modelScript = DemoSlmScripts.standard(), dataOrigin = VehicleDataOrigin.OBD_ADAPTER)
         }
+        for (wrong in listOf(VehicleDataOrigin.PLATFORM, VehicleDataOrigin.SIMULATED, null)) {
+            assertFailsWith<IllegalArgumentException>("OBD vehicle declared $wrong") {
+                AuroCopilotGraph(adapter = headUnitAdapter(Elm()), modelScript = DemoSlmScripts.standard(), dataOrigin = wrong)
+            }
+        }
+    }
+
+    /** A head unit's ELM327: speed 0 and stored code P0133. */
+    private class Elm : ObdLink {
+        val sent = mutableListOf<String>()
+        override fun send(command: String): String {
+            sent += command
+            return when (command) {
+                // As the RFCOMM transport returns them: read up to the `>` prompt, prompt excluded.
+                "0100" -> "4100" + "%08X".format(1L shl (31 - (0x0D - 1))) + "\r"
+                "010D" -> "410D00\r"
+                "03" -> "43 01 33 00 00 00 00\r"
+                else -> "OK\r"
+            }
+        }
+        override fun close() = Unit
+    }
+
+    private object BluetoothHeld : PermissionState {
+        override fun granted(capabilityId: String): Boolean = true
+        override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = null
+    }
+
+    private fun headUnitAdapter(elm: Elm) = ObdLiveVehicleAdapter(ObdLinkOpener { elm }, BluetoothHeld, clock = { now })
+
+    @Test
+    fun `a head-unit graph reads stored codes over the live adapter's own link, policed (ADR-099)`() {
+        val elm = Elm()
+        val obd = headUnitAdapter(elm)
+        val g = AuroCopilotGraph(adapter = obd, modelScript = DemoSlmScripts.standard(), clock = { now }, dataOrigin = VehicleDataOrigin.OBD_ADAPTER)
+        // No link yet: stated, never "no codes".
+        assertEquals(
+            DiagnosticsReading.NotAvailable(DiagnosticsUnavailableReason.OBD_ADAPTER_UNREACHABLE),
+            assertIs<DiagnosticsReading.NotAvailable>(g.refreshObdDiagnostics()),
+        )
+        obd.connect()
+        val read = assertIs<DiagnosticsReading.Codes>(g.refreshObdDiagnostics())
+        assertEquals(listOf(TroubleCode("P0133")), read.codes)
+        assertEquals(VehicleDataOrigin.OBD_ADAPTER, read.origin)
+        // Reading the codes did not close the live link.
+        obd.poll()
+        assertEquals(0.0, (obd.getProperty("VEHICLE_SPEED") as com.aurocopilot.domain.Value.NumberValue).v)
+        assertTrue(elm.sent.none { it.startsWith("04") })
     }
 }

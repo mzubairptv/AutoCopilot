@@ -84,8 +84,9 @@ internal fun systemStatusLines(status: UiSystemStatus, drivingMode: UxMode): Lis
         VehicleLink.CONNECTED -> when (status.dataOrigin) {
             VehicleDataOrigin.PLATFORM -> LabelSpec(R.string.shell_status_vehicle_platform)
             VehicleDataOrigin.SIMULATED -> LabelSpec(R.string.shell_status_vehicle_simulated)
-            // ACR-O1: never a graph origin (AuroCopilotGraph refuses it) - stated plainly if it ever were.
-            VehicleDataOrigin.OBD_ADAPTER, null -> LabelSpec(R.string.shell_status_vehicle_connected)
+            // ACR-H1 (ADR-099): a head unit's whole graph reads the car through the OBD-II adapter.
+            VehicleDataOrigin.OBD_ADAPTER -> LabelSpec(R.string.shell_status_vehicle_obd)
+            null -> LabelSpec(R.string.shell_status_vehicle_connected)
         }
     },
     drivingModeLabel(drivingMode),

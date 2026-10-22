@@ -71,9 +71,9 @@ enum class VehicleDataOrigin {
 
     /**
      * ACR-O1 (ADR-086, ADR-091): read from the car's OBD-II port through a paired ELM327-class
-     * Bluetooth adapter. It labels a DIAGNOSTICS READING, never a whole graph: a build's declared
-     * origin is its vehicle binding (PLATFORM or SIMULATED), and the adapter only ever supplies
-     * stored trouble codes, read-only.
+     * Bluetooth adapter, read-only. It labels a diagnostics READING on a PLATFORM build, and —
+     * ACR-H1 (ADR-099, amending ADR-091 D4) — a head unit's whole graph, whose vehicle binding is
+     * the OBD-II live adapter. The graph enforces the pairing both ways.
      */
     OBD_ADAPTER,
 }

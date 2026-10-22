@@ -531,3 +531,9 @@ and are **outside that sign-off** until marked here.
 | number word (90) | 90 | نوے | |
 
 _Reference verification of the number words (ADR-096, 2026-10-22): every Urdu-script entry above was cross-checked against three published references — Wikiversity "Urdu Numbers" (https://en.wikiversity.org/wiki/Urdu_Numbers), Ling "Urdu numbers" (https://ling-app.com/blog/urdu-numbers/) and the Rekhta dictionary (https://www.rekhtadictionary.com/meaning-of-chhabbiis). All three agree on the value of every word. Spelling variants they attest were added: چھببیس (26, both tables) beside Rekhta's چھبیس; Roman sifr, giarah/giara, taees/tayees, sataees, unnatees, navvay/navve. Diacritized forms (چَھّبِیس) now match. This is a reference check, NOT a native human review — the rows still want a native tick._
+
+### Addendum (ADR-099, 2026-10-22)
+
+| Key | Urdu | English | Native tick |
+|---|---|---|---|
+| `shell_status_vehicle_obd` | گاڑی کا ڈیٹا: OBD-II اڈاپٹر سے | Vehicle data: from the OBD-II adapter | ☐ |

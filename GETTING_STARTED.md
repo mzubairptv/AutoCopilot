@@ -131,6 +131,7 @@ You never skip ahead, and nothing is "done" without a `CLEAR TO PROCEED` from th
 | **Urdu numbers** | — (**ADR-096**) | **Number words reference-verified; variants and diacritics (LANDED).** Not a native review | **not run** | no | `:agent:test` 243/0 |
 | **Gear codes** | — (**ADR-097**) | **Gear labels use the platform's VehicleGear values (LANDED)** | **not run** | no | agent-analytics 95/0, ui-analytics 120/0, app 237/0 |
 | **OBD live data** | — (**ADR-098**) | **Read-only OBD-II live-data adapter for Android head units (LANDED; not wired into the shell yet)** | **not run** | no | vehicle-integration 196/0, vehicle-integration-analytics 129/0 |
+| **ACR-H1 head unit** | — (**ADR-099**) | **Driving state from speed (head unit only), OBD_ADAPTER graph origin, codes over the live link (LANDED; shell target is ADR-100)** | **not run** | no | vehicle-integration 204/0, app 238/0 |
 
 **Why this order helps a newcomer:** Sprints 1–2 are **pure Kotlin with no Android at all** — they
 build and self-verify with `./gradlew test` and never touch the emulator. You get a working,

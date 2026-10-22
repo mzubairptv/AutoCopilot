@@ -91,6 +91,7 @@
     <string name="shell_status_title">سسٹم کی حالت</string>
     <string name="shell_status_vehicle_platform">گاڑی کا ڈیٹا: گاڑی سے</string>
     <string name="shell_status_vehicle_simulated">گاڑی کا ڈیٹا: مصنوعی (ڈیمو بلڈ)</string>
+    <string name="shell_status_vehicle_obd">گاڑی کا ڈیٹا: OBD-II اڈاپٹر سے</string>
     <string name="shell_status_vehicle_connected">گاڑی: منسلک</string>
     <string name="shell_status_vehicle_connecting">گاڑی: رابطہ ہو رہا ہے…</string>
     <string name="shell_status_vehicle_not_connected">گاڑی: رابطہ نہیں</string>

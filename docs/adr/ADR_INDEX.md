@@ -133,6 +133,7 @@ Phase 0.7's fourteen").
 | [ADR-096](ADR-096-urdu-number-words-reference-verified.md) | **Urdu number words verified against three published references (Wikiversity, Ling, Rekhta — all agree); attested variant and Roman spellings added; diacritized words match (marks between letters only); TextNormalizer v3** (accepted 2026-10-22; a reference check, not a native review) |
 | [ADR-097](ADR-097-gear-codes-platform-values.md) | **Gear codes decoded with the platform's VehicleGear values: the UI and narrator tables were shifted one bit, so PARK read "R" and DRIVE read "P" on a real car** (accepted 2026-10-22; amends ADR-084) |
 | [ADR-098](ADR-098-obd-live-data-adapter.md) | **Head-unit rung, part 1: a read-only OBD-II live-data VehicleAdapter - the car's own supported-PID discovery, J1979 decoding into the bindings' units, stale samples refused, writes refused, driving state UNKNOWN (ADR-062)** (accepted 2026-10-22) |
+| [ADR-099](ADR-099-acr-h1-head-unit-target.md) | **ACR-H1 accepted (user, 2026-10-22): head-unit driving state from a fresh speed (0 held 5 s = PARKED; unseen = UNKNOWN), OBD_ADAPTER as a graph origin exactly when the binding is the OBD-II adapter, stored codes over the live link, Android 12+** (amends ADR-062, ADR-091 D4) |
 
 ## Adding a new ADR / ACR
 

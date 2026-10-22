@@ -1,5 +1,10 @@
 # ADR-062: Port-ladder rung 1 — driving-state awareness: a closed three-valued UxMode, read from the platform's UX restrictions
 
+> **Amended by [ADR-099](ADR-099-acr-h1-head-unit-target.md) (ACR-H1, accepted by the user 2026-10-22):** "never inferred from speed"
+> keeps holding for every adapter that HAS a platform driving-state service. The one exception is the head unit's
+> OBD-II adapter, which has none: there, a fresh speed reading of 0 held for 5 s is PARKED, any fresh non-zero
+> reading is DRIVING, and anything it cannot see is UNKNOWN.
+
 - **Status:** Accepted (2026-09-27). **Rung 1 of the sibling-app port ladder** (merge-day
   order 1 in `../other apps/port-agents/README.md`; this is the first port rung to land — the
   companion record `MERGE_DAY_ACR_BLOCKERS.md` still holds orders 2–4 behind the five parked

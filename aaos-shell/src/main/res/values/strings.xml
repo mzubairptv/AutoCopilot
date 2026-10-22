@@ -124,6 +124,7 @@
     <string name="shell_status_title">System status</string>
     <string name="shell_status_vehicle_platform">Vehicle data: from the car</string>
     <string name="shell_status_vehicle_simulated">Vehicle data: simulated (demo build)</string>
+    <string name="shell_status_vehicle_obd">Vehicle data: from the OBD-II adapter</string>
     <string name="shell_status_vehicle_connected">Vehicle: connected</string>
     <string name="shell_status_vehicle_connecting">Vehicle: connecting…</string>
     <string name="shell_status_vehicle_not_connected">Vehicle: not connected</string>

@@ -1,5 +1,11 @@
 # ADR-091 — The OBD-II adapter: stored trouble codes, read-only, over a paired Bluetooth adapter (R7, implements ACR-O1)
 
+> **Amended by [ADR-099](ADR-099-acr-h1-head-unit-target.md) (ACR-H1, 2026-10-22):** D4's refusal of `OBD_ADAPTER` as a graph origin
+> is replaced. A graph declares `OBD_ADAPTER` exactly when its vehicle binding is the OBD-II live adapter (a head unit),
+> and the graph enforces this in both directions. Mode 01 live data, already inside ACR-O1's read-only modes, becomes
+> that graph's vehicle data. On a head unit the stored codes travel the live adapter's own link. ACR-O1's "never legacy
+> BLUETOOTH" stands, because the head-unit target is Android 12+ (minSdk 31).
+
 **Date:** 2026-10-17
 **Status:** ACCEPTED — implemented, JVM + host-render tested, guardian CLEAR TO PROCEED; device behaviour owed to the Firebase batch
 **Rung:** R7 (`FEATURE_PLAN_2026-10-14.md` §2)

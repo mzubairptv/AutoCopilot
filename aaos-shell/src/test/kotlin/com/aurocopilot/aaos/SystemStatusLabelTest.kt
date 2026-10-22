@@ -71,6 +71,14 @@ class SystemStatusLabelTest {
     }
 
     @Test
+    fun `a head unit's OBD-II origin is named as the adapter, never as the car's own system (ADR-099)`() {
+        assertEquals(
+            R.string.shell_status_vehicle_obd,
+            systemStatusLines(status(origin = VehicleDataOrigin.OBD_ADAPTER), UxMode.PARKED).first().id,
+        )
+    }
+
+    @Test
     fun `an undeclared origin is stated as plain connected, never as from the car`() {
         assertEquals(R.string.shell_status_vehicle_connected, systemStatusLines(status(origin = null), UxMode.PARKED).first().id)
     }

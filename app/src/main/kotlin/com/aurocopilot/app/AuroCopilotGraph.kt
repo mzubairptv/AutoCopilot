@@ -64,9 +64,13 @@ import com.aurocopilot.rag.QueryCoverageReranker
 import com.aurocopilot.rag.RAGOrchestratorPort
 import com.aurocopilot.rag.RagOrchestrator
 import com.aurocopilot.rag.OkfMarkdownBundle
+import com.aurocopilot.domain.analytics.DiagnosticsReading
 import com.aurocopilot.domain.analytics.DiagnosticsSource
+import com.aurocopilot.domain.analytics.DiagnosticsUnavailableReason
 import com.aurocopilot.domain.analytics.VehicleDataOrigin
 import com.aurocopilot.vehicleintegration.ScriptedDriveVehicleAdapter
+import com.aurocopilot.vehicleintegration.obd.ObdLink
+import com.aurocopilot.vehicleintegration.obd.ObdLiveVehicleAdapter
 import com.aurocopilot.agent.conversation.KnowledgeTurnLeg
 import com.aurocopilot.agent.conversation.RagKnowledgeTurnLeg
 import com.aurocopilot.rag.RawDocument
@@ -457,9 +461,14 @@ class AuroCopilotGraph(
         // Plan Phase 5 (guardian review, finding 3): the drive simulator is only ever bound with
         // its origin DECLARED. An undeclared simulator would put synthetic figures on every
         // surface with nothing saying so — the one thing the origin declaration exists to prevent.
-        // ACR-O1: OBD_ADAPTER labels a diagnostics READING; a graph's declared origin is its vehicle binding.
-        require(dataOrigin != VehicleDataOrigin.OBD_ADAPTER) {
-            "dataOrigin=OBD_ADAPTER describes a diagnostics reading, not a vehicle binding — declare PLATFORM or SIMULATED"
+        // ACR-H1 (ADR-099, amending ADR-091 D4): OBD_ADAPTER is a graph's origin exactly when its
+        // vehicle binding IS the OBD-II adapter (a head unit) — both ways, so neither can be mislabelled.
+        require(dataOrigin != VehicleDataOrigin.OBD_ADAPTER || adapter is ObdLiveVehicleAdapter) {
+            "dataOrigin=OBD_ADAPTER needs the OBD-II live adapter as the vehicle binding — declare PLATFORM or SIMULATED"
+        }
+        require(adapter !is ObdLiveVehicleAdapter || dataOrigin == VehicleDataOrigin.OBD_ADAPTER) {
+            "ObdLiveVehicleAdapter bound with dataOrigin=$dataOrigin — an OBD-II vehicle must be declared " +
+                "VehicleDataOrigin.OBD_ADAPTER"
         }
         require(adapter !is ScriptedDriveVehicleAdapter || dataOrigin == VehicleDataOrigin.SIMULATED) {
             "ScriptedDriveVehicleAdapter bound with dataOrigin=$dataOrigin — a simulated vehicle " +
@@ -600,7 +609,13 @@ class AuroCopilotGraph(
         VehicleDataOrigin.PLATFORM -> obdAdapters?.let {
             com.aurocopilot.vehicleintegration.analytics.Obd2DiagnosticsSource(it, PlatformDiagnosticsSource, clock)
         } ?: PlatformDiagnosticsSource
-        VehicleDataOrigin.OBD_ADAPTER -> error("refused in init: OBD_ADAPTER is not a graph origin")
+        // ADR-099: a head unit's stored codes travel the live adapter's own link (one ELM327, one
+        // connection), still through Obd2DiagnosticsSource and so ACR-O1's PolicedObdTransport.
+        VehicleDataOrigin.OBD_ADAPTER -> com.aurocopilot.vehicleintegration.analytics.Obd2DiagnosticsSource(
+            adapters = { (adapter as ObdLiveVehicleAdapter).borrowedLink()?.let(::LiveLinkTransport) },
+            fallback = { DiagnosticsReading.NotAvailable(DiagnosticsUnavailableReason.OBD_ADAPTER_UNREACHABLE) },
+            clock = clock,
+        )
         null -> null
     }
 
@@ -1434,4 +1449,13 @@ enum class ModelStatus {
     ON_DEVICE_ENGINE_ABSENT,
     /** The model failed to load, or the engine was closed. */
     ON_DEVICE_UNAVAILABLE,
+}
+
+/**
+ * ADR-099: the live adapter's borrowed link as the analytics module's transport, so the stored-codes
+ * source reads over the same single ELM327 connection. Closing it leaves the link open.
+ */
+private class LiveLinkTransport(private val link: ObdLink) : com.aurocopilot.domain.analytics.ObdTransport {
+    override fun send(command: String): String = link.send(command)
+    override fun close() = link.close()
 }
