@@ -1,0 +1,105 @@
+name: AAOS cloud instrumentation test
+
+# Manual only: every run spends GitHub Actions minutes from the free allowance.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aaos-cloud-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mock-rung-on-aaos:
+    name: MockRungDeviceTest on Android Automotive API 35 (x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      # Verified against Google's sys-img/android-automotive repository index: API 35 AAOS ships
+      # only as the extension-15 image, system-images;android-35-ext15;android-automotive;x86_64.
+      AAOS_API_LEVEL: 35
+      AAOS_SYSTEM_IMAGE_API_LEVEL: 35-ext15
+      AAOS_TARGET: android-automotive
+      # Verified with `avdmanager list device -c`: a built-in Automotive landscape profile.
+      AAOS_PROFILE: automotive_1024p_landscape
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        # No submodules: third_party/llama.cpp is only compiled for -Paaos.slmBinding=IN_PROCESS_GGUF.
+
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle (with caching)
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Build app and instrumentation APKs
+        run: |
+          chmod +x gradlew .github/scripts/aaos-instrument.sh
+          ./gradlew :aaos-shell:assembleDebug :aaos-shell:assembleDebugAndroidTest --stacktrace
+          ls -la aaos-shell/build/outputs/apk/debug aaos-shell/build/outputs/apk/androidTest/debug
+          # Free memory for the emulator; the connected task starts a fresh daemon.
+          ./gradlew --stop
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::/dev/kvm is not available on this runner - the x86_64 AAOS emulator cannot be hardware-accelerated. Stopping rather than switching runners."
+            exit 1
+          fi
+          ls -l /dev/kvm
+          nproc; free -h
+
+      - name: Run MockRungDeviceTest on the AAOS emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.AAOS_API_LEVEL }}
+          system-image-api-level: ${{ env.AAOS_SYSTEM_IMAGE_API_LEVEL }}
+          target: ${{ env.AAOS_TARGET }}
+          arch: x86_64
+          profile: ${{ env.AAOS_PROFILE }}
+          cores: 2
+          ram-size: 3072M
+          disk-size: 6G
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: ./.github/scripts/aaos-instrument.sh
+
+      - name: Summarise results
+        if: always()
+        run: |
+          {
+            echo "## AAOS cloud instrumentation test"
+            echo "Image: system-images;android-${AAOS_SYSTEM_IMAGE_API_LEVEL};${AAOS_TARGET};x86_64 - profile ${AAOS_PROFILE}"
+            echo
+            if [ -f ci-artifacts/device-summary.txt ]; then echo '```'; cat ci-artifacts/device-summary.txt; echo '```'; fi
+            for f in $(find aaos-shell/build/outputs/androidTest-results -name 'TEST-*.xml' 2>/dev/null); do
+              echo "- \`$(basename "$f")\`: $(grep -o '<testsuite [^>]*>' "$f" | grep -oE '(tests|failures|errors|skipped)="[0-9]+"' | tr '\n' ' ')"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test results, screenshots and logcat
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: aaos-mock-rung-results
+          path: |
+            ci-artifacts/
+            aaos-shell/build/outputs/androidTest-results/
+            aaos-shell/build/reports/androidTests/
+          if-no-files-found: warn
+          retention-days: 14
