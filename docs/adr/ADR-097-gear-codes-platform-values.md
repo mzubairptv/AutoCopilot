@@ -1,7 +1,7 @@
 # ADR-097 — Gear codes decoded with the platform's VehicleGear values (PARK no longer reads "R")
 
 **Date:** 2026-10-22
-**Status:** ACCEPTED. Implemented and tested; the guardian reviews this commit.
+**Status:** ACCEPTED. Implemented and tested; guardian **CLEAR TO PROCEED** (its one follow-up, the ADR-084 amendment, applied).
 **Found during:** the head-unit work. The simulator's `GEAR_PARK = 4` disagreed with the UI table's
 `PARK = 8`.
 

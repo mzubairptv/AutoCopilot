@@ -1,5 +1,9 @@
 # ADR-084: The telemetry rung landed — the EV energy set as context-only bindings, `DrivingContext.gear`'s first real source, the ONE shared bitmask decoder, and named unit conversions (ACR-070 ACR-E executed)
 
+> **Amended by [ADR-097](ADR-097-gear-codes-platform-values.md) (2026-10-22):** the platform jar's
+> VehicleGear is N 1, R 2, **P 4**, D 8, so the seed value 4 below is PARK; this ADR's "REVERSE (PARK is
+> 8)" correction was itself built on the shifted UI table, now fixed.
+
 > **Amended by ADR-095 (2026-10-22):** CAR_POWERTRAIN (gear) is a NORMAL permission in AOSP — the gear source is readable by a normal install.
 
 > **Amended by [ADR-094](ADR-094-host-closures-platform-property-ids.md) (2026-10-22):**
@@ -92,4 +96,5 @@ catalog (`RANGE_REMAINING`, `FUEL_LEVEL_LOW`, gear, ignition, oil) unchanged fro
 - Signal-relevance tables (the substitution pattern's state→included-fields rule) are NOT
   claimed — they ride the context-assembly rung when a consumer exists.
 - The `Sprint3TestSupport` fake-VHAL seed comment labelled GEAR 4 as PARK; the value is
-  VehicleGear.REVERSE (PARK is 8) — comment corrected, no behavior change.
+  VehicleGear.REVERSE (PARK is 8) — comment corrected, no behavior change. *(Wrong: 4 is PARK — see
+  the ADR-097 amendment above.)*
