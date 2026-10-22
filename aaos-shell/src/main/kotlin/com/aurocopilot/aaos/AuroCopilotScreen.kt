@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -362,9 +363,14 @@ internal fun AuroCopilotScreen(
         // locked path was live, and one redundant line took the confirmation state from 99.21dp to
         // 75.46dp — under its floor. The badge already says "text input locked"; a line repeating
         // it is chrome the driver pays for twice.
-        Row(
+        //
+        // The row is an [AdaptiveInputRow], not a plain `Row`: on a 1024dp-wide Automotive display
+        // the buttons alone overflow it, and a `Row` squeezed the last toggle into one letter per
+        // line and the field to zero width (2026-10-22 cloud run). Each child is tagged with its
+        // role so the toggles can wrap below the input group instead.
+        AdaptiveInputRow(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            spacing = 12.dp,
         ) {
             // P3 (ADR-050): the spoken label is the ACTION, not the visible word — "Mic" tells a
             // screen-reader user what the button is called, not what pressing it does.
@@ -373,6 +379,7 @@ internal fun AuroCopilotScreen(
                 onClick = onPushToTalk,
                 enabled = submitEnabled,
                 modifier = Modifier
+                    .layoutId(InputRowRole.INPUT)
                     .heightIn(min = 76.dp)
                     .semantics { contentDescription = micDescription },
             ) {
@@ -394,7 +401,7 @@ internal fun AuroCopilotScreen(
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.layoutId(InputRowRole.FIELD),
                     label = { Text(labelText(LabelSpec(R.string.shell_input_hint))) },
                     singleLine = true,
                     // P5 (ADR-055): Enter SUBMITS, matching the button — a keyboard whose
@@ -408,6 +415,7 @@ internal fun AuroCopilotScreen(
                     onClick = { sendInput() },
                     enabled = submitEnabled,
                     modifier = Modifier
+                        .layoutId(InputRowRole.INPUT)
                         .padding(top = 4.dp)
                         .heightIn(min = 76.dp)
                         .semantics { contentDescription = sendDescription },
@@ -427,6 +435,7 @@ internal fun AuroCopilotScreen(
             Button(
                 onClick = onToggleChromeLanguage,
                 modifier = Modifier
+                    .layoutId(InputRowRole.CONTROL)
                     .heightIn(min = 76.dp)
                     .semantics { contentDescription = languageDescription },
             ) {
@@ -457,6 +466,7 @@ internal fun AuroCopilotScreen(
                 Button(
                     onClick = onToggleMemoryExpanded,
                     modifier = Modifier
+                        .layoutId(InputRowRole.CONTROL)
                         .heightIn(min = 76.dp)
                         .semantics { contentDescription = memoryDescription },
                 ) {
@@ -474,6 +484,7 @@ internal fun AuroCopilotScreen(
                 Button(
                     onClick = onToggleAnalyticsExpanded,
                     modifier = Modifier
+                        .layoutId(InputRowRole.CONTROL)
                         .heightIn(min = 76.dp)
                         .semantics { contentDescription = analyticsDescription },
                 ) {

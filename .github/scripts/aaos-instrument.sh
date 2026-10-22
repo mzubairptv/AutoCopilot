@@ -4,7 +4,8 @@
 #
 # 1. Proves the booted device is Android Automotive (fails otherwise: a phone or tablet image is
 #    never reported as an AAOS result).
-# 2. Runs ONLY com.aurocopilot.aaos.MockRungDeviceTest (4 tests) through Gradle's connected task,
+# 2. Runs ONLY com.aurocopilot.aaos.MockRungDeviceTest (4 tests) and InputRowLayoutDeviceTest
+#    (2 tests: the input row at this display's width) through Gradle's connected task,
 #    so the JUnit XML + HTML reports land in the usual build/ locations.
 # 3. Captures logcat, device properties and screenshots into ci-artifacts/ whatever the outcome.
 set -u
@@ -43,7 +44,7 @@ LOGCAT_PID=$!
 shot before-tests
 
 ./gradlew :aaos-shell:connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=com.aurocopilot.aaos.MockRungDeviceTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.aurocopilot.aaos.MockRungDeviceTest,com.aurocopilot.aaos.InputRowLayoutDeviceTest \
   --stacktrace
 TEST_EXIT=$?
 echo "connectedDebugAndroidTest exit code: $TEST_EXIT" | tee "$OUT/test-exit-code.txt"
