@@ -139,4 +139,3 @@ Build it with `./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAP
 6. On Android 12 (API 31/32), voice says "on-device voice input needs Android 13 or later". Typed
    turns work.
 7. Measure the PID round time. If it is regularly above 3 s, revisit `DEFAULT_MAX_READING_GAP` (4 s).
-
