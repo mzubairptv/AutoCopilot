@@ -496,3 +496,36 @@ and are **outside that sign-off** until marked here.
 | _OBD-II permanent denial (2026-10-17, ADR-091), `ui-analytics/values-ur` — not native-reviewed:_ | | | |
 | `analytics_obd_permission_blocked` | Bluetooth was not allowed. Allow it for AuroCopilot in the app's system settings. | بلوٹوتھ کی اجازت نہیں دی گئی۔ ایپ کی سسٹم ترتیبات میں AuroCopilot کے لیے اجازت دیں۔ | |
 | `analytics_obd_open_settings` | Open app settings | ایپ کی ترتیبات کھولیں | |
+| _Number words folded to digits by `TextNormalizer` v2 (ADR-094, 2026-10-22), `agent/language/TextNormalizer.kt` — a WRONG entry here sets a wrong value on the car, so each row needs a native check. Roman-Urdu spellings are in the same file. Deliberately absent (also everyday words): دو (2, the verb), ایک (1, the article in "ایک بار"), نو (9, "no"), بیس (20, "bass"), اسی (80, "isi"), سو (100, "so"/sleep)._ | | | |
+| number word (0) | 0 | صفر | |
+| number word (3) | 3 | تین | |
+| number word (4) | 4 | چار | |
+| number word (5) | 5 | پانچ | |
+| number word (6) | 6 | چھ / چھے | |
+| number word (7) | 7 | سات | |
+| number word (8) | 8 | آٹھ | |
+| number word (10) | 10 | دس | |
+| number word (11) | 11 | گیارہ | |
+| number word (12) | 12 | بارہ | |
+| number word (13) | 13 | تیرہ | |
+| number word (14) | 14 | چودہ | |
+| number word (15) | 15 | پندرہ | |
+| number word (16) | 16 | سولہ | |
+| number word (17) | 17 | سترہ | |
+| number word (18) | 18 | اٹھارہ | |
+| number word (19) | 19 | انیس | |
+| number word (21) | 21 | اکیس | |
+| number word (22) | 22 | بائیس | |
+| number word (23) | 23 | تیئیس / تئیس | |
+| number word (24) | 24 | چوبیس | |
+| number word (25) | 25 | پچیس | |
+| number word (26) | 26 | چھبیس | |
+| number word (27) | 27 | ستائیس | |
+| number word (28) | 28 | اٹھائیس | |
+| number word (29) | 29 | انتیس | |
+| number word (30) | 30 | تیس | |
+| number word (40) | 40 | چالیس | |
+| number word (50) | 50 | پچاس | |
+| number word (60) | 60 | ساٹھ | |
+| number word (70) | 70 | ستر | |
+| number word (90) | 90 | نوے | |

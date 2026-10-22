@@ -310,8 +310,15 @@ fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier,
                                     )
                                 }
                             }
+                            // ADR-094: the same status rule as every other surface — SIMULATED on a
+                            // simulated build, stale/waiting stated — never a blanket "Live".
                             DataStatusChip(
-                                if (reading is MetricValue.Success) DataStatus.LIVE else DataStatus.UNSUPPORTED,
+                                dataStatusOf(
+                                    discovered = uiState.availableMetrics.any { it.id == id },
+                                    reading = reading,
+                                    origin = uiState.dataOrigin,
+                                    now = now,
+                                ),
                             )
                         }
                     }

@@ -52,6 +52,13 @@ interface AnalyticsTurnLeg {
      * never-coerced-to-EN posture the rest of the turn path takes.
      */
     fun answer(utterance: String, language: Language?): AnalyticsTurnAnswer?
+
+    /**
+     * ADR-094: the same answer for the turn [turnId], so an implementation that audits (a sensor
+     * denial) can correlate the event to the turn. Defaults to [answer].
+     */
+    fun answer(utterance: String, language: Language?, turnId: java.util.UUID): AnalyticsTurnAnswer? =
+        answer(utterance, language)
 }
 
 /**

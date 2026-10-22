@@ -27,6 +27,13 @@ fun interface AnalyticsQuerySource {
      * means none was supplied — the same never-coerced-to-EN posture the turn path takes.
      */
     fun answer(kind: String, language: Language?): AnalyticsQueryAnswer
+
+    /**
+     * ADR-094: the same answer, with the tool call's id so any sensor denial the answer meets is
+     * audited under it. Defaults to [answer] for sources that audit nothing.
+     */
+    fun answer(kind: String, language: Language?, correlationId: java.util.UUID): AnalyticsQueryAnswer =
+        answer(kind, language)
 }
 
 /**

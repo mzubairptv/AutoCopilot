@@ -97,16 +97,31 @@ class ActivityBook(
     val entries: StateFlow<List<ActivityEntry>> get() = _entries
     val issue: StateFlow<BookIssue?> get() = _issue
 
+    /**
+     * ADR-094: drivers whose activity was erased in this process. A turn picks its driver when it
+     * ENDS, so a turn that was running while its driver was deleted would otherwise write an entry
+     * after the erase — shown as "No driver", and a deleted driver's data surviving the delete.
+     * Such an entry is dropped instead. In memory only: the race is with a turn in flight, which
+     * cannot outlive the process.
+     */
+    private val erasedProfiles = HashSet<UUID>()
+
     fun record(kind: ActivityKind, outcome: ActivityOutcome?, subject: String?, profileId: UUID?) {
-        val entry = ActivityEntry(idGenerator(), clock(), profileId, kind, outcome, subject)
-        commit { it.appendNewest(entry) }
+        synchronized(lock) {
+            if (profileId != null && profileId in erasedProfiles) return
+            val entry = ActivityEntry(idGenerator(), clock(), profileId, kind, outcome, subject)
+            commit { it.appendNewest(entry) }
+        }
     }
 
     /** Retention: removes entries that happened before [cutoff]; returns how many. */
     fun removeBefore(cutoff: Instant): Int = commitCounting { entries -> entries.filterNot { it.isPastRetention(cutoff) } }
 
     /** Removes the entries attributed to one driver (their profile was deleted). */
-    fun removeForProfile(profileId: UUID): Int = commitCounting { entries -> entries.filterNot { it.profileId == profileId } }
+    fun removeForProfile(profileId: UUID): Int = synchronized(lock) {
+        erasedProfiles += profileId
+        commitCounting { entries -> entries.filterNot { it.profileId == profileId } }
+    }
 
     /** The driver's "erase activity". */
     fun clear(): Int = commitCounting { emptyList() }

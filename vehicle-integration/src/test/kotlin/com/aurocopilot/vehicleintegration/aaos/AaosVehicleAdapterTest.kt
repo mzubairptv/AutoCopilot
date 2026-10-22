@@ -58,6 +58,7 @@ class AaosVehicleAdapterTest {
                 // yields supported=false, never a fabricated reading.
                 "ENGINE_RPM",
                 "FUEL_LEVEL",
+                "INFO_FUEL_CAPACITY",
                 "GEAR_SELECTION",
                 "IGNITION_STATE",
                 // OBD-UI warnings: the platform's own low-fuel indicator (read-only boolean).
@@ -467,9 +468,12 @@ class AaosVehicleAdapterTest {
         val env = Sprint3VehicleTestEnvironment()
 
         assertEquals(NumberValue(800.0), env.adapter.getProperty("ENGINE_RPM"))
-        assertEquals(NumberValue(62.0), env.adapter.getProperty("FUEL_LEVEL"))
+        // ADR-094: the adapter returns the RAW platform value — FUEL_LEVEL is millilitres; the
+        // analytics provider states it as a percentage of the vehicle's own capacity.
+        assertEquals(NumberValue(31_000.0), env.adapter.getProperty("FUEL_LEVEL"))
+        assertEquals(NumberValue(50_000.0), env.adapter.getProperty("INFO_FUEL_CAPACITY"))
         assertEquals(NumberValue(4.0), env.adapter.getProperty("GEAR_SELECTION"))
-        assertEquals(NumberValue(2.0), env.adapter.getProperty("IGNITION_STATE"))
+        assertEquals(NumberValue(4.0), env.adapter.getProperty("IGNITION_STATE"))
     }
 
     /**

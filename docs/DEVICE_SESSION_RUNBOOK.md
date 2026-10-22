@@ -83,6 +83,17 @@ binds CarService. A phone image will install but every vehicle surface states "n
   measure turn latency and memory against `gemma-2-2b-it` on the SoC. On the host it was ~2.6x faster
   with weaker reads (1/6 against 4/6); the device numbers decide whether that trade is worth it.
 
+### Added by ADR-094 (2026-10-22) — the corrected property ids
+- **Read the corrected ids on the image**: `adb shell dumpsys car_service` → PropertyHalService, and
+  match by the PLATFORM ids now in `VehiclePropertyIds` (RPM 0x11600305, fuel 0x11600307, capacity
+  0x11600104, gear 0x11400400, ignition 0x11400409, low fuel 0x11200405) — by number, never by the
+  row's neighbour. Record which are published.
+- On a debug-signed install: RPM, gear, ignition and oil level must read "not available to this app";
+  speed and fuel must read. Fuel must show as a percentage of the image's own capacity (or be absent
+  when the image has no capacity), never millilitres under "%".
+- Activity-write latency on the SoC (host: 8 ms p50 for a full sealed log).
+- Re-run the set-5 eval under normalizer v2 (`اے سی بائیس پر کر دو` and friends).
+
 ### Carried from earlier rungs (FEATURE_PLAN_2026-10-14 §4)
 - ACR-D per-permission device audit (F-4); `AnalyticsDashboardDeviceTest` (F-5).
 - ADR-076: rail re-measurement, `CockpitDeviceTest` for every destination, all Maestro flows, app-level

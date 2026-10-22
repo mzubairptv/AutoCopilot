@@ -243,7 +243,7 @@ class CommandExecutor(
         return try {
             CommandResult.ReadResult(
                 toolCallId = toolCall.toolCallId,
-                observed = Value.StringValue(source.answer(kind, requestLanguage).text),
+                observed = Value.StringValue(source.answer(kind, requestLanguage, toolCall.toolCallId).text),
             )
         } catch (failure: RuntimeException) {
             CommandResult.Refused(RefusalReason.OBSERVATION_FAILED, commandId = null)

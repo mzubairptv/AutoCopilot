@@ -290,6 +290,14 @@ class CockpitPresentationTest {
     }
 
     @Test
+    fun `energy and charge-rate units are shown at a human scale`() {
+        assertEquals(DisplayNumber(75.0, "kWh"), displayNumber(75_000.0, "Wh"))
+        assertEquals(DisplayNumber(7.4, "kW"), displayNumber(7_400_000.0, "mW"))
+        assertEquals("kWh", displayUnit("Wh"))
+        assertEquals("kW", displayUnit("mW"))
+    }
+
+    @Test
     fun `the vehicle's range arrives in metres and is shown in km`() {
         assertEquals(DisplayNumber(412.0, "km"), displayNumber(412_000.0, "m"))
         assertEquals("km", displayUnit("m"))

@@ -485,6 +485,45 @@ class AnalyticsNarratorTest {
     }
 
     @Test
+    fun `a range trend asks for the vehicle's range and states it in km`() {
+        val repository = FakeAnalyticsRepository()
+        repository.aggregatesByMetric[MetricIds.RANGE_REMAINING] = MetricAggregates(
+            metricId = MetricIds.RANGE_REMAINING,
+            windowStart = t0.minusSeconds(1800),
+            windowEnd = t0,
+            count = 30,
+            min = 380_000.0,
+            max = 412_000.0,
+            avg = 396_000.0,
+        )
+        val provider = FakeAnalyticsProvider(listOf(analyticsDescriptor(MetricIds.RANGE_REMAINING, unit = "m")))
+        for (said in listOf("show my range trend", "range ka graph dikhao", "رینج کا گراف")) {
+            val answer = assertNotNull(narrator(repository, provider).answer(said, null), said)
+            assertEquals("TREND", answer.queryKind, said)
+            assertTrue(answer.facts.all { it.key.contains(MetricIds.RANGE_REMAINING) }, "$said: ${answer.facts}")
+        }
+        val en = assertNotNull(narrator(repository, provider).answer("show my range trend", Language.EN))
+        assertTrue(en.text.contains("380 km"), en.text)
+        assertFalse(en.text.contains("380000"), en.text)
+    }
+
+    @Test
+    fun `a fuel trend asks for the fuel level, and a bare trend still means speed`() {
+        val repository = FakeAnalyticsRepository()
+        repository.aggregatesByMetric[MetricIds.FUEL_LEVEL] = MetricAggregates(
+            metricId = MetricIds.FUEL_LEVEL, windowStart = t0.minusSeconds(1800), windowEnd = t0,
+            count = 30, min = 40.0, max = 42.0, avg = 41.0,
+        )
+        val provider = FakeAnalyticsProvider(listOf(analyticsDescriptor(MetricIds.FUEL_LEVEL, unit = "%")))
+        val fuel = assertNotNull(narrator(repository, provider).answer("show my fuel trend", Language.EN))
+        assertTrue(fuel.facts.all { it.key.contains(MetricIds.FUEL_LEVEL) }, "${fuel.facts}")
+        assertTrue(fuel.text.contains("40 %") || fuel.text.contains("40%"), fuel.text)
+        val bare = narrator(repository, provider).answer("show my trend", Language.EN)
+        val bareTrendFacts = bare?.facts.orEmpty().filter { it.key.startsWith("trend.") }
+        assertTrue(bareTrendFacts.isNotEmpty() && bareTrendFacts.all { it.key.contains(MetricIds.VEHICLE_SPEED) }, "${bare?.facts}")
+    }
+
+    @Test
     fun `a trend window is worded in the answer's register, never dropped in from English`() {
         val repository = FakeAnalyticsRepository()
         repository.aggregatesByMetric[MetricIds.VEHICLE_SPEED] = MetricAggregates(

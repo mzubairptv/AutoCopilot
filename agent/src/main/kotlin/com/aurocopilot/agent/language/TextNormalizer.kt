@@ -19,7 +19,18 @@ package com.aurocopilot.agent.language
  *  4. automotive-expression synonyms → canonical "AC" (a/c, aircon, air conditioning — §27)
  *  5. unit folding after a number (°C, degrees → "celsius") per §27's unit list
  *  6. English number words 0–99 → digits (§26.1's "twenty two" arm)
- *  7. the §26.1 Roman-Urdu numeral examples "bais"/"baaees" → "22"
+ *  7. Roman-Urdu and Urdu-script number words → digits (ADR-094; v1 had only §26.1's
+ *     "bais"/"baaees" examples): 0–30 and the tens 40–70 and 90, the values a temperature
+ *     (16–30), a fan speed (0–7) or a volume step takes. Words that are ALSO common non-number
+ *     words are deliberately absent, because folding them would put a value in a sentence that
+ *     never had one: "دو"/"do" (2 — the verb in "کر دو"), "اسی" (80 — "isi", the same), "سو"
+ *     (100 — "so"/sleep), "bara" (big), "tera" (your), "saath" (with), "chay" (tea).
+ *     Also absent, after the guardian's review: "ek"/"aik"/"ایک" (1 — the article in "ek baar",
+ *     "ایک بار"), "نو"/"nau" (9 — "no" written in Urdu script) and "بیس" (20 — also "bass"). A
+ *     folded digit is not cosmetic: ADR-093's write-grounding gate treats any number as a GIVEN
+ *     value, so "ایک بار ٹھنڈا کر دو" folded to "1 بار …" would let a model-invented setpoint
+ *     through — exactly the failure that gate exists to stop. Missing a number is safe (the
+ *     request asks for clarification); inventing one is not.
  *
  * What this deliberately does NOT do: no full Roman-Urdu orthography model, no transliteration
  * to Urdu script, no intent/semantic mapping, no single-letter "c" folding (ambiguous). Fuller
@@ -40,6 +51,7 @@ class TextNormalizer {
         text = foldUnitsAfterNumber(text, changes)
         text = foldEnglishNumberWords(text, changes)
         text = foldRomanUrduNumberExamples(text, changes)
+        text = foldUrduScriptNumberWords(text, changes)
 
         return NormalizationResult(text = text, changes = changes)
     }
@@ -97,6 +109,11 @@ class TextNormalizer {
             ROMAN_UR_NUMBERS[match.value.lowercase()]?.toString()
         }
 
+    private fun foldUrduScriptNumberWords(input: String, changes: MutableList<NormalizationChange>): String =
+        replaceTracked(input, RULE_UR_SCRIPT_NUMBER, UR_SCRIPT_NUMBER_PATTERN, changes) { match ->
+            UR_SCRIPT_NUMBERS[match.value]?.toString()
+        }
+
     // ------------------------------------------------------------------ helpers
 
     /**
@@ -143,7 +160,8 @@ class TextNormalizer {
 
     companion object {
         /** Rule-set version (normalization is versioned per §27; bump on any rule change). */
-        const val VERSION: Int = 1
+        /** 2 (ADR-094): Roman-Urdu and Urdu-script number words. */
+        const val VERSION: Int = 2
 
         const val RULE_WHITESPACE = "whitespace"
         const val RULE_DIGIT_FOLD = "digit_fold"
@@ -152,6 +170,7 @@ class TextNormalizer {
         const val RULE_UNIT_DEGREE = "unit_degree"
         const val RULE_EN_NUMBER = "en_number_word"
         const val RULE_ROMAN_UR_NUMBER = "roman_ur_number_word"
+        const val RULE_UR_SCRIPT_NUMBER = "ur_script_number_word"
 
         private val RUNNING_WHITESPACE = Regex("\\s+")
         private val WHITESPACE = Regex("\\s+")
@@ -208,13 +227,48 @@ class TextNormalizer {
             RegexOption.IGNORE_CASE,
         )
 
-        /** §26.1's worked Roman-Urdu numeral examples only — the documented list, not a lexicon. */
-        private val ROMAN_UR_NUMBERS = mapOf(
-            "bais" to 22,
-            "baaees" to 22,
+        /**
+         * Roman-Urdu number words (ADR-094; §26.1's "bais"/"baaees" were v1's whole list). Common
+         * spellings only; see the class KDoc for the words left out on purpose. Not native-reviewed —
+         * listed in docs/urdu-native-review-2026-10-01.md.
+         */
+        internal val ROMAN_UR_NUMBERS: Map<String, Int> = mapOf(
+            "sifar" to 0, "teen" to 3, "char" to 4, "chaar" to 4,
+            "panch" to 5, "paanch" to 5, "chhe" to 6, "chhay" to 6, "saat" to 7, "aath" to 8,
+            "das" to 10, "dus" to 10, "gyarah" to 11, "gyara" to 11, "barah" to 12,
+            "terah" to 13, "chaudah" to 14, "chauda" to 14, "pandrah" to 15, "pandra" to 15,
+            "solah" to 16, "sola" to 16, "satrah" to 17, "satra" to 17, "atharah" to 18, "athara" to 18,
+            "unnees" to 19, "unees" to 19, "bees" to 20, "ikkees" to 21, "ikees" to 21,
+            "bais" to 22, "baaees" to 22, "baees" to 22, "teis" to 23, "teyees" to 23,
+            "chaubees" to 24, "chobees" to 24, "pachees" to 25, "pachchees" to 25,
+            "chabbees" to 26, "chhabbees" to 26, "sattais" to 27, "satayees" to 27,
+            "athais" to 28, "athaees" to 28, "untees" to 29, "tees" to 30,
+            "chalees" to 40, "chalis" to 40, "pachas" to 50, "pachaas" to 50, "sattar" to 70,
+            "nabbe" to 90, "nawway" to 90,
         )
         private val ROMAN_UR_NUMBER_PATTERN =
             Regex("\\b(" + ROMAN_UR_NUMBERS.keys.joinToString("|") + ")\\b", RegexOption.IGNORE_CASE)
+
+        /** Urdu-script number words (ADR-094). Not native-reviewed — see the review sheet. */
+        internal val UR_SCRIPT_NUMBERS: Map<String, Int> = mapOf(
+            "صفر" to 0, "تین" to 3, "چار" to 4, "پانچ" to 5, "چھ" to 6, "چھے" to 6,
+            "سات" to 7, "آٹھ" to 8, "دس" to 10, "گیارہ" to 11, "بارہ" to 12, "تیرہ" to 13,
+            "چودہ" to 14, "پندرہ" to 15, "سولہ" to 16, "سترہ" to 17, "اٹھارہ" to 18, "انیس" to 19,
+            "اکیس" to 21, "بائیس" to 22, "تیئیس" to 23, "تئیس" to 23, "چوبیس" to 24,
+            "پچیس" to 25, "چھبیس" to 26, "ستائیس" to 27, "اٹھائیس" to 28, "انتیس" to 29, "تیس" to 30,
+            "چالیس" to 40, "پچاس" to 50, "ساٹھ" to 60, "ستر" to 70, "نوے" to 90,
+        )
+
+        /**
+         * `\b` is ASCII-word based and never sees an Urdu word's edge, so the boundary is "no
+         * letter or mark on either side" (a combining mark next to the word means it is part of
+         * a longer one). Longest alternatives first, so "چھے" is not read as "چھ" + "ے".
+         */
+        private val UR_SCRIPT_NUMBER_PATTERN = Regex(
+            "(?<![\\p{L}\\p{M}])(" +
+                UR_SCRIPT_NUMBERS.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } +
+                ")(?![\\p{L}\\p{M}])",
+        )
     }
 }
 

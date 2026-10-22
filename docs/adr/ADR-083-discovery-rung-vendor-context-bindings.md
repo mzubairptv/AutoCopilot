@@ -1,5 +1,10 @@
 # ADR-083: The Order-2 discovery rung landed — the vendor context-binding table (ACR-070 ACR-B) implemented behind `VehicleAdapter.getCapabilities()`
 
+> **Amended by [ADR-094](ADR-094-host-closures-platform-property-ids.md) (2026-10-22):** the ODOMETER note
+> ("needs a DOUBLE value type — contract change") rested on a misread id: 0x11400401 is CURRENT_GEAR.
+> The odometer is PERF_ODOMETER = 291504644 (0x11600204), a FLOAT — no contract change, only an
+> ACR-E field-list entry. The "absent on this image" ids were matched the same way and are unreliable.
+
 **Date:** 2026-10-14 · **Status:** Accepted (implementation record — ACR-A/ACR-B were accepted in
 [ADR-070](ADR-070-port-acrs-accepted.md); this rung executes them)
 

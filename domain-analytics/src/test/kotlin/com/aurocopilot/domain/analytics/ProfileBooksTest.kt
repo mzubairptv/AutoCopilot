@@ -164,6 +164,22 @@ class ProfileBooksTest {
     }
 
     @Test
+    fun `a turn that ends after its driver was deleted leaves no entry behind`() {
+        // ADR-089's recorded race: the turn picks its driver at its end; the driver was deleted
+        // while it ran. The late entry must not survive the delete as "No driver".
+        val sam = id()
+        val book = ActivityBook(MemoryActivityStore(), { t0 }, ::id)
+        book.record(ActivityKind.TEXT_REQUEST, null, null, sam)
+        book.removeForProfile(sam)
+        book.record(ActivityKind.VOICE_REQUEST, ActivityOutcome.VERIFIED, "set_fan_speed", sam)
+        assertEquals(emptyList(), book.entries.value)
+        // Unattributed activity and other drivers are unaffected.
+        book.record(ActivityKind.TEXT_REQUEST, null, null, null)
+        book.record(ActivityKind.TEXT_REQUEST, null, null, id())
+        assertEquals(2, book.entries.value.size)
+    }
+
+    @Test
     fun `a failed activity save reports nothing removed and keeps the entries shown`() {
         val store = MemoryActivityStore()
         val book = ActivityBook(store, { t0 }, ::id)

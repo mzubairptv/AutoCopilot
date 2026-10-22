@@ -76,15 +76,19 @@ enum class SensorAccess {
  * The narrator's question to the policy engine: may this one sensor be read for an analytics
  * answer? The composition root binds [CommandExecutor.analyticsSensorAccess] — the SAME policy
  * evaluation and audit as the executor's own reads, so the two paths cannot disagree.
+ *
+ * [correlationId] is the id a denial is audited under: the turn's on the rule leg, the tool
+ * call's on the tool path (ADR-094; before it every check got a fresh id, so a denial could not
+ * be tied to the turn that caused it). Null only when no turn is in flight (a unit test).
  */
 fun interface AnalyticsSensorGate {
-    fun access(sensorId: String): SensorAccess
+    fun access(sensorId: String, correlationId: java.util.UUID?): SensorAccess
 
     companion object {
         /**
          * Every sensor permitted — for narrator unit tests ONLY. The composition root always binds
          * the policy-backed gate (pinned by the graph's wiring test).
          */
-        val UNGATED: AnalyticsSensorGate = AnalyticsSensorGate { SensorAccess.PERMITTED }
+        val UNGATED: AnalyticsSensorGate = AnalyticsSensorGate { _, _ -> SensorAccess.PERMITTED }
     }
 }

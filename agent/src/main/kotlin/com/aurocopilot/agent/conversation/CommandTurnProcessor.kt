@@ -323,7 +323,7 @@ class CommandTurnProcessor(
     ): AnalyticsTurnAnswer? {
         val leg = analytics ?: return null
         return try {
-            leg.answer(normalized, language)
+            leg.answer(normalized, language, turnId)
         } catch (_: RuntimeException) {
             // §23 (ADR-021 D2): the leg is a pipeline component, so a fault in it is a
             // pipeline fault. correlationId is the turnId the caller already owns — the

@@ -37,10 +37,9 @@ object VehiclePropertyIds {
      *
      * CORRECTION RECORD (found at Rung 2's verification sweep): the Rung-1 draft pinned
      * 291504901 (0x11600305) to this constant from an API-reference snippet — WRONG; the
-     * primary sources give 291504901 to ENGINE_RPM (android-10). Ids MOVE between levels:
-     * android-10 pins ENGINE_RPM = 291504901 while the API-35 verification image MEASURED
-     * ENGINE_RPM = 289408000 — so the image-measured constants above stay authoritative
-     * for image-exposed properties, and only never-measured ids bind to the AOSP value.
+     * primary sources give 291504901 to ENGINE_RPM. (This record used to add that ids move
+     * between API levels and that an image "measured ENGINE_RPM = 289408000" — WRONG: 289408000
+     * is GEAR_SELECTION; VHAL ids do not move. Corrected in ADR-094; see the powertrain block.)
      * Read permission is a NORMAL car-lib permission per the AOSP car-lib source.
      */
     const val ENV_OUTSIDE_TEMPERATURE: Int = 291505923
@@ -81,10 +80,29 @@ object VehiclePropertyIds {
 
     // ---- powertrain reads (Sprint-30 analytics device pass, added 2026-10-03) ----
     //
-    // Each id below was CONFIRMED PRESENT on the verification image
-    // (Automotive_1408p_landscape_with_Google_Play, API 35) by reading
-    // `dumpsys car_service` -> CAR.PropertyHalService "Properties available" and matching the
-    // numeric id. Presence in that list is not presence FOR THIS APP: CarService filters the
+    // CORRECTION (ADR-094, 2026-10-22): five ids below were WRONG and each named a different real
+    // property. Checked against the platform's own android.car.jar for the API-35 image
+    // (~/aaos-eval/android.car.jar: it defines IMPACT_DETECTED, an API-35 property) and against
+    // the VHAL id encoding (group | type | area | id) — VHAL ids do not move between releases:
+    //   ENGINE_RPM      was 0x11400400 = GEAR_SELECTION            → 0x11600305 (FLOAT)
+    //   FUEL_LEVEL      was 0x1140040F = ELECTRONIC_STABILITY_...  → 0x11600307 (FLOAT, mL)
+    //   GEAR_SELECTION  was 0x11400330 = IMPACT_DETECTED           → 0x11400400 (INT32)
+    //   IGNITION_STATE  was 0x1140050D = HVAC_STEERING_WHEEL_HEAT  → 0x11400409 (INT32)
+    //   FUEL_LEVEL_LOW  was 0x11200305 = (no property)             → 0x11200405 (BOOLEAN)
+    // The 2026-10-03 pass matched `dumpsys` rows to the wrong names: the "GEAR_SELECTION" it saw,
+    // with supported values [2, 4, 8, 16, 32, 64], is IMPACT_DETECTED's impact-location flags, and
+    // the "INT32 ENGINE_RPM" CarService refused a Float handle on was the gear. The "absent on this
+    // image" ids in the paragraph below were matched the same way and are UNRELIABLE (e.g. coolant
+    // is 0x11600301, current gear 0x11400401, parking brake 0x11200402): AAOS DEPENDENT, re-measure.
+    // Read permissions are the platform's own PropertyPermissionMapping (same jar):
+    // RPM / oil / coolant → CAR_ENGINE_DETAILED; fuel / fuel-low / range → CAR_ENERGY;
+    // gear / ignition / parking brake → CAR_POWERTRAIN; fuel capacity → CAR_INFO.
+    //
+    // The 2026-10-03 pass read `dumpsys car_service` -> CAR.PropertyHalService "Properties
+    // available" on the verification image (Automotive_1408p_landscape_with_Google_Play, API 35)
+    // but matched rows to the wrong names (see the correction above), so whether the CORRECTED
+    // ids below are published on that image is UNMEASURED — AAOS DEPENDENT, owed to the device
+    // session. Presence in that list is not presence FOR THIS APP: CarService filters the
     // list it hands back per caller permissions, so a binding whose permission is missing is
     // discovered as supported=false and produces no analytics metric — fail-closed, not a
     // fabricated zero. `supportsSubscription` / change-driven delivery is a separate
@@ -100,52 +118,40 @@ object VehiclePropertyIds {
     // property. It IS bound now (below), read-only; on an image that does not publish it the
     // binding is discovered as unsupported, which the UI states. AAOS DEPENDENT: re-measure.
     //
-    // ODOMETER (0x11400401) IS published but is deliberately not bound: it is a FLOAT64
-    // property and :domain's `CapabilityDataType` has no DOUBLE member, so binding it would
-    // mean reading a double property through a Float handle. Trip distance is integrated from
-    // speed samples by the analytics engine instead; a correct odometer read needs a contract
-    // change (a DOUBLE value type), which is not this pass's business.
+    // ODOMETER: the old note here said "0x11400401 is published but FLOAT64, so binding it needs a
+    // DOUBLE contract change". That rested on the same misread — 0x11400401 is CURRENT_GEAR. The
+    // odometer is PERF_ODOMETER = 291504644 (0x11600204), a FLOAT: binding it needs NO contract
+    // change, only an ACR-E field-list entry (ADR-094). Not bound yet; trip distance is still
+    // integrated from speed samples.
+
+    /** ENGINE_RPM = 291504901 (0x11600305 — SYSTEM | FLOAT | GLOBAL), rpm. Read: CAR_ENGINE_DETAILED. */
+    const val ENGINE_RPM: Int = 291504901
 
     /**
-     * AOSP value: ENGINE_RPM = 289408000 (global area, powertrain read).
-     *
-     * The VALUE TYPE is image-specific and was MEASURED, not assumed: CarService on the
-     * verification image rejects a `Float` handle on this property ("Expected: class
-     * java.lang.Float, but was: class java.lang.Integer"), so the catalog binds it INT.
-     * A property whose published type differs from a binding fails closed with a typed
-     * VALIDATION_ERROR — it is never read through the wrong handle.
+     * FUEL_LEVEL = 291504903 (0x11600307 — SYSTEM | FLOAT | GLOBAL), the fuel remaining in
+     * MILLILITRES (not a percentage). Read: CAR_ENERGY. A percentage is the vehicle's own level
+     * over its own [INFO_FUEL_CAPACITY].
      */
-    const val ENGINE_RPM: Int = 289408000
+    const val FUEL_LEVEL: Int = 291504903
+
+    /** INFO_FUEL_CAPACITY = 291504388 (0x11600104 — SYSTEM | FLOAT | GLOBAL), mL. Read: CAR_INFO. */
+    const val INFO_FUEL_CAPACITY: Int = 291504388
 
     /**
-     * AOSP value: FUEL_LEVEL = 289408015 (global area, powertrain read).
-     *
-     * Published as an integer percentage on the verification image; bound INT for the same
-     * reason as [ENGINE_RPM].
+     * GEAR_SELECTION = 289408000 (0x11400400 — SYSTEM | INT32 | GLOBAL), a VehicleGear code.
+     * Read: CAR_POWERTRAIN. Labelling the code is the presentation layer's job (GearLabels); an
+     * unrecognised code stays unrecognised.
      */
-    const val FUEL_LEVEL: Int = 289408015
+    const val GEAR_SELECTION: Int = 289408000
+
+    /** IGNITION_STATE = 289408009 (0x11400409 — SYSTEM | INT32 | GLOBAL), a VehicleIgnitionState code. Read: CAR_POWERTRAIN. */
+    const val IGNITION_STATE: Int = 289408009
 
     /**
-     * AOSP value: GEAR_SELECTION = 289407792 (Integer enum, global area, powertrain read).
-     *
-     * The VHAL config on the verification image publishes
-     * `supportedEnumValues: [2, 4, 8, 16, 32, 64]` — exactly the six documented
-     * VehicleGear members (NEUTRAL, REVERSE, PARK, DRIVE, FIRST, SECOND..). It travels the
-     * VHAL as an INTEGER, so it is bound as INT: the raw code is what the adapter reads, and
-     * labelling it is the presentation layer's job. An unrecognised code stays unrecognised
-     * (see GearLabels) — never coerced into a neighbouring gear.
+     * FUEL_LEVEL_LOW = 287310853 (0x11200405 — SYSTEM | BOOLEAN | GLOBAL). The platform's OWN
+     * low-fuel warning: the vehicle decides when fuel is low, this app never does. Read: CAR_ENERGY.
      */
-    const val GEAR_SELECTION: Int = 289407792
-
-    /** AOSP value: IGNITION_STATE = 289408269 (Integer enum, global area, powertrain read). */
-    const val IGNITION_STATE: Int = 289408269
-
-    /**
-     * AOSP value: FUEL_LEVEL_LOW = 287310597 (0x11200305 — SYSTEM | BOOLEAN | GLOBAL, id 0x0305).
-     * The platform's OWN low-fuel warning: the vehicle decides when fuel is low, this app never
-     * does. Read permission CAR_ENERGY (dangerous) — AAOS DEPENDENT: re-confirm on the image.
-     */
-    const val FUEL_LEVEL_LOW: Int = 287310597
+    const val FUEL_LEVEL_LOW: Int = 287310853
 
     /**
      * AOSP value: RANGE_REMAINING = 291504904 (0x11600308 — SYSTEM | FLOAT | GLOBAL, id 0x0308), metres.

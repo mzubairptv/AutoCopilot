@@ -796,8 +796,9 @@ class AuroCopilotGraph(
             // ADR-092: every analytics answer — rule leg AND ninth tool — asks the executor's policy
             // engine about each sensor it reads (denials audited). [executor] is declared below; the
             // gate only runs during a turn, after construction has finished.
-            sensorGate = com.aurocopilot.tooling.AnalyticsSensorGate { sensor ->
-                executor.analyticsSensorAccess(sensor, ids())
+            // ADR-094: under the turn's / tool call's id; a fresh id only with no turn in flight.
+            sensorGate = com.aurocopilot.tooling.AnalyticsSensorGate { sensor, correlation ->
+                executor.analyticsSensorAccess(sensor, correlation ?: ids())
             },
         )
     }

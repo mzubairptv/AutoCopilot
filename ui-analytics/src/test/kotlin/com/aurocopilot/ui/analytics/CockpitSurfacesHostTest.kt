@@ -280,6 +280,35 @@ class CockpitSurfacesHostTest {
     }
 
     @Test
+    fun `diagnostics - EV readings carry the build's data status and human units, never a blanket Live`() {
+        // ADR-094: the EV card used to chip every reading "Live" (even on a simulated build) and
+        // would have shown a charge rate as raw milliwatts.
+        val level = metric(MetricIds.EV_BATTERY_LEVEL, MetricCategory.ENERGY, MetricDataType.FLOAT, "%")
+        val rate = metric(MetricIds.EV_INSTANTANEOUS_CHARGE_RATE, MetricCategory.ENERGY, MetricDataType.FLOAT, "mW")
+        val capacity = metric(MetricIds.EV_BATTERY_CAPACITY, MetricCategory.ENERGY, MetricDataType.FLOAT, "Wh")
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(level, rate, capacity),
+            readings = emptyMap(),
+            origin = VehicleDataOrigin.SIMULATED,
+            diagnostics = DiagnosticsReading.EvTelemetry(
+                batteryLevel = n(40.0),
+                chargePortConnected = null,
+                batteryCapacity = n(75_000.0),
+                instantaneousChargeRate = n(7_400_000.0),
+                timestamp = now,
+            ),
+        )
+        render(state) { DiagnosticsSurface(it) }
+        compose.onNodeWithText(str(R.string.analytics_ev_telemetry)).assertExists()
+        compose.onAllNodesWithTag(dataStatusTestTag(DataStatus.LIVE)).assertCountEquals(0)
+        compose.onAllNodesWithTag(dataStatusTestTag(DataStatus.SIMULATED)).fetchSemanticsNodes().let { check(it.size >= 3) { "every EV reading is stated as simulated: ${it.size}" } }
+        compose.onAllNodesWithText("7.4 kW", substring = true).fetchSemanticsNodes().let { check(it.isNotEmpty()) { "charge rate not in kW" } }
+        compose.onAllNodesWithText("75 kWh", substring = true).fetchSemanticsNodes().let { check(it.isNotEmpty()) { "capacity not in kWh" } }
+        compose.onAllNodesWithText("7400000", substring = true).assertCountEquals(0)
+        capture("cockpit_diagnostics_ev_simulated")
+    }
+
+    @Test
     fun `diagnostics - a vehicle-reported low-fuel warning on a simulated build, with labelled demo codes`() {
         val state = FakeAnalyticsUiState(
             metrics = listOf(fuel, fuelLow),

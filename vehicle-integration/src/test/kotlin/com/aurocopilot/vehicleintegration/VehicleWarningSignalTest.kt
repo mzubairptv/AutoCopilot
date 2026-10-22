@@ -22,7 +22,8 @@ class VehicleWarningSignalTest {
     @Test
     fun `the catalog binds FUEL_LEVEL_LOW read-only, boolean, under its AOSP id`() {
         val binding = assertNotNull(AaosCapabilityCatalog.DEFAULT.bindings.firstOrNull { it.capabilityId == "FUEL_LEVEL_LOW" })
-        assertEquals(287310597, VehiclePropertyIds.FUEL_LEVEL_LOW, "0x11200305: SYSTEM | BOOLEAN | GLOBAL | 0x0305")
+        // ADR-094: 0x0305 (the old pin) is ENGINE_RPM's id; FUEL_LEVEL_LOW is 0x0405.
+        assertEquals(287310853, VehiclePropertyIds.FUEL_LEVEL_LOW, "0x11200405: SYSTEM | BOOLEAN | GLOBAL | 0x0405")
         assertEquals(VehiclePropertyIds.FUEL_LEVEL_LOW, binding.propertyId)
         assertEquals(CapabilityDataType.BOOLEAN, binding.dataType)
         assertTrue(binding.readable)

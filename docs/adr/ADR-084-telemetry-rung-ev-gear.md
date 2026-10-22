@@ -1,5 +1,14 @@
 # ADR-084: The telemetry rung landed — the EV energy set as context-only bindings, `DrivingContext.gear`'s first real source, the ONE shared bitmask decoder, and named unit conversions (ACR-070 ACR-E executed)
 
+> **Amended by [ADR-094](ADR-094-host-closures-platform-property-ids.md) (2026-10-22):**
+> - Item 5's rule "image-MEASURED constants stay authoritative (ids move between levels)" is
+>   WITHDRAWN: VHAL ids do not move, and the "measured" ids were dumpsys rows matched to wrong names.
+>   ENGINE_RPM, FUEL_LEVEL, GEAR_SELECTION, IGNITION_STATE and FUEL_LEVEL_LOW are now the platform's values.
+> - Item 2: `DrivingContext.gear`'s source read IMPACT_DETECTED (0x11400330) until ADR-094; it now reads
+>   GEAR_SELECTION (0x11400400), which is CAR_POWERTRAIN (signature|privileged), so a debug-signed install
+>   states the gear as unknown. Its only consumer is the SLM prompt context; nothing gates on it.
+> - D4's clamp of an EV battery percentage is replaced by refusal (one rule with the analytics provider).
+
 **Date:** 2026-10-14 · **Status:** Accepted (implementation record — ACR-E was accepted in
 [ADR-070](ADR-070-port-acrs-accepted.md); this rung executes it)
 

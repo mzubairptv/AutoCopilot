@@ -76,4 +76,55 @@ class TextNormalizerTest {
     fun `result is versioned`() {
         assertEquals(TextNormalizer.VERSION, normalizer.normalize("anything").version)
     }
+
+    // ------------------------------------------------------------------ ADR-094: Urdu number words
+
+    @Test
+    fun `urdu-script number words fold to digits, as whole words only`() {
+        assertEquals("درجہ حرارت 22 کر دو", normalizer.normalize("درجہ حرارت بائیس کر دو").text)
+        assertEquals("اے سی 24 پر کر دو", normalizer.normalize("اے سی چوبیس پر کر دو").text)
+        assertEquals("پنکھا 3 کر دو", normalizer.normalize("پنکھا تین کر دو").text)
+        assertEquals("آواز 50 کر دو", normalizer.normalize("آواز پچاس کر دو").text)
+        // "چھے" is one word (6), never "چھ" + a stray letter.
+        assertEquals("پنکھا 6 کر دو", normalizer.normalize("پنکھا چھے کر دو").text)
+        // A number word inside a longer word is not a number: "تیسرا" (third) keeps its letters.
+        assertEquals("تیسرا", normalizer.normalize("تیسرا").text)
+        assertTrue(normalizer.normalize("درجہ حرارت بائیس کر دو").changes.any { it.ruleId == TextNormalizer.RULE_UR_SCRIPT_NUMBER })
+    }
+
+    @Test
+    fun `roman-urdu number words fold to digits`() {
+        assertEquals("AC 24 pe kar do", normalizer.normalize("AC chaubees pe kar do").text)
+        assertEquals("fan 4 kar do", normalizer.normalize("fan chaar kar do").text)
+        assertEquals("temperature 18 karo", normalizer.normalize("temperature atharah karo").text)
+    }
+
+    @Test
+    fun `words that are also everyday words are never read as numbers`() {
+        // دو / do is the verb in "kar do"; اسی is "the same"; سو is "so"/sleep; bara is "big";
+        // tera is "your"; saath is "with"; chay is "tea". Folding any of them would invent a value.
+        assertEquals("کر دو", normalizer.normalize("کر دو").text)
+        assertEquals("AC on kar do", normalizer.normalize("AC on kar do").text)
+        for (word in listOf("اسی", "سو", "bara", "tera", "saath", "chay", "نو", "بیس")) {
+            assertEquals(word, normalizer.normalize(word).text, "'$word' must not become a number")
+        }
+        for (word in listOf("دو", "do", "اسی", "سو", "bara", "tera", "saath", "chay", "ek", "aik", "ایک", "نو", "nau", "بیس")) {
+            assertTrue(word !in TextNormalizer.UR_SCRIPT_NUMBERS && word !in TextNormalizer.ROMAN_UR_NUMBERS, word)
+        }
+    }
+
+    @Test
+    fun `idioms built on the article stay words, so no value is injected (guardian DC-1)`() {
+        // "ek baar" / "ایک بار" (once), "ek dum" / "ایک دم" (at once): folding "1" in would hand
+        // ADR-093's grounding gate a number the driver never gave.
+        for (said in listOf("ek baar AC chala do", "ek dum thanda kar do", "ایک بار ٹھنڈا کر دو", "ایک دم بند کر دو")) {
+            assertEquals(said, normalizer.normalize(said).text, said)
+        }
+    }
+
+    @Test
+    fun `every table value is in range`() {
+        val all = TextNormalizer.UR_SCRIPT_NUMBERS.values + TextNormalizer.ROMAN_UR_NUMBERS.values
+        assertTrue(all.all { it in 0..100 })
+    }
 }

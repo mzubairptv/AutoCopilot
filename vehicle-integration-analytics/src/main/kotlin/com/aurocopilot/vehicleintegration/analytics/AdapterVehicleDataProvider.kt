@@ -6,6 +6,7 @@ import com.aurocopilot.domain.ErrorLayer
 import com.aurocopilot.domain.ErrorType
 import com.aurocopilot.domain.VehicleAdapter
 import com.aurocopilot.domain.VehicleAdapterException
+import com.aurocopilot.domain.Value
 import com.aurocopilot.domain.VehicleCapability
 import com.aurocopilot.domain.VehicleError
 import com.aurocopilot.domain.analytics.MetricCategory
@@ -40,6 +41,14 @@ data class MetricBinding(
     /** Documentation-only conceptual OBD-II mapping — no OBD-II transport exists. */
     val conceptualObd2Pid: String? = null,
     val minSampleIntervalMs: Long = 1_000,
+    /**
+     * ADR-094: when the source delivers [percentWhenSourceUnit] (an amount, e.g. mL of fuel or
+     * Wh of charge) and this binding states a percentage, the value is the vehicle's OWN reading
+     * over the vehicle's OWN capacity [percentOfCapabilityId] × 100. Both are vehicle figures, so
+     * nothing is estimated; without a usable capacity the reading is unavailable, never guessed.
+     */
+    val percentOfCapabilityId: String? = null,
+    val percentWhenSourceUnit: String? = null,
 )
 
 /**
@@ -99,6 +108,9 @@ object MetricBindings {
             category = MetricCategory.ENERGY,
             unit = "%",
             conceptualObd2Pid = "012F",
+            // AAOS FUEL_LEVEL is millilitres; the simulator publishes a percentage directly.
+            percentOfCapabilityId = "INFO_FUEL_CAPACITY",
+            percentWhenSourceUnit = "mL",
         ),
         MetricBinding(
             metricId = MetricIds.FUEL_LEVEL_LOW,
@@ -196,8 +208,10 @@ object MetricBindings {
         // binding above, these state what the platform knows how to READ, not what a given
         // vehicle HAS — a binding whose capability is absent from discovery emits no
         // descriptor, so on the emulator/mock rung all four ship absent, not defaulted.
-        // AOSP: EV_BATTERY_LEVEL (%) · EV CHARGE_PORT_CONNECTED (bool) ·
-        // INFO_EV_BATTERY_CAPACITY (Wh) · EV_BATTERY_INSTANTANEOUS_CHARGE_RATE (%/s).
+        // AOSP: EV_BATTERY_LEVEL (Wh) · EV_CHARGE_PORT_CONNECTED (bool) ·
+        // INFO_EV_BATTERY_CAPACITY (Wh) · EV_BATTERY_INSTANTANEOUS_CHARGE_RATE (mW).
+        // ADR-094: the level was stated as "%" while the vehicle delivers Wh, and two bindings
+        // named capability ids the catalog does not have (they could never be discovered).
         // No conceptual OBD-II mapping exists for any of them.
         MetricBinding(
             metricId = MetricIds.EV_BATTERY_LEVEL,
@@ -205,6 +219,8 @@ object MetricBindings {
             label = "Battery level",
             category = MetricCategory.ENERGY,
             unit = "%",
+            percentOfCapabilityId = "INFO_EV_BATTERY_CAPACITY",
+            percentWhenSourceUnit = "Wh",
         ),
         MetricBinding(
             metricId = MetricIds.EV_CHARGE_PORT_CONNECTED,
@@ -215,17 +231,17 @@ object MetricBindings {
         ),
         MetricBinding(
             metricId = MetricIds.EV_BATTERY_CAPACITY,
-            capabilityId = MetricIds.EV_BATTERY_CAPACITY,
+            capabilityId = "INFO_EV_BATTERY_CAPACITY",
             label = "Battery capacity",
             category = MetricCategory.ENERGY,
             unit = "Wh",
         ),
         MetricBinding(
             metricId = MetricIds.EV_INSTANTANEOUS_CHARGE_RATE,
-            capabilityId = MetricIds.EV_INSTANTANEOUS_CHARGE_RATE,
+            capabilityId = "EV_BATTERY_INSTANTANEOUS_CHARGE_RATE",
             label = "Charge rate",
             category = MetricCategory.ENERGY,
-            unit = "%/s",
+            unit = "mW",
         ),
     )
 }
@@ -261,6 +277,7 @@ class AdapterVehicleDataProvider(
         return bindings.mapNotNull { binding ->
             val capability = capabilities[binding.capabilityId] ?: return@mapNotNull null
             if (!capability.supported || !capability.readable) return@mapNotNull null
+            if (sourceForm(binding, capability, capabilities) == SourceForm.UNUSABLE) return@mapNotNull null
             descriptorFor(binding, capability)
         }
     }
@@ -282,6 +299,13 @@ class AdapterVehicleDataProvider(
                 "readMetric: capability '${capability.id}' is not readable on this vehicle",
             )
         }
+        val form = sourceForm(binding, capability, capabilitiesById())
+        if (form == SourceForm.UNUSABLE) {
+            return failure(
+                ErrorType.CAPABILITY_ERROR,
+                "readMetric: '$metricId' is delivered in '${capability.unit}', which this metric cannot state",
+            )
+        }
         val descriptor = descriptorFor(binding, capability)
         return try {
             val value = adapter.getProperty(capability.id)
@@ -291,6 +315,8 @@ class AdapterVehicleDataProvider(
                     "readMetric: '$metricId' returned ${value::class.simpleName}, expected " +
                         "${descriptor.dataType} (capability '${capability.id}')",
                 )
+            } else if (form == SourceForm.PERCENT_OF_CAPACITY) {
+                percentOfCapacity(metricId, binding, value)
             } else {
                 MetricValue.Success(value = value, timestamp = clock())
             }
@@ -325,11 +351,24 @@ class AdapterVehicleDataProvider(
                 ),
             )
         }
+        val form = sourceForm(binding, capability, capabilitiesById())
+        if (form == SourceForm.UNUSABLE) {
+            return flowOf(
+                failure(
+                    ErrorType.CAPABILITY_ERROR,
+                    "subscribeToMetric: '$metricId' is delivered in '${capability.unit}', which this metric cannot state",
+                ),
+            )
+        }
         val descriptor = descriptorFor(binding, capability)
         return adapter.subscribeToProperty(capability.id)
             .map { value ->
                 if (value.matches(descriptor.dataType)) {
-                    MetricValue.Success(value = value, timestamp = clock())
+                    if (form == SourceForm.PERCENT_OF_CAPACITY) {
+                        percentOfCapacity(metricId, binding, value)
+                    } else {
+                        MetricValue.Success(value = value, timestamp = clock())
+                    }
                 } else {
                     failure(
                         ErrorType.VALIDATION_ERROR,
@@ -348,6 +387,60 @@ class AdapterVehicleDataProvider(
                     ),
                 )
             }
+    }
+
+    private enum class SourceForm { AS_IS, PERCENT_OF_CAPACITY, UNUSABLE }
+
+    /**
+     * ADR-094: whether the source's unit is the binding's. A source that names no unit, or the
+     * binding's own unit, is read as it is. A source in the binding's [MetricBinding.percentWhenSourceUnit]
+     * becomes a percentage of the vehicle's own capacity — when that capacity is itself readable.
+     * Any other unit is UNUSABLE: the metric is not offered rather than shown under the wrong unit
+     * (millilitres of fuel were once headed for a "%" gauge).
+     */
+    private fun sourceForm(
+        binding: MetricBinding,
+        capability: VehicleCapability,
+        capabilities: Map<String, VehicleCapability>,
+    ): SourceForm {
+        val sourceUnit = capability.unit
+        if (sourceUnit == null || binding.unit == null || sourceUnit == binding.unit) return SourceForm.AS_IS
+        if (sourceUnit == binding.percentWhenSourceUnit && binding.percentOfCapabilityId != null) {
+            val capacity = capabilities[binding.percentOfCapabilityId]
+            return if (capacity != null && capacity.supported && capacity.readable && capacity.unit == sourceUnit) {
+                SourceForm.PERCENT_OF_CAPACITY
+            } else {
+                SourceForm.UNUSABLE
+            }
+        }
+        return SourceForm.UNUSABLE
+    }
+
+    /** The vehicle's amount over the vehicle's capacity, × 100; unavailable when either is unusable. */
+    private fun percentOfCapacity(metricId: String, binding: MetricBinding, amount: Value): MetricValue {
+        val capacityId = requireNotNull(binding.percentOfCapabilityId)
+        val capacity = try {
+            adapter.getProperty(capacityId)
+        } catch (e: VehicleAdapterException) {
+            return MetricValue.Error(error = e.error, timestamp = clock())
+        }
+        val total = (capacity as? Value.NumberValue)?.v
+        val have = (amount as? Value.NumberValue)?.v
+        if (total == null || have == null || total.isNaN() || have.isNaN() || total <= 0.0 || have < 0.0) {
+            return failure(
+                ErrorType.VALIDATION_ERROR,
+                "readMetric: '$metricId' cannot be stated as a percentage (capacity '$capacityId' unusable)",
+            )
+        }
+        val percent = have / total * 100.0
+        // A level above its own capacity is a data fault, not a full tank: refused, never clamped.
+        if (percent > 100.5) {
+            return failure(
+                ErrorType.VALIDATION_ERROR,
+                "readMetric: '$metricId' exceeds the vehicle's own capacity",
+            )
+        }
+        return MetricValue.Success(value = Value.NumberValue(percent), timestamp = clock())
     }
 
     private fun descriptorFor(binding: MetricBinding, capability: VehicleCapability): MetricDescriptor =

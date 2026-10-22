@@ -61,6 +61,36 @@ class AnalyticsNarrator(
     private val sensorGate: AnalyticsSensorGate = AnalyticsSensorGate.UNGATED,
 ) : AnalyticsTurnLeg {
 
+    /**
+     * ADR-094: the correlation id the sensor gate audits a denial under — the turn's (rule leg) or
+     * the tool call's (ninth tool). Thread-confined: the gate is consulted synchronously inside the
+     * answer that set it, and two sessions may answer at once on different threads.
+     *
+     * WARNING: this holds only while answering never SUSPENDS. If the narrator gains a suspend
+     * point, a resumed coroutine may run on another thread and lose (or borrow) the id — switch to
+     * `ThreadLocal.asContextElement()` at that point.
+     */
+    private val correlation = ThreadLocal<java.util.UUID?>()
+
+    private fun <T> correlatedWith(id: java.util.UUID, block: () -> T): T {
+        val previous = correlation.get()
+        correlation.set(id)
+        try {
+            return block()
+        } finally {
+            correlation.set(previous)
+        }
+    }
+
+    private fun access(sensorId: String) = sensorGate.access(sensorId, correlation.get())
+
+    override fun answer(utterance: String, language: Language?, turnId: java.util.UUID): AnalyticsTurnAnswer? =
+        correlatedWith(turnId) { answer(utterance, language) }
+
+    /** The ninth tool's entry, correlated to its tool call (see [correlation]). */
+    fun answerKind(kind: AnalyticsQueryKind, language: Language?, correlationId: java.util.UUID): AnalyticsTurnAnswer =
+        correlatedWith(correlationId) { answerKind(kind, language) }
+
     override fun answer(utterance: String, language: Language?): AnalyticsTurnAnswer? {
         val kind = matcher.match(utterance) ?: return null
         // An explicit register wins (voice LangID / validated decode); otherwise the
@@ -101,7 +131,7 @@ class AnalyticsNarrator(
         // ADR-092: a fixed-sensor answer is refused, stated, when the policy denies ANY sensor it
         // reads (never answered "from the rest"); a roll-up filters per signal inside its branch.
         val sensors = sensorsFor(kind, utterance)
-        if (sensors is AnalyticsSensors.AllOf && sensors.ids.sorted().any { sensorGate.access(it) == SensorAccess.DENIED }) {
+        if (sensors is AnalyticsSensors.AllOf && sensors.ids.sorted().any { access(it) == SensorAccess.DENIED }) {
             return unavailable(text.notPermitted, UnavailableReasons.SENSOR_NOT_PERMITTED, kind.name)
         }
         return when (kind) {
@@ -554,7 +584,7 @@ class AnalyticsNarrator(
      */
     private fun vehicleHealth(text: RegisterTexts): AnalyticsTurnAnswer {
         // ADR-092: counted over permitted signals only. Evaluated per signal ONCE (a denial is audited).
-        val allowed = queries.metricStatuses().map { it.id }.associateWith { sensorGate.access(it) != SensorAccess.DENIED }
+        val allowed = queries.metricStatuses().map { it.id }.associateWith { access(it) != SensorAccess.DENIED }
         if (allowed.isNotEmpty() && allowed.values.none { it }) {
             return unavailable(text.notPermitted, UnavailableReasons.SENSOR_NOT_PERMITTED, "VEHICLE_HEALTH")
         }
@@ -799,8 +829,17 @@ class AnalyticsNarrator(
     private fun windowFor(utterance: String): Duration =
         if (matcher.matchesAny(utterance, WEEK_WORDS)) WEEK else TODAY
 
-    private fun trendMetricFor(utterance: String): String =
-        if (matcher.matchesAny(utterance, RPM_WORDS)) MetricIds.ENGINE_RPM else MetricIds.VEHICLE_SPEED
+    /**
+     * The series a trend question names. ADR-094 adds the vehicle's own range and fuel level (the
+     * range conversion already existed but no words reached it — ADR-082's recorded item). Speed
+     * stays the default for a trend that names nothing.
+     */
+    private fun trendMetricFor(utterance: String): String = when {
+        matcher.matchesAny(utterance, RPM_WORDS) -> MetricIds.ENGINE_RPM
+        matcher.matchesAny(utterance, RANGE_WORDS) -> MetricIds.RANGE_REMAINING
+        matcher.matchesAny(utterance, FUEL_LEVEL_WORDS) -> MetricIds.FUEL_LEVEL
+        else -> MetricIds.VEHICLE_SPEED
+    }
 
     /**
      * ADR-092: the sensors THIS answer reads — the shared map, except a trend, whose metric the
@@ -814,7 +853,7 @@ class AnalyticsNarrator(
         }
 
     /** A roll-up member is shown unless the policy denies it (a derived or absent id has nothing to deny). */
-    private fun permitted(status: MetricStatus): Boolean = sensorGate.access(status.id) != SensorAccess.DENIED
+    private fun permitted(status: MetricStatus): Boolean = access(status.id) != SensorAccess.DENIED
 
     private fun ageText(seconds: Long): String = when {
         seconds < 60 -> "${seconds}s"
@@ -841,6 +880,17 @@ class AnalyticsNarrator(
 
         val WEEK_WORDS: List<String> = listOf("week", "hafte", "is hafte", "ہفتے", "هفتے")
         val RPM_WORDS: List<String> = listOf("rpm", "engine speed", "rev per minute")
+
+        /** ADR-094: the vehicle's own range, in English, Roman Urdu and Urdu script. */
+        val RANGE_WORDS: List<String> = listOf("range", "remaining distance", "baqi faasla", "baqi fasla", "رینج", "باقی فاصلہ")
+
+        /**
+         * ADR-094: the fuel LEVEL (not consumption — that is the efficiency question). Not "tel" /
+         * "تیل": it also means engine oil, and an oil question must not get the fuel series.
+         */
+        val FUEL_LEVEL_WORDS: List<String> = listOf(
+            "fuel level", "fuel", "tank", "petrol", "ٹینک", "پیٹرول", "ایندھن",
+        )
 
         /** Durations are stored and compared in seconds; only prose converts them. */
         const val SECONDS_UNIT: String = "s"

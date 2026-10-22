@@ -336,6 +336,28 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     internal fun refreshObdState() {
         if (bluetoothActionRecorder != null) return // a forced audit state is not re-derived over
+        // ADR-094 (closes ADR-091's recorded item): the derivation is a preferences read plus a
+        // `bondedDevices` binder call, so it runs on IO and only the result is published on main.
+        // The rationale check is an Activity call and is read HERE, on main, before the switch.
+        val app = applicationContext
+        val session = shell
+        val reading = session.obdReading
+        val blocked = bluetoothBlocked()
+        val generation = ++session.obdStateGeneration
+        uiScope.launch {
+            val state = withContext(Dispatchers.IO) { computeObdState(app, reading, OBD_PATH, blocked) }
+            // Guardian (ADR-094): results arrive in completion order; only the NEWEST request
+            // publishes, so an older "not reading" can never land over a newer "reading".
+            if (bluetoothActionRecorder == null && generation == session.obdStateGeneration) session.obdState = state
+        }
+    }
+
+    /**
+     * The synchronous derivation, for the ACR-D device audit only: it reads the state straight
+     * back on the main thread, which is what [refreshObdState] no longer does.
+     */
+    internal fun refreshObdStateNow() {
+        if (bluetoothActionRecorder != null) return
         shell.obdState = computeObdState(applicationContext, shell.obdReading, OBD_PATH, bluetoothBlocked())
     }
 
@@ -345,13 +367,22 @@ class AuroCopilotActivity : ComponentActivity() {
         val session = shell
         session.obdReading = true
         val blocked = bluetoothBlocked()
-        session.obdState = computeObdState(app, reading = true, platformBuild = OBD_PATH, permissionBlocked = blocked)
+        val started = ++session.obdStateGeneration
         uiScope.launch {
-            // Blocking Bluetooth I/O, off the main thread; the source keeps the reading it returns.
+            // Blocking Bluetooth I/O and the state derivation, off the main thread (ADR-094); the
+            // source keeps the reading it returns. Each publish claims a newer generation.
+            val reading = withContext(Dispatchers.IO) {
+                computeObdState(app, reading = true, platformBuild = OBD_PATH, permissionBlocked = blocked)
+            }
+            if (started == session.obdStateGeneration) session.obdState = reading
             withContext(Dispatchers.IO) { g.refreshObdDiagnostics() }
             session.obdReading = false
             session.analyticsUiState?.refreshDiagnostics()
-            session.obdState = computeObdState(app, reading = false, platformBuild = OBD_PATH, permissionBlocked = blocked)
+            val finished = ++session.obdStateGeneration
+            val done = withContext(Dispatchers.IO) {
+                computeObdState(app, reading = false, platformBuild = OBD_PATH, permissionBlocked = blocked)
+            }
+            if (finished == session.obdStateGeneration) session.obdState = done
         }
     }
 

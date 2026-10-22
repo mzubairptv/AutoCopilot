@@ -48,6 +48,9 @@ fun displayNumber(raw: Double, sourceUnit: String?): DisplayNumber = when (sourc
     "m/s" -> DisplayNumber(raw * MPS_TO_KPH, "km/h")
     // Fuel/range/oil rung: AOSP RANGE_REMAINING is metres; a range is read in km.
     "m" -> DisplayNumber(raw / 1000.0, "km")
+    // ADR-094: AOSP energy and charge-rate units, read at a human scale.
+    "Wh" -> DisplayNumber(raw / 1000.0, "kWh")
+    "mW" -> DisplayNumber(raw / 1_000_000.0, "kW")
     else -> DisplayNumber(raw, sourceUnit)
 }
 
@@ -55,6 +58,8 @@ fun displayNumber(raw: Double, sourceUnit: String?): DisplayNumber = when (sourc
 fun displayUnit(sourceUnit: String?): String? = when (sourceUnit) {
     "m/s" -> "km/h"
     "m" -> "km"
+    "Wh" -> "kWh"
+    "mW" -> "kW"
     else -> sourceUnit
 }
 

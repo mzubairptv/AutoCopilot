@@ -1,5 +1,9 @@
 # ADR-078: Spoken answers cited on screen, vehicle-raised warnings on Diagnostics, a simulator low-fuel scenario, and the cockpit device proofs
 
+> **Amended by [ADR-094](ADR-094-host-closures-platform-property-ids.md) (2026-10-22):** D2's `FUEL_LEVEL_LOW`
+> id "287310597" was wrong (0x0305 is ENGINE_RPM's id). The platform value is **287310853**
+> (0x11200405). The decision (vehicle-raised warnings only) stands.
+
 - **Status:** Accepted (2026-10-11, the user's direction to "start making other features and complete
   the still-to-do things"). Guardian verdict CLEAR TO PROCEED; F1 (unnamed metric ids in replies) and
   the `aaos.simScenario` pin fixed before commit. **ADR-recordable, not an ACR**: no module

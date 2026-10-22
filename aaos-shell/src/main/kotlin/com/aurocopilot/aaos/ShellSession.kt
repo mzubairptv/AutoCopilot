@@ -49,6 +49,9 @@ internal class ShellSession : ViewModel() {
     /** The turn and collector scope. Main-dispatched; outlives the Activity, dies in [onCleared]. */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /** ADR-094: the newest OBD state request; only it may publish (written and read on Main). */
+    var obdStateGeneration: Long = 0
+
     /** The in-flight graph construction, when one is running (entries wait on it). */
     var bindJob: Job? = null
 

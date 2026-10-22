@@ -19,4 +19,12 @@ class AnalyticsQueryToolSource(private val narrator: AnalyticsNarrator) : Analyt
             )
         return AnalyticsQueryAnswer(kind = kind, text = narrator.answerKind(member, language).text)
     }
+
+    override fun answer(kind: String, language: Language?, correlationId: java.util.UUID): AnalyticsQueryAnswer {
+        val member = AnalyticsQueryKind.entries.firstOrNull { it.name == kind }
+            ?: throw IllegalArgumentException(
+                "unknown analytics query kind '$kind' — the closed twelve rejected it (ACR-N1)"
+            )
+        return AnalyticsQueryAnswer(kind = kind, text = narrator.answerKind(member, language, correlationId).text)
+    }
 }

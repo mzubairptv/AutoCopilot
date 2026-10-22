@@ -193,7 +193,9 @@ class AaosCapabilityCatalog(
                 // fuel level, gear selection and ignition state. Discovery is the catalog's
                 // whole point (freeze principle 2): a signal the platform knows how to read but
                 // has no binding for is indistinguishable from a signal the vehicle lacks.
-                // These are READ-ONLY, DANGEROUS-tier powertrain properties; a binding whose
+                // These are READ-ONLY powertrain properties, each at its platform permission tier
+                // (ADR-094: ids, types and tiers corrected against the platform's android.car —
+                // see VehiclePropertyIds); a binding whose
                 // permission the install does not hold is still discovered as supported=false
                 // (CarService filters its property list per caller), so adding a binding can
                 // never manufacture a reading this vehicle will not give.
@@ -207,16 +209,13 @@ class AaosCapabilityCatalog(
                     areaId = AaosAreaIds.GLOBAL,
                     readable = true,
                     writable = false,
-                    protectionLevel = ProtectionLevel.DANGEROUS,
+                    // CAR_ENGINE_DETAILED (signature|privileged): a normal install is denied and
+                    // the metric is stated as not available to this app.
+                    protectionLevel = ProtectionLevel.SIGNATURE_PRIVILEGED,
                     safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
-                    // INT, not FLOAT, and this is a MEASURED transcription rather than a guess:
-                    // the verification image publishes property 289408000 as an INT32 and
-                    // CarService rejects a Float handle on it ("Expected: class
-                    // java.lang.Float, but was: class java.lang.Integer" — AAOS crash log,
-                    // 2026-10-03). A binding that contradicts the image is not read a
-                    // wrong number; it fails closed. If a vehicle publishes RPM as a float,
-                    // the same failure-closed path applies and the metric says unavailable.
-                    dataType = CapabilityDataType.INT,
+                    // FLOAT (0x11600305). The old "measured INT32" was the gear property: the id
+                    // bound here was GEAR_SELECTION's (ADR-094).
+                    dataType = CapabilityDataType.FLOAT,
                     unit = null,
                     source = CapabilitySource.SYSTEM,
                 ),
@@ -229,10 +228,25 @@ class AaosCapabilityCatalog(
                     writable = false,
                     protectionLevel = ProtectionLevel.DANGEROUS,
                     safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
-                    // Same measured rule as ENGINE_RPM: this image publishes FUEL_LEVEL as an
-                    // integer percentage, not a float.
-                    dataType = CapabilityDataType.INT,
-                    unit = null,
+                    // FLOAT millilitres (0x11600307). The analytics provider turns it into a
+                    // percentage only with the vehicle's own INFO_FUEL_CAPACITY (ADR-094).
+                    dataType = CapabilityDataType.FLOAT,
+                    unit = "mL",
+                    source = CapabilitySource.SYSTEM,
+                ),
+                // ADR-094: the vehicle's own tank size, read-only and static, so a fuel level in mL can
+                // be stated as a percentage of the vehicle's own capacity. CAR_INFO (normal).
+                Binding(
+                    capabilityId = "INFO_FUEL_CAPACITY",
+                    category = "POWERTRAIN",
+                    propertyId = VehiclePropertyIds.INFO_FUEL_CAPACITY,
+                    areaId = AaosAreaIds.GLOBAL,
+                    readable = true,
+                    writable = false,
+                    protectionLevel = ProtectionLevel.NORMAL,
+                    safetyLevel = SafetyLevel.NON_CRITICAL,
+                    dataType = CapabilityDataType.FLOAT,
+                    unit = "mL",
                     source = CapabilitySource.SYSTEM,
                 ),
                 Binding(
@@ -242,7 +256,8 @@ class AaosCapabilityCatalog(
                     areaId = AaosAreaIds.GLOBAL,
                     readable = true,
                     writable = false,
-                    protectionLevel = ProtectionLevel.DANGEROUS,
+                    // CAR_POWERTRAIN: signature|privileged on the image (manifest note, CarPermissionProtection).
+                    protectionLevel = ProtectionLevel.SIGNATURE_PRIVILEGED,
                     safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
                     // The VHAL carries the gear as an INTEGER enum code; labelling it belongs
                     // to the presentation layer, which is the only place a code may become a
@@ -258,7 +273,8 @@ class AaosCapabilityCatalog(
                     areaId = AaosAreaIds.GLOBAL,
                     readable = true,
                     writable = false,
-                    protectionLevel = ProtectionLevel.DANGEROUS,
+                    // CAR_POWERTRAIN: signature|privileged on the image (manifest note, CarPermissionProtection).
+                    protectionLevel = ProtectionLevel.SIGNATURE_PRIVILEGED,
                     safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
                     dataType = CapabilityDataType.INT,
                     unit = null,

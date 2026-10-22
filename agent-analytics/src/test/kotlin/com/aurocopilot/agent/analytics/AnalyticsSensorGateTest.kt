@@ -26,8 +26,10 @@ class AnalyticsSensorGateTest {
     private class Gate(vararg denied: String) : AnalyticsSensorGate {
         private val deny = denied.toSet()
         val asked = mutableListOf<String>()
-        override fun access(sensorId: String): SensorAccess {
+        val correlations = mutableListOf<java.util.UUID?>()
+        override fun access(sensorId: String, correlationId: java.util.UUID?): SensorAccess {
             asked += sensorId
+            correlations += correlationId
             return if (sensorId in deny) SensorAccess.DENIED else SensorAccess.PERMITTED
         }
     }
@@ -124,5 +126,27 @@ class AnalyticsSensorGateTest {
         assertEquals(MetricIds.ENGINE_FUEL_RATE, AnalyticsSensorRequirements.ENGINE_FUEL_RATE)
         assertEquals(AnalyticsEngineConfig().fuelRateMetricId, AnalyticsSensorRequirements.ENGINE_FUEL_RATE)
         assertEquals(AnalyticsEngineConfig().batteryPowerMetricId, AnalyticsSensorRequirements.HV_BATTERY_POWER_KW)
+    }
+
+    @Test
+    fun `a denial is checked under the turn's id on the rule leg and the tool call's id on the tool path`() {
+        val turn = java.util.UUID.nameUUIDFromBytes("turn".toByteArray())
+        val gate = Gate(MetricIds.VEHICLE_SPEED)
+        narrator(gate).answer("what is my current speed", Language.EN, turn)
+        assertTrue(gate.correlations.isNotEmpty(), "the gate was consulted")
+        assertTrue(gate.correlations.all { it == turn }, "every check under the turn's id: ${gate.correlations}")
+
+        val call = java.util.UUID.nameUUIDFromBytes("call".toByteArray())
+        val toolGate = Gate(MetricIds.VEHICLE_SPEED)
+        narrator(toolGate).answerKind(AnalyticsQueryKind.CURRENT_SPEED, Language.EN, call)
+        assertTrue(toolGate.correlations.isNotEmpty() && toolGate.correlations.all { it == call }, "${toolGate.correlations}")
+
+        // Outside a correlated answer nothing leaks from an earlier turn.
+        val plain = Gate(MetricIds.VEHICLE_SPEED)
+        val n = narrator(plain)
+        n.answer("what is my current speed", Language.EN, turn)
+        plain.correlations.clear()
+        n.answerKind(AnalyticsQueryKind.CURRENT_SPEED, Language.EN)
+        assertTrue(plain.correlations.all { it == null }, "no stale turn id: ${plain.correlations}")
     }
 }

@@ -127,6 +127,17 @@ else:
     ratio = len(ws & eval_seat) / max(len(ws), len(eval_seat))
     check(abs(ratio - 0.4) < 1e-9, f"seat-position vs seat-heating overlap == 0.40 (computed {ratio:.2f})")
 
+    # 8. ADR-094: training targets the runtime grammar (iteration 4) cannot emit are dropped
+    gv = ns["grammar_violation"]
+    check(gv({"current_temperature": 22}) is not None, "grammar: an invented argument key is refused")
+    check(gv({"power": "ON"}) is not None, "grammar: a string where the grammar wants a boolean is refused")
+    check(gv({"zone": "BACK_SEAT"}) is not None, "grammar: a value outside its enum is refused")
+    check(gv({"temperature": 22, "zone": "DRIVER"}) is None and gv({}) is None, "grammar: declared names and types pass")
+    before = sum(v for k, v in ns["dropped"].items() if k.startswith("grammar:"))
+    ns["add_example"]("power the climate system on, adr094 probe", "set_hvac_power", {"power": "ON"}, "set_hvac_power")
+    after = sum(v for k, v in ns["dropped"].items() if k.startswith("grammar:"))
+    check(after == before + 1, "grammar: add_example drops and counts an ungrammatical target")
+
 print()
 _cleanup()
 if failures:

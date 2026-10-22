@@ -63,7 +63,7 @@ class BluetoothPermissionDeviceTest {
         openParkedDiagnostics()
         var derived: ObdAdapterState? = null
         composeTestRule.activityRule.scenario.onActivity { activity ->
-            activity.refreshObdState()
+            activity.refreshObdStateNow()
             derived = activity.obdStateForAudit
         }
         val observed = derived

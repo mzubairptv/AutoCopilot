@@ -39,10 +39,12 @@ object EvUnits {
         require(batteryLevelWattHours.isFinite()) {
             "batteryPercent requires a finite battery level (got $batteryLevelWattHours)"
         }
-        // Clamp ONLY the physically-impossible overflow (>100% of nominal capacity can happen
-        // on a fast-charging read racing EOL cap calibration); a negative level is an error,
-        // not a negative percentage — clamp to 0, never fabricate a different value.
+        // ADR-094 (amends ADR-084 D4): one rule with the analytics provider — a level below zero
+        // or above the vehicle's own capacity (beyond a 0.5-point band) is REFUSED, never clamped
+        // into a plausible 0 % or 100 %. Clamping turned a data fault into a confident reading.
+        require(batteryLevelWattHours >= 0.0) { "batteryPercent refuses a negative battery level" }
         val raw = batteryLevelWattHours * 100.0 / capacityWattHoursWhenNew
-        return raw.coerceAtLeast(0.0).coerceAtMost(100.0).toInt()
+        require(raw <= 100.5) { "batteryPercent refuses a level above the vehicle's own capacity" }
+        return raw.coerceAtMost(100.0).toInt()
     }
 }

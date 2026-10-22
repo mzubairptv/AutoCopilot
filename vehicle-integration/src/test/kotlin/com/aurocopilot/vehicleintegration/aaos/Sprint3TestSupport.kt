@@ -59,13 +59,19 @@ internal fun defaultFakeVhalConfigs(): List<FakeVhalProperty> = listOf(
     FakeVhalProperty(
         propertyId = VehiclePropertyIds.ENGINE_RPM,
         areaId = AaosAreaIds.GLOBAL,
-        valueType = FakeVhalValueType.INT,
+        valueType = FakeVhalValueType.FLOAT,
         access = FakeVhalAccess.READ,
     ),
     FakeVhalProperty(
         propertyId = VehiclePropertyIds.FUEL_LEVEL,
         areaId = AaosAreaIds.GLOBAL,
-        valueType = FakeVhalValueType.INT,
+        valueType = FakeVhalValueType.FLOAT,
+        access = FakeVhalAccess.READ,
+    ),
+    FakeVhalProperty(
+        propertyId = VehiclePropertyIds.INFO_FUEL_CAPACITY,
+        areaId = AaosAreaIds.GLOBAL,
+        valueType = FakeVhalValueType.FLOAT,
         access = FakeVhalAccess.READ,
     ),
     FakeVhalProperty(
@@ -162,11 +168,16 @@ internal fun defaultFakeVhalValues(): Map<FakeVehicleHardware.AreaKey, Any> = ma
     FakeVehicleHardware.AreaKey(
         VehiclePropertyIds.ENGINE_RPM,
         AaosAreaIds.GLOBAL,
-    ) to 800,
+    ) to 800.0f,
+    // ADR-094: AOSP FUEL_LEVEL is millilitres. 31 L of a 50 L tank = the 62% this fixture always meant.
     FakeVehicleHardware.AreaKey(
         VehiclePropertyIds.FUEL_LEVEL,
         AaosAreaIds.GLOBAL,
-    ) to 62,
+    ) to 31_000.0f,
+    FakeVehicleHardware.AreaKey(
+        VehiclePropertyIds.INFO_FUEL_CAPACITY,
+        AaosAreaIds.GLOBAL,
+    ) to 50_000.0f,
     // VehicleGear.REVERSE (4) — the raw VHAL code, not a label: labelling is presentation's
     // job, via GearLabels the unknown-rejecting decode table. (The comment used to say PARK:
     // VehicleGear.PARK is 8, caught in the Rung-2 comment audit.)
@@ -174,11 +185,11 @@ internal fun defaultFakeVhalValues(): Map<FakeVehicleHardware.AreaKey, Any> = ma
         VehiclePropertyIds.GEAR_SELECTION,
         AaosAreaIds.GLOBAL,
     ) to 4,
-    // IgnitionState.ON.
+    // VehicleIgnitionState.ON (4). The value used to be 2, which is OFF, under an "ON" comment.
     FakeVehicleHardware.AreaKey(
         VehiclePropertyIds.IGNITION_STATE,
         AaosAreaIds.GLOBAL,
-    ) to 2,
+    ) to 4,
     // The platform's own low-fuel warning, not raised at 62%.
     FakeVehicleHardware.AreaKey(
         VehiclePropertyIds.FUEL_LEVEL_LOW,
@@ -237,6 +248,11 @@ internal fun emulatorDevPermissionState(): PermissionState = MockPermissionState
         "HVAC_FAN_CONTROL" to true,
         // The oil level is signature|privileged; the self-signed dev image grants it.
         "ENGINE_OIL_LEVEL" to true,
+        // ADR-094: RPM (CAR_ENGINE_DETAILED) and gear/ignition (CAR_POWERTRAIN) are
+        // signature|privileged too; the self-signed dev image grants them the same way.
+        "ENGINE_RPM" to true,
+        "GEAR_SELECTION" to true,
+        "IGNITION_STATE" to true,
         // Vendor context binding in the same HVAC permission family (signature|privileged);
         // the self-signed priv-app grants it the same way (Rung 1).
         "HVAC_TEMPERATURE_CURRENT" to true,

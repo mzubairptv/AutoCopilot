@@ -55,4 +55,11 @@ object TurnActivity {
 
     /** The subject id for an answer from the local knowledge base. */
     const val KNOWLEDGE_SUBJECT: String = "knowledge"
+
+    /**
+     * ADR-094: every subject [subjectOf] can produce — the catalog's tools plus [KNOWLEDGE_SUBJECT].
+     * The Activity surface's label table lives in `:ui-analytics`, which may not see the catalog; the
+     * shell's test pins that every one of these has a label, so a new tool cannot show a blank row.
+     */
+    val SUBJECTS: List<String> get() = MvpToolCatalog.ALL.map { it.name } + KNOWLEDGE_SUBJECT
 }

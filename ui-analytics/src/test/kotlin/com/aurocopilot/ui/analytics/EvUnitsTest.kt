@@ -36,9 +36,11 @@ class EvUnitsTest {
     }
 
     @Test
-    fun `a battery level above nominal clamps to 100 and below zero clamps to 0 - never fabricated elsewhere`() {
-        assertEquals(100, EvUnits.batteryPercent(160_000.0, 150_000.0))
-        assertEquals(0, EvUnits.batteryPercent(-5_000.0, 150_000.0))
+    fun `a battery level above its capacity or below zero is refused, never clamped (ADR-094)`() {
+        kotlin.test.assertFailsWith<IllegalArgumentException> { EvUnits.batteryPercent(160_000.0, 150_000.0) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { EvUnits.batteryPercent(-5_000.0, 150_000.0) }
+        // Inside the half-point band a full battery still reads 100.
+        assertEquals(100, EvUnits.batteryPercent(150_400.0, 150_000.0))
     }
 
     @Test
