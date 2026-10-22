@@ -5,8 +5,8 @@
 # 1. Proves the booted device is Android Automotive (fails otherwise: a phone or tablet image is
 #    never reported as an AAOS result).
 # 2. Runs ONLY com.aurocopilot.aaos.MockRungDeviceTest (4 tests) and InputRowLayoutDeviceTest
-#    (2 tests: the input row at this display's width) through Gradle's connected task,
-#    so the JUnit XML + HTML reports land in the usual build/ locations.
+#    (2 tests: the input row at this display's width), one Gradle connected run per class, each
+#    class's JUnit XML + HTML report copied to ci-artifacts/test-results/<class>/.
 # 3. Captures logcat, device properties and screenshots into ci-artifacts/ whatever the outcome.
 set -u
 
@@ -43,11 +43,21 @@ LOGCAT_PID=$!
 
 shot before-tests
 
-./gradlew :aaos-shell:connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=com.aurocopilot.aaos.MockRungDeviceTest,com.aurocopilot.aaos.InputRowLayoutDeviceTest \
-  --stacktrace
-TEST_EXIT=$?
-echo "connectedDebugAndroidTest exit code: $TEST_EXIT" | tee "$OUT/test-exit-code.txt"
+# One connected run PER CLASS. A comma-separated `class=A,B` filter reached the runner as a single
+# class on run 39825471567 (4 tests ran; InputRowLayoutDeviceTest was dropped), so the classes are
+# not combined into one filter. Each run's results are copied out before the next overwrites them.
+TEST_EXIT=0
+for CLASS in MockRungDeviceTest InputRowLayoutDeviceTest; do
+  ./gradlew :aaos-shell:connectedDebugAndroidTest \
+    -Pandroid.testInstrumentationRunnerArguments.class=com.aurocopilot.aaos.$CLASS \
+    --stacktrace
+  CLASS_EXIT=$?
+  if [ "$CLASS_EXIT" -ne 0 ]; then TEST_EXIT=$CLASS_EXIT; fi
+  echo "$CLASS: connectedDebugAndroidTest exit code $CLASS_EXIT" | tee -a "$OUT/test-exit-code.txt"
+  mkdir -p "$OUT/test-results/$CLASS/report"
+  cp -r aaos-shell/build/outputs/androidTest-results/connected/. "$OUT/test-results/$CLASS/" 2>/dev/null || true
+  cp -r aaos-shell/build/reports/androidTests/connected/. "$OUT/test-results/$CLASS/report/" 2>/dev/null || true
+done
 
 # Best-effort visual evidence only (not a test): install the debug app and launch it on the AAOS
 # display. The connected task uninstalls its APKs when it finishes.

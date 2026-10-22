@@ -87,8 +87,8 @@ jobs:
             echo "Image: system-images;android-${AAOS_SYSTEM_IMAGE_API_LEVEL};${AAOS_TARGET};x86_64 - profile ${AAOS_PROFILE}"
             echo
             if [ -f ci-artifacts/device-summary.txt ]; then echo '```'; cat ci-artifacts/device-summary.txt; echo '```'; fi
-            for f in $(find aaos-shell/build/outputs/androidTest-results -name 'TEST-*.xml' 2>/dev/null); do
-              echo "- \`$(basename "$f")\`: $(grep -o '<testsuite [^>]*>' "$f" | grep -oE '(tests|failures|errors|skipped)="[0-9]+"' | tr '\n' ' ')"
+            for f in $(find ci-artifacts/test-results -name 'TEST-*.xml' 2>/dev/null); do
+              echo "- \`$(echo "$f" | cut -d/ -f3)\`:$(grep -o '<testsuite [^>]*>' "$f" | grep -oE '(tests|failures|errors|skipped)="[0-9]+"' | tr '\n' ' ')"
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -99,7 +99,5 @@ jobs:
           name: aaos-mock-rung-results
           path: |
             ci-artifacts/
-            aaos-shell/build/outputs/androidTest-results/
-            aaos-shell/build/reports/androidTests/
           if-no-files-found: warn
           retention-days: 14
