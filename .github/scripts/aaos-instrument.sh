@@ -30,11 +30,17 @@ if ! grep -q "feature:android.hardware.type.automotive" "$OUT/device-features.tx
 fi
 echo "AAOS confirmed: android.hardware.type.automotive is declared."
 
+# The AAOS emulator has several displays, so `exec-out screencap` prefixes a warning to the PNG
+# on stdout. Capture to a device file and pull it instead.
+shot() {
+  adb shell screencap -p "/data/local/tmp/$1.png" > /dev/null 2>&1     && adb pull "/data/local/tmp/$1.png" "$OUT/screen-$1.png" > /dev/null 2>&1 || true
+}
+
 adb logcat -c || true
 adb logcat -v threadtime > "$OUT/logcat.txt" 2>&1 &
 LOGCAT_PID=$!
 
-adb exec-out screencap -p > "$OUT/screen-before-tests.png" || true
+shot before-tests
 
 ./gradlew :aaos-shell:connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=com.aurocopilot.aaos.MockRungDeviceTest \
@@ -47,7 +53,7 @@ echo "connectedDebugAndroidTest exit code: $TEST_EXIT" | tee "$OUT/test-exit-cod
 adb install -r aaos-shell/build/outputs/apk/debug/aaos-shell-debug.apk > "$OUT/app-install.txt" 2>&1 || true
 adb shell am start -W -n com.aurocopilot.aaos/.AuroCopilotActivity > "$OUT/app-launch.txt" 2>&1 || true
 sleep 8
-adb exec-out screencap -p > "$OUT/screen-app-launched.png" || true
+shot app-launched
 
 kill "$LOGCAT_PID" 2>/dev/null || true
 exit "$TEST_EXIT"
