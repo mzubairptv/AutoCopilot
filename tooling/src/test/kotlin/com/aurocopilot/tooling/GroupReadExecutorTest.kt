@@ -183,12 +183,18 @@ class GroupReadExecutorTest {
                 capability
             }
         }
-        val (groupReader, _) = groupExecutor(permissions = nothingGranted, caps = dangerousCaps)
+        // ADR-095: the install holds its install-time (NORMAL) permissions; only the runtime
+        // audio grant is missing. (NORMAL is no longer "always grantable" regardless of state.)
+        val audioNotGranted = object : com.aurocopilot.domain.PermissionState {
+            override fun granted(capabilityId: String): Boolean? = capabilityId != "AUDIO_VOLUME_CONTROL"
+            override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = false
+        }
+        val (groupReader, _) = groupExecutor(permissions = audioNotGranted, caps = dangerousCaps)
 
         val result = groupReader.readGroup("get_vehicle_capabilities", "*")
 
         val read = assertIs<GroupReadResult.GroupRead>(result)
-        // NORMAL-protected members read fine even with nothingGranted (NORMAL is always grantable).
+        // NORMAL-protected members the install holds read fine.
         assertTrue(read.entries.any { it is GroupEntry.Read && it.capabilityId == "HVAC_TEMPERATURE_CONTROL" })
         val audioEntry = read.entries.firstOrNull { it is GroupEntry.Denied && it.capabilityId == "AUDIO_VOLUME_CONTROL" }
         assertTrue(audioEntry != null, "ungrantable member must surface as Denied")

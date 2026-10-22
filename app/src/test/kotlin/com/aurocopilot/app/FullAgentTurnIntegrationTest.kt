@@ -52,9 +52,9 @@ import kotlin.test.assertTrue
  *  - The deterministic clock MUST be shared between the CommandExecutor and the
  *    CommandLifecycleTracker — otherwise the tracker (default Instant.now()) sees
  *    the command's fixed t0 timestamp as already expired.
- *  - ProtectionLevel.NORMAL capabilities (the mock default) are grantable regardless
- *    of PermissionState (computeGrantability returns true unconditionally); to test
- *    an actual permission denial, DANGEROUS capabilities are used.
+ *  - ProtectionLevel.NORMAL capabilities (the mock default) are grantable when the
+ *    PermissionState holds them (spec §4 as amended by ADR-095; the full-grant state does);
+ *    to test an actual permission denial, DANGEROUS capabilities are used.
  */
 class FullAgentTurnIntegrationTest {
 
@@ -66,7 +66,7 @@ class FullAgentTurnIntegrationTest {
     private fun clock(): Instant = t0
     private fun ids(): UUID = nextId()
 
-    // full-grant PermissionState (NORMAL capabilities are always grantable)
+    // full-grant PermissionState (every permission held, so NORMAL capabilities are grantable — ADR-095)
     private val granted = object : PermissionState {
         override fun granted(capabilityId: String): Boolean? = true
         override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = true

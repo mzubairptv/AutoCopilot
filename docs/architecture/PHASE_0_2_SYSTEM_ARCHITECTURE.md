@@ -241,6 +241,7 @@ Two independent booleans, never conflated: `supported` (does this vehicle have i
 
 ### Capability Permissions
 Mirrors Android's three-tier model exactly (Phase 0 §2–3): `normal` → always grantable; `dangerous` → runtime-consent grantable; `signature|privileged` → requires OEM allowlisting/system signing, not app-side solvable. This mapping is **DECIDED** — it is not a design choice, it is how AAOS actually works.
+> **Amended 2026-10-22 (ACR accepted by the user, ADR-095):** `normal` is grantable iff the install holds it — i.e. the manifest declares it (contract spec §4). "Always grantable" reported two never-declared permissions as grantable.
 
 ### Capability Safety Classification
 Cross-referenced against Part 16's taxonomy — every capability carries exactly one `SafetyClassification`, assigned at registry population time from static metadata (not inferred per-request).

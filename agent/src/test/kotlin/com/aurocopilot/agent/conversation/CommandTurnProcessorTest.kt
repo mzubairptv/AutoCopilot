@@ -372,8 +372,8 @@ class CommandTurnProcessorTest {
 
     @Test
     fun `permission denial maps to the denial family and audits the event`() {
-        // NORMAL-protected capabilities are always grantable (Phase 0.5 §4) — the gate
-        // only bites a DANGEROUS capability, so promote it like the demo's scenario 8.
+        // The mock's NORMAL capabilities are held under this test's permission state (spec §4 as
+        // amended by ADR-095), so promote one to DANGEROUS, like the demo's scenario 8.
         val dangerous = capabilities.map {
             if (it.id == "HVAC_TEMPERATURE_CONTROL") {
                 it.copy(protectionLevel = ProtectionLevel.DANGEROUS)

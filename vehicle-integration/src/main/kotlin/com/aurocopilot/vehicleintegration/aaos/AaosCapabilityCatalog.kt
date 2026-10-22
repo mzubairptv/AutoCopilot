@@ -112,11 +112,29 @@ class AaosCapabilityCatalog(
         val unit: String?,
         val source: CapabilitySource,
         val contextOnly: Boolean = false,
-    )
+        /**
+         * ADR-095: the platform permission CarService checks to read this property (for an HVAC
+         * control, the same permission also governs the write) — from the platform's own
+         * PropertyPermissionMapping. The shell derives grants from THIS string; before ADR-095 it
+         * was asked about capability ids its permission table never contained and answered
+         * "granted" for every capability.
+         */
+        val readPermission: String,
+    ) {
+        init {
+            require(AaosPermissions.TIER[readPermission] == protectionLevel) {
+                "binding $capabilityId: protectionLevel $protectionLevel contradicts the platform tier of " +
+                    "$readPermission (${AaosPermissions.TIER[readPermission]})"
+            }
+        }
+    }
 
     fun bindingForCapability(capabilityId: String): Binding? =
         bindings.firstOrNull { it.capabilityId == capabilityId }
             ?: vendorContextBindings.firstOrNull { it.capabilityId == capabilityId }
+
+    /** ADR-095: the platform permission that governs reading [capabilityId], or null when unbound. */
+    fun readPermissionOf(capabilityId: String): String? = bindingForCapability(capabilityId)?.readPermission
 
     fun bindingForProperty(propertyId: Int): Binding? =
         bindings.firstOrNull { it.propertyId == propertyId }
@@ -136,6 +154,7 @@ class AaosCapabilityCatalog(
             listOf(
                 Binding(
                     capabilityId = "HVAC_TEMPERATURE_CONTROL",
+                    readPermission = AaosPermissions.CONTROL_CAR_CLIMATE,
                     category = "HVAC",
                     propertyId = VehiclePropertyIds.HVAC_TEMPERATURE_SET,
                     areaId = AaosAreaIds.SEAT_ROW_1_LEFT,
@@ -149,6 +168,7 @@ class AaosCapabilityCatalog(
                 ),
                 Binding(
                     capabilityId = "HVAC_POWER_CONTROL",
+                    readPermission = AaosPermissions.CONTROL_CAR_CLIMATE,
                     category = "HVAC",
                     propertyId = VehiclePropertyIds.HVAC_POWER_ON,
                     areaId = AaosAreaIds.SEAT_ROW_1_LEFT,
@@ -162,6 +182,7 @@ class AaosCapabilityCatalog(
                 ),
                 Binding(
                     capabilityId = "HVAC_FAN_CONTROL",
+                    readPermission = AaosPermissions.CONTROL_CAR_CLIMATE,
                     category = "HVAC",
                     propertyId = VehiclePropertyIds.HVAC_FAN_SPEED,
                     areaId = AaosAreaIds.SEAT_ROW_1_LEFT,
@@ -175,6 +196,7 @@ class AaosCapabilityCatalog(
                 ),
                 Binding(
                     capabilityId = "VEHICLE_SPEED",
+                    readPermission = AaosPermissions.CAR_SPEED,
                     category = "DRIVING",
                     propertyId = VehiclePropertyIds.PERF_VEHICLE_SPEED,
                     areaId = AaosAreaIds.GLOBAL,
@@ -204,6 +226,7 @@ class AaosCapabilityCatalog(
                 // the MVP catalog stays frozen at eight tools.
                 Binding(
                     capabilityId = "ENGINE_RPM",
+                    readPermission = AaosPermissions.CAR_ENGINE_DETAILED,
                     category = "POWERTRAIN",
                     propertyId = VehiclePropertyIds.ENGINE_RPM,
                     areaId = AaosAreaIds.GLOBAL,
@@ -221,6 +244,7 @@ class AaosCapabilityCatalog(
                 ),
                 Binding(
                     capabilityId = "FUEL_LEVEL",
+                    readPermission = AaosPermissions.CAR_ENERGY,
                     category = "POWERTRAIN",
                     propertyId = VehiclePropertyIds.FUEL_LEVEL,
                     areaId = AaosAreaIds.GLOBAL,
@@ -238,6 +262,7 @@ class AaosCapabilityCatalog(
                 // be stated as a percentage of the vehicle's own capacity. CAR_INFO (normal).
                 Binding(
                     capabilityId = "INFO_FUEL_CAPACITY",
+                    readPermission = AaosPermissions.CAR_INFO,
                     category = "POWERTRAIN",
                     propertyId = VehiclePropertyIds.INFO_FUEL_CAPACITY,
                     areaId = AaosAreaIds.GLOBAL,
@@ -251,13 +276,15 @@ class AaosCapabilityCatalog(
                 ),
                 Binding(
                     capabilityId = "GEAR_SELECTION",
+                    readPermission = AaosPermissions.CAR_POWERTRAIN,
                     category = "POWERTRAIN",
                     propertyId = VehiclePropertyIds.GEAR_SELECTION,
                     areaId = AaosAreaIds.GLOBAL,
                     readable = true,
                     writable = false,
-                    // CAR_POWERTRAIN: signature|privileged on the image (manifest note, CarPermissionProtection).
-                    protectionLevel = ProtectionLevel.SIGNATURE_PRIVILEGED,
+                    // CAR_POWERTRAIN is NORMAL in AOSP's car-service manifest (android13..15, main) —
+                    // ADR-094 had it signature|privileged from the mis-read 2026-10-03 note (ADR-095).
+                    protectionLevel = ProtectionLevel.NORMAL,
                     safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
                     // The VHAL carries the gear as an INTEGER enum code; labelling it belongs
                     // to the presentation layer, which is the only place a code may become a
@@ -268,13 +295,15 @@ class AaosCapabilityCatalog(
                 ),
                 Binding(
                     capabilityId = "IGNITION_STATE",
+                    readPermission = AaosPermissions.CAR_POWERTRAIN,
                     category = "POWERTRAIN",
                     propertyId = VehiclePropertyIds.IGNITION_STATE,
                     areaId = AaosAreaIds.GLOBAL,
                     readable = true,
                     writable = false,
-                    // CAR_POWERTRAIN: signature|privileged on the image (manifest note, CarPermissionProtection).
-                    protectionLevel = ProtectionLevel.SIGNATURE_PRIVILEGED,
+                    // CAR_POWERTRAIN is NORMAL in AOSP's car-service manifest (android13..15, main) —
+                    // ADR-094 had it signature|privileged from the mis-read 2026-10-03 note (ADR-095).
+                    protectionLevel = ProtectionLevel.NORMAL,
                     safetyLevel = SafetyLevel.SAFETY_RESTRICTED,
                     dataType = CapabilityDataType.INT,
                     unit = null,
@@ -284,6 +313,7 @@ class AaosCapabilityCatalog(
                 // read-only telemetry (not tools). The app computes neither.
                 Binding(
                     capabilityId = "RANGE_REMAINING",
+                    readPermission = AaosPermissions.CAR_ENERGY,
                     category = "POWERTRAIN",
                     propertyId = VehiclePropertyIds.RANGE_REMAINING,
                     areaId = AaosAreaIds.GLOBAL,
@@ -297,6 +327,7 @@ class AaosCapabilityCatalog(
                 ),
                 Binding(
                     capabilityId = "ENGINE_OIL_LEVEL",
+                    readPermission = AaosPermissions.CAR_ENGINE_DETAILED,
                     category = "POWERTRAIN",
                     propertyId = VehiclePropertyIds.ENGINE_OIL_LEVEL,
                     areaId = AaosAreaIds.GLOBAL,
@@ -313,6 +344,7 @@ class AaosCapabilityCatalog(
                 // car's fuel level. Read-only; not a tool.
                 Binding(
                     capabilityId = "FUEL_LEVEL_LOW",
+                    readPermission = AaosPermissions.CAR_ENERGY,
                     category = "POWERTRAIN",
                     propertyId = VehiclePropertyIds.FUEL_LEVEL_LOW,
                     areaId = AaosAreaIds.GLOBAL,
@@ -341,6 +373,7 @@ class AaosCapabilityCatalog(
                     // AaosCapabilityCatalog pattern: platform truth in the table, internal
                     // ids at the :domain boundary).
                     capabilityId = "HVAC_TEMPERATURE_CURRENT",
+                    readPermission = AaosPermissions.CONTROL_CAR_CLIMATE,
                     category = "HVAC",
                     // platform literal: VehiclePropertyIds.HVAC_TEMPERATURE_CURRENT. AOSP
                     // value 358614274 verified across two stubs (bound already for this
@@ -362,6 +395,7 @@ class AaosCapabilityCatalog(
                 ),
                 Binding(
                     capabilityId = "ENV_OUTSIDE_TEMPERATURE",
+                    readPermission = AaosPermissions.CAR_EXTERIOR_ENVIRONMENT,
                     category = "ENVIRONMENT",
                     // platform literal: VehiclePropertyIds.ENV_OUTSIDE_TEMPERATURE.
                     // CORRECTED at Rung 2 (ADR-083 R2 record): the Rung-1 draft pinned
@@ -401,6 +435,7 @@ class AaosCapabilityCatalog(
                 // MAX_WH smell).
                 Binding(
                     capabilityId = "EV_BATTERY_LEVEL",
+                    readPermission = AaosPermissions.CAR_ENERGY,
                     category = "ENERGY",
                     // platform literal: VehiclePropertyIds.EV_BATTERY_LEVEL (CAR_ENERGY
                     // family, dangerous tier verified from Car.java's own permission doc).
@@ -417,6 +452,7 @@ class AaosCapabilityCatalog(
                 ),
                 Binding(
                     capabilityId = "EV_CHARGE_PORT_CONNECTED",
+                    readPermission = AaosPermissions.CAR_ENERGY_PORTS,
                     category = "ENERGY",
                     // platform literal: VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED
                     // (CAR_ENERGY_PORTS, normal tier verified from Car.java doc).
@@ -433,6 +469,7 @@ class AaosCapabilityCatalog(
                 ),
                 Binding(
                     capabilityId = "EV_BATTERY_INSTANTANEOUS_CHARGE_RATE",
+                    readPermission = AaosPermissions.CAR_ENERGY,
                     category = "ENERGY",
                     // platform literal: VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE
                     // (CAR_ENERGY, dangerous — verified; SIGN = direction: a negative rate is
@@ -450,6 +487,7 @@ class AaosCapabilityCatalog(
                 ),
                 Binding(
                     capabilityId = "INFO_EV_BATTERY_CAPACITY",
+                    readPermission = AaosPermissions.CAR_INFO,
                     category = "ENERGY",
                     // platform literal: VehiclePropertyIds.INFO_EV_BATTERY_CAPACITY
                     // (CAR_INFO, NORMAL — manifest-verified twice, master + android-10). The

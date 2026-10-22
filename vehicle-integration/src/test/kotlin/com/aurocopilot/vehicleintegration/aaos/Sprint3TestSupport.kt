@@ -248,11 +248,9 @@ internal fun emulatorDevPermissionState(): PermissionState = MockPermissionState
         "HVAC_FAN_CONTROL" to true,
         // The oil level is signature|privileged; the self-signed dev image grants it.
         "ENGINE_OIL_LEVEL" to true,
-        // ADR-094: RPM (CAR_ENGINE_DETAILED) and gear/ignition (CAR_POWERTRAIN) are
-        // signature|privileged too; the self-signed dev image grants them the same way.
+        // RPM (CAR_ENGINE_DETAILED) is signature|privileged too; the self-signed dev image grants
+        // it. Gear and ignition are CAR_POWERTRAIN, which is NORMAL (ADR-095 corrects ADR-094).
         "ENGINE_RPM" to true,
-        "GEAR_SELECTION" to true,
-        "IGNITION_STATE" to true,
         // Vendor context binding in the same HVAC permission family (signature|privileged);
         // the self-signed priv-app grants it the same way (Rung 1).
         "HVAC_TEMPERATURE_CURRENT" to true,

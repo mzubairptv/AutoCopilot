@@ -1400,7 +1400,12 @@ class AuroCopilotActivity : ComponentActivity() {
             // Plan Phase 5 (J-2): a SIMULATED build binds the deterministic drive simulator and
             // DECLARES that origin to the graph; a PLATFORM build binds CarService.
             val simulator = simulatorFor(VEHICLE_SOURCE, BuildConfig.SIM_SCENARIO)
-            val adapter = simulator ?: aaosVehicleAdapterFromContext(app, PlatformShellPermissionState(app))
+            // ADR-095: car permissions gate CAR data. The simulated vehicle is not the car and needs
+            // none, so a SIMULATED build states that explicitly instead of relying on the old
+            // "unknown means granted" default that no longer exists.
+            val permissions: com.aurocopilot.domain.PermissionState =
+                if (simulator != null) com.aurocopilot.app.GrantAllPermissions else PlatformShellPermissionState(app)
+            val adapter = simulator ?: aaosVehicleAdapterFromContext(app, permissions)
             // A3: wait out the cold-boot window BEFORE the first construction attempt — bounded,
             // and on a background thread now, so the sleep blocks nothing the driver sees.
             for (attempt in 1..(if (simulator != null) 0 else CONNECTION_RETRY_COUNT)) {
@@ -1444,7 +1449,7 @@ class AuroCopilotActivity : ComponentActivity() {
             session.activityCustodyUnavailable = activityKey == null
             fun build(durable: Boolean) = AuroCopilotGraph(
                 adapter = adapter,
-                permissions = PlatformShellPermissionState(app),
+                permissions = permissions,
                 modelScript = DemoSlmScripts.standard(),
                 okfBundleJson = knowledgeBundle,
                 memoryDirectory = if (durable) directory else null,
@@ -1680,36 +1685,47 @@ internal class PermissionActionRecorder {
 
 /**
  * On-device permission truth. P1 (ADR-048) split the two permission questions apart; P7
- * (ADR-052) makes the CAR-CAPABILITY half derive from the PLATFORM instead of assuming:
+ * (ADR-052) makes the CAR-CAPABILITY half derive from the PLATFORM instead of assuming; ADR-095
+ * makes that derivation actually happen:
  *
- *  - a DANGEROUS car permission is granted iff the package actually holds it
- *    (`checkPermission` on the platform — the same derivation shape the RECORD_AUDIO gate
- *    uses, because it is the same kind of fact);
- *  - a NORMAL permission is held by construction (install-time, auto-granted);
- *  - SIGNATURE_PRIVILEGED reports UNKNOWN (null), which the frozen fail-closed rule resolves
- *    to NOT grantable — allowlisting is a provisioning fact no runtime query can answer, and
- *    AaosCarConnection's KDoc records why a stock image answers "no".
+ *  - a capability's grant is the platform's grant of ITS permission (the catalog's
+ *    `readPermission`), via `checkPermission` — for a DANGEROUS permission the runtime grant, for
+ *    a NORMAL one whether the install holds it (held iff the manifest declares it, spec §4 as
+ *    amended by ADR-095);
+ *  - a capability the catalog does not bind has no permission to derive from: UNKNOWN (null);
+ *  - SIGNATURE_PRIVILEGED still reports UNKNOWN (null), which the fail-closed rule resolves to NOT
+ *    grantable — ADR-052 D4's recorded decision (allowlisting is a provisioning fact), unchanged by
+ *    ADR-095.
  *
  * CarService remains the real enforcement point for every property call (defense in depth);
  * what changed is that the chain's OWN gate no longer asserts a grant the package may not
  * hold — a denial now surfaces as policy DENIED with a REASON instead of an access error from
  * CarService the driver cannot distinguish from a broken car.
  */
-private class PlatformShellPermissionState(private val context: android.content.Context) : PermissionState {
-    override fun granted(capabilityId: String): Boolean {
-        val protection = CarPermissionProtection.of(capabilityId) ?: return true
-        return when (protection) {
-            // Install-time: granted by construction on every image this app installs on.
-            CarPermissionProtection.NORMAL -> true
-            // Runtime: derive from the package's actual grant — the honest derivation.
-            CarPermissionProtection.DANGEROUS ->
-                context.checkPermission(capabilityId, android.os.Process.myPid(), android.os.Process.myUid()) ==
-                    android.content.pm.PackageManager.PERMISSION_GRANTED
-            // Not runtime-derivable: fail closed to UNKNOWN and let the chain resolve it.
-            CarPermissionProtection.SIGNATURE_PRIVILEGED -> false
-        }
-    }
+internal class PlatformShellPermissionState(
+    private val holds: (permission: String) -> Boolean,
+    private val permissionOf: (capabilityId: String) -> String? =
+        com.aurocopilot.vehicleintegration.aaos.AaosCapabilityCatalog.DEFAULT::readPermissionOf,
+) : PermissionState {
 
+    constructor(context: android.content.Context) : this(holds = { permission ->
+        context.checkPermission(permission, android.os.Process.myPid(), android.os.Process.myUid()) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    })
+
+    /**
+     * ADR-095: the grant of the PLATFORM permission that governs [capabilityId] (from the catalog's
+     * `readPermission`). Before ADR-095 this was looked up by capability id in a table keyed by
+     * permission strings, never matched, and answered "granted" for every capability. A capability
+     * the catalog does not bind has no permission to derive from: unknown (fail-closed).
+     */
+    private fun holdsFor(capabilityId: String): Boolean? = permissionOf(capabilityId)?.let(holds)
+
+    override fun granted(capabilityId: String): Boolean? = holdsFor(capabilityId)
+
+    // ADR-052 D4 (unchanged): not derived at runtime. A `checkPermission` derivation would be sound
+    // (Android grants a signature|privileged permission only to a signed/allowlisted package) but it
+    // would reverse that recorded decision, which ADR-095's accepted ACR did not cover.
     override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = null
 }
 

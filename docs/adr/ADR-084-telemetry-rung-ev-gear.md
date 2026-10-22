@@ -1,5 +1,7 @@
 # ADR-084: The telemetry rung landed — the EV energy set as context-only bindings, `DrivingContext.gear`'s first real source, the ONE shared bitmask decoder, and named unit conversions (ACR-070 ACR-E executed)
 
+> **Amended by ADR-095 (2026-10-22):** CAR_POWERTRAIN (gear) is a NORMAL permission in AOSP — the gear source is readable by a normal install.
+
 > **Amended by [ADR-094](ADR-094-host-closures-platform-property-ids.md) (2026-10-22):**
 > - Item 5's rule "image-MEASURED constants stay authoritative (ids move between levels)" is
 >   WITHDRAWN: VHAL ids do not move, and the "measured" ids were dumpsys rows matched to wrong names.

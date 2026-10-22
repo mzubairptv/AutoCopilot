@@ -1,5 +1,7 @@
 # ADR-094 — Host closures: the vehicle's property ids corrected against the platform, honest units, Urdu number words, and the recorded items that needed no device
 
+> **Amended by ADR-095 (2026-10-22):** CAR_POWERTRAIN is NORMAL in AOSP's car-service manifest, not signature|privileged — gear and ignition are readable by a normal install. ADR-095 also reverts nothing else here.
+
 **Date:** 2026-10-22
 **Status:** ACCEPTED — implemented, gated, guardian **CLEAR TO PROCEED** (no ACR); guardian findings
 fixed in a separate pass. Device proofs owed to the Firebase batch.

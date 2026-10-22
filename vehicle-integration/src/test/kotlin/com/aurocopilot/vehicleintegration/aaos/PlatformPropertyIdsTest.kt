@@ -59,8 +59,9 @@ class PlatformPropertyIdsTest {
             "ENGINE_RPM" to (CapabilityDataType.FLOAT to ProtectionLevel.SIGNATURE_PRIVILEGED), // CAR_ENGINE_DETAILED
             "FUEL_LEVEL" to (CapabilityDataType.FLOAT to ProtectionLevel.DANGEROUS), // CAR_ENERGY
             "INFO_FUEL_CAPACITY" to (CapabilityDataType.FLOAT to ProtectionLevel.NORMAL), // CAR_INFO
-            "GEAR_SELECTION" to (CapabilityDataType.INT to ProtectionLevel.SIGNATURE_PRIVILEGED), // CAR_POWERTRAIN
-            "IGNITION_STATE" to (CapabilityDataType.INT to ProtectionLevel.SIGNATURE_PRIVILEGED), // CAR_POWERTRAIN
+            // CAR_POWERTRAIN is NORMAL in AOSP's car-service manifest (ADR-095 corrects ADR-094).
+            "GEAR_SELECTION" to (CapabilityDataType.INT to ProtectionLevel.NORMAL),
+            "IGNITION_STATE" to (CapabilityDataType.INT to ProtectionLevel.NORMAL),
             "FUEL_LEVEL_LOW" to (CapabilityDataType.BOOLEAN to ProtectionLevel.DANGEROUS), // CAR_ENERGY
             "RANGE_REMAINING" to (CapabilityDataType.FLOAT to ProtectionLevel.DANGEROUS), // CAR_ENERGY
             "ENGINE_OIL_LEVEL" to (CapabilityDataType.INT to ProtectionLevel.SIGNATURE_PRIVILEGED), // CAR_ENGINE_DETAILED
@@ -75,16 +76,17 @@ class PlatformPropertyIdsTest {
 
     @Test
     fun `on a normal install the signature-tier signals are stated as not grantable, the runtime ones are`() {
-        // ADR-082 DC-6 + ADR-094: a debug-signed app with every runtime permission granted. Oil
-        // level and RPM (CAR_ENGINE_DETAILED) and gear and ignition (CAR_POWERTRAIN) cannot be
-        // held by such an install, so discovery must say so; speed and fuel (dangerous) can.
+        // ADR-082 DC-6 + ADR-094/095: a debug-signed app holding every runtime and install-time
+        // permission. Oil level and RPM (CAR_ENGINE_DETAILED, signature|privileged) cannot be held
+        // by such an install, so discovery must say so; speed and fuel (dangerous) and gear and
+        // ignition (CAR_POWERTRAIN, normal) can.
         val normalInstall = com.aurocopilot.vehicleintegration.MockPermissionState(defaultGranted = true, defaultSystemSigned = false)
         val capabilities = Sprint3VehicleTestEnvironment(permissionState = normalInstall)
             .adapter.getCapabilities().associateBy { it.id }
-        for (id in listOf("ENGINE_OIL_LEVEL", "ENGINE_RPM", "GEAR_SELECTION", "IGNITION_STATE")) {
+        for (id in listOf("ENGINE_OIL_LEVEL", "ENGINE_RPM")) {
             assertEquals(false, capabilities.getValue(id).grantableToThisApp, "$id must not be grantable to a normal install")
         }
-        for (id in listOf("VEHICLE_SPEED", "FUEL_LEVEL", "INFO_FUEL_CAPACITY")) {
+        for (id in listOf("VEHICLE_SPEED", "FUEL_LEVEL", "INFO_FUEL_CAPACITY", "GEAR_SELECTION", "IGNITION_STATE", "ENV_OUTSIDE_TEMPERATURE", "EV_CHARGE_PORT_CONNECTED")) {
             assertEquals(true, capabilities.getValue(id).grantableToThisApp, "$id is a runtime/normal permission")
         }
     }

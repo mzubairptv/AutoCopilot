@@ -70,6 +70,7 @@ This replaces the "Feasibility Snapshot" table from Phase 0 with the actual gran
 | Vehicle info (make/model/basic config) | Yes, `CAR_INFO` | Yes | normal | None | Fake VHAL | Ships as-is |
 | Speed | Yes, `PERMISSION_SPEED` | Yes | dangerous | None | Fake VHAL / emulator sensor panel | Runtime consent prompt, like location |
 | Gear / powertrain state | Yes, `CAR_POWERTRAIN` | Yes | dangerous | None | Fake VHAL | Runtime consent prompt |
+| _Amended 2026-10-22 (ADR-095): AOSP's car-service manifest declares `CAR_POWERTRAIN` **normal** (install-time; no consent prompt) on android13–15 and main._ | | | | | | |
 | Driving state | Yes, `CAR_DRIVING_STATE_3P` | Yes — **only on Android builds with the `vehicle_property_25q2_3p_permissions` feature flag** | dangerous | None on new builds; **unavailable on older AAOS vehicles that predate this flag** | Fake VHAL | Version-gated: probe for support, degrade gracefully on older vehicles |
 | HVAC state (read cabin/target temp) | Yes, `VehiclePropertyIds.HVAC_*` | Property-dependent — some HVAC reads are signature\|privileged, not uniformly dangerous | **mixed — check per-property** | Sometimes | Fake VHAL | Must be probed per-vehicle via `getCarPropertyConfig()`, never assumed |
 | HVAC control (write temp/fan/AC) | Yes, `CONTROL_CAR_CLIMATE` | No | signature\|privileged | **Yes — allowlisting required** | Fake VHAL (simulated write) | OEM allowlist or VIA role (§15 of Phase 0) |

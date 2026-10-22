@@ -224,7 +224,7 @@ class AaosVehicleAdapter(
                 // configured surface and stay false.
                 contextOnly = binding.contextOnly,
             )
-            // spec §4 pure rule: NORMAL -> true; DANGEROUS -> runtime-granted;
+            // spec §4 pure rule (amended by ADR-095): NORMAL -> held; DANGEROUS -> runtime-granted;
             // SIGNATURE_PRIVILEGED -> OEM-allowlisted/system-signed; unknown -> false.
             capability.copy(grantableToThisApp = computeGrantability(capability, permissionState))
         }

@@ -105,10 +105,10 @@ class AaosVehicleAdapterTest {
         for ((id, capability) in capabilities) {
             assertTrue(capability.supported, "$id is exposed by the fake VHAL")
             if (capability.protectionLevel == ProtectionLevel.NORMAL) {
-                // spec §4 rule: NORMAL -> always true — the permission state cannot revoke a
-                // grant-free tier (fail-closed applies to DANGEROUS and SIGNATURE_PRIVILEGED;
-                // an unknown state must never DEFAULT to NOT-grantable for a grant-free tier).
-                assertEquals(true, capability.grantableToThisApp, "$id is NORMAL-tier")
+                // ADR-095 (the user-accepted ACR amending spec §4): NORMAL is held iff the install
+                // declares it, so a denied state fails closed for this tier too. The old rule
+                // ("always true") reported two never-declared permissions as grantable.
+                assertEquals(false, capability.grantableToThisApp, "$id is NORMAL-tier but not held")
             } else {
                 assertEquals(
                     false,
@@ -190,6 +190,7 @@ class AaosVehicleAdapterTest {
             listOf(
                 AaosCapabilityCatalog.Binding(
                     capabilityId = "LIGHTING_COLOR",
+                    readPermission = com.aurocopilot.vehicleintegration.aaos.AaosPermissions.CONTROL_CAR_CLIMATE,
                     category = "LIGHTING",
                     propertyId = 999999,
                     areaId = AaosAreaIds.GLOBAL,

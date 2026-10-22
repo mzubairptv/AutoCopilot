@@ -20,11 +20,11 @@
          permission this install lacks is DISCOVERED AS UNSUPPORTED — which is exactly what
          the first device pass measured (speed only, engine and energy invisible).
 
-         The names are the platform's own, read off the API-35 image
-         (`dumpsys package android`): CAR_SPEED (dangerous, granted), CAR_ENERGY (dangerous,
-         granted on request), CAR_POWERTRAIN and CAR_ENGINE_DETAILED (signature|privileged —
-         a debug-signed install cannot hold them, so odometer/current-gear and engine RPM
-         stay discovered-as-unsupported HERE and light up on an image that grants them).
+         Tiers per AOSP's car-service manifest (android13..15 and main agree; ADR-095 — the
+         2026-10-03 note here had CAR_POWERTRAIN as signature|privileged, which was wrong):
+         CAR_SPEED and CAR_ENERGY dangerous (granted on request), CAR_POWERTRAIN normal (gear,
+         ignition), CAR_ENGINE_DETAILED signature|privileged (RPM, oil level: a debug-signed
+         install cannot hold it, so those stay discovered-as-unsupported here).
          Declaring a permission the install will not hold is not a weakening: the capability
          stays absent rather than being read some other way.
 
@@ -33,6 +33,14 @@
     <uses-permission android:name="android.car.permission.CAR_POWERTRAIN" />
     <uses-permission android:name="android.car.permission.CAR_ENGINE_DETAILED" />
     <uses-permission android:name="android.car.permission.CAR_ENERGY" />
+
+    <!-- ADR-095 (ACR accepted by the user, 2026-10-22): the two NORMAL read permissions the
+         catalog's bindings need and this manifest never declared — outside temperature
+         (CAR_EXTERIOR_ENVIRONMENT) and the EV charge port (CAR_ENERGY_PORTS). Both are
+         install-time grants; neither grants a write. CarPermissionManifestTest pins that every
+         binding's permission is declared. -->
+    <uses-permission android:name="android.car.permission.CAR_EXTERIOR_ENVIRONMENT" />
+    <uses-permission android:name="android.car.permission.CAR_ENERGY_PORTS" />
 
     <!-- Rung 27 (ADR-045 D4 discharge): the mic press drives the rung-25 capture port, whose
          production implementation opens a VOICE_RECOGNITION AudioRecord. Without this the

@@ -197,7 +197,7 @@ class ConfirmationCorrelationTest {
             override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = false
         }
         // Promote HVAC temperature to DANGEROUS so the revoked permission actually bites
-        // (NORMAL protection is always grantable — see computeGrantability, spec §4).
+        // (NORMAL protection is grantable when the install holds it — computeGrantability, spec §4 as amended by ADR-095).
         val dangerousCaps = MockVehicleAdapter.DEFAULT_CAPABILITIES.map { capability ->
             if (capability.id == hvacCapabilityId) capability.copy(protectionLevel = ProtectionLevel.DANGEROUS) else capability
         }

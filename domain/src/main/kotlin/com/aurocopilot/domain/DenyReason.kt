@@ -51,7 +51,9 @@ package com.aurocopilot.domain
  * 2. **Adapter-side reasons** (`PERMISSION_NOT_DECLARED`, `CAPABILITY_ABSENT_ON_IMAGE`,
  *    `VALUE_OUT_OF_RANGE`, R4(b) of `FEATURE_PLAN_2026-10-14`, implemented per **ADR-066 D2**) —
  *    the ones only `:vehicle-integration` can know, produced by classifying the car API's own
- *    exception text at the boundary where that text exists, never by [classifyPermissionDenial].
+ *    exception text at the boundary where that text exists, never by [classifyPermissionDenial] —
+ *    with ONE exception (ADR-095): a NORMAL permission the install does not hold is provably
+ *    undeclared, so the classifier names PERMISSION_NOT_DECLARED for that tier.
  *    They name facts that are NOT permission states (an absent manifest declaration, an image
  *    that exposes no such property, an out-of-range read), so they map onto their honest wire
  *    counterpart (`CAPABILITY_ERROR` / `VALIDATION_ERROR`) instead of borrowing
@@ -147,8 +149,16 @@ fun classifyPermissionDenial(
     permissionState: PermissionState,
 ): DenyReason? = when (capability.protectionLevel) {
     // Granted at install if declared: a failure at this level is a declaration or packaging
-    // problem, never a runtime refusal (Phase 0.5 §4).
-    ProtectionLevel.NORMAL -> null
+    // problem, never a runtime refusal (Phase 0.5 §4). ADR-095: before, NORMAL was never denied, so
+    // an undeclared permission read as allowed. An install-time permission is held iff it is
+    // declared, so "not held" IS "not declared" — the one adapter-side fact this classifier can
+    // know (ADR-066 D2 amended narrowly by ADR-095). PERMISSION_NOT_GRANTED would tell the driver to
+    // grant it in Settings, which is impossible for a NORMAL permission.
+    ProtectionLevel.NORMAL -> when (permissionState.granted(capability.id)) {
+        true -> null
+        false -> DenyReason.PERMISSION_NOT_DECLARED
+        null -> DenyReason.PERMISSION_STATE_UNKNOWN
+    }
 
     ProtectionLevel.DANGEROUS -> when (permissionState.granted(capability.id)) {
         true -> null

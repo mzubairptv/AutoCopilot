@@ -270,7 +270,7 @@ class VoiceTurnProcessorDelegationTest {
 
     @Test
     fun `voice permission denial maps to the denial family and audits the event`() {
-        // NORMAL-protected capabilities are always grantable (Phase 0.5 §4) — the gate only
+        // The mock's NORMAL capabilities are held here (spec §4 as amended by ADR-095) — the gate only
         // bites a DANGEROUS capability, so promote it exactly like the demo's scenario 8.
         val h = harness(script, permissions = denyAll, dangerousTemperature = true)
         val session = h.voice.newSession()

@@ -39,7 +39,7 @@ class VendorContextDiscoveryTest {
         assertEquals(SafetyLevel.NON_CRITICAL, ambient.safetyLevel)
         assertEquals(CapabilityDataType.FLOAT, ambient.dataType)
         assertEquals(CapabilitySource.SYSTEM, ambient.source)
-        assertTrue(ambient.grantableToThisApp, "NORMAL tier is grant-free (spec §4 rule)")
+        assertTrue(ambient.grantableToThisApp, "NORMAL tier, and the install holds it (spec §4 as amended by ADR-095)")
 
         val hvacCurrent = byId.getValue("HVAC_TEMPERATURE_CURRENT")
         assertTrue(hvacCurrent.contextOnly, "vendor entry must be contextOnly = true (ACR-A posture)")
@@ -111,6 +111,7 @@ class VendorContextDiscoveryTest {
                     vendorContextBindings = listOf(
                         AaosCapabilityCatalog.Binding(
                             capabilityId = "NOT_REALLY_CONTEXT",
+                            readPermission = com.aurocopilot.vehicleintegration.aaos.AaosPermissions.CAR_INFO,
                             category = "HVAC",
                             propertyId = VehiclePropertyIds.HVAC_FAN_SPEED + 1,
                             areaId = AaosAreaIds.GLOBAL,
@@ -144,6 +145,7 @@ class VendorContextDiscoveryTest {
                         AaosCapabilityCatalog.Binding(
                             // Same id as the first catalog binding: two truths for one id.
                             capabilityId = AaosCapabilityCatalog.DEFAULT.bindings.first().capabilityId,
+                            readPermission = AaosPermissions.CAR_INFO,
                             category = "HVAC",
                             propertyId = VehiclePropertyIds.HVAC_FAN_SPEED + 2,
                             areaId = AaosAreaIds.GLOBAL,
@@ -178,9 +180,9 @@ class VendorContextDiscoveryTest {
             "SIGNATURE_PRIVILEGED with unknown/denied state fails closed (spec §4)",
         )
         assertEquals(
-            true,
+            false,
             byId.getValue("ENV_OUTSIDE_TEMPERATURE").grantableToThisApp,
-            "NORMAL tier is grant-free even under a denied permission state (spec §4 rule)",
+            "ADR-095: a NORMAL permission the install does not hold is not grantable (spec §4 as amended)",
         )
     }
 }

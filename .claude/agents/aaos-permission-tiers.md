@@ -20,8 +20,7 @@ Two repo facts bound what is actually missing — verify them in the tree before
 the adapter already maps the AOSP `PropertyAccessDeniedSecurityException` to `PERMISSION_ERROR`
 while a bare `SecurityException` stays an unexpected `VEHICLE_ERROR` (see `:vehicle-integration`'s
 exception mapping and its tests). Second, P7 (ADR-052 D4) landed the shell's own derivation —
-`PlatformShellPermissionState` over the closed `CarPermissionProtection` table (CAR_INFO normal,
-CAR_SPEED dangerous, CONTROL_CAR_CLIMATE signature|privileged). What is still missing is the
+`PlatformShellPermissionState` — since ADR-095 it derives each capability's grant from the catalog's `readPermission` via `checkPermission` (tiers in `:vehicle-integration`'s `AaosPermissions`, from AOSP's car-service manifest; CarPermissionManifestTest pins the manifest against the catalog). What is still missing is the
 *reason* vocabulary at the CarService boundary: nothing distinguishes "never declared in the
 manifest" from "declared but not granted" on a consumed DENIED, and the only runtime request path
 that exists is the microphone's (P1/ADR-048) — car capabilities have none.

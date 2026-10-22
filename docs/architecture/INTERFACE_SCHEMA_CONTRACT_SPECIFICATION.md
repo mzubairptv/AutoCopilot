@@ -250,7 +250,10 @@ implementer knows exactly what to build):
 computeGrantability(capability: VehicleCapability, runtimePermissionState: PermissionState) : Boolean
 
 Rule (fail-closed, Phase 0.5 §4):
-  NORMAL              → always true
+  NORMAL              → true iff runtimePermissionState.granted(capability.id) == true; unknown → false
+                        (amended 2026-10-22 by an ACR the user accepted, recorded in ADR-095: an
+                        install-time permission is held iff the manifest declares it — "always true"
+                        reported two never-declared permissions as grantable)
   DANGEROUS           → true iff runtimePermissionState.granted(capability.id) == true; unknown → false
   SIGNATURE_PRIVILEGED → true iff build is OEM-allowlisted/system-signed for capability.id; unknown → false
 ```

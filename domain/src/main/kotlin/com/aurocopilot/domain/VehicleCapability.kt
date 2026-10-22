@@ -116,7 +116,11 @@ object SafetyLevel {
  * "not grantable" downstream — never to a default grant (Phase 0.5 §4).
  */
 interface PermissionState {
-    /** Runtime (DANGEROUS) permission for [capabilityId]; `null` = unknown. */
+    /**
+     * Whether the install holds the permission governing [capabilityId] — a DANGEROUS runtime grant
+     * or (ADR-095) a NORMAL install-time one, which is held iff the manifest declares it.
+     * `null` = unknown.
+     */
     fun granted(capabilityId: String): Boolean?
 
     /**
@@ -130,14 +134,16 @@ interface PermissionState {
  * Pure `grantableToThisApp` computation, contract spec §4 (Part 5, fail-closed, Phase 0.5 §4).
  *
  * ```
- * NORMAL               -> always true
+ * NORMAL               -> true iff granted(capability.id) == true; unknown -> false
+ *                         (ADR-095 ACR: an install-time permission is held iff the install
+ *                          declares it — "always true" reported undeclared ones as grantable)
  * DANGEROUS            -> true iff granted(capability.id) == true; unknown -> false
  * SIGNATURE_PRIVILEGED -> true iff system-signed / OEM-allowlisted for capability.id; unknown -> false
  * ```
  */
 fun computeGrantability(capability: VehicleCapability, runtimePermissionState: PermissionState): Boolean =
     when (capability.protectionLevel) {
-        ProtectionLevel.NORMAL -> true
+        ProtectionLevel.NORMAL -> runtimePermissionState.granted(capability.id) == true
         ProtectionLevel.DANGEROUS -> runtimePermissionState.granted(capability.id) == true
         ProtectionLevel.SIGNATURE_PRIVILEGED ->
             runtimePermissionState.systemSignedOrOemAllowlisted(capability.id) == true

@@ -48,6 +48,7 @@ Not through normal Play Store distribution. `CONTROL_CAR_CLIMATE` is a `signatur
 
 **Q2 — Which vehicle properties are accessible through public APIs?**
 Properties under protection level `normal` (e.g. static `CAR_INFO`) are auto-granted. Properties under `dangerous` (e.g. `PERMISSION_SPEED`, `CAR_POWERTRAIN` for gear, driving state, pedal position) can be requested at runtime the same way apps request camera or location — no OEM allowlisting needed, just a user consent dialog. AOSP has recently been adding more of these "3P" (third-party) read permissions, so this surface is *growing*, not fixed.
+> Amended 2026-10-22 (ADR-095): `CAR_POWERTRAIN` is **normal**, not dangerous, in AOSP's car-service manifest (android13–15, main).
 
 **Q3 — Which require privileged/system permissions?**
 Essentially all **write/control** operations on comfort and body systems (HVAC, doors, windows, seat position, airbags), plus reading of some higher-sensitivity data (e.g. detailed engine diagnostics), sit behind `signature|privileged`. These require OEM sign-off — there is no application-side workaround.
@@ -139,6 +140,7 @@ Your original capability schema and adapter interface are sound; here they are t
 The added fields are not cosmetic:
 - `protectionLevel` — what Android says this property requires (`normal` / `dangerous` / `signature|privileged`).
 - `grantableToThisApp` — computed at runtime: normal → always true; dangerous → true if the user has granted it; signature|privileged → true only if this build is OEM-allowlisted/system-signed. This is the field your AI's "capability checker" actually gates on.
+  > Amended 2026-10-22 (ADR-095): normal → true iff the install declares/holds the permission (contract spec §4).
 - `source` — `system` (standardized `VehiclePropertyIds`) vs `vendor` (OEM-specific, opaque).
 
 ```text

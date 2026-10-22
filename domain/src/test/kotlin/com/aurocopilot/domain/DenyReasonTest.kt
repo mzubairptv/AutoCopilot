@@ -127,8 +127,10 @@ class DenyReasonTest {
         ProtectionLevel.entries.forEach { level ->
             states.forEach { state ->
                 val answer = classifyPermissionDenial(capability(protectionLevel = level), state)
+                // ADR-095's one exception: at NORMAL, "not held" is provably "not declared".
+                val allowed = if (level == ProtectionLevel.NORMAL) adapterSide - DenyReason.PERMISSION_NOT_DECLARED else adapterSide
                 assertTrue(
-                    answer == null || answer !in adapterSide,
+                    answer == null || answer !in allowed,
                     "at $level the permission classifier must never name an adapter-side fact " +
                         "— it produced $answer",
                 )
@@ -184,8 +186,12 @@ class DenyReasonTest {
     // ---------------------------------------------------------- the reasons
 
     @Test
-    fun `a normal capability is never denied for permission reasons`() {
-        assertEquals(null, classifyPermissionDenial(capability(protectionLevel = ProtectionLevel.NORMAL), permissionState(granted = false, privileged = false)))
+    fun `a normal capability is denied only when the install does not hold it (ADR-095)`() {
+        val normal = capability(protectionLevel = ProtectionLevel.NORMAL)
+        assertEquals(null, classifyPermissionDenial(normal, permissionState(granted = true, privileged = false)))
+        // Not "grant it in Settings": an install-time permission cannot be granted there.
+        assertEquals(DenyReason.PERMISSION_NOT_DECLARED, classifyPermissionDenial(normal, permissionState(granted = false, privileged = false)))
+        assertEquals(DenyReason.PERMISSION_STATE_UNKNOWN, classifyPermissionDenial(normal, permissionState(granted = null, privileged = false)))
     }
 
     @Test

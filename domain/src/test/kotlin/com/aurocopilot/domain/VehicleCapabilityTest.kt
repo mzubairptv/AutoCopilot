@@ -3,6 +3,7 @@ package com.aurocopilot.domain
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -91,13 +92,16 @@ class VehicleCapabilityTest {
     // ---- computeGrantability: fail-closed rule per spec §4 / Phase 0.5 §4 ----
 
     @Test
-    fun normalProtectionIsAlwaysGrantable() {
-        // NORMAL is grantable regardless of the runtime permission answer, even an explicit denial.
-        val denyingState = object : PermissionState {
-            override fun granted(capabilityId: String): Boolean? = false
+    fun normalProtectionIsGrantableOnlyWhenHeld() {
+        // ADR-095 (the user-accepted ACR amending spec §4): NORMAL used to be "always true", so a
+        // permission the manifest never declared still read as grantable. It is held iff declared.
+        fun state(held: Boolean?) = object : PermissionState {
+            override fun granted(capabilityId: String): Boolean? = held
             override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = false
         }
-        assertTrue(computeGrantability(capability(), denyingState))
+        assertTrue(computeGrantability(capability(), state(true)))
+        assertFalse(computeGrantability(capability(), state(false)))
+        assertFalse(computeGrantability(capability(), state(null)), "unknown fails closed")
     }
 
     @Test

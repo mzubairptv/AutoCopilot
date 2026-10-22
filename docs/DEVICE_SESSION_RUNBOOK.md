@@ -88,8 +88,12 @@ binds CarService. A phone image will install but every vehicle surface states "n
   match by the PLATFORM ids now in `VehiclePropertyIds` (RPM 0x11600305, fuel 0x11600307, capacity
   0x11600104, gear 0x11400400, ignition 0x11400409, low fuel 0x11200405) — by number, never by the
   row's neighbour. Record which are published.
-- On a debug-signed install: RPM, gear, ignition and oil level must read "not available to this app";
-  speed and fuel must read. Fuel must show as a percentage of the image's own capacity (or be absent
+- On a debug-signed install: RPM and oil level must read "not available to this app"; speed and
+  fuel must read; gear and ignition must READ (CAR_POWERTRAIN is normal — ADR-095 corrects ADR-094);
+  outside temperature and the EV charge port must read where the image publishes them (ADR-095
+  declared CAR_EXTERIOR_ENVIRONMENT and CAR_ENERGY_PORTS).
+- Known gap (not a regression): the shell has no runtime request path for CAR_SPEED / CAR_ENERGY;
+  those grants come from the image or `adb shell pm grant`. Fuel must show as a percentage of the image's own capacity (or be absent
   when the image has no capacity), never millilitres under "%".
 - Activity-write latency on the SoC (host: 8 ms p50 for a full sealed log).
 - Re-run the set-5 eval under normalizer v2 (`اے سی بائیس پر کر دو` and friends).
