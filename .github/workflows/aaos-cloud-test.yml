@@ -1,15 +1,31 @@
 name: AAOS cloud instrumentation test
 
 # Manual only: every run spends GitHub Actions minutes from the free allowance.
+#
+#  suite=smoke  one emulator job (1024x768 Automotive profile) running `test_classes`.
+#  suite=full   the whole test plan (docs/qa/TEST_PLAN.md):
+#               - jvm:                    every module's JVM tests, lint, the deterministic §28
+#                                         demo (16/16), agent-setup parity, MCP smoke;
+#               - device (4 entries):     the full device suite at 1408x792 (the layout floors'
+#                                         configuration), the responsive check at 1024x768, the
+#                                         real model reached FROM the emulator, and the Android
+#                                         head-unit build on a plain Android 13 1024x600 emulator;
+#               - ai-eval:                the scored SLM eval + the §28 demo on the real model,
+#                                         gated against the committed baseline (ai_gate.py).
 on:
   workflow_dispatch:
     inputs:
+      suite:
+        description: 'smoke = one emulator job running test_classes; full = the whole test plan'
+        type: choice
+        options: [smoke, full]
+        default: smoke
       test_classes:
-        description: 'Space-separated androidTest classes in com.aurocopilot.aaos, each run in its own connected task'
+        description: 'smoke only: space-separated androidTest classes in com.aurocopilot.aaos'
         type: string
         default: 'MockRungDeviceTest InputRowLayoutDeviceTest'
       emulator_audio:
-        description: 'Give the emulator an audio device (needed by PushToTalkDeviceTest / PlatformAudioDeviceTest)'
+        description: 'smoke only: give the emulator an audio device'
         type: boolean
         default: false
 
@@ -20,19 +36,94 @@ concurrency:
   group: aaos-cloud-test-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Verified against Google's sys-img/android-automotive repository index: API 35 AAOS ships
+  # only as the extension-15 image, system-images;android-35-ext15;android-automotive;x86_64.
+  AAOS_API_LEVEL: 35
+  AAOS_SYSTEM_IMAGE_API_LEVEL: 35-ext15
+  AAOS_TARGET: android-automotive
+  # Verified with `avdmanager list device -c`: a built-in Automotive landscape profile.
+  AAOS_PROFILE: automotive_1024p_landscape
+  SLM_BASELINE: docs/evaluation/slm_eval_gemma-2-2b-it_2026-10-18_iter2_grammar4_set5.json
+
 jobs:
-  mock-rung-on-aaos:
-    name: Instrumented tests on Android Automotive API 35 (x86_64)
+  jvm:
+    name: JVM tests, lint, deterministic demo
+    if: inputs.suite == 'full'
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: JVM unit tests (every module)
+        run: |
+          mkdir -p ci-artifacts
+          ./gradlew test --continue --stacktrace
+      - name: Lint (Android modules)
+        if: success() || failure()
+        run: ./gradlew :ui-analytics:lintDebug :aaos-shell:lintDebug --continue
+      - name: §28 demo on the deterministic rung (gate 16/16)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          ./gradlew :app:run -Daaos.demo.transcript="$GITHUB_WORKSPACE/ci-artifacts/demo-deterministic-transcript.json" \
+            2>&1 | tee ci-artifacts/demo-deterministic.log
+      - name: Build every app variant (release with R8, SIMULATED, OBD head unit)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          { ./gradlew :aaos-shell:assembleRelease --stacktrace \
+            && ./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=SIMULATED --stacktrace \
+            && ./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER --stacktrace; } \
+            2>&1 | tee ci-artifacts/build-variants.log
+      - name: Agent-setup parity (four hosts)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          sh tools/verify-setup.sh 2>&1 | tee ci-artifacts/verify-setup.log
+      - name: Summarise
+        if: always()
+        run: |
+          for d in */build/test-results; do
+            m="${d%%/*}"; mkdir -p "ci-artifacts/jvm-results/$m"; cp -r "$d/." "ci-artifacts/jvm-results/$m/"
+          done
+          python3 .github/scripts/junit_summary.py --title "JVM tests (every module)" \
+            --json ci-artifacts/jvm-summary.json --md ci-artifacts/jvm-summary.md ci-artifacts/jvm-results
+          cat ci-artifacts/jvm-summary.md >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p ci-artifacts/lint ci-artifacts/host-renders
+          cp aaos-shell/build/reports/lint-results-debug.* ui-analytics/build/reports/lint-results-debug.* ci-artifacts/lint/ 2>/dev/null || true
+          cp -r ui-analytics/build/outputs/roborazzi/. ci-artifacts/host-renders/ 2>/dev/null || true
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: jvm-results
+          path: ci-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+  device:
+    name: Emulator (${{ matrix.id }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 140
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.suite == 'full' && '[{"id":"full-1408x792","display":"1408x792","audio":"true","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest InputRowLayoutDeviceTest FakeVhalDeviceTest KeystoreCustodyDeviceTest ShellOnDeviceProofTest CockpitDeviceTest AccessibilityDeviceTest ChromeLanguageDeviceTest ConfirmationPressDeviceTest AnalyticsDashboardDeviceTest DrivingModeSurfaceDeviceTest BluetoothPermissionDeviceTest LayoutRegressionDeviceTest PushToTalkDeviceTest PlatformAudioDeviceTest DemoTranscriptDeviceTest ScreenTourDeviceTest DrivingStateDeviceTest"},{"id":"responsive-1024x768","display":"1024x768","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest InputRowLayoutDeviceTest ScreenTourDeviceTest"},{"id":"real-slm-on-emulator","display":"1408x792","audio":"false","real_slm":"1","ram":"2560M","classes":"RealSlmAttemptDeviceTest"},{"id":"headunit-obd-android13-1024x600","display":"default","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest BluetoothPermissionDeviceTest ScreenTourDeviceTest","api":"33","image_api":"33","target":"google_apis","profile":"7in WSVGA (Tablet)","props":"-Paaos.vehicleSource=OBD_ADAPTER","automotive":"false"}]' || '[{"id":"smoke","display":"1024x768","audio":"input","real_slm":"0","ram":"3072M","classes":"input"}]') }}
     env:
-      # Verified against Google's sys-img/android-automotive repository index: API 35 AAOS ships
-      # only as the extension-15 image, system-images;android-35-ext15;android-automotive;x86_64.
-      AAOS_API_LEVEL: 35
-      AAOS_SYSTEM_IMAGE_API_LEVEL: 35-ext15
-      AAOS_TARGET: android-automotive
-      # Verified with `avdmanager list device -c`: a built-in Automotive landscape profile.
-      AAOS_PROFILE: automotive_1024p_landscape
+      DISPLAY_PRESET: ${{ matrix.display }}
+      REAL_SLM: ${{ matrix.real_slm }}
+      # Passed as data through the environment, never interpolated into a shell command.
+      TEST_CLASSES: ${{ matrix.classes == 'input' && inputs.test_classes || matrix.classes }}
+      EMULATOR_AUDIO: ${{ (matrix.audio == 'true' || (matrix.audio == 'input' && inputs.emulator_audio)) && 'true' || 'false' }}
+      # The head-unit entry builds -Paaos.vehicleSource=OBD_ADAPTER (Android 12+, no android.car) and
+      # runs it on a plain Android 13 emulator; it is labelled as such and never counted as AAOS.
+      GRADLE_PROPS: ${{ matrix.props || '' }}
+      EXPECT_AUTOMOTIVE: ${{ matrix.automotive || 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -43,22 +134,30 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL
           df -h /
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
-
-      - name: Set up Gradle (with caching)
-        uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Build app and instrumentation APKs
         run: |
-          chmod +x gradlew .github/scripts/aaos-instrument.sh
-          ./gradlew :aaos-shell:assembleDebug :aaos-shell:assembleDebugAndroidTest --stacktrace
+          chmod +x gradlew .github/scripts/*.sh
+          ./gradlew :aaos-shell:assembleDebug :aaos-shell:assembleDebugAndroidTest $GRADLE_PROPS --stacktrace
           ls -la aaos-shell/build/outputs/apk/debug aaos-shell/build/outputs/apk/androidTest/debug
           # Free memory for the emulator; the connected task starts a fresh daemon.
           ./gradlew --stop
+
+      - name: Cache the reference model
+        if: matrix.real_slm == '1'
+        uses: actions/cache@v4
+        with:
+          path: ~/aaos-eval
+          key: gguf-gemma-2-2b-it-Q4_K_M-e0aee850
+
+      - name: Start llama-server for the emulator (10.0.2.2:8083)
+        if: matrix.real_slm == '1'
+        run: .github/scripts/llama-server.sh 8083
 
       - name: Enable KVM
         run: |
@@ -74,42 +173,104 @@ jobs:
 
       - name: Run the selected test classes on the AAOS emulator
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          # Passed as data through the environment, never interpolated into a shell command.
-          TEST_CLASSES: ${{ inputs.test_classes }}
         with:
-          api-level: ${{ env.AAOS_API_LEVEL }}
-          system-image-api-level: ${{ env.AAOS_SYSTEM_IMAGE_API_LEVEL }}
-          target: ${{ env.AAOS_TARGET }}
+          api-level: ${{ matrix.api || env.AAOS_API_LEVEL }}
+          system-image-api-level: ${{ matrix.image_api || env.AAOS_SYSTEM_IMAGE_API_LEVEL }}
+          target: ${{ matrix.target || env.AAOS_TARGET }}
           arch: x86_64
-          profile: ${{ env.AAOS_PROFILE }}
+          profile: ${{ matrix.profile || env.AAOS_PROFILE }}
           cores: 2
-          ram-size: 3072M
+          ram-size: ${{ matrix.ram }}
           disk-size: 6G
           emulator-boot-timeout: 900
-          emulator-options: ${{ inputs.emulator_audio && '-no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim' || '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim' }}
+          emulator-options: ${{ env.EMULATOR_AUDIO == 'true' && '-no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim' || '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim' }}
           disable-animations: true
+          pre-emulator-launch-script: ./.github/scripts/avd-display.sh
           script: ./.github/scripts/aaos-instrument.sh
 
       - name: Summarise results
         if: always()
         run: |
+          mkdir -p ci-artifacts
+          python3 .github/scripts/junit_summary.py --title "Emulator: ${{ matrix.id }}" \
+            --json ci-artifacts/device-summary.json --md ci-artifacts/device-summary.md ci-artifacts/test-results
           {
-            echo "## AAOS cloud instrumentation test"
-            echo "Image: system-images;android-${AAOS_SYSTEM_IMAGE_API_LEVEL};${AAOS_TARGET};x86_64 - profile ${AAOS_PROFILE}"
+            echo "Image: system-images;android-${{ matrix.image_api || env.AAOS_SYSTEM_IMAGE_API_LEVEL }};${{ matrix.target || env.AAOS_TARGET }};x86_64 - profile ${{ matrix.profile || env.AAOS_PROFILE }}"
             echo
             if [ -f ci-artifacts/device-summary.txt ]; then echo '```'; cat ci-artifacts/device-summary.txt; echo '```'; fi
-            for f in $(find ci-artifacts/test-results -name 'TEST-*.xml' 2>/dev/null); do
-              echo "- \`$(echo "$f" | cut -d/ -f3)\`:$(grep -o '<testsuite [^>]*>' "$f" | grep -oE '(tests|failures|errors|skipped)="[0-9]+"' | tr '\n' ' ')"
-            done
+            cat ci-artifacts/device-summary.md
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test results, screenshots and logcat
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: aaos-mock-rung-results
-          path: |
-            ci-artifacts/
+          name: device-${{ matrix.id }}
+          path: ci-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+  ai-eval:
+    name: AI eval on the real model (llama.cpp)
+    if: inputs.suite == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Cache the reference model
+        uses: actions/cache@v4
+        with:
+          path: ~/aaos-eval
+          key: gguf-gemma-2-2b-it-Q4_K_M-e0aee850
+      - name: Start llama-server (127.0.0.1:8082)
+        run: |
+          mkdir -p ci-artifacts
+          chmod +x .github/scripts/*.sh
+          .github/scripts/llama-server.sh 8082
+      - name: Build the eval harness
+        run: ./gradlew :app:installDist --stacktrace
+      - name: Scored SLM eval (RealSlmEvalMain)
+        run: |
+          set -o pipefail
+          java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.RealSlmEvalMainKt \
+            --base-url=http://127.0.0.1:8082 --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/slm-eval.log
+      - name: §28 demo on the real model
+        if: success() || failure()
+        run: |
+          ./gradlew :app:run -Daaos.demo.slm=llama-server -Daaos.demo.slm.baseUrl=http://127.0.0.1:8082 \
+            -Daaos.demo.transcript="$GITHUB_WORKSPACE/ci-artifacts/demo-real-slm-transcript.json" \
+            > ci-artifacts/demo-real-slm.log 2>&1 || true
+          tail -40 ci-artifacts/demo-real-slm.log
+      - name: Model-experiment MCP server smoke (dev tooling)
+        if: success() || failure()
+        env:
+          AAOS_EVAL_DIR: ${{ github.workspace }}/../aaos-eval-mcp
+        run: |
+          set -o pipefail
+          # The MCP server looks for the GGUF and llama-server in one eval dir; link both there.
+          mkdir -p "$AAOS_EVAL_DIR"
+          ln -sf "$HOME/aaos-eval/gemma-2-2b-it-Q4_K_M.gguf" "$AAOS_EVAL_DIR/"
+          ln -sf "$(readlink -f "$HOME/llama/llama-server")" "$AAOS_EVAL_DIR/llama-server"
+          LD_LIBRARY_PATH="$(dirname "$(readlink -f "$HOME/llama/llama-server")")"             python3 tools/mcp/smoke_test.py 2>&1 | tee ci-artifacts/mcp-smoke.log
+      - name: AI quality gate (thresholds frozen in docs/qa/TEST_PLAN.md)
+        if: success() || failure()
+        run: |
+          REPORT=$(ls ci-artifacts/eval/slm_eval_*.json | head -1)
+          python3 .github/scripts/ai_gate.py --report "$REPORT" --baseline "$SLM_BASELINE" \
+            --demo-log ci-artifacts/demo-real-slm.log --out ci-artifacts/ai-gate.md
+      - name: Summarise
+        if: always()
+        run: cat ci-artifacts/ai-gate.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no AI gate report" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: ai-eval
+          path: ci-artifacts/
           if-no-files-found: warn
           retention-days: 14
