@@ -204,7 +204,7 @@ def main():
     lint_warnings = sum(open(f, encoding="utf-8").read().count('severity="Warning"') for f in lint_files)
     lint_ok = len(lint_files) == 2 and lint_errors == 0
     api_log = open(os.path.join(art, "jvm-results", "api-level-check.log"), encoding="utf-8", errors="replace").read()
-    api_ok = "OK: no platform API above the minimum SDK" in api_log
+    api_ok = api_log.count("OK: no platform API above the minimum SDK") == 2 and "FAIL" not in api_log
     offline_log = open(os.path.join(art, "jvm-results", "offline-guarantee.log"), encoding="utf-8", errors="replace").read()
     offline_ok = offline_log.count("no INTERNET") == 3 and "requests INTERNET" not in offline_log
 

@@ -82,7 +82,10 @@ jobs:
             && ./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=SIMULATED --stacktrace \
             && cp aaos-shell/build/outputs/apk/debug/aaos-shell-debug.apk build-variants/simulated-debug.apk \
             && ./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER --stacktrace \
-            && cp aaos-shell/build/outputs/apk/debug/aaos-shell-debug.apk build-variants/headunit-debug.apk; } \
+            && cp aaos-shell/build/outputs/apk/debug/aaos-shell-debug.apk build-variants/headunit-debug.apk \
+            && ./gradlew :aaos-shell:assembleDebugAndroidTest -Paaos.vehicleSource=OBD_ADAPTER --stacktrace \
+            && mkdir -p test-apks \
+            && cp aaos-shell/build/outputs/apk/androidTest/debug/aaos-shell-debug-androidTest.apk test-apks/headunit-androidTest.apk; } \
             2>&1 | tee ci-artifacts/build-variants.log
       - name: Platform-API level check (our code vs minSdk 31, the head-unit floor)
         if: success() || failure()
@@ -98,6 +101,12 @@ jobs:
           python3 tools/qa/api_level_check.py --apk build-variants/headunit-debug.apk \
             --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 31 \
             --allow android/car/ --allow java/net/http/ 2>&1 | tee ci-artifacts/api-level-check.log
+          # The instrumentation APK too: the device suite runs on the Android 13 head unit. The one
+          # allowed newer call is SDK_INT-guarded (DrivingStateDeviceTest, AAOS-only).
+          python3 tools/qa/api_level_check.py --apk test-apks/headunit-androidTest.apk \
+            --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 31 \
+            --allow android/car/ --allow java/net/http/ \
+            --allow 'android/app/UiAutomation#executeShellCommandRwe' 2>&1 | tee -a ci-artifacts/api-level-check.log
       - name: Offline guarantee on the built APKs (no INTERNET in any shipped variant)
         if: success() || failure()
         run: |

@@ -28,7 +28,10 @@ import com.aurocopilot.voice.InteractionTrigger
 import com.aurocopilot.voice.Speaker
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Roadmap §28 Final Demo Scenario Set, driven through the COMPOSED graph (ADR-025 D3):
@@ -262,6 +265,10 @@ class DemoRunner(
         if (speaking.turnId == null) {
             return "FAIL: the delegated voice turn opened no conversation turn"
         }
+        // The first reply must really be playing (parked at the gate) before the barge-in; see
+        // GatedSpeaker.holding for the race this closes.
+        withTimeoutOrNull(GATE_ENGAGE_TIMEOUT_MS) { gate.holding.await() }
+            ?: return "FAIL: the first reply never started playing"
         // Turn 2: VAD-confirmed speech while SPEAKING -> barge-in (§22).
         val barge = graph.voiceSession.interaction(listOf(textAudio(DemoUtterances.RU_SET_TEMP_22)))
         val bargeIn = barge as? InteractionResult.BargeIn
@@ -401,18 +408,28 @@ class DemoRunner(
     }
 }
 
+/** How long scenario 10 waits for its first reply to start playing (the playback is local). */
+private const val GATE_ENGAGE_TIMEOUT_MS = 10_000L
+
 /**
  * Speaker that suspends after the FIRST chunk until released or cancelled — lets the demo
  * hold the voice session in SPEAKING deterministically (same gate the voice suite uses).
+ *
+ * [holding] completes once that first playback is actually parked at the gate. A caller that
+ * barges in must await it first: a voice turn returns `Speaking` when its playback is LAUNCHED,
+ * not when it RUNS, and a barge-in that cancelled the playback before it ran left the gate
+ * unengaged — so the INTERRUPTING speech became the "first" chunk, parked here with nobody to
+ * release it, and `awaitSpeechEnd()` waited forever (the intermittent §28 device stall, ADR-101).
  */
 class GatedSpeaker : RecordingSpeaker() {
     private val gate = Channel<Unit>(capacity = 1)
-    private var gated = false
+    private val gated = AtomicBoolean(false)
+    val holding = CompletableDeferred<Unit>()
 
     override suspend fun play(chunk: AudioChunk) {
         super.play(chunk)
-        if (!gated) {
-            gated = true
+        if (gated.compareAndSet(false, true)) {
+            holding.complete(Unit)
             gate.receive()
         }
     }

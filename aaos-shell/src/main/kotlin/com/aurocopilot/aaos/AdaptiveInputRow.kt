@@ -157,8 +157,14 @@ internal fun planInputRow(
 
 /**
  * The narrowest the text field may be before the toggles wrap: room for the "Ask the car…" hint
- * and a few typed words. Below Material's 280dp default minimum, so a display has to be genuinely
- * narrow before the row costs a second line. With the measured ~623dp of buttons and gaps, the
- * single line holds from ~823dp of row upward.
+ * and a few typed words.
+ *
+ * 160dp, not the 200dp this rung first used, and the number is device-measured rather than
+ * chosen: on the 1408x792 Automotive panel (density ~1.43, a ~796dp row) the buttons and gaps
+ * measure ~622dp, which leaves the field ~174dp. That single-line layout is the one
+ * `LayoutRegressionDeviceTest`'s floors were measured on (launch 235.46dp = today's 147.4dp + the
+ * 88dp second line). At 200dp the row wrapped there and took the conversation list under every
+ * floor (cloud run 39954702502). 160dp keeps that layout and still wraps any row too narrow for
+ * the buttons themselves (the 1024x768 panel's ~528dp).
  */
-internal val INPUT_FIELD_MIN_WIDTH = 200.dp
+internal val INPUT_FIELD_MIN_WIDTH = 160.dp

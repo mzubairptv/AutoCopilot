@@ -133,7 +133,9 @@ class MockRungDeviceTest {
     /** The durable directory's file set, sorted — the before/after unit of the revoked test. */
     private fun directoryFileNames(directory: Path): List<String> =
         Files.list(directory).use { stream ->
-            stream.map { it.fileName.toString() }.sorted().toList()
+            // Collectors, not Stream.toList(): that is API 34+, and this suite also runs on the
+            // Android 12+ head-unit build (ADR-101).
+            stream.map { it.fileName.toString() }.sorted().collect(java.util.stream.Collectors.toList())
         }
 
     /**

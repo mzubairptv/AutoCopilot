@@ -67,11 +67,30 @@ emulator and on a `userdebug` AAOS image.
     is still UNKNOWN, ADR-064); it now waits for the bind and the field.
   - `TelemetryCollectorTest` waited for "no current trip", which is also true before the first sample
     arrives; it now waits for the ended trip itself.
-- **D4 — The layout floors' reference configuration.** `LayoutRegressionDeviceTest` states its
-  floors for 1408x792 at mdpi, measured on the developer AVD (`android-automotive-playstore` image).
-  The plain `android-automotive` image renders the same 1408x792 panel at density ~1.43 (Compose
-  window 983.8 dp), so the full suite now runs on the playstore image — the reference — and the
-  1.43-density images are covered by the responsive job and recorded as a known limitation.
+  - **The intermittent §28 device stall** (15 min with nothing logged, in both audio-on and audio-off
+    runs; very likely rung 27's "~16 minute" stall as well). A watchdog thread dump put it in
+    scenario 10 with every thread idle. Cause: the demo's `GatedSpeaker` parks the FIRST chunk it
+    sees, and a voice turn returns `Speaking` when its playback is launched, not when it runs — so a
+    barge-in that cancelled speech 1 before it played left the gate unengaged, the interrupting
+    speech was parked instead, and `awaitSpeechEnd()` waited forever. Fix: the gate flag is atomic
+    and exposes `holding`; scenario 10 awaits it (bounded) before barging in.
+  - Test code on the Android 12+ head unit: `Stream.toList()` (`MockRungDeviceTest`) replaced; the
+    API-34 `executeShellCommandRwe` is `SDK_INT`-guarded. The CI scan now covers the instrumentation
+    APK too (one allowed, guarded call).
+  - The screen tour captures as the shell user (`screencap` via `UiAutomation`) into
+    `/data/local/tmp`: app-private files were unreachable on AAOS, where apps run as the driver user.
+- **D4 — The layout floors, and the input row's minimum field width.** `LayoutRegressionDeviceTest`
+  failed at 1408x792 (launch 147.4 dp vs 200, mic card 39.8 dp vs 127) on **both** the plain and the
+  Play API-35 images, so the image was not the cause (a first hypothesis that it was is withdrawn;
+  the full suite stays on the Play image only because the developer AVD uses it). Both images render
+  the panel at density ~1.43 (a 983.8 dp window, a ~796 dp input row). The device-measured buttons
+  and gaps take ~622 dp, leaving the field ~174 dp; D5's first-draft minimum of 200 dp therefore
+  wrapped the row, and the 88 dp second line is the whole regression: 147.4 + 88 = 235.4 dp, the
+  floors' own reference measurement (235.46 dp). So the floors were measured on this density with a
+  single-line row, and `INPUT_FIELD_MIN_WIDTH` is now **160 dp** — below the ~174 dp field that
+  reference layout had, so it stays one line, while any row too narrow for the buttons themselves
+  (1024x768: ~528 dp) still wraps. `AdaptiveInputRowTest` pins the reference panel (796 dp → one
+  line). The 1024x768 list heights remain a recorded limitation (TEST_PLAN §7).
 
 - **D5 — The Copilot input row adapts to its width (commits `8fc8fa7`, `7effebd`).** The first cloud
   run on the 1024x768 Automotive profile showed the plain `Row` squeezing the Analytics toggle into one

@@ -87,8 +87,15 @@ class DrivingStateDeviceTest {
      * ActivityBlockingActivity covering the shell for the classes that ran after).
      */
     private fun injectGear(value: Int): String {
-        val (stdout, stdin, stderr) = instrumentation.uiAutomation
-            .executeShellCommandRwe("cmd car_service inject-vhal-event GEAR_SELECTION 0 $value")
+        val command = "cmd car_service inject-vhal-event GEAR_SELECTION 0 $value"
+        // executeShellCommandRwe (stderr included) is API 34+; this APK is also built for the
+        // Android 12+ head unit, where the class is never run but must still not reference an
+        // unguarded newer API. Below 34, stdout only - the user-build probe below covers that.
+        if (android.os.Build.VERSION.SDK_INT < 34) {
+            val pfd = instrumentation.uiAutomation.executeShellCommand(command)
+            return ParcelFileDescriptor.AutoCloseInputStream(pfd).use { String(it.readBytes()) }.trim()
+        }
+        val (stdout, stdin, stderr) = instrumentation.uiAutomation.executeShellCommandRwe(command)
         stdin.close()
         val out = ParcelFileDescriptor.AutoCloseInputStream(stdout).use { String(it.readBytes()) }
         val err = ParcelFileDescriptor.AutoCloseInputStream(stderr).use { String(it.readBytes()) }

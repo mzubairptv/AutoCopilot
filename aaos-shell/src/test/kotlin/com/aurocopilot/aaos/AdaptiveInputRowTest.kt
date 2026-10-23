@@ -23,7 +23,8 @@ class AdaptiveInputRowTest {
     private val roles = listOf(INPUT, FIELD, INPUT, CONTROL, CONTROL, CONTROL)
     private val widths = listOf(112, 0, 122, 79, 121, 129)
     private val spacing = 12
-    private val minField = 200
+    /** The shipped constant, so this suite cannot drift from what the row actually uses. */
+    private val minField = INPUT_FIELD_MIN_WIDTH.value.toInt()
 
     /** 112 + 122 + 79 + 121 + 129 + 5 × 12: everything on the row except the field. */
     private val buttonsAndGaps = 623
@@ -54,6 +55,20 @@ class AdaptiveInputRowTest {
             }
             assertEquals((0..5).toList(), plan.lines.flatten(), "every child placed once, in order")
         }
+    }
+
+    /**
+     * The layout floors' reference panel: 1408x792 Automotive at density ~1.43, a ~796dp row
+     * (983.8dp window − the 140dp rail − 2 × 24dp padding, cloud run 39954702502). It must stay ONE
+     * line — the floors were measured on that layout, and the 200dp first draft of the minimum
+     * wrapped it and took the conversation list under every floor.
+     */
+    @Test
+    fun `the 1408x792 reference panel keeps one line`() {
+        val plan = plan(maxWidth = 796)
+
+        assertEquals(listOf((0..5).toList()), plan.lines)
+        assertEquals(796 - buttonsAndGaps, plan.fieldWidth)
     }
 
     @Test

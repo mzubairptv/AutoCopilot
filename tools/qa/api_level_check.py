@@ -16,7 +16,7 @@ Usage: python api_level_check.py --apk <apk> --api-versions <api-versions.xml> -
                                  --min-sdk 31 [--package com/aurocopilot/] [--allow <prefix> ...]
 Exit 1 when a violation is found (each printed with the class that makes the call).
 
---allow takes class-name prefixes that are deliberately referenced without being in the public SDK
+--allow takes prefixes of `class` or `class#method(sig)` that are deliberately referenced without being in the public SDK
 database, each with a stated reason in the caller (CI): `android/car/` is the Automotive platform
 library (present on AAOS images, never bound by the head-unit build) and `java/net/http/` is the
 JVM-only eval transport (LlamaServerInference; device builds bind the HttpURLConnection one).
@@ -103,7 +103,8 @@ def main():
                 for cls, sig in refs:
                     if not (cls.startswith("java/") or cls.startswith("javax/") or cls.startswith("android/")):
                         continue
-                    if any(cls.startswith(prefix) for prefix in a.allow):
+                    ref = f"{cls}#{sig}" if sig else cls
+                    if any(ref.startswith(prefix) for prefix in a.allow):
                         continue
                     if cls not in api:
                         problem = "class does not exist on Android"

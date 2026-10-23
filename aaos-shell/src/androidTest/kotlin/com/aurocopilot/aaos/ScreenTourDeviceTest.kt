@@ -1,6 +1,6 @@
 package com.aurocopilot.aaos
 
-import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -12,10 +12,7 @@ import com.aurocopilot.domain.PolicyConfiguration
 import com.aurocopilot.domain.SafetyClassification
 import com.aurocopilot.domain.UxMode
 import com.aurocopilot.vehicleintegration.MockVehicleAdapter
-import java.io.File
-import java.io.FileOutputStream
 import java.time.Instant
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -30,8 +27,12 @@ import org.junit.runner.RunWith
  * behaviour is asserted by its own device test (Cockpit, Accessibility, ConfirmationPress,
  * AnalyticsDashboard, DrivingModeSurface, ...). What this test asserts is that every step of the
  * tour was reachable — each wait has a bound and a named surface — and that every capture produced
- * a non-empty image. Screenshots are written to the app's `files/tour/` and pulled by the CI
- * script (`run-as`), which runs this class with the APKs left installed.
+ * a non-empty image.
+ *
+ * The capture runs as the SHELL user (`screencap` through `UiAutomation`) into
+ * [DEVICE_TOUR_DIR], where `adb pull` can read it. Writing to the app's own files and reading them
+ * back with `run-as` pulled nothing on AAOS (cloud runs 39946200055, 39954702502): apps run as the
+ * driver user there, not user 0.
  */
 @RunWith(AndroidJUnit4::class)
 class ScreenTourDeviceTest {
@@ -40,11 +41,14 @@ class ScreenTourDeviceTest {
     val composeTestRule = createAndroidComposeRule<AuroCopilotActivity>()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val tourDir: File by lazy {
-        File(instrumentation.targetContext.filesDir, "tour").apply {
-            deleteRecursively()
-            mkdirs()
-        }
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .use { String(it.readBytes()) }  // reading to EOF waits for the command to finish
+
+    private val tourDir: String by lazy {
+        shell("rm -rf $DEVICE_TOUR_DIR")
+        shell("mkdir -p $DEVICE_TOUR_DIR")
+        DEVICE_TOUR_DIR
     }
     private val captured = mutableListOf<String>()
 
@@ -57,13 +61,12 @@ class ScreenTourDeviceTest {
         composeTestRule.waitForIdle()
         // Let the last frame reach the display: the screenshot reads SurfaceFlinger, not Compose.
         Thread.sleep(SETTLE_MS)
-        val bitmap: Bitmap? = instrumentation.uiAutomation.takeScreenshot()
-        assertNotNull("screenshot '$name' returned no image", bitmap)
-        val file = File(tourDir, "$name.png")
-        FileOutputStream(file).use { bitmap!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        assertTrue("screenshot '$name' is empty", file.length() > 0)
+        val path = "$tourDir/$name.png"
+        shell("screencap -p $path")
+        val bytes = shell("stat -c %s $path").trim().toLongOrNull() ?: 0L
+        assertTrue("screenshot '$name' is empty or missing ($path)", bytes > 0)
         captured += name
-        android.util.Log.i(TAG, "DEVICE_PROOF|TOUR|captured=$name|bytes=${file.length()}|${bitmap!!.width}x${bitmap.height}")
+        android.util.Log.i(TAG, "DEVICE_PROOF|TOUR|captured=$name|bytes=$bytes")
     }
 
     private fun awaitTag(tag: String) = composeTestRule.waitUntil(timeoutMillis = WAIT_MS) {
@@ -146,6 +149,9 @@ class ScreenTourDeviceTest {
 
     private companion object {
         const val TAG = "AAOS_SCREEN_TOUR"
+
+        /** Shell-owned and adb-readable; pulled by .github/scripts/aaos-instrument.sh. */
+        const val DEVICE_TOUR_DIR = "/data/local/tmp/aurocopilot-tour"
         const val SETTLE_MS = 1_500L
         const val WAIT_MS = 60_000L
 

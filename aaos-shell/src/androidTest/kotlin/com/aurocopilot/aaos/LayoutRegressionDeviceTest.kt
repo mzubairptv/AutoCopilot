@@ -55,8 +55,13 @@ import org.junit.runner.RunWith
  *
  * This is an instrumented test: it needs an emulator and this host's memory budget. Whether it RAN
  * on this pass is stated in the ADR rather than implied by the file's existence. It also measures
- * the DEFAULT device configuration (1408x792 at mdpi) — a different screen size is a different
+ * the DEFAULT device configuration (1408x792) — a different screen size is a different
  * question, and one this guard does not answer.
+ *
+ * Correction (ADR-101 D4, 2026-10-23): "mdpi" below is not what the API-35 images render. Both
+ * render this 1408x792 panel at density ~1.43 (a 983.8dp window), and the launch reference
+ * (235.46dp) reproduces on that density with a one-line input row — so the floors were measured
+ * there, and the dp figures stand; only the "px == dp" remarks do not.
  *
  * ## The floors are per state, and the weaker ones say so
  *

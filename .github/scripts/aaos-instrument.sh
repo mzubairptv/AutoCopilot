@@ -9,7 +9,7 @@
 #    InputRowLayoutDeviceTest), one Gradle connected run per class, each class's JUnit XML + HTML
 #    report copied to ci-artifacts/test-results/<class>/.
 # 3. Captures logcat, device properties and screenshots into ci-artifacts/ whatever the outcome,
-#    including the ScreenTourDeviceTest captures (pulled from the app's files/tour/).
+#    including the ScreenTourDeviceTest captures (pulled from /data/local/tmp/aurocopilot-tour).
 set -u
 
 OUT=ci-artifacts
@@ -89,11 +89,6 @@ echo "Test classes: $CLASSES" | tee "$OUT/test-classes.txt"
 TEST_EXIT=0
 for CLASS in $CLASSES; do
   EXTRA=""
-  # The tour's screenshots live in the app's private files dir; the APKs must survive the run so
-  # `run-as` can read them below.
-  if [ "$CLASS" = "ScreenTourDeviceTest" ]; then
-    EXTRA="-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true"
-  fi
   # The real-model attempt is opt-in by design (RealSlmAttemptDeviceTest's gate); the workflow sets
   # REAL_SLM=1 only on the job that runs a llama-server the emulator can reach at 10.0.2.2:8083.
   if [ "$CLASS" = "RealSlmAttemptDeviceTest" ] && [ "${REAL_SLM:-0}" = "1" ]; then
@@ -113,14 +108,12 @@ for CLASS in $CLASSES; do
   cp -r aaos-shell/build/reports/androidTests/connected/. "$OUT/test-results/$CLASS/report/" 2>/dev/null || true
 
   if [ "$CLASS" = "ScreenTourDeviceTest" ]; then
-    # AAOS runs apps as the current (driver) user, not user 0 — the headless system user model —
-    # so run-as must name that user (run 39946200055 pulled 0 of 17 captures without it).
-    APP_USER=$(adb shell am get-current-user | tr -d '\r')
+    # The tour captures as the SHELL user into a shell-owned directory (ScreenTourDeviceTest's
+    # DEVICE_TOUR_DIR): app-private files were unreachable on AAOS, where apps run as the driver
+    # user (runs 39946200055 and 39954702502 pulled 0 of 17).
     mkdir -p "$OUT/tour"
-    for f in $(adb shell run-as --user "$APP_USER" "$APP_ID" ls files/tour 2>/dev/null | tr -d '\r'); do
-      adb exec-out run-as --user "$APP_USER" "$APP_ID" cat "files/tour/$f" > "$OUT/tour/$f"
-    done
-    echo "tour screenshots pulled: $(ls "$OUT/tour" | wc -l) (user $APP_USER)"
+    adb pull /data/local/tmp/aurocopilot-tour/. "$OUT/tour/" > "$OUT/tour-pull.log" 2>&1 || true
+    echo "tour screenshots pulled: $(ls "$OUT/tour" | grep -c '\.png$')"
   fi
 done
 
