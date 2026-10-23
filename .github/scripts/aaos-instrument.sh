@@ -4,9 +4,9 @@
 #
 # 1. Proves the booted device is Android Automotive (fails otherwise: a phone or tablet image is
 #    never reported as an AAOS result).
-# 2. Runs ONLY com.aurocopilot.aaos.MockRungDeviceTest (4 tests) and InputRowLayoutDeviceTest
-#    (2 tests: the input row at this display's width), one Gradle connected run per class, each
-#    class's JUnit XML + HTML report copied to ci-artifacts/test-results/<class>/.
+# 2. Runs ONLY the classes named in TEST_CLASSES (default: MockRungDeviceTest and
+#    InputRowLayoutDeviceTest), one Gradle connected run per class, each class's JUnit XML + HTML
+#    report copied to ci-artifacts/test-results/<class>/.
 # 3. Captures logcat, device properties and screenshots into ci-artifacts/ whatever the outcome.
 set -u
 
@@ -46,12 +46,27 @@ shot before-tests
 # One connected run PER CLASS. A comma-separated `class=A,B` filter reached the runner as a single
 # class on run 39825471567 (4 tests ran; InputRowLayoutDeviceTest was dropped), so the classes are
 # not combined into one filter. Each run's results are copied out before the next overwrites them.
+#
+# The classes come from the workflow_dispatch input (TEST_CLASSES); each name must be a bare
+# identifier in com.aurocopilot.aaos. A class gets at most CLASS_TIMEOUT_S, so one hung suite costs
+# a bounded slice of the run instead of the whole job (a timeout is recorded as a failure).
+CLASSES="${TEST_CLASSES:-MockRungDeviceTest InputRowLayoutDeviceTest}"
+CLASS_TIMEOUT_S=1200
+for CLASS in $CLASSES; do
+  case "$CLASS" in
+    *[!A-Za-z0-9_]*|"") echo "::error::Invalid test class name '$CLASS'"; exit 3 ;;
+  esac
+done
+echo "Test classes: $CLASSES" | tee "$OUT/test-classes.txt"
+
 TEST_EXIT=0
-for CLASS in MockRungDeviceTest InputRowLayoutDeviceTest; do
-  ./gradlew :aaos-shell:connectedDebugAndroidTest \
+for CLASS in $CLASSES; do
+  rm -rf aaos-shell/build/outputs/androidTest-results/connected aaos-shell/build/reports/androidTests/connected
+  timeout "$CLASS_TIMEOUT_S" ./gradlew :aaos-shell:connectedDebugAndroidTest \
     -Pandroid.testInstrumentationRunnerArguments.class=com.aurocopilot.aaos.$CLASS \
     --stacktrace
   CLASS_EXIT=$?
+  if [ "$CLASS_EXIT" -eq 124 ]; then echo "::error::$CLASS exceeded ${CLASS_TIMEOUT_S}s"; fi
   if [ "$CLASS_EXIT" -ne 0 ]; then TEST_EXIT=$CLASS_EXIT; fi
   echo "$CLASS: connectedDebugAndroidTest exit code $CLASS_EXIT" | tee -a "$OUT/test-exit-code.txt"
   mkdir -p "$OUT/test-results/$CLASS/report"

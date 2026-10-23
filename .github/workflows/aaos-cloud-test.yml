@@ -3,6 +3,15 @@ name: AAOS cloud instrumentation test
 # Manual only: every run spends GitHub Actions minutes from the free allowance.
 on:
   workflow_dispatch:
+    inputs:
+      test_classes:
+        description: 'Space-separated androidTest classes in com.aurocopilot.aaos, each run in its own connected task'
+        type: string
+        default: 'MockRungDeviceTest InputRowLayoutDeviceTest'
+      emulator_audio:
+        description: 'Give the emulator an audio device (needed by PushToTalkDeviceTest / PlatformAudioDeviceTest)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -13,9 +22,9 @@ concurrency:
 
 jobs:
   mock-rung-on-aaos:
-    name: MockRungDeviceTest on Android Automotive API 35 (x86_64)
+    name: Instrumented tests on Android Automotive API 35 (x86_64)
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     env:
       # Verified against Google's sys-img/android-automotive repository index: API 35 AAOS ships
       # only as the extension-15 image, system-images;android-35-ext15;android-automotive;x86_64.
@@ -63,8 +72,11 @@ jobs:
           ls -l /dev/kvm
           nproc; free -h
 
-      - name: Run MockRungDeviceTest on the AAOS emulator
+      - name: Run the selected test classes on the AAOS emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Passed as data through the environment, never interpolated into a shell command.
+          TEST_CLASSES: ${{ inputs.test_classes }}
         with:
           api-level: ${{ env.AAOS_API_LEVEL }}
           system-image-api-level: ${{ env.AAOS_SYSTEM_IMAGE_API_LEVEL }}
@@ -75,7 +87,7 @@ jobs:
           ram-size: 3072M
           disk-size: 6G
           emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: ${{ inputs.emulator_audio && '-no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim' || '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim' }}
           disable-animations: true
           script: ./.github/scripts/aaos-instrument.sh
 
