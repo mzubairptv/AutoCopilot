@@ -89,6 +89,12 @@
       "failure": "assembleRelease failed on a clean runner",
       "cause": "Release signs with the debug key as a fallback, but ~/.android/debug.keystore exists only after a debug build has run",
       "fix": "validateSigningRelease depends on validateSigningDebug when the fallback is taken; reproduced and verified on an empty home"
+    },
+    {
+      "run": "39968197384",
+      "failure": "AccessibilityDeviceTest: Memory control not found",
+      "cause": "Asserted right after first composition; the Memory control renders only once the driving mode is observed (UNKNOWN hides it, ADR-064)",
+      "fix": "Wait for the bind and the control (same discipline in InputRowLayoutDeviceTest); assertions unchanged"
     }
   ],
   "out_of_scope": [

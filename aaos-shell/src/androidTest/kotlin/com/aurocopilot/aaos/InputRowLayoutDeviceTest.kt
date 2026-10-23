@@ -3,6 +3,7 @@ package com.aurocopilot.aaos
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -38,12 +39,17 @@ class InputRowLayoutDeviceTest {
 
     private fun Float.toDp() = this / composeTestRule.density.density
 
-    @Test(timeout = 60_000)
+    @Test(timeout = 120_000)
     fun `every input row control renders on one line inside the window`() {
         composeTestRule.awaitBindSettled()
+        // Memory and the field are not rendered until the driving mode is first observed (ADR-064),
+        // which can land after the bind settles; wait for every control before measuring.
+        composeTestRule.waitUntil(60_000) {
+            CONTROLS.all { composeTestRule.onAllNodesWithContentDescription(it).fetchSemanticsNodes().isNotEmpty() }
+        }
         val window = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
 
-        for (description in listOf(A11Y_MIC, A11Y_SEND, A11Y_LANGUAGE, A11Y_MEMORY_SHOW, A11Y_ANALYTICS_SHOW)) {
+        for (description in CONTROLS) {
             val bounds = boundsOf(description)
             android.util.Log.i(
                 TAG,
@@ -62,9 +68,12 @@ class InputRowLayoutDeviceTest {
         }
     }
 
-    @Test(timeout = 60_000)
+    @Test(timeout = 120_000)
     fun `the text field keeps a usable width`() {
         composeTestRule.awaitBindSettled()
+        composeTestRule.waitUntil(60_000) {
+            composeTestRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
+        }
         val field = composeTestRule.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
         android.util.Log.i(TAG, "DEVICE_PROOF|INPUT_ROW|field_width_dp=${field.width.toDp()}")
         assertTrue(
@@ -83,5 +92,6 @@ class InputRowLayoutDeviceTest {
         const val A11Y_MEMORY_SHOW = "Show memory settings"
         const val A11Y_ANALYTICS_SHOW = "Show vehicle analytics"
         const val A11Y_LANGUAGE = "Switch the interface language"
+        val CONTROLS = listOf(A11Y_MIC, A11Y_SEND, A11Y_LANGUAGE, A11Y_MEMORY_SHOW, A11Y_ANALYTICS_SHOW)
     }
 }

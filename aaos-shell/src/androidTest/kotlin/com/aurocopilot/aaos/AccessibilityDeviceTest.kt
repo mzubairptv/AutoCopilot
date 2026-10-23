@@ -90,9 +90,16 @@ class AccessibilityDeviceTest {
      * control itself works — the alternative (setting the flag directly) would leave the control
      * that a driver actually touches unexercised.
      */
-    @Test(timeout = 60_000)
+    @Test(timeout = 120_000)
     fun `every wired memory scope switch is announced by its action`() {
         waitUntilFirstComposition()
+        // The Memory control is not rendered until the driving mode is first observed (UNKNOWN is
+        // restrictive, ADR-064); the mic is. Waiting on the mic alone raced that observation (cloud
+        // run 39968197384), so wait for the bind and for the control itself before asserting.
+        composeTestRule.awaitBindSettled()
+        composeTestRule.waitUntil(60_000) {
+            composeTestRule.onAllNodesWithContentDescription(A11Y_MEMORY_SHOW).fetchSemanticsNodes().isNotEmpty()
+        }
         // Collapsed at launch: the switches must NOT be reachable yet.
         composeTestRule.onNodeWithContentDescription(A11Y_SCOPE_CONVERSATION).assertDoesNotExist()
         // ...and the control that opens them says so.
