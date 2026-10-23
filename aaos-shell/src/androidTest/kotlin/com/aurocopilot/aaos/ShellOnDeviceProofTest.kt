@@ -133,6 +133,13 @@ class ShellOnDeviceProofTest {
      */
     @Test(timeout = 120_000)
     fun `a typed turn reaches the conversation surface on the device`() {
+        // The field is not rendered until the driving mode is first observed: UNKNOWN is
+        // restrictive (ADR-064), so typing at launch races the bind. Run 39939729012 lost that
+        // race on the API-35 cloud image ("could not find any node that satisfies SetText").
+        composeTestRule.awaitBindSettled()
+        composeTestRule.waitUntil(timeoutMillis = BIND_SETTLE_TIMEOUT_MS) {
+            composeTestRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNode(hasSetTextAction()).performTextInput(SCRIPTED_UTTERANCE)
         composeTestRule.activityRule.scenario.onActivity { activity ->
             activity.submitUtterance(SCRIPTED_UTTERANCE)

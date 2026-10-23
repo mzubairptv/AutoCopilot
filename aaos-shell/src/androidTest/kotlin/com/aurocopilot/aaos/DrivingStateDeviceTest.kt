@@ -76,16 +76,23 @@ class DrivingStateDeviceTest {
     /**
      * VehicleGear ints (4 park, 8 drive) through the emulator's CarShellCommand. On a user
      * build the command fails with `SecurityException: requires non-user build`; AOSP prints
-     * that to STDERR, which `executeShellCommand` does not surface — hence the `2>&1`, with
-     * the blank-probe-on-user-build fallback below for hosts that ignore the redirect.
+     * that to STDERR, so both streams are read through `executeShellCommandRwe`.
+     *
+     * NOT through a `2>&1` suffix, which an earlier draft used: `executeShellCommand` runs no
+     * shell, so the redirect arrived as a literal fifth argument. `inject-vhal-event` decides
+     * zoned-vs-global from its argument COUNT, so the extra argument made it read the zone (`0`)
+     * as the value: every "park" injected gear 0 (UNKNOWN), which the platform treats as moving.
+     * The user build masked this (it refuses before parsing); the userdebug API-35 cloud image
+     * exposed it (run 39939729012: `value=0` echoed back, the image stuck in DRIVING, and AAOS's
+     * ActivityBlockingActivity covering the shell for the classes that ran after).
      */
     private fun injectGear(value: Int): String {
-        val pfd = instrumentation.uiAutomation
-            .executeShellCommand("cmd car_service inject-vhal-event GEAR_SELECTION 0 $value 2>&1")
-        val input = ParcelFileDescriptor.AutoCloseInputStream(pfd)
-        val output = String(input.readBytes())
-        input.close()
-        return output.trim()
+        val (stdout, stdin, stderr) = instrumentation.uiAutomation
+            .executeShellCommandRwe("cmd car_service inject-vhal-event GEAR_SELECTION 0 $value")
+        stdin.close()
+        val out = ParcelFileDescriptor.AutoCloseInputStream(stdout).use { String(it.readBytes()) }
+        val err = ParcelFileDescriptor.AutoCloseInputStream(stderr).use { String(it.readBytes()) }
+        return (out + err).trim()
     }
 
     /**
