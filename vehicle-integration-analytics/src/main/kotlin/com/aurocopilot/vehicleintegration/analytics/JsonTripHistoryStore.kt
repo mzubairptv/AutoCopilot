@@ -29,6 +29,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 
 /**
  * A single-file, versioned JSON store for completed trips (post-Sprint-27 extension rung).
@@ -59,7 +61,7 @@ class JsonTripHistoryStore(
     private fun loadInner(): TripHistoryLoadResult {
         if (!Files.exists(file)) return TripHistoryLoadResult(trips = emptyList(), problem = null)
         return try {
-            val root = Json.parseToJsonElement(Files.readString(file)).jsonObject
+            val root = Json.parseToJsonElement(file.readText(Charsets.UTF_8)).jsonObject
             val formatVersion = root["formatVersion"]?.jsonPrimitive?.intOrNull
                 ?: return problem("trip history file is missing its formatVersion marker", TripHistoryProblem.UNREADABLE)
             if (formatVersion != FORMAT_VERSION) {
@@ -108,7 +110,7 @@ class JsonTripHistoryStore(
         }
         file.toAbsolutePath().parent?.let { Files.createDirectories(it) }
         val temp = file.resolveSibling(file.fileName.toString() + ".tmp")
-        Files.writeString(temp, root.toString())
+        temp.writeText(root.toString(), Charsets.UTF_8)
         try {
             Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } catch (e: AtomicMoveNotSupportedException) {

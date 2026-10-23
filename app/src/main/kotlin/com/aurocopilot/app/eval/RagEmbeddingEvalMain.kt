@@ -15,6 +15,7 @@ import com.aurocopilot.rag.VectorIndex
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import kotlin.io.path.writeText
 import kotlin.system.exitProcess
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -98,7 +99,7 @@ class RagEmbeddingEvalMain(
             val rows = configs.map { config -> measure(dataset, config, candidate, k) }
             printTable(dataset, rows, k)
             val out = reportsDir.resolve(reportFileName(dataset, k))
-            Files.writeString(out, renderReport(dataset, rows, baseUrl, probe, k))
+            out.writeText(renderReport(dataset, rows, baseUrl, probe, k), Charsets.UTF_8)
             println("wrote $out")
         }
 

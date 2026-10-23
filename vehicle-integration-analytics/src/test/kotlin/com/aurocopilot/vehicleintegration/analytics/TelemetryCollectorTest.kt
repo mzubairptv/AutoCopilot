@@ -240,9 +240,17 @@ class TelemetryCollectorTest {
         )
 
         collector.start()
+        // Wait for the ENDED trip itself (getTrips also lists the open one, endTime null). Waiting
+        // for "no current trip" raced the collector: when that check ran before the first sample was
+        // ingested there was no trip yet, the loop exited at once, and the test failed under load
+        // (seen 2026-10-23 while two modules were testing).
         val completed = withTimeoutOrNull(10_000) {
-            while (repository.getCurrentTrip() != null) delay(50)
-            repository.getTrips(Instant.EPOCH, Instant.now()).firstOrNull()
+            var done = repository.getTrips(Instant.EPOCH, Instant.now()).firstOrNull { it.endTime != null }
+            while (done == null) {
+                delay(50)
+                done = repository.getTrips(Instant.EPOCH, Instant.now()).firstOrNull { it.endTime != null }
+            }
+            done
         }
         collector.stop()
 

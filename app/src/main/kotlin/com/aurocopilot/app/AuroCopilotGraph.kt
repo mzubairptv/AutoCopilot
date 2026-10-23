@@ -283,7 +283,7 @@ class AuroCopilotGraph(
      * [platformTts] binding is supplied. Required-with-factory by the init require below —
      * a half-specified binding fails at construction, not at the first voiced reply.
      */
-    platformTtsWorkDirectory: java.nio.file.Path = java.nio.file.Path.of("."),
+    platformTtsWorkDirectory: java.nio.file.Path = java.nio.file.Paths.get("."),
     /**
      * Rung 27 (ADR-040 D2/D3 closure): the custody override for the at-rest key — the one half
      * of the at-rest design that was built to be replaceable. Non-null seals the durable
@@ -1346,7 +1346,7 @@ class AuroCopilotGraph(
         const val UNITS_PREFERENCE_KEY = "analytics.unit_system"
 
         /** P7 (ADR-052): the sentinel the init require compares against — never a real cwd. */
-        val DEFAULT_TTS_WORK_DIR: java.nio.file.Path = java.nio.file.Path.of(".")
+        val DEFAULT_TTS_WORK_DIR: java.nio.file.Path = java.nio.file.Paths.get(".")
 
         /**
          * Sprint 21 (ADR-037): erases every stored payload in a durable-memory [directory] — the

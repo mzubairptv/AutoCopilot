@@ -203,6 +203,22 @@ android {
         }
     }
 
+    // ACR-I1 (ADR-101, the user's decision 2026-10-23): the LLAMA_SERVER_DEVICE binding talks HTTP
+    // to a llama-server, and Android refuses every socket without INTERNET — so that binding could
+    // never reach its server (cloud run 39946200055: AI_ERROR in 188 ms). The permission and a
+    // loopback-only cleartext config are merged into the DEBUG variant of a build that selects this
+    // binding, and nowhere else: src/main, every release and every other binding stay offline.
+    if (resolvedSlmBinding == "LLAMA_SERVER_DEVICE") {
+        sourceSets.getByName("debug") {
+            manifest.srcFile("src/llamaServerDevice/AndroidManifest.xml")
+            res.srcDir("src/llamaServerDevice/res")
+        }
+        buildLogger.lifecycle(
+            "aaos-shell: aaos.slmBinding=LLAMA_SERVER_DEVICE — the DEBUG variant gains INTERNET " +
+                "(loopback cleartext only, ACR-I1); the release variant stays offline and cannot reach the server.",
+        )
+    }
+
     testOptions {
         // The instrumented rung's results are reported separately and never folded into the
         // JVM gate's count (ADR-036 D3): an on-device test is evidence, not a unit test.

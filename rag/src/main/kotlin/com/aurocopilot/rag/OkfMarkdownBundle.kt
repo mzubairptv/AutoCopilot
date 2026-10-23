@@ -81,7 +81,7 @@ object OkfMarkdownBundle {
     /** Compiles every `*.md` under [root]. */
     fun compile(root: Path): Result {
         val files = Files.walk(root).use { stream ->
-            stream.filter { it.isRegularFile() && it.extension == "md" }.sorted().toList()
+            stream.filter { it.isRegularFile() && it.extension == "md" }.sorted().collect(java.util.stream.Collectors.toList())
         }
         return compileFiles(files.associate { conceptIdOf(root, it) to it.readText(Charsets.UTF_8) })
     }

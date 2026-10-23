@@ -16,6 +16,8 @@ import com.aurocopilot.vehicleintegration.MockVehicleAdapter
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 import java.time.Instant
 import java.util.UUID
 import kotlin.system.exitProcess
@@ -312,7 +314,7 @@ class RealSlmEvalMain {
         // would still have collided.
         // A `--limit` run is a smoke run: tagged, so a partial row set never passes for a full one.
         val out = reportsDir.resolve(reportFileName(modelId = modelId, preambleTag = preambleTag, limit = limit))
-        Files.writeString(out, report)
+        out.writeText(report, Charsets.UTF_8)
         println()
         println("wrote $out")
         // The harness measures; it does not gate. Exit 0 with the numbers, whatever they are.
@@ -630,7 +632,7 @@ fun main(args: Array<String>) {
             // mislabeled-row shape ADR-034 D2 exists to prevent.
             arg.startsWith("--model-id=") -> modelId = arg.substringAfter('=')
             arg.startsWith("--quantization=") -> quantization = arg.substringAfter('=')
-            arg.startsWith("--preamble-file=") -> preamble = Files.readString(Paths.get(arg.substringAfter('=')))
+            arg.startsWith("--preamble-file=") -> preamble = Paths.get(arg.substringAfter('=')).readText(Charsets.UTF_8)
         }
     }
     val code = RealSlmEvalMain().run(reportsDir, baseUrl, limit, modelId, quantization, preamble)

@@ -3,6 +3,8 @@ package com.aurocopilot.rag
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.UUID
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 
 /**
  * Open Knowledge Format (OKF) — a portable, JSON-serializable schema for automotive
@@ -106,7 +108,7 @@ data class OpenKnowledgeFormat(
         @Throws(IllegalArgumentException::class)
         fun parseFromFile(filePath: String): OpenKnowledgeFormat {
             val content = try {
-                java.nio.file.Files.readString(java.nio.file.Paths.get(filePath))
+                java.nio.file.Paths.get(filePath).readText(Charsets.UTF_8)
             } catch (e: java.io.IOException) {
                 throw IllegalArgumentException(
                     "Failed to read Open Knowledge Format file '$filePath': ${e.message}", e
@@ -595,5 +597,5 @@ fun OpenKnowledgeFormat.toJson(): String = OpenKnowledgeFormat.encode(this)
 
 /** Writes this bundle to [filePath] as JSON. */
 fun OpenKnowledgeFormat.writeToFile(filePath: String) {
-    java.nio.file.Files.writeString(java.nio.file.Paths.get(filePath), toJson())
+    java.nio.file.Paths.get(filePath).writeText(toJson(), Charsets.UTF_8)
 }

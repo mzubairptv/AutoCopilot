@@ -24,6 +24,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 
 /**
  * The driver's maintenance schedule as a single versioned JSON file — the same convention as
@@ -48,7 +50,7 @@ class JsonMaintenanceStore(private val file: Path) : MaintenanceStore {
     private fun loadInner(): MaintenanceLoadResult {
         if (!Files.exists(file)) return MaintenanceLoadResult(MaintenanceLog(), problem = null)
         return try {
-            val root = Json.parseToJsonElement(Files.readString(file)).jsonObject
+            val root = Json.parseToJsonElement(file.readText(Charsets.UTF_8)).jsonObject
             val version = root["formatVersion"]?.jsonPrimitive?.intOrNull
                 ?: return failed("maintenance file is missing its formatVersion marker")
             if (version != FORMAT_VERSION) {
@@ -83,7 +85,7 @@ class JsonMaintenanceStore(private val file: Path) : MaintenanceStore {
         }
         file.parent?.let { Files.createDirectories(it) }
         val temp = file.resolveSibling("${file.fileName}.tmp")
-        Files.writeString(temp, root.toString())
+        temp.writeText(root.toString(), Charsets.UTF_8)
         try {
             Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } catch (e: AtomicMoveNotSupportedException) {

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ACR-I1 (ADR-101, the user's decision 2026-10-23): the ONLY place this app may ask for network.
+
+     Merged into the DEBUG variant only, and only when the build selects
+     -Paaos.slmBinding=LLAMA_SERVER_DEVICE (aaos-shell/build.gradle.kts). Every other build - the
+     default FAKE debug build, every release build, the head-unit build - is assembled from
+     src/main alone and keeps the offline guarantee (Phase 0 §20): no INTERNET permission.
+
+     Why it exists: that binding talks to a llama-server over HTTP (the emulator reaches the
+     host as 10.0.2.2), and Android refuses every socket - loopback included - without INTERNET.
+     Cleartext is permitted for the loopback / emulator-host addresses only. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application android:networkSecurityConfig="@xml/llama_server_device_network" />
+
+</manifest>
