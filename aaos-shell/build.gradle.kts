@@ -349,3 +349,16 @@ dependencies {
     // boundary stands; this is the rung-22 harness adding its own fixtures, not an edge move).
     androidTestImplementation(project(":voice"))
 }
+
+// ADR-101: on a fresh machine the release fallback's key does not exist yet — AGP creates
+// ~/.android/debug.keystore in validateSigningDebug, so a clean `assembleRelease` failed with
+// "Keystore file ... not found" (cloud run 39954702502). When release signs with that key, it now
+// validates the debug signing first, which creates the keystore if it is missing. A configured
+// release keystore is untouched by this.
+val releaseSignsWithDebugKey =
+    (findProperty("aaos.release.storeFile") as String? ?: System.getenv("AAOS_RELEASE_STORE_FILE")) == null
+if (releaseSignsWithDebugKey) {
+    tasks.matching { it.name == "validateSigningRelease" }.configureEach {
+        dependsOn("validateSigningDebug")
+    }
+}

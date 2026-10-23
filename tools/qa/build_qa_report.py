@@ -79,6 +79,15 @@ def esc(text):
     return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def read_text(path):
+    """A log's text, or "" when the job did not produce it (which then fails its gate)."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except FileNotFoundError:
+        return ""
+
+
 def load_json(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
@@ -174,6 +183,8 @@ def main():
     ap.add_argument("--date", required=True)
     ap.add_argument("--campaign", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--draft", action="store_true",
+                    help="layout check only: render despite failed gates, stamped DRAFT - never a QA report")
     a = ap.parse_args()
 
     register_fonts()
@@ -192,20 +203,21 @@ def main():
             "dir": d,
         }
     ai_ok, ai_rows, ai_reported = parse_ai_gate(os.path.join(art, "ai-eval", "ai-gate.md"))
-    demo_log = open(os.path.join(art, "jvm-results", "demo-deterministic.log"), encoding="utf-8", errors="replace").read()
+    demo_log = read_text(os.path.join(art, "jvm-results", "demo-deterministic.log"))
     demo_m = re.search(r"(\d+)/(\d+) scenarios passed", demo_log)
     demo_ok = bool(demo_m) and demo_m.group(1) == demo_m.group(2)
-    verify_ok = "PASS" in open(os.path.join(art, "jvm-results", "verify-setup.log"), encoding="utf-8").read()
-    mcp_ok = "SMOKE OK" in open(os.path.join(art, "ai-eval", "mcp-smoke.log"), encoding="utf-8", errors="replace").read()
-    builds_log = open(os.path.join(art, "jvm-results", "build-variants.log"), encoding="utf-8", errors="replace").read()
-    builds_ok = builds_log.count("BUILD SUCCESSFUL") == 3
+    verify_ok = "PASS" in read_text(os.path.join(art, "jvm-results", "verify-setup.log"))
+    mcp_ok = "SMOKE OK" in read_text(os.path.join(art, "ai-eval", "mcp-smoke.log"))
+    builds_log = read_text(os.path.join(art, "jvm-results", "build-variants.log"))
+    # release (R8), SIMULATED debug, OBD head-unit debug, and the head-unit instrumentation APK
+    builds_ok = builds_log.count("BUILD SUCCESSFUL") == 4 and "BUILD FAILED" not in builds_log
     lint_files = sorted(glob.glob(os.path.join(art, "jvm-results", "lint", "*", "lint-results-debug.xml")))
-    lint_errors = sum(open(f, encoding="utf-8").read().count('severity="Error"') for f in lint_files)
-    lint_warnings = sum(open(f, encoding="utf-8").read().count('severity="Warning"') for f in lint_files)
+    lint_errors = sum(read_text(f).count('severity="Error"') for f in lint_files)
+    lint_warnings = sum(read_text(f).count('severity="Warning"') for f in lint_files)
     lint_ok = len(lint_files) == 2 and lint_errors == 0
-    api_log = open(os.path.join(art, "jvm-results", "api-level-check.log"), encoding="utf-8", errors="replace").read()
+    api_log = read_text(os.path.join(art, "jvm-results", "api-level-check.log"))
     api_ok = api_log.count("OK: no platform API above the minimum SDK") == 2 and "FAIL" not in api_log
-    offline_log = open(os.path.join(art, "jvm-results", "offline-guarantee.log"), encoding="utf-8", errors="replace").read()
+    offline_log = read_text(os.path.join(art, "jvm-results", "offline-guarantee.log"))
     offline_ok = offline_log.count("no INTERNET") == 3 and "requests INTERNET" not in offline_log
 
     gates = [("JVM tests (every module)", summary_ok(jvm)),
@@ -219,8 +231,9 @@ def main():
              ("AI quality gate", ai_ok)]
     gates += [(f"Emulator: {k}", summary_ok(v["summary"])) for k, v in devices.items()]
     failed = [g for g, ok in gates if not ok]
-    if failed or len(devices) != len(DEVICE_TITLES):
+    if (failed or len(devices) != len(DEVICE_TITLES)) and not a.draft:
         sys.exit(f"refusing to build the report: gates not passed: {failed}; device jobs: {sorted(devices)}")
+    all_passed = not failed
 
     # ---- document --------------------------------------------------------------------------
     doc = SimpleDocTemplate(a.out, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm,
@@ -237,7 +250,8 @@ def main():
     story += [Spacer(1, 30 * mm), Paragraph("AuroCopilot", st["title"]),
               Paragraph("Quality assurance report - full test plan, cloud execution", st["h1"]),
               Spacer(1, 8 * mm),
-              Paragraph(f'<font color="#1E7B34">ALL GATES PASSED</font>', st["verdict"]),
+              Paragraph('<font color="#1E7B34">ALL GATES PASSED</font>' if all_passed and not a.draft
+                        else '<font color="#B42318">DRAFT - NOT A QA REPORT (gates failed)</font>', st["verdict"]),
               Spacer(1, 8 * mm)]
     story.append(table([
         ["Item", "Value"],
@@ -247,7 +261,7 @@ def main():
         ["Test plan", "docs/qa/TEST_PLAN.md (AI thresholds frozen before the first full run)"],
         ["JVM tests", f"{passed_of(jvm['total'])}/{jvm['total']['tests']} passed across {len(jvm['groups'])} modules"],
         ["Device tests", f"{total_device_pass}/{total_device} passed across {len(devices)} emulator configurations"],
-        ["AI quality gate", "PASS (real model gemma-2-2b-it Q4_K_M on llama.cpp b11539)"],
+        ["AI quality gate", ("PASS" if ai_ok else "FAIL") + " (real model gemma-2-2b-it Q4_K_M on llama.cpp b11539)"],
         ["Where it ran", "GitHub-hosted ubuntu-latest runners (free tier); no emulator on the developer PC"],
     ], [42 * mm, W - 42 * mm], st))
     story.append(Spacer(1, 6 * mm))
@@ -287,7 +301,7 @@ def main():
         ["Check", "Result"],
         ["Section-28 demo on the deterministic rung", demo_m.group(0) if demo_m else "missing"],
         ["Lint (:ui-analytics, :aaos-shell lintDebug)", f"{lint_errors} errors, {lint_warnings} warnings ({len(lint_files)} report(s))"],
-        ["App variants: release (R8), SIMULATED debug, OBD_ADAPTER debug", "3/3 built"],
+        ["App variants: release (R8), SIMULATED debug, OBD_ADAPTER debug + its test APK", "4/4 built"],
         ["Platform-API floor (dexdump vs api-versions.xml, minSdk 31)", "no violation"],
         ["Offline guarantee (aapt2 on release, SIMULATED, head-unit APKs)", "no INTERNET in any"],
         ["Agent-setup parity (tools/verify-setup.sh)", "PASS"],
@@ -297,7 +311,9 @@ def main():
     # 4. Devices
     story.append(Paragraph("4. Emulator tests", st["h1"]))
     for dev_id, title in DEVICE_TITLES.items():
-        v = devices[dev_id]
+        v = devices.get(dev_id)
+        if v is None:
+            continue
         t = v["summary"]["total"]
         block = [Paragraph(title, st["h2"]),
                  Paragraph(f"<b>{passed_of(t)}/{t['tests']} passed</b>, {t['failures']} failed, "
@@ -335,6 +351,8 @@ def main():
                            "included), pulled from the device by the CI script. Each image is the "
                            "unmodified PNG from the run's artifacts.", st["body"]))
     for dev_id in ("full-1408x792", "responsive-1024x768", "headunit-obd-android13-1024x600"):
+        if dev_id not in devices:
+            continue
         shots = sorted(glob.glob(os.path.join(devices[dev_id]["dir"], "tour", "*.png")))
         story.append(PageBreak())
         story.append(Paragraph(DEVICE_TITLES[dev_id], st["h2"]))

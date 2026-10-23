@@ -77,6 +77,9 @@ emulator and on a `userdebug` AAOS image.
   - Test code on the Android 12+ head unit: `Stream.toList()` (`MockRungDeviceTest`) replaced; the
     API-34 `executeShellCommandRwe` is `SDK_INT`-guarded. The CI scan now covers the instrumentation
     APK too (one allowed, guarded call).
+  - A clean `assembleRelease` failed: the release signs with the debug key as a fallback, and
+    `~/.android/debug.keystore` exists only after a debug build. `validateSigningRelease` now depends
+    on `validateSigningDebug` (which creates it) whenever that fallback is taken.
   - The screen tour captures as the shell user (`screencap` via `UiAutomation`) into
     `/data/local/tmp`: app-private files were unreachable on AAOS, where apps run as the driver user.
 - **D4 — The layout floors, and the input row's minimum field width.** `LayoutRegressionDeviceTest`

@@ -1,0 +1,124 @@
+{
+  "fixes": [
+    {
+      "run": "39820754287",
+      "failure": "Screenshots unreadable",
+      "cause": "The Automotive emulator has several displays; `screencap` to stdout prefixed a warning to the PNG bytes",
+      "fix": "Capture to a device file, then adb pull"
+    },
+    {
+      "run": "39822999276",
+      "failure": "Analytics toggle one letter per line; text field zero width (1024x768)",
+      "cause": "A plain Row measured the toggles into the remaining sliver of a ~528 dp row",
+      "fix": "AdaptiveInputRow: natural widths, toggles wrap below the input group (ADR-101 D5)"
+    },
+    {
+      "run": "39825471567",
+      "failure": "InputRowLayoutDeviceTest silently not run",
+      "cause": "A comma-joined `class=A,B` filter reached the runner as one class",
+      "fix": "One connected run per test class"
+    },
+    {
+      "run": "39939729012",
+      "failure": "DrivingStateDeviceTest 3/3 failed; 3 later tests found no app window",
+      "cause": "`2>&1` passed literally to a shell-less UiAutomation command made inject-vhal-event inject gear 0; the image stayed DRIVING and AAOS blocked the app",
+      "fix": "stderr read via executeShellCommandRwe (SDK-guarded)"
+    },
+    {
+      "run": "39939729012",
+      "failure": "ShellOnDeviceProofTest: no text field to type into",
+      "cause": "Typed before the driving mode was first observed (UNKNOWN hides the field, ADR-064)",
+      "fix": "Wait for the bind and the field"
+    },
+    {
+      "run": "39946200055",
+      "failure": "JVM and AI jobs: ./gradlew Permission denied",
+      "cause": "gradlew committed without the executable bit",
+      "fix": "git mode 100755"
+    },
+    {
+      "run": "39946200055",
+      "failure": "Head unit (Android 13): NoSuchMethodError Path.of",
+      "cause": "Java 11-17 APIs in plain JVM modules, invisible to Android lint; Files.readString/writeString are API 36.1 and broke the API-35 AAOS stores too",
+      "fix": "API-26 equivalents with strict UTF-8 reads; dexdump scan of app and test APKs gated in CI (ADR-101 D2)"
+    },
+    {
+      "run": "39946200055",
+      "failure": "Real model from the emulator: AI_ERROR in 188 ms",
+      "cause": "The app has no INTERNET permission; Android refuses every socket without it",
+      "fix": "ACR-I1 (user decision): INTERNET + loopback-only cleartext in LLAMA_SERVER_DEVICE debug builds only; packaged-APK check (ADR-101 D1)"
+    },
+    {
+      "run": "39946200055",
+      "failure": "Screen tour: 0 of 17 screenshots pulled",
+      "cause": "AAOS runs apps as the driver user; app-private files were unreachable",
+      "fix": "Capture as the shell user into /data/local/tmp"
+    },
+    {
+      "run": "local",
+      "failure": "TelemetryCollectorTest intermittent",
+      "cause": "Waited for 'no current trip', also true before the first sample",
+      "fix": "Wait for the ended trip"
+    },
+    {
+      "run": "guardian",
+      "failure": "Corrupt store would load (review finding)",
+      "cause": "readText substitutes U+FFFD where Files.readString refused malformed UTF-8",
+      "fix": "Strict decoder; test mutation-checked"
+    },
+    {
+      "run": "39954702502",
+      "failure": "Layout floors at 1408x792 (147.4 / 39.8 dp); Cockpit sources off-screen",
+      "cause": "Density ~1.43 leaves a ~796 dp row; the 200 dp field minimum wrapped it (+88 dp chrome)",
+      "fix": "Field minimum 160 dp, below the ~174 dp of the reference layout (ADR-101 D4)"
+    },
+    {
+      "run": "39946200055, 39954702502",
+      "failure": "Section-28 demo on device: 15-minute stall",
+      "cause": "GatedSpeaker lost wake-up: a barge-in before speech 1 played parked the interrupting speech forever",
+      "fix": "Atomic gate with `holding`; scenario 10 awaits it"
+    },
+    {
+      "run": "39954702502",
+      "failure": "Head unit: Stream.toList in test code",
+      "cause": "API 34 call in MockRungDeviceTest",
+      "fix": "Collectors.toList(); CI scans the instrumentation APK"
+    },
+    {
+      "run": "39954702502",
+      "failure": "assembleRelease failed on a clean runner",
+      "cause": "Release signs with the debug key as a fallback, but ~/.android/debug.keystore exists only after a debug build has run",
+      "fix": "validateSigningRelease depends on validateSigningDebug when the fallback is taken; reproduced and verified on an empty home"
+    }
+  ],
+  "out_of_scope": [
+    {
+      "item": "A real vehicle or real head unit",
+      "reason": "Hardware. Emulator evidence never claims real-vehicle compatibility."
+    },
+    {
+      "item": "Live OBD-II data, ELM327 pairing",
+      "reason": "Needs the Bluetooth adapter (manual runbook items)."
+    },
+    {
+      "item": "Speech-recognition quality with real speech",
+      "reason": "The emulator microphone delivers silence; ASR quality belongs to the eval track."
+    },
+    {
+      "item": "IN_PROCESS_GGUF (llama.cpp over JNI in the APK)",
+      "reason": "Native build plus a 1.7 GB side-loaded model inside a 3 GB emulator; not a shipped default."
+    },
+    {
+      "item": "CarService write grants (priv-app)",
+      "reason": "The stock image denies this development app; device tests assert arrival, not outcome."
+    },
+    {
+      "item": "Layout floors at 1024x768",
+      "reason": "Measured 130.7 / 23.1 / 86.6 dp against 200 / 127 / 99: the fixed chrome exceeds what a ~416 dp-tall window gives. A compact-height layout is an open product decision."
+    },
+    {
+      "item": "Declared refusals of the 2B model (0/8)",
+      "reason": "A documented limit of the bound base model (ADR-034/047); reported, not gated."
+    }
+  ]
+}
