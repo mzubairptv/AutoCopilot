@@ -93,6 +93,24 @@ for CLASS in $CLASSES; do
   # REAL_SLM=1 only on the job that runs a llama-server the emulator can reach at 10.0.2.2:8083.
   if [ "$CLASS" = "RealSlmAttemptDeviceTest" ] && [ "${REAL_SLM:-0}" = "1" ]; then
     EXTRA="-Pandroid.testInstrumentationRunnerArguments.realSlmAttempt=1"
+    # The emulator's network comes up after boot completes; run 39981298693 fired the one attempt
+    # while Android's own probes still failed (ECONNREFUSED) and nothing reached llama-server. Wait
+    # until the DEVICE can open a socket to the host's server, then let the test make its attempt.
+    HAS_NC=$(adb shell "command -v nc > /dev/null && echo yes" | tr -d '\r')
+    for _ in $(seq 1 36); do
+      if [ "$HAS_NC" = "yes" ]; then
+        PROBE=$(adb shell "nc -w 3 10.0.2.2 8083 < /dev/null > /dev/null 2>&1 && echo REACHABLE")
+      else
+        # No netcat on the image: wait for Android to report a validated network instead.
+        PROBE=$(adb shell dumpsys connectivity | grep -q "VALIDATED" && echo REACHABLE)
+      fi
+      if echo "$PROBE" | grep -q REACHABLE; then
+        echo "llama-server reachable from the emulator at 10.0.2.2:8083" | tee -a "$OUT/real-slm-network.txt"
+        break
+      fi
+      echo "waiting for the emulator network ($(date +%T))" >> "$OUT/real-slm-network.txt"
+      sleep 5
+    done
   fi
   rm -rf aaos-shell/build/outputs/androidTest-results/connected aaos-shell/build/reports/androidTests/connected
   # shellcheck disable=SC2086

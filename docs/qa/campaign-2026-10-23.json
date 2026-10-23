@@ -113,6 +113,12 @@
       "failure": "Report cells and drafts could overstate (review finding)",
       "cause": "Section 3 printed fixed text; a draft carried no DRAFT title/footer",
       "fix": "Cells derived from the gate results; drafts stamped and refused under docs/qa/"
+    },
+    {
+      "run": "39981298693",
+      "failure": "Real model from the emulator: AI_ERROR in 177 ms (passed in three earlier runs)",
+      "cause": "The attempt ran while the emulator's network was still coming up (Android's own probes failed ECONNREFUSED in the same second); no request reached llama-server",
+      "fix": "The CI script waits until the device can open a socket to 10.0.2.2:8083 (or a validated network) before the single attempt; the test is unchanged"
     }
   ],
   "out_of_scope": [
