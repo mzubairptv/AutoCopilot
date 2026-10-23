@@ -95,6 +95,12 @@
       "failure": "AccessibilityDeviceTest: Memory control not found",
       "cause": "Asserted right after first composition; the Memory control renders only once the driving mode is observed (UNKNOWN hides it, ADR-064)",
       "fix": "Wait for the bind and the control (same discipline in InputRowLayoutDeviceTest); assertions unchanged"
+    },
+    {
+      "run": "39973118570",
+      "failure": "assembleRelease: R8 'Missing class java.net.http.*'",
+      "cause": "The JVM-only llama-server transport is referenced from the composition root; Android has no java.net.http and AGP 8+ makes missing classes fatal. Release had been red unnoticed",
+      "fix": "-dontwarn java.net.http.** with the reason (devices bind HttpURLConnection); release built locally with R8 (3.1 MB) and carries no INTERNET"
     }
   ],
   "out_of_scope": [

@@ -17,6 +17,14 @@
 # principle 8 forbids (:vehicle-integration is the only android.car importer).
 -dontwarn android.car.**
 
+# ADR-101: java.net.http is the JVM-only llama-server transport (LlamaServerInference, bound only by
+# -Paaos.slmBinding=LLAMA_SERVER_JVM and the eval mains). Android does not ship java.net.http, so R8
+# reports it missing and - since AGP 8 - fails the release (cloud run 39973118570: assembleRelease
+# had been red since that reference reached the composition root, unnoticed because nothing built
+# release). Device builds bind HttpURLConnection (LLAMA_SERVER_DEVICE); the JVM transport is never
+# loaded on a device. Same reasoning as android.car above: -dontwarn, not -keep.
+-dontwarn java.net.http.**
+
 # ---------------------------------------------------------------------------------------
 # 2. kotlinx.serialization.
 #
