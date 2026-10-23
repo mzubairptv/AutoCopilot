@@ -104,6 +104,29 @@ class JsonTripHistoryStoreTest {
         assertEquals(content, Files.readString(file))
     }
 
+    /**
+     * ADR-101 D2: the read is strict UTF-8, as `Files.readString` was. A lenient decoder would turn
+     * the invalid byte into U+FFFD, ignore the unknown key and load the trip with no problem — a
+     * corrupt file presenting as a healthy one. The byte sits where nothing else would fail, so this
+     * fails only if the read itself stops refusing malformed input.
+     */
+    @Test
+    fun `invalid UTF-8 is reported as a problem rather than loaded with replacement characters`() {
+        val file = tempFile()
+        JsonTripHistoryStore(file).save(listOf(trip("trip-1", startEpochSeconds = 1_700_000_000, withScore = false)))
+        val saved = Files.readAllBytes(file)
+        val close = saved.lastIndexOf('}'.code.toByte())
+        val corrupted = saved.copyOfRange(0, close) +
+            ",\"note\":\"".toByteArray() + byteArrayOf(0xFF.toByte()) + "\"}".toByteArray() +
+            saved.copyOfRange(close + 1, saved.size)
+        Files.write(file, corrupted)
+
+        val result = JsonTripHistoryStore(file).load()
+
+        assertTrue(result.trips.isEmpty(), "a file that is not valid UTF-8 must not load trips")
+        assertNotNull(result.problem)
+    }
+
     @Test
     fun `unreadable content is reported as a problem with no invented trips`() {
         val file = tempFile()

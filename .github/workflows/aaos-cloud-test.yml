@@ -76,22 +76,47 @@ jobs:
         if: success() || failure()
         run: |
           set -o pipefail
+          mkdir -p build-variants
           { ./gradlew :aaos-shell:assembleRelease --stacktrace \
+            && cp aaos-shell/build/outputs/apk/release/*.apk build-variants/release.apk \
             && ./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=SIMULATED --stacktrace \
-            && ./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER --stacktrace; } \
+            && cp aaos-shell/build/outputs/apk/debug/aaos-shell-debug.apk build-variants/simulated-debug.apk \
+            && ./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER --stacktrace \
+            && cp aaos-shell/build/outputs/apk/debug/aaos-shell-debug.apk build-variants/headunit-debug.apk; } \
             2>&1 | tee ci-artifacts/build-variants.log
       - name: Platform-API level check (our code vs minSdk 31, the head-unit floor)
         if: success() || failure()
         run: |
           set -o pipefail
-          # The last variant built above is the OBD head-unit debug APK (minSdk 31); 31 is the
-          # strictest floor, so a clean result covers the AAOS build (minSdk 35) as well.
+          # The OBD head-unit debug APK (minSdk 31): 31 is the strictest floor, so a clean result
+          # covers the AAOS build (minSdk 35) as well.
           # Allowed, by design: android/car/ (AAOS platform library, never bound by the head-unit
           # build) and java/net/http/ (the JVM-only eval transport; devices bind HttpURLConnection).
           DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
           API_XML=$(ls "$ANDROID_HOME"/platforms/android-3*/data/api-versions.xml | sort -V | tail -1)
           echo "dexdump: $DEXDUMP"; echo "api db: $API_XML"
-          python3 tools/qa/api_level_check.py --apk aaos-shell/build/outputs/apk/debug/aaos-shell-debug.apk             --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 31             --allow android/car/ --allow java/net/http/ 2>&1 | tee ci-artifacts/api-level-check.log
+          python3 tools/qa/api_level_check.py --apk build-variants/headunit-debug.apk \
+            --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 31 \
+            --allow android/car/ --allow java/net/http/ 2>&1 | tee ci-artifacts/api-level-check.log
+      - name: Offline guarantee on the built APKs (no INTERNET in any shipped variant)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          # ACR-I1 (ADR-101): only a -Paaos.slmBinding=LLAMA_SERVER_DEVICE DEBUG build may carry
+          # INTERNET. Checked on the merged, packaged APKs - not only on the source manifests.
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          check() {
+            status=0
+            for apk in build-variants/*.apk; do
+              if "$AAPT2" dump permissions "$apk" | grep -q "android.permission.INTERNET"; then
+                echo "::error::$apk requests INTERNET"; status=1
+              else
+                echo "OK  $apk: no INTERNET"
+              fi
+            done
+            return $status
+          }
+          check 2>&1 | tee ci-artifacts/offline-guarantee.log
       - name: Agent-setup parity (four hosts)
         if: success() || failure()
         run: |

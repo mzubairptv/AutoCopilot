@@ -32,7 +32,8 @@ class OfflineGuaranteeManifestTest {
         String(Files.readAllBytes(root.resolve(relative)), Charsets.UTF_8)
 
     private fun permissions(manifest: String): Set<String> =
-        Regex("""<uses-permission\s+android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1] }.toSet()
+        // Both forms: <uses-permission> and <uses-permission-sdk-23> grant a permission.
+        Regex("""<uses-permission(?:-sdk-23)?\s+android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1] }.toSet()
 
     @Test
     fun `the shipped manifest asks for no network`() {
@@ -57,15 +58,41 @@ class OfflineGuaranteeManifestTest {
         assertFalse(Regex("""includeSubdomains="true"""").containsMatchIn(config))
     }
 
+    /** The body of the block opened by [header] (which ends in `{`), braces matched. */
+    private fun blockAfter(text: String, header: String): String {
+        val open = text.indexOf(header)
+        assertTrue(open >= 0, "'$header' not found")
+        var depth = 0
+        for (i in open + header.length - 1 until text.length) {
+            when (text[i]) {
+                '{' -> depth++
+                '}' -> if (--depth == 0) return text.substring(open + header.length, i)
+            }
+        }
+        fail("unbalanced block after '$header'")
+    }
+
+    private val bindingGuard = """if (resolvedSlmBinding == "LLAMA_SERVER_DEVICE") {"""
+
     @Test
     fun `the overlay is wired to the debug source set under the LLAMA_SERVER_DEVICE binding only`() {
         val build = read("aaos-shell/build.gradle.kts")
-        val guarded = Regex(
-            """if \(resolvedSlmBinding == "LLAMA_SERVER_DEVICE"\) \{\s*sourceSets\.getByName\("debug"\) \{\s*""" +
-                """manifest\.srcFile\("src/llamaServerDevice/AndroidManifest\.xml"\)""",
+        val block = blockAfter(build, bindingGuard)
+        assertTrue(
+            Regex("""sourceSets\.getByName\("debug"\) \{\s*manifest\.srcFile\("src/llamaServerDevice/AndroidManifest\.xml"\)""")
+                .containsMatchIn(block),
+            "the overlay must be applied inside the binding guard, to debug",
         )
-        assertTrue(guarded.containsMatchIn(build), "the overlay must be applied inside the binding guard, to debug")
         assertEquals(1, Regex("src/llamaServerDevice/AndroidManifest").findAll(build).count(), "applied in one place")
-        assertFalse(Regex("""getByName\("release"\)\s*\{[^}]*llamaServerDevice""").containsMatchIn(build))
+        assertFalse("getByName(\"release\")" in block, "never to release")
+    }
+
+    @Test
+    fun `the network binding refuses a model or ASR URL that is not loopback`() {
+        val build = read("aaos-shell/build.gradle.kts")
+        val block = blockAfter(build, bindingGuard)
+        assertTrue("""setOf("10.0.2.2", "127.0.0.1", "localhost")""" in block, "the host allow-list is the loopback set")
+        assertTrue("aaos.slmBaseUrl" in block && "aaos.asrBaseUrl" in block, "both configured URLs are checked")
+        assertTrue("throw GradleException" in block, "a non-loopback host fails the build")
     }
 }

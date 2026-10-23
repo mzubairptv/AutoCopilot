@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     // AGP 9 provides BUILT-IN Kotlin support on Android modules (it registers the `kotlin`
     // extension itself) — org.jetbrains.kotlin.android/jvm must NOT be applied alongside it
@@ -209,6 +211,22 @@ android {
     // loopback-only cleartext config are merged into the DEBUG variant of a build that selects this
     // binding, and nowhere else: src/main, every release and every other binding stay offline.
     if (resolvedSlmBinding == "LLAMA_SERVER_DEVICE") {
+        // INTERNET itself is not host-limited (only cleartext is), so the build refuses any
+        // configured model/ASR URL whose host is not loopback or the emulator's host: the opt-in
+        // can reach a LOCAL server and nothing else (guardian review of ADR-101).
+        val loopbackHosts = setOf("10.0.2.2", "127.0.0.1", "localhost")
+        listOf("aaos.slmBaseUrl", "aaos.asrBaseUrl").forEach { name ->
+            val url = (findProperty(name) as String?)?.trim().orEmpty()
+            if (url.isNotEmpty()) {
+                val host = runCatching { URI(url).host }.getOrNull()
+                if (host !in loopbackHosts) {
+                    throw GradleException(
+                        "$name='$url' is not a loopback/emulator-host URL — under ACR-I1 the network " +
+                            "binding may reach only ${loopbackHosts.joinToString(", ")}.",
+                    )
+                }
+            }
+        }
         sourceSets.getByName("debug") {
             manifest.srcFile("src/llamaServerDevice/AndroidManifest.xml")
             res.srcDir("src/llamaServerDevice/res")

@@ -203,11 +203,17 @@ def main():
     lint_errors = sum(open(f, encoding="utf-8").read().count('severity="Error"') for f in lint_files)
     lint_warnings = sum(open(f, encoding="utf-8").read().count('severity="Warning"') for f in lint_files)
     lint_ok = len(lint_files) == 2 and lint_errors == 0
+    api_log = open(os.path.join(art, "jvm-results", "api-level-check.log"), encoding="utf-8", errors="replace").read()
+    api_ok = "OK: no platform API above the minimum SDK" in api_log
+    offline_log = open(os.path.join(art, "jvm-results", "offline-guarantee.log"), encoding="utf-8", errors="replace").read()
+    offline_ok = offline_log.count("no INTERNET") == 3 and "requests INTERNET" not in offline_log
 
     gates = [("JVM tests (every module)", summary_ok(jvm)),
              ("Deterministic section-28 demo 16/16", demo_ok),
              ("Every app variant builds (release R8, SIMULATED, OBD head unit)", builds_ok),
              ("Lint (Android modules): 0 errors", lint_ok),
+             ("Platform-API floor: nothing above minSdk 31 called by our code", api_ok),
+             ("Offline guarantee: no shipped APK requests INTERNET", offline_ok),
              ("Agent-setup parity", verify_ok),
              ("MCP dev-tool smoke", mcp_ok),
              ("AI quality gate", ai_ok)]
@@ -282,6 +288,8 @@ def main():
         ["Section-28 demo on the deterministic rung", demo_m.group(0) if demo_m else "missing"],
         ["Lint (:ui-analytics, :aaos-shell lintDebug)", f"{lint_errors} errors, {lint_warnings} warnings ({len(lint_files)} report(s))"],
         ["App variants: release (R8), SIMULATED debug, OBD_ADAPTER debug", "3/3 built"],
+        ["Platform-API floor (dexdump vs api-versions.xml, minSdk 31)", "no violation"],
+        ["Offline guarantee (aapt2 on release, SIMULATED, head-unit APKs)", "no INTERNET in any"],
         ["Agent-setup parity (tools/verify-setup.sh)", "PASS"],
     ], [W - 60 * mm, 60 * mm], st))
     story.append(PageBreak())

@@ -24,7 +24,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /**
@@ -50,7 +49,7 @@ class JsonMaintenanceStore(private val file: Path) : MaintenanceStore {
     private fun loadInner(): MaintenanceLoadResult {
         if (!Files.exists(file)) return MaintenanceLoadResult(MaintenanceLog(), problem = null)
         return try {
-            val root = Json.parseToJsonElement(file.readText(Charsets.UTF_8)).jsonObject
+            val root = Json.parseToJsonElement(readUtf8Strict(file)).jsonObject
             val version = root["formatVersion"]?.jsonPrimitive?.intOrNull
                 ?: return failed("maintenance file is missing its formatVersion marker")
             if (version != FORMAT_VERSION) {

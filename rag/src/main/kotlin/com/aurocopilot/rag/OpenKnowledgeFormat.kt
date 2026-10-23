@@ -3,7 +3,6 @@ package com.aurocopilot.rag
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.UUID
-import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /**
@@ -108,7 +107,10 @@ data class OpenKnowledgeFormat(
         @Throws(IllegalArgumentException::class)
         fun parseFromFile(filePath: String): OpenKnowledgeFormat {
             val content = try {
-                java.nio.file.Paths.get(filePath).readText(Charsets.UTF_8)
+                // Strict UTF-8 (malformed bytes throw, as Files.readString did; that API is Android 36.1+, ADR-101).
+                java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                    .decode(java.nio.ByteBuffer.wrap(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(filePath))))
+                    .toString()
             } catch (e: java.io.IOException) {
                 throw IllegalArgumentException(
                     "Failed to read Open Knowledge Format file '$filePath': ${e.message}", e

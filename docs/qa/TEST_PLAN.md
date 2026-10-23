@@ -71,6 +71,7 @@ Also in E1:
 | Lint, Android modules | `:ui-analytics:lintDebug :aaos-shell:lintDebug` | 0 errors |
 | Every app variant builds | `assembleRelease` (R8), `assembleDebug -Paaos.vehicleSource=SIMULATED`, `-Paaos.vehicleSource=OBD_ADAPTER` | all build |
 | Platform-API floor | `tools/qa/api_level_check.py` on the head-unit APK, minSdk 31 (covers the AAOS build's 35) | no platform API above the floor called by our code (allowed by design: `android/car/`, `java/net/http/`) |
+| Offline guarantee on packaged APKs | `aapt2 dump permissions` on the release, SIMULATED and head-unit APKs | none requests INTERNET (ACR-I1: only a `LLAMA_SERVER_DEVICE` debug build may) |
 | §28 demo, deterministic rung | `./gradlew :app:run` | **16/16** (process exits 0) |
 | Agent-setup parity (4 hosts) | `sh tools/verify-setup.sh` | PASS |
 

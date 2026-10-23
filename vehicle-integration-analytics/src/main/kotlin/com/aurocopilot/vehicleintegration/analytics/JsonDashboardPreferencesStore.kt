@@ -16,7 +16,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /**
@@ -38,7 +37,7 @@ class JsonDashboardPreferencesStore(private val file: Path) : DashboardPreferenc
     private fun loadInner(): DashboardPreferencesLoadResult {
         if (!Files.exists(file)) return DashboardPreferencesLoadResult(DashboardPreferences(), null)
         return try {
-            val root = Json.parseToJsonElement(file.readText(Charsets.UTF_8)).jsonObject
+            val root = Json.parseToJsonElement(readUtf8Strict(file)).jsonObject
             val version = root["formatVersion"]?.jsonPrimitive?.intOrNull
                 ?: return failed("pinned-signals file is missing its formatVersion marker")
             if (version != FORMAT_VERSION) return failed("pinned-signals format version $version is not supported (expected $FORMAT_VERSION)", StoreProblem.UNSUPPORTED_VERSION)
