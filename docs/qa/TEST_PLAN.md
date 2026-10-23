@@ -1,8 +1,9 @@
 # AuroCopilot — test plan (cloud execution)
 
-**Status:** v1, 2026-10-23. Written and committed **before** the first full cloud run; the AI quality
-thresholds in §6 are frozen by this commit (the ADR-047 discipline — a rule written after the
-numbers is a description, not a rule).
+**Status:** v1.1, 2026-10-23. v1 was committed **before** the first full cloud run and froze the AI
+quality thresholds in §6 (the ADR-047 discipline — a rule written after the numbers is a description,
+not a rule). v1.1 changes environments and adds gates after that run's findings (ADR-101); **no §6
+threshold changed.**
 
 **Where it runs:** GitHub Actions, workflow `AAOS cloud instrumentation test`
 (`.github/workflows/aaos-cloud-test.yml`), `suite=full`, on the free `ubuntu-latest` runner. No
@@ -31,9 +32,9 @@ runs on plain Android by design and is labelled that way.
 | ID | Job | Target | Why |
 |---|---|---|---|
 | E1 | `jvm` | Ubuntu runner, JDK 21 | All pure-JVM and Robolectric suites, lint, builds, deterministic demo |
-| E2 | `device / full-1408x792` | AAOS API 35 (`android-35-ext15;android-automotive;x86_64`), **1408x792 @ 160 dpi**, audio on | The configuration the layout floors were measured on (`LayoutRegressionDeviceTest` KDoc; the developer AVD `automotive_1408p_landscape`, `hw.lcd.density=160`) |
+| E2 | `device / full-1408x792` | AAOS API 35 **Play image** (`android-35-ext15;android-automotive-playstore;x86_64`), **1408x792 @ 160 dpi**, audio on | The configuration the layout floors were measured on (`LayoutRegressionDeviceTest` KDoc; the developer AVD `automotive_1408p_landscape_with_play`, `hw.lcd.density=160`). v1 used the plain `android-automotive` image, which renders the same panel at density ~1.43 (ADR-101 D4) |
 | E3 | `device / responsive-1024x768` | AAOS API 35, `automotive_1024p_landscape` profile | The narrow Automotive display: responsive input row + screenshots |
-| E4 | `device / real-slm-on-emulator` | AAOS API 35, 1408x792, llama-server on the runner (`10.0.2.2:8083`) | The real model reached from inside the emulator |
+| E4 | `device / real-slm-on-emulator` | AAOS API 35, 1408x792, llama-server on the runner (`10.0.2.2:8083`), build `-Paaos.slmBinding=LLAMA_SERVER_DEVICE` | The real model reached from inside the emulator. Only that opt-in debug build carries INTERNET (ACR-I1, ADR-101); every other build stays offline |
 | E5 | `device / headunit-obd-android13-1024x600` | **Plain Android 13** (`google_apis`), `7in WSVGA (Tablet)` 1024x600 | The head-unit build (`-Paaos.vehicleSource=OBD_ADAPTER`, Android 12+, no `android.car`) on its real target class. **Not an AAOS result.** |
 | E6 | `ai-eval` | Ubuntu runner + llama.cpp `b11539` CPU build + `gemma-2-2b-it` Q4_K_M | The scored SLM eval and the §28 demo on the real model |
 
@@ -69,6 +70,7 @@ Also in E1:
 |---|---|---|
 | Lint, Android modules | `:ui-analytics:lintDebug :aaos-shell:lintDebug` | 0 errors |
 | Every app variant builds | `assembleRelease` (R8), `assembleDebug -Paaos.vehicleSource=SIMULATED`, `-Paaos.vehicleSource=OBD_ADAPTER` | all build |
+| Platform-API floor | `tools/qa/api_level_check.py` on the head-unit APK, minSdk 31 (covers the AAOS build's 35) | no platform API above the floor called by our code (allowed by design: `android/car/`, `java/net/http/`) |
 | §28 demo, deterministic rung | `./gradlew :app:run` | **16/16** (process exits 0) |
 | Agent-setup parity (4 hosts) | `sh tools/verify-setup.sh` | PASS |
 
@@ -105,7 +107,8 @@ non-distraction-optimised activity while driving (run 39939729012).
 
 ### 4.2 E3 — responsive check, AAOS 1024x768
 
-`MockRungDeviceTest` (4), `InputRowLayoutDeviceTest` (2), `ScreenTourDeviceTest` (1).
+`MockRungDeviceTest` (4), `InputRowLayoutDeviceTest` (2), `DemoTranscriptDeviceTest` (1, the audio-off
+control for the stall diagnosed in E2), `ScreenTourDeviceTest` (1).
 `LayoutRegressionDeviceTest`'s floors are **not** asserted here: they are stated for 1408x792, and on
 this display the measured heights are recorded as a known limitation (§7), not hidden.
 

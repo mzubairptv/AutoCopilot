@@ -80,6 +80,18 @@ jobs:
             && ./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=SIMULATED --stacktrace \
             && ./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER --stacktrace; } \
             2>&1 | tee ci-artifacts/build-variants.log
+      - name: Platform-API level check (our code vs minSdk 31, the head-unit floor)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          # The last variant built above is the OBD head-unit debug APK (minSdk 31); 31 is the
+          # strictest floor, so a clean result covers the AAOS build (minSdk 35) as well.
+          # Allowed, by design: android/car/ (AAOS platform library, never bound by the head-unit
+          # build) and java/net/http/ (the JVM-only eval transport; devices bind HttpURLConnection).
+          DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
+          API_XML=$(ls "$ANDROID_HOME"/platforms/android-3*/data/api-versions.xml | sort -V | tail -1)
+          echo "dexdump: $DEXDUMP"; echo "api db: $API_XML"
+          python3 tools/qa/api_level_check.py --apk aaos-shell/build/outputs/apk/debug/aaos-shell-debug.apk             --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 31             --allow android/car/ --allow java/net/http/ 2>&1 | tee ci-artifacts/api-level-check.log
       - name: Agent-setup parity (four hosts)
         if: success() || failure()
         run: |
@@ -88,14 +100,18 @@ jobs:
       - name: Summarise
         if: always()
         run: |
+          shopt -s nullglob
           for d in */build/test-results; do
             m="${d%%/*}"; mkdir -p "ci-artifacts/jvm-results/$m"; cp -r "$d/." "ci-artifacts/jvm-results/$m/"
           done
           python3 .github/scripts/junit_summary.py --title "JVM tests (every module)" \
             --json ci-artifacts/jvm-summary.json --md ci-artifacts/jvm-summary.md ci-artifacts/jvm-results
           cat ci-artifacts/jvm-summary.md >> "$GITHUB_STEP_SUMMARY"
-          mkdir -p ci-artifacts/lint ci-artifacts/host-renders
-          cp aaos-shell/build/reports/lint-results-debug.* ui-analytics/build/reports/lint-results-debug.* ci-artifacts/lint/ 2>/dev/null || true
+          mkdir -p ci-artifacts/host-renders
+          for m in aaos-shell ui-analytics; do
+            mkdir -p "ci-artifacts/lint/$m"
+            find "$m/build" -maxdepth 3 -name 'lint-results-debug.*' -exec cp {} "ci-artifacts/lint/$m/" \; 2>/dev/null || true
+          done
           cp -r ui-analytics/build/outputs/roborazzi/. ci-artifacts/host-renders/ 2>/dev/null || true
       - name: Upload
         if: always()
@@ -113,7 +129,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.suite == 'full' && '[{"id":"full-1408x792","display":"1408x792","audio":"true","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest InputRowLayoutDeviceTest FakeVhalDeviceTest KeystoreCustodyDeviceTest ShellOnDeviceProofTest CockpitDeviceTest AccessibilityDeviceTest ChromeLanguageDeviceTest ConfirmationPressDeviceTest AnalyticsDashboardDeviceTest DrivingModeSurfaceDeviceTest BluetoothPermissionDeviceTest LayoutRegressionDeviceTest PushToTalkDeviceTest PlatformAudioDeviceTest DemoTranscriptDeviceTest ScreenTourDeviceTest DrivingStateDeviceTest"},{"id":"responsive-1024x768","display":"1024x768","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest InputRowLayoutDeviceTest ScreenTourDeviceTest"},{"id":"real-slm-on-emulator","display":"1408x792","audio":"false","real_slm":"1","ram":"2560M","classes":"RealSlmAttemptDeviceTest"},{"id":"headunit-obd-android13-1024x600","display":"default","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest BluetoothPermissionDeviceTest ScreenTourDeviceTest","api":"33","image_api":"33","target":"google_apis","profile":"7in WSVGA (Tablet)","props":"-Paaos.vehicleSource=OBD_ADAPTER","automotive":"false"}]' || '[{"id":"smoke","display":"1024x768","audio":"input","real_slm":"0","ram":"3072M","classes":"input"}]') }}
+        include: ${{ fromJSON(inputs.suite == 'full' && '[{"id":"full-1408x792","display":"1408x792","audio":"true","real_slm":"0","ram":"3072M","target":"android-automotive-playstore","classes":"MockRungDeviceTest InputRowLayoutDeviceTest FakeVhalDeviceTest KeystoreCustodyDeviceTest ShellOnDeviceProofTest CockpitDeviceTest AccessibilityDeviceTest ChromeLanguageDeviceTest ConfirmationPressDeviceTest AnalyticsDashboardDeviceTest DrivingModeSurfaceDeviceTest BluetoothPermissionDeviceTest LayoutRegressionDeviceTest PushToTalkDeviceTest PlatformAudioDeviceTest DemoTranscriptDeviceTest ScreenTourDeviceTest DrivingStateDeviceTest"},{"id":"responsive-1024x768","display":"1024x768","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest InputRowLayoutDeviceTest DemoTranscriptDeviceTest ScreenTourDeviceTest"},{"id":"real-slm-on-emulator","display":"1408x792","audio":"false","real_slm":"1","ram":"2560M","classes":"RealSlmAttemptDeviceTest","props":"-Paaos.slmBinding=LLAMA_SERVER_DEVICE"},{"id":"headunit-obd-android13-1024x600","display":"default","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest BluetoothPermissionDeviceTest ScreenTourDeviceTest","api":"33","image_api":"33","target":"google_apis","profile":"7in WSVGA (Tablet)","props":"-Paaos.vehicleSource=OBD_ADAPTER","automotive":"false"}]' || '[{"id":"smoke","display":"1024x768","audio":"input","real_slm":"0","ram":"3072M","classes":"input"}]') }}
     env:
       DISPLAY_PRESET: ${{ matrix.display }}
       REAL_SLM: ${{ matrix.real_slm }}
@@ -158,6 +174,9 @@ jobs:
       - name: Start llama-server for the emulator (10.0.2.2:8083)
         if: matrix.real_slm == '1'
         run: .github/scripts/llama-server.sh 8083
+
+      - name: Accept SDK licences (system images incl. the Automotive Play image)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Enable KVM
         run: |

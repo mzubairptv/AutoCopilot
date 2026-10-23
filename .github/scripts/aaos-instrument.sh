@@ -30,6 +30,7 @@ WM_DENSITY=$(adb shell wm density | tr -d '\r')
   echo "abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
   echo "display=$(echo "$WM_SIZE" | tr '\n' ' ')"
   echo "density=$(echo "$WM_DENSITY" | tr '\n' ' ')"
+  echo "display_info=$(adb shell dumpsys display | grep -m3 -oE 'density [0-9]+|densityDpi=[0-9]+' | tr '\n' ' ')"
   echo "display_preset=${DISPLAY_PRESET:-profile default}"
   echo "emulator_audio=${EMULATOR_AUDIO:-false}"
 } | tee "$OUT/device-summary.txt"
@@ -112,11 +113,14 @@ for CLASS in $CLASSES; do
   cp -r aaos-shell/build/reports/androidTests/connected/. "$OUT/test-results/$CLASS/report/" 2>/dev/null || true
 
   if [ "$CLASS" = "ScreenTourDeviceTest" ]; then
+    # AAOS runs apps as the current (driver) user, not user 0 — the headless system user model —
+    # so run-as must name that user (run 39946200055 pulled 0 of 17 captures without it).
+    APP_USER=$(adb shell am get-current-user | tr -d '\r')
     mkdir -p "$OUT/tour"
-    for f in $(adb shell run-as "$APP_ID" ls files/tour 2>/dev/null | tr -d '\r'); do
-      adb exec-out run-as "$APP_ID" cat "files/tour/$f" > "$OUT/tour/$f"
+    for f in $(adb shell run-as --user "$APP_USER" "$APP_ID" ls files/tour 2>/dev/null | tr -d '\r'); do
+      adb exec-out run-as --user "$APP_USER" "$APP_ID" cat "files/tour/$f" > "$OUT/tour/$f"
     done
-    echo "tour screenshots pulled: $(ls "$OUT/tour" | wc -l)"
+    echo "tour screenshots pulled: $(ls "$OUT/tour" | wc -l) (user $APP_USER)"
   fi
 done
 

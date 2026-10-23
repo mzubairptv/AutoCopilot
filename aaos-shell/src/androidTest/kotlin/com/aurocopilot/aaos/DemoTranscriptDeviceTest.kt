@@ -76,6 +76,7 @@ class DemoTranscriptDeviceTest {
                     targetContext.cacheDir.toPath(),
                     "rung27-demo-scenario-${++scenarioIndex}",
                 )
+                android.util.Log.i(TAG, "DEMO_PROGRESS|graph|scenario=$scenarioIndex")
                 AuroCopilotGraph(
                     adapter = adapter,
                     permissions = permissions,
@@ -90,7 +91,37 @@ class DemoTranscriptDeviceTest {
             host = UiHost { },
         )
 
-        val report = runBlocking { runner.runAll() }
+        // Diagnostics, not assertions: run 39946200055 (audio-on emulator) sat inside runAll() for
+        // the whole 15-minute bound with nothing logged, where the audio-off run finished all 16 in
+        // under a second. Until the cause is known, every minute the watchdog logs where each of
+        // our threads is, so a stall names its own frame instead of only the test thread's.
+        val watchdog = Thread {
+            try {
+                while (true) {
+                    Thread.sleep(WATCHDOG_INTERVAL_MS)
+                    Thread.getAllStackTraces().forEach { (thread, frames) ->
+                        val ours = frames.filter {
+                            it.className.startsWith("com.aurocopilot") || it.className.startsWith("kotlinx.coroutines")
+                        }
+                        if (ours.isNotEmpty()) {
+                            android.util.Log.w(
+                                TAG,
+                                "DEMO_STALL|scenario=$scenarioIndex|thread=${thread.name}|state=${thread.state}|" +
+                                    frames.take(STACK_DEPTH).joinToString(" <- ") { "${it.className}.${it.methodName}:${it.lineNumber}" },
+                            )
+                        }
+                    }
+                }
+            } catch (_: InterruptedException) {
+                // The run finished; the watchdog's job is over.
+            }
+        }.apply { isDaemon = true; name = "demo-watchdog"; start() }
+
+        val report = try {
+            runBlocking { runner.runAll() }
+        } finally {
+            watchdog.interrupt()
+        }
 
         // The transcript, line by line — greppable, in order, with the scenario's own detail.
         report.results.forEach { result ->
@@ -128,6 +159,8 @@ class DemoTranscriptDeviceTest {
     }
 
     private companion object {
+        const val WATCHDOG_INTERVAL_MS = 60_000L
+        const val STACK_DEPTH = 14
         const val TAG = "AAOS_DEMO_TRANSCRIPT"
         const val TRANSCRIPT_DIRECTORY = "demo-transcript"
         const val TRANSCRIPT_FILE = "aaos-28-device-transcript.jsonl"
