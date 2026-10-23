@@ -33,8 +33,8 @@ from reportlab.platypus import (Image, KeepTogether, PageBreak, Paragraph, Simpl
                                 Spacer, Table, TableStyle)
 
 DEVICE_TITLES = {
-    "full-1408x792": "AAOS API 35 emulator, 1408x792 @ 160 dpi - full device suite",
-    "responsive-1024x768": "AAOS API 35 emulator, 1024x768 (automotive_1024p_landscape) - responsive check",
+    "full-1408x792": "AAOS API 35 emulator (Play image, user build), 1408x792 panel - full device suite",
+    "responsive-1024x768": "AAOS API 35 emulator (userdebug), 1024x768 - responsive check and the injected drive cycle",
     "real-slm-on-emulator": "AAOS API 35 emulator + real model on the runner (10.0.2.2:8083)",
     "headunit-obd-android13-1024x600": "Plain Android 13 emulator, 1024x600 - head-unit (OBD_ADAPTER) build, NOT AAOS",
 }
@@ -147,6 +147,26 @@ def summary_ok(summary):
     return t["tests"] > 0 and t["failures"] == 0 and t["errors"] == 0
 
 
+SKIP_MARKER = re.compile(r"(DEVICE_PROOF\|[^|]+\|SKIPPED\|.*|SLM_ATTEMPT\|SKIPPED\|.*)")
+
+
+def stated_skips(device_dir):
+    """Tests that passed WITHOUT exercising their stimulus, by their own stated design (a logged
+    SKIPPED line instead of a JUnit assumption, ADR-046 D4). Reported, never folded into a pass."""
+    found = {}
+    for path in glob.glob(os.path.join(device_dir, "test-results", "*", "debug", "*", "logcat-*.txt")):
+        test = os.path.basename(path)[len("logcat-"):-len(".txt")].split(".")[-1]
+        for line in read_text(path).splitlines():
+            m = SKIP_MARKER.search(line)
+            if m:
+                found.setdefault(test, m.group(1)[:220])
+    return found
+
+
+def device_logcat_text(device_dir):
+    return "\n".join(read_text(p) for p in glob.glob(os.path.join(device_dir, "test-results", "*", "debug", "*", "logcat-*.txt")))
+
+
 def parse_ai_gate(md_path):
     with open(md_path, encoding="utf-8") as f:
         text = f.read()
@@ -155,8 +175,10 @@ def parse_ai_gate(md_path):
         m = re.match(r"^\| ([GDR]\d [^|]*) \| ([^|]*) \| ([^|]*) \| (PASS|FAIL) \|$", line)
         if m:
             rows.append([m.group(1).strip(), m.group(2).strip(), m.group(3).strip(), m.group(4)])
-    reported = [l[2:] for l in text.splitlines() if l.startswith("- ")]
-    return ("**Result: PASS**" in text), rows, reported
+    body, _, demo = text.partition("Demo scenarios that did not pass on the real model:")
+    reported = [l[2:] for l in body.splitlines() if l.startswith("- ")]
+    demo_failed = [l[2:] for l in demo.splitlines() if l.startswith("- ")]
+    return ("**Result: PASS**" in text), rows, reported, demo_failed
 
 
 def image_flowable(path, max_w, max_h):
@@ -202,7 +224,7 @@ def main():
             "props": open(os.path.join(d, "device-summary.txt"), encoding="utf-8").read().strip().splitlines(),
             "dir": d,
         }
-    ai_ok, ai_rows, ai_reported = parse_ai_gate(os.path.join(art, "ai-eval", "ai-gate.md"))
+    ai_ok, ai_rows, ai_reported, ai_demo_failed = parse_ai_gate(os.path.join(art, "ai-eval", "ai-gate.md"))
     demo_log = read_text(os.path.join(art, "jvm-results", "demo-deterministic.log"))
     demo_m = re.search(r"(\d+)/(\d+) scenarios passed", demo_log)
     demo_ok = bool(demo_m) and demo_m.group(1) == demo_m.group(2)
@@ -230,6 +252,12 @@ def main():
              ("MCP dev-tool smoke", mcp_ok),
              ("AI quality gate", ai_ok)]
     gates += [(f"Emulator: {k}", summary_ok(v["summary"])) for k, v in devices.items()]
+    skips = {k: stated_skips(v["dir"]) for k, v in devices.items()}
+    # The injected DRIVE -> PARK cycle must have RUN somewhere in this run (a userdebug AAOS image);
+    # a stated skip on a user-build image is not evidence of it.
+    drive_cycle = any("driving-state drive cycle: drive=DRIVING park=PARKED" in device_logcat_text(v["dir"])
+                      for k, v in devices.items() if k != "headunit-obd-android13-1024x600")
+    gates.append(("Injected DRIVE -> PARK cycle exercised on a userdebug AAOS image", drive_cycle))
     failed = [g for g, ok in gates if not ok]
     if (failed or len(devices) != len(DEVICE_TITLES)) and not a.draft:
         sys.exit(f"refusing to build the report: gates not passed: {failed}; device jobs: {sorted(devices)}")
@@ -247,6 +275,7 @@ def main():
     # Cover
     total_device = sum(v["summary"]["total"]["tests"] for v in devices.values())
     total_device_pass = sum(passed_of(v["summary"]["total"]) for v in devices.values())
+    total_skips = sum(len(x) for x in skips.values())
     story += [Spacer(1, 30 * mm), Paragraph("AuroCopilot", st["title"]),
               Paragraph("Quality assurance report - full test plan, cloud execution", st["h1"]),
               Spacer(1, 8 * mm),
@@ -260,7 +289,8 @@ def main():
         ["Commit", a.commit],
         ["Test plan", "docs/qa/TEST_PLAN.md (AI thresholds frozen before the first full run)"],
         ["JVM tests", f"{passed_of(jvm['total'])}/{jvm['total']['tests']} passed across {len(jvm['groups'])} modules"],
-        ["Device tests", f"{total_device_pass}/{total_device} passed across {len(devices)} emulator configurations"],
+        ["Device tests", f"{total_device_pass}/{total_device} passed across {len(devices)} emulator configurations "
+                         f"({total_skips} of them passed through a stated skip - section 4)"],
         ["AI quality gate", ("PASS" if ai_ok else "FAIL") + " (real model gemma-2-2b-it Q4_K_M on llama.cpp b11539)"],
         ["Where it ran", "GitHub-hosted ubuntu-latest runners (free tier); no emulator on the developer PC"],
     ], [42 * mm, W - 42 * mm], st))
@@ -325,7 +355,13 @@ def main():
                  table([["Test class", "Tests", "Failed", "Errors"]] +
                        [[c, g["tests"], g["failures"], g["errors"]] for c, g in sorted(v["summary"]["groups"].items())],
                        [95 * mm, 25 * mm, 25 * mm, W - 145 * mm], st),
-                 Spacer(1, 4 * mm)]
+                 Spacer(1, 2 * mm)]
+        if skips.get(dev_id):
+            block.append(Paragraph(
+                "<b>Stated skips</b> - these tests passed without exercising their stimulus, by their own "
+                "design on this image (a logged SKIPPED line, never a JUnit assumption):", st["small"]))
+            block += [Paragraph("- " + esc(f"{t}: {m}"), st["small"]) for t, m in sorted(skips[dev_id].items())]
+        block.append(Spacer(1, 4 * mm))
         story.append(KeepTogether(block))
     story.append(PageBreak())
 
@@ -343,6 +379,11 @@ def main():
     story.append(Paragraph("Reported, not gated:", st["h2"]))
     for line in ai_reported:
         story.append(Paragraph("- " + esc(line), st["small"]))
+    if ai_demo_failed:
+        story.append(Paragraph("Section-28 demo scenarios that did not pass on the real model "
+                               "(quality, within the frozen D2 threshold):", st["h2"]))
+        for line in ai_demo_failed:
+            story.append(Paragraph("- " + esc(line), st["small"]))
     story.append(PageBreak())
 
     # 6. Screenshots
@@ -350,11 +391,12 @@ def main():
     story.append(Paragraph("Captured by ScreenTourDeviceTest on the emulator (full display, system bars "
                            "included), pulled from the device by the CI script. Each image is the "
                            "unmodified PNG from the run's artifacts.", st["body"]))
-    for dev_id in ("full-1408x792", "responsive-1024x768", "headunit-obd-android13-1024x600"):
+    for n, dev_id in enumerate(("full-1408x792", "responsive-1024x768", "headunit-obd-android13-1024x600")):
         if dev_id not in devices:
             continue
         shots = sorted(glob.glob(os.path.join(devices[dev_id]["dir"], "tour", "*.png")))
-        story.append(PageBreak())
+        if n:
+            story.append(PageBreak())
         story.append(Paragraph(DEVICE_TITLES[dev_id], st["h2"]))
         for path in shots:
             key = os.path.splitext(os.path.basename(path))[0]

@@ -109,7 +109,10 @@ non-distraction-optimised activity while driving (run 39939729012).
 ### 4.2 E3 — responsive check, AAOS 1024x768
 
 `MockRungDeviceTest` (4), `InputRowLayoutDeviceTest` (2), `DemoTranscriptDeviceTest` (1, the audio-off
-control for the stall diagnosed in E2), `ScreenTourDeviceTest` (1).
+control for the stall diagnosed in E2), `ScreenTourDeviceTest` (1), and `DrivingStateDeviceTest` (3) — E2's
+Play image is a `user` build, where the test's gear-injection leg is a stated skip by design
+(CarShellCommand refuses state changes there); this plain image is `userdebug`, so the injected
+DRIVE → PARK cycle is actually exercised. The QA report lists every stated skip per job.
 `LayoutRegressionDeviceTest`'s floors are **not** asserted here: they are stated for 1408x792, and on
 this display the measured heights are recorded as a known limitation (§7), not hidden.
 
