@@ -364,9 +364,9 @@ internal fun AuroCopilotScreen(
         // 75.46dp — under its floor. The badge already says "text input locked"; a line repeating
         // it is chrome the driver pays for twice.
         //
-        // The row is an [AdaptiveInputRow], not a plain `Row`: on a 1024dp-wide Automotive display
-        // the buttons alone overflow it, and a `Row` squeezed the last toggle into one letter per
-        // line and the field to zero width (2026-10-22 cloud run). Each child is tagged with its
+        // The row is an [AdaptiveInputRow], not a plain `Row`: on the 1024x768 Automotive display
+        // (~528dp of row) the buttons alone overflow it, and a `Row` squeezed the last toggle into
+        // one letter per line and the field to zero width (2026-10-22 cloud run). Each child is tagged with its
         // role so the toggles can wrap below the input group instead.
         AdaptiveInputRow(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),

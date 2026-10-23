@@ -11,41 +11,46 @@ import kotlin.test.assertTrue
 /**
  * The input row's line-planning rule ([planInputRow]), as a pure function — the rung-22 discipline.
  *
- * The widths are the ones the 2026-10-22 cloud run rendered on the API-35
- * `automotive_1024p_landscape` profile (mdpi, so px == dp): mic 160, send 173, the Urdu language
- * toggle 112, Memory 172, and Analytics at its natural ~228. That run's row was 776dp wide
- * (1024 − the 200dp cockpit rail − 2 × 24dp padding), and the plain `Row` squeezed Analytics into
- * one letter per line and the field to zero. These tests pin the rule that replaced it.
+ * The widths are dp that `InputRowLayoutDeviceTest` measured on the API-35
+ * `automotive_1024p_landscape` cloud profile (run 39826906378, Compose density ~1.43): mic 112,
+ * send 122, the Urdu language toggle 79, Memory 121, Analytics 129. That profile's row is ~528dp,
+ * and the field measured 271dp, which is the 270 this plan computes. Before the fix the plain `Row`
+ * squeezed Analytics into one letter per line and the field to zero; these tests pin the rule that
+ * replaced it. The plan is unit-agnostic (the composable feeds it px), so dp in = dp out here.
  */
 class AdaptiveInputRowTest {
 
     private val roles = listOf(INPUT, FIELD, INPUT, CONTROL, CONTROL, CONTROL)
-    private val widths = listOf(160, 0, 173, 112, 172, 228)
+    private val widths = listOf(112, 0, 122, 79, 121, 129)
     private val spacing = 12
     private val minField = 200
+
+    /** 112 + 122 + 79 + 121 + 129 + 5 × 12: everything on the row except the field. */
+    private val buttonsAndGaps = 623
 
     private fun plan(maxWidth: Int, roles: List<InputRowRole> = this.roles, widths: List<Int> = this.widths) =
         planInputRow(roles, widths, maxWidth, spacing, minField)
 
     @Test
-    fun `the 1024dp automotive row wraps the toggles below the input group`() {
-        val plan = plan(maxWidth = 776)
+    fun `the 1024x768 automotive row wraps the toggles below the input group`() {
+        val plan = plan(maxWidth = 528)
 
         assertEquals(listOf(listOf(0, 1, 2), listOf(3, 4, 5)), plan.lines)
-        // The field takes the rest of the first line: 776 − 160 − 173 − 2 × 12.
-        assertEquals(419, plan.fieldWidth)
+        // The field takes the rest of the first line: 528 − 112 − 122 − 2 × 12 (device: 271.09dp).
+        assertEquals(270, plan.fieldWidth)
     }
 
     @Test
-    fun `no toggle is ever placed on a line wider than the row`() {
+    fun `no line the plan produces is wider than the row`() {
         // The defect's own property: a squeezed child is one whose line overflowed. Every line the
         // plan produces fits at the children's NATURAL widths, so nothing is measured below them.
-        for (maxWidth in listOf(776, 600, 500, 400, 1160, 1400)) {
+        // (Below ~258 even the input group alone cannot fit; that degenerate width is out of scope.)
+        for (maxWidth in listOf(528, 400, 300, 1160, 1400)) {
             val plan = plan(maxWidth)
             for (line in plan.lines) {
                 val used = line.sumOf { if (it == 1) plan.fieldWidth!! else widths[it] } +
                     spacing * (line.size - 1)
-                assertTrue(used <= maxWidth || line.size == 1, "line $line overflows $maxWidth: $used")
+                assertTrue(used <= maxWidth, "line $line overflows $maxWidth: $used")
             }
             assertEquals((0..5).toList(), plan.lines.flatten(), "every child placed once, in order")
         }
@@ -53,23 +58,23 @@ class AdaptiveInputRowTest {
 
     @Test
     fun `a wide display keeps the single line and the field takes the rest`() {
-        // 1408x792 default: 1160dp of row. 160 + 173 + 112 + 172 + 228 + 5 × 12 = 905, + 200 fits.
+        // e.g. 1408x792 at mdpi: 1408 − the 200dp rail − 2 × 24dp padding = 1160dp of row.
         val plan = plan(maxWidth = 1160)
 
         assertEquals(listOf((0..5).toList()), plan.lines)
-        assertEquals(1160 - 905, plan.fieldWidth)
+        assertEquals(1160 - buttonsAndGaps, plan.fieldWidth)
     }
 
     @Test
     fun `the row wraps exactly when the field would drop below its minimum`() {
-        assertEquals(1, plan(maxWidth = 905 + minField).lines.size)
-        assertEquals(2, plan(maxWidth = 905 + minField - 1).lines.size)
+        assertEquals(1, plan(maxWidth = buttonsAndGaps + minField).lines.size)
+        assertEquals(2, plan(maxWidth = buttonsAndGaps + minField - 1).lines.size)
     }
 
     @Test
     fun `toggles that do not share a line flow onto further lines rather than squeezing`() {
-        // 400dp: the three toggles (112 + 172 + 228 + 2 × 12 = 536) do not fit one line.
-        val plan = plan(maxWidth = 400)
+        // 300dp: the three toggles (79 + 121 + 129 + 2 × 12 = 353) do not fit one line.
+        val plan = plan(maxWidth = 300)
 
         assertEquals(listOf(listOf(0, 1, 2), listOf(3, 4), listOf(5)), plan.lines)
     }
@@ -78,14 +83,14 @@ class AdaptiveInputRowTest {
     fun `with text input locked there is no field and the controls still never squeeze`() {
         // ADR-064: while restrictive the field and send are not rendered — mic plus the toggles.
         val lockedRoles = listOf(INPUT, CONTROL, CONTROL, CONTROL)
-        val lockedWidths = listOf(160, 112, 172, 228)
+        val lockedWidths = listOf(112, 79, 121, 129)
 
-        val wide = plan(maxWidth = 776, roles = lockedRoles, widths = lockedWidths)
-        assertEquals(listOf((0..3).toList()), wide.lines, "160 + 512 + 36 = 708 fits 776")
+        val wide = plan(maxWidth = 528, roles = lockedRoles, widths = lockedWidths)
+        assertEquals(listOf((0..3).toList()), wide.lines, "112 + 329 + 36 = 477 fits 528")
         assertNull(wide.fieldWidth)
 
-        // 600dp: 708 does not fit, so the toggles move below the mic — and, at 536dp, share a line.
-        val narrow = plan(maxWidth = 600, roles = lockedRoles, widths = lockedWidths)
+        // 450dp: 477 does not fit, so the toggles move below the mic and, at 353dp, share a line.
+        val narrow = plan(maxWidth = 450, roles = lockedRoles, widths = lockedWidths)
         assertEquals(listOf(listOf(0), listOf(1, 2, 3)), narrow.lines)
     }
 }

@@ -17,12 +17,13 @@ import androidx.compose.ui.unit.dp
  *
  * The row was a plain `Row` of up to six children — mic, the weighted text field, send, the
  * language toggle, Memory and Analytics. A `Row` measures its unweighted children first, each
- * against whatever width the ones before it left. The 2026-10-22 cloud run on the API-35
- * `automotive_1024p_landscape` profile (1024x768 at mdpi, ~776dp of row) showed the result: the
- * buttons alone need more than the row has, so the LAST button (Analytics) was measured into a
- * sliver and wrapped one letter per line, and the weighted field was handed zero width — the
- * driver had no visible text input at all. On the 1408x792 default the same row fit, which is why
- * no earlier device run saw it.
+ * against whatever width the ones before it left. The 2026-10-22 cloud runs on the API-35
+ * `automotive_1024p_landscape` profile showed the result. That display is 1024x768 px, but Compose
+ * runs it at a density of ~1.43 (a 715dp window), so the row is only ~528dp. The buttons alone
+ * need ~623dp (mic 112, send 122, language 79, Memory 121, Analytics 129, plus five 12dp gaps), so
+ * the LAST button (Analytics) was measured into a sliver and wrapped one letter per line, and the
+ * weighted field was handed zero width: the driver had no visible text input at all. No earlier
+ * device run saw it, because those ran on the wider 1408x792 profile.
  *
  * ## The rule
  *
@@ -156,7 +157,8 @@ internal fun planInputRow(
 
 /**
  * The narrowest the text field may be before the toggles wrap: room for the "Ask the car…" hint
- * and a few typed words. Deliberately below Material's 280dp default minimum, so the 1408x792
- * default keeps the single line its layout floors were measured on.
+ * and a few typed words. Below Material's 280dp default minimum, so a display has to be genuinely
+ * narrow before the row costs a second line. With the measured ~623dp of buttons and gaps, the
+ * single line holds from ~823dp of row upward.
  */
 internal val INPUT_FIELD_MIN_WIDTH = 200.dp

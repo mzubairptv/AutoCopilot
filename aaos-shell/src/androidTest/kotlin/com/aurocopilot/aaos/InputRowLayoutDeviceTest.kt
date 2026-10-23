@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
  * The input row on the DEVICE'S OWN width — the regression guard for the 2026-10-22 cloud finding.
  *
  * On the API-35 `automotive_1024p_landscape` profile the plain `Row` squeezed the Analytics toggle
- * into one letter per line (measured ~68dp wide and ~360dp tall in that run's screenshot) and gave
+ * into one letter per line (~68x360 px in that run's screenshot, ~48x252dp at its ~1.43 density) and gave
  * the text field zero width. [AdaptiveInputRow] replaced it; this test asserts the properties a
  * driver sees, on whatever display it runs on, rather than a fixed pixel layout:
  *
