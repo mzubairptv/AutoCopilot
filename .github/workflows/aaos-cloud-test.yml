@@ -102,11 +102,12 @@ jobs:
             --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 31 \
             --allow android/car/ --allow java/net/http/ 2>&1 | tee ci-artifacts/api-level-check.log
           # The instrumentation APK too: the device suite runs on the Android 13 head unit. The one
-          # allowed newer call is SDK_INT-guarded (DrivingStateDeviceTest, AAOS-only).
+          # allowed newer call is SDK_INT-guarded, exact signature, from DrivingStateDeviceTest only.
           python3 tools/qa/api_level_check.py --apk test-apks/headunit-androidTest.apk \
             --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 31 \
             --allow android/car/ --allow java/net/http/ \
-            --allow 'android/app/UiAutomation#executeShellCommandRwe' 2>&1 | tee -a ci-artifacts/api-level-check.log
+            --allow 'android/app/UiAutomation#executeShellCommandRwe(Ljava/lang/String;)[Landroid/os/ParcelFileDescriptor;@com/aurocopilot/aaos/DrivingStateDeviceTest' \
+            2>&1 | tee -a ci-artifacts/api-level-check.log
       - name: Offline guarantee on the built APKs (no INTERNET in any shipped variant)
         if: success() || failure()
         run: |

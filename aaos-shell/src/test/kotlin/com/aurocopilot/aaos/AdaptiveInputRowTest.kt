@@ -71,9 +71,22 @@ class AdaptiveInputRowTest {
         assertEquals(796 - buttonsAndGaps, plan.fieldWidth)
     }
 
+    /**
+     * An INDEPENDENT floor for the shipped minimum (guardian review of ADR-101): the suite above
+     * reads the constant, so it alone would follow the constant down. The English hint "Ask the
+     * car…" measures ~121dp on the 1408x792 panel (tour screenshot, cloud run 39968197384:
+     * 434 → 607 px at density ~1.43), plus the field's 2 × 16dp padding ≈ 153dp; below 150dp the
+     * hint clips.
+     */
+    @Test
+    fun `the field minimum never drops below the width its hint needs`() {
+        assertTrue(INPUT_FIELD_MIN_WIDTH.value >= 150f, "INPUT_FIELD_MIN_WIDTH=${INPUT_FIELD_MIN_WIDTH} clips the hint")
+    }
+
     @Test
     fun `a wide display keeps the single line and the field takes the rest`() {
-        // e.g. 1408x792 at mdpi: 1408 − the 200dp rail − 2 × 24dp padding = 1160dp of row.
+        // A wide row, well above the ~783dp one-line threshold (a 1408px panel at mdpi would give
+        // 1408 − the 140dp rail − 2 × 24dp padding = 1220dp).
         val plan = plan(maxWidth = 1160)
 
         assertEquals(listOf((0..5).toList()), plan.lines)

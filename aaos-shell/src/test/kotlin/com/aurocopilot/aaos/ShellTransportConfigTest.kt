@@ -5,6 +5,7 @@ import com.aurocopilot.app.engine.SlmBinding
 import com.aurocopilot.domain.analytics.VehicleDataOrigin
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * P13/P14 (ADR-060, ADR-061): the shell's transport config seam.
@@ -44,6 +45,18 @@ class ShellTransportConfigTest {
         // build.gradle.kts: those are what the build validates against.
         setOf("FAKE", "LLAMA_SERVER_DEVICE", "LLAMA_SERVER_JVM", "IN_PROCESS_GGUF").forEach { SlmBinding.parseWire(it) }
         setOf("FAKE", "LOCAL_SERVER", "PLATFORM_ON_DEVICE").forEach { AsrBinding.parseWire(it) }
+    }
+
+    @Test
+    fun `the APK refuses the JVM-only llama-server transport at configuration time`() {
+        // ADR-101: LLAMA_SERVER_JVM needs java.net.http, which no Android runtime ships; an APK built
+        // with it crashed while building the graph. The build must refuse it, not package it.
+        var dir: java.nio.file.Path? = java.nio.file.Paths.get(System.getProperty("user.dir")).toAbsolutePath()
+        while (dir != null && !java.nio.file.Files.exists(dir.resolve("settings.gradle.kts"))) dir = dir.parent
+        val build = String(java.nio.file.Files.readAllBytes(dir!!.resolve("aaos-shell/build.gradle.kts")), Charsets.UTF_8)
+        val guard = build.substringAfter("""if (resolvedSlmBinding == "LLAMA_SERVER_JVM") {""", missingDelimiterValue = "")
+        assertTrue(guard.isNotEmpty(), "the LLAMA_SERVER_JVM guard is missing from build.gradle.kts")
+        assertTrue(guard.substringBefore("}").contains("throw GradleException"), "the guard must fail the build")
     }
 
     @Test

@@ -16,7 +16,8 @@ Usage: python api_level_check.py --apk <apk> --api-versions <api-versions.xml> -
                                  --min-sdk 31 [--package com/aurocopilot/] [--allow <prefix> ...]
 Exit 1 when a violation is found (each printed with the class that makes the call).
 
---allow takes prefixes of `class` or `class#method(sig)` that are deliberately referenced without being in the public SDK
+--allow takes a class/package prefix, or an exact `class#method(sig)` optionally limited to one
+calling class with `@caller/Class`, for references that are deliberate without being in the public SDK
 database, each with a stated reason in the caller (CI): `android/car/` is the Automotive platform
 library (present on AAOS images, never bound by the head-unit build) and `java/net/http/` is the
 JVM-only eval transport (LlamaServerInference; device builds bind the HttpURLConnection one).
@@ -63,6 +64,15 @@ def method_since(api, cls, sig, seen=None):
     return best
 
 
+def allowed(rule, ref, caller):
+    """A class/package rule is a prefix; a `class#method(sig)` rule must match EXACTLY, and an
+    optional `@caller/Class` suffix limits it to that calling class (guardian review, ADR-101)."""
+    target, _, only_from = rule.partition("@")
+    if only_from and caller != only_from:
+        return False
+    return ref == target if "#" in target else ref.startswith(target)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apk", required=True)
@@ -104,7 +114,7 @@ def main():
                     if not (cls.startswith("java/") or cls.startswith("javax/") or cls.startswith("android/")):
                         continue
                     ref = f"{cls}#{sig}" if sig else cls
-                    if any(ref.startswith(prefix) for prefix in a.allow):
+                    if any(allowed(rule, ref, current[1:-1]) for rule in a.allow):
                         continue
                     if cls not in api:
                         problem = "class does not exist on Android"

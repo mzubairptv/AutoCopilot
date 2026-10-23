@@ -101,6 +101,18 @@
       "failure": "assembleRelease: R8 'Missing class java.net.http.*'",
       "cause": "The JVM-only llama-server transport is referenced from the composition root; Android has no java.net.http and AGP 8+ makes missing classes fatal. Release had been red unnoticed",
       "fix": "-dontwarn java.net.http.** with the reason (devices bind HttpURLConnection); release built locally with R8 (3.1 MB) and carries no INTERNET"
+    },
+    {
+      "run": "guardian",
+      "failure": "An APK could select LLAMA_SERVER_JVM and crash at launch (review finding)",
+      "cause": "With R8 no longer failing on java.net.http, nothing stopped a build from binding a transport Android cannot load",
+      "fix": "The shell build refuses LLAMA_SERVER_JVM at configuration time; guarded by ShellTransportConfigTest"
+    },
+    {
+      "run": "guardian",
+      "failure": "Report cells and drafts could overstate (review finding)",
+      "cause": "Section 3 printed fixed text; a draft carried no DRAFT title/footer",
+      "fix": "Cells derived from the gate results; drafts stamped and refused under docs/qa/"
     }
   ],
   "out_of_scope": [

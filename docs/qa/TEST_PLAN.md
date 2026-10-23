@@ -32,7 +32,7 @@ runs on plain Android by design and is labelled that way.
 | ID | Job | Target | Why |
 |---|---|---|---|
 | E1 | `jvm` | Ubuntu runner, JDK 21 | All pure-JVM and Robolectric suites, lint, builds, deterministic demo |
-| E2 | `device / full-1408x792` | AAOS API 35 **Play image** (`android-35-ext15;android-automotive-playstore;x86_64`), **1408x792 @ 160 dpi**, audio on | The configuration the layout floors were measured on (the developer AVD `automotive_1408p_landscape_with_play`). Both API-35 images render this panel at density ~1.43 — the density the floors were in fact measured at (ADR-101 D4) |
+| E2 | `device / full-1408x792` | AAOS API 35 **Play image** (`android-35-ext15;android-automotive-playstore;x86_64`), **1408x792** (`hw.lcd.density=160`; Compose density ~1.43), a `user` build, audio on | The configuration the layout floors were measured on (the developer AVD `automotive_1408p_landscape_with_play`). Both API-35 images render this panel at density ~1.43 — the density the floors were in fact measured at (ADR-101 D4) |
 | E3 | `device / responsive-1024x768` | AAOS API 35, `automotive_1024p_landscape` profile | The narrow Automotive display: responsive input row + screenshots |
 | E4 | `device / real-slm-on-emulator` | AAOS API 35, 1408x792, llama-server on the runner (`10.0.2.2:8083`), build `-Paaos.slmBinding=LLAMA_SERVER_DEVICE` | The real model reached from inside the emulator. Only that opt-in debug build carries INTERNET (ACR-I1, ADR-101); every other build stays offline |
 | E5 | `device / headunit-obd-android13-1024x600` | **Plain Android 13** (`google_apis`), `7in WSVGA (Tablet)` 1024x600 | The head-unit build (`-Paaos.vehicleSource=OBD_ADAPTER`, Android 12+, no `android.car`) on its real target class. **Not an AAOS result.** |
@@ -101,7 +101,7 @@ Each class runs in its own connected run (a comma-joined class filter dropped cl
 | `PlatformAudioDeviceTest` | AudioRecord / AudioTrack / TTS lifecycles | 4 |
 | `DemoTranscriptDeviceTest` | §28 demo, 16 scenarios, Keystore-custodied memory | 1 |
 | `ScreenTourDeviceTest` | Every surface reachable; 17 screenshots for the report | 1 |
-| `DrivingStateDeviceTest` | Real CarService: PARKED, gear injection DRIVE → PARK (userdebug image) | 3 |
+| `DrivingStateDeviceTest` | Real CarService reads PARKED; the injected DRIVE → PARK leg is a stated skip on this `user` image and runs in E3 (`userdebug`) | 3 |
 
 `DrivingStateDeviceTest` runs last: it changes the platform's driving state, and AAOS blocks a
 non-distraction-optimised activity while driving (run 39939729012).

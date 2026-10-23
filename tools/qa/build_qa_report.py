@@ -244,7 +244,7 @@ def main():
 
     gates = [("JVM tests (every module)", summary_ok(jvm)),
              ("Deterministic section-28 demo 16/16", demo_ok),
-             ("Every app variant builds (release R8, SIMULATED, OBD head unit)", builds_ok),
+             ("Every app variant builds (release R8, SIMULATED, OBD head unit + its test APK)", builds_ok),
              ("Lint (Android modules): 0 errors", lint_ok),
              ("Platform-API floor: nothing above minSdk 31 called by our code", api_ok),
              ("Offline guarantee: no shipped APK requests INTERNET", offline_ok),
@@ -262,13 +262,16 @@ def main():
     if (failed or len(devices) != len(DEVICE_TITLES)) and not a.draft:
         sys.exit(f"refusing to build the report: gates not passed: {failed}; device jobs: {sorted(devices)}")
     all_passed = not failed
+    if a.draft and os.path.abspath(a.out).replace(os.sep, "/").split("/docs/qa/")[0] != os.path.abspath(a.out).replace(os.sep, "/"):
+        sys.exit("refusing to write a --draft PDF under docs/qa/: drafts are layout checks, never QA reports")
+    stamp = "" if (all_passed and not a.draft) else "DRAFT - "
 
     # ---- document --------------------------------------------------------------------------
     doc = SimpleDocTemplate(a.out, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm,
                             topMargin=16 * mm, bottomMargin=18 * mm,
-                            title="AuroCopilot QA report", author="AuroCopilot QA (GitHub Actions)",
+                            title=f"{stamp}AuroCopilot QA report", author="AuroCopilot QA (GitHub Actions)",
                             subject=f"Cloud test run {a.run_url}")
-    doc.qa_footer = f"AuroCopilot QA report - {a.date} - run {a.run_url.rsplit('/', 1)[-1]} - commit {a.commit[:7]}"
+    doc.qa_footer = f"{stamp}AuroCopilot QA report - {a.date} - run {a.run_url.rsplit('/', 1)[-1]} - commit {a.commit[:7]}"
     W = A4[0] - 36 * mm
     story = []
 
@@ -280,7 +283,8 @@ def main():
               Paragraph("Quality assurance report - full test plan, cloud execution", st["h1"]),
               Spacer(1, 8 * mm),
               Paragraph('<font color="#1E7B34">ALL GATES PASSED</font>' if all_passed and not a.draft
-                        else '<font color="#B42318">DRAFT - NOT A QA REPORT (gates failed)</font>', st["verdict"]),
+                        else '<font color="#B42318">DRAFT - NOT A QA REPORT'
+                        + (' (gates failed)' if not all_passed else ' (layout check)') + '</font>', st["verdict"]),
               Spacer(1, 8 * mm)]
     story.append(table([
         ["Item", "Value"],
@@ -331,10 +335,13 @@ def main():
         ["Check", "Result"],
         ["Section-28 demo on the deterministic rung", demo_m.group(0) if demo_m else "missing"],
         ["Lint (:ui-analytics, :aaos-shell lintDebug)", f"{lint_errors} errors, {lint_warnings} warnings ({len(lint_files)} report(s))"],
-        ["App variants: release (R8), SIMULATED debug, OBD_ADAPTER debug + its test APK", "4/4 built"],
-        ["Platform-API floor (dexdump vs api-versions.xml, minSdk 31)", "no violation"],
-        ["Offline guarantee (aapt2 on release, SIMULATED, head-unit APKs)", "no INTERNET in any"],
-        ["Agent-setup parity (tools/verify-setup.sh)", "PASS"],
+        ["App variants: release (R8), SIMULATED debug, OBD_ADAPTER debug + its test APK",
+         f"{builds_log.count('BUILD SUCCESSFUL')}/4 built" + ("" if builds_ok else " - FAIL")],
+        ["Platform-API floor (dexdump vs api-versions.xml, minSdk 31; app and test APKs)",
+         "no violation" if api_ok else "FAIL - see api-level-check.log"],
+        ["Offline guarantee (aapt2 on release, SIMULATED, head-unit APKs)",
+         "no INTERNET in any" if offline_ok else "FAIL - see offline-guarantee.log"],
+        ["Agent-setup parity (tools/verify-setup.sh)", "PASS" if verify_ok else "FAIL"],
     ], [W - 60 * mm, 60 * mm], st))
     story.append(PageBreak())
 
@@ -381,7 +388,7 @@ def main():
         story.append(Paragraph("- " + esc(line), st["small"]))
     if ai_demo_failed:
         story.append(Paragraph("Section-28 demo scenarios that did not pass on the real model "
-                               "(quality, within the frozen D2 threshold):", st["h2"]))
+                               + ("(quality, within the frozen D2 threshold):" if ai_ok else "(quality; the AI gate FAILED):"), st["h2"]))
         for line in ai_demo_failed:
             story.append(Paragraph("- " + esc(line), st["small"]))
     story.append(PageBreak())

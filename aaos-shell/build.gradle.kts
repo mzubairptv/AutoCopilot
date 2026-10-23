@@ -45,6 +45,17 @@ fun transportProperty(name: String, allowed: Set<String>, default: String): Stri
 }
 
 val resolvedSlmBinding = transportProperty("aaos.slmBinding", slmBindingNames, "FAKE")
+// ADR-101 (guardian follow-up): LLAMA_SERVER_JVM is the JVM-host transport (java.net.http), which no
+// Android runtime ships. In an APK it threw NoClassDefFoundError while the graph was being built - a
+// crash at launch, not the AI_ERROR turn the graph promises - and R8 no longer hides that (the
+// -dontwarn in proguard-rules.pro). The APK refuses it at configuration time instead; the device
+// transport is LLAMA_SERVER_DEVICE.
+if (resolvedSlmBinding == "LLAMA_SERVER_JVM") {
+    throw GradleException(
+        "aaos.slmBinding=LLAMA_SERVER_JVM is the JVM-host transport (java.net.http), which no Android APK " +
+            "can load - build with LLAMA_SERVER_DEVICE for a llama-server on the device or the emulator's host.",
+    )
+}
 // ADR-088: real speech is one flag away — -Paaos.asrBinding=PLATFORM_ON_DEVICE binds the platform's
 // on-device recognizer. The DEFAULT stays FAKE: roadmap §30.7 and ADR-058 (the user's 2026-09-26
 // decision) keep the fixture until an ASR candidate passes its WER / latency / offline gates, and

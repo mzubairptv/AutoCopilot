@@ -98,10 +98,26 @@ emulator and on a `userdebug` AAOS image.
 - **D5 — The Copilot input row adapts to its width (commits `8fc8fa7`, `7effebd`).** The first cloud
   run on the 1024x768 Automotive profile showed the plain `Row` squeezing the Analytics toggle into one
   letter per line and the text field to zero width. `AdaptiveInputRow` measures every control at its
-  natural width; the row stays one line when it fits with the field at ≥ 200 dp, otherwise the
+  natural width; the row stays one line when it fits with the field at ≥ 160 dp (D4), otherwise the
   language/Memory/Analytics toggles move to a second line. Pinned by `AdaptiveInputRowTest` (pure
   plan, device-measured dp) and `InputRowLayoutDeviceTest`. The second line costs list height on
-  narrow or dense displays — which is what `LayoutRegressionDeviceTest` measures (D4).
+  narrow or dense displays — which is what `LayoutRegressionDeviceTest` measures (D4). Lowering the
+  constant also lowered `InputRowLayoutDeviceTest`'s field floor (it asserts ≥ the constant), so
+  `AdaptiveInputRowTest` now holds an independent floor: ≥ 150 dp, from the hint's measured width
+  (~121 dp + 2 × 16 dp padding). In Urdu chrome at 1408x792 the row stays on one line (tour
+  screenshot 20, run 39968197384), and its wider labels leave the field narrower, so the Urdu hint
+  wraps to two lines inside it (cosmetic: input stays single-line). The layout floors are measured
+  in English only.
+- **D6 — The release build, and the JVM-only transport.** A clean `assembleRelease` failed twice in
+  the cloud: first on signing (D3), then in R8 — "Missing class java.net.http.*", referenced from
+  `LlamaServerInference`, the JVM-host transport. Android ships no `java.net.http` and AGP 8+ makes a
+  missing class fatal, so release had been red unnoticed since that reference reached the
+  composition root. `proguard-rules.pro` gains `-dontwarn java.net.http.**` (the `android.car`
+  pattern). Because R8 no longer stands between an APK and that transport, the shell build now
+  **refuses** `-Paaos.slmBinding=LLAMA_SERVER_JVM` at configuration time (an APK built with it threw
+  `NoClassDefFoundError` while building the graph — a launch crash, not the promised AI_ERROR turn);
+  `ShellTransportConfigTest` guards the refusal. Verified: release builds with R8 (3.1 MB) and
+  `aapt2` shows no INTERNET in it.
 
 ## Not claimed
 
