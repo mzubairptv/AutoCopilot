@@ -107,13 +107,15 @@ non-distraction-optimised activity while driving (run 39939729012).
 
 ### 4.2 E3 — responsive check, AAOS 1024x768
 
-`MockRungDeviceTest` (4), `InputRowLayoutDeviceTest` (2), `DemoTranscriptDeviceTest` (1, the audio-off
+`MockRungDeviceTest` (4), `InputRowLayoutDeviceTest` (2), `LayoutRegressionDeviceTest` (the same floors as
+E2), `DemoTranscriptDeviceTest` (1, the audio-off
 control for the stall diagnosed in E2), `ScreenTourDeviceTest` (1), and `DrivingStateDeviceTest` (3) — E2's
 Play image is a `user` build, where the test's gear-injection leg is a stated skip by design
 (CarShellCommand refuses state changes there); this plain image is `userdebug`, so the injected
 DRIVE → PARK cycle is actually exercised. The QA report lists every stated skip per job.
-`LayoutRegressionDeviceTest`'s floors are **not** asserted here: they are stated for 1408x792, and on
-this display the measured heights are recorded as a known limitation (§7), not hidden.
+ADR-103: on this display the Copilot input row runs COMPACT (icon Mic/Send, one "More" control),
+which keeps it on one line, and `LayoutRegressionDeviceTest`'s floors ARE asserted here. First measured
+on run 40369221451: 238.3 / 130.7 / 106.2 dp against 200 / 127 / 99 (before: 130.7 / 23.1 / 86.6).
 
 ### 4.3 E4 — real model from the emulator
 
@@ -164,7 +166,6 @@ test.
 | Speech recognition quality (real speech) | The emulator microphone delivers silence; ASR quality is the eval track's job |
 | `IN_PROCESS_GGUF` (llama.cpp over JNI in the APK) | Needs a native build + a 1.7 GB side-loaded model inside a 3 GB emulator; not a shipped default |
 | Priv-app / CarService write grants | The stock image denies this dev app; tests assert arrival, not outcome |
-| `LayoutRegressionDeviceTest` floors on 1024x768 | Measured 2026-10-23 (run 39942303520): 130.7 / 23.1 / 86.6 dp vs 200 / 127 / 99 — the fixed chrome (badge rows, two-line input row, the 136 dp mic/confirmation cards) exceeds what a ~416 dp-tall window can give. A compact-height layout is a product decision, recorded here as an open item |
 
 ## 8. Failure handling
 

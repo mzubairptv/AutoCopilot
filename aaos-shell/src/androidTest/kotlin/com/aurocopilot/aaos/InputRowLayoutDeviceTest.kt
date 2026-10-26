@@ -27,8 +27,8 @@ import org.junit.runner.RunWith
  *    lies inside the window;
  *  - the text field is rendered at least [INPUT_FIELD_MIN_WIDTH] wide.
  *
- * It does not measure the conversation list — that is `LayoutRegressionDeviceTest`'s subject, and
- * its floors were measured on the 1408x792 default, not on this profile.
+ * It does not measure the conversation list — that is `LayoutRegressionDeviceTest`'s subject, run on
+ * both the 1408x792 and (since ADR-103's compact row) the 1024x768 profile.
  */
 @RunWith(AndroidJUnit4::class)
 class InputRowLayoutDeviceTest {
