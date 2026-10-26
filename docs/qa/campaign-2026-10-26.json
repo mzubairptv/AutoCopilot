@@ -1,0 +1,48 @@
+{
+  "fixes": [
+    {
+      "run": "40336182584",
+      "failure": "Demo walk: every semantics read on System threw ConcurrentModificationException",
+      "cause": "Not a harness problem: InMemoryVehicleRepository assumed one collector thread while TelemetryCollector collects each metric in its own coroutine on a multi-threaded scope",
+      "fix": "One monitor around the history maps and open-trip state; RepositoryConcurrencyTest fails on the old code (ADR-102 D6)"
+    },
+    {
+      "run": "40347962814",
+      "failure": "Demo walk crashed the app process mid-run on a simulated drive",
+      "cause": "The same repository race (stack trace logged by the demo's retry step): two writers trimming one history list",
+      "fix": "As above; run 40351718363 then completed the whole walk"
+    },
+    {
+      "run": "40336182584",
+      "failure": "Graphs charts below the fold on the 1408x792 window",
+      "cause": "The window is ~985x554 dp at density ~1.43; the controls took the whole viewport",
+      "fix": "Window, layout and Pause share one row; chips scroll sideways in one row"
+    },
+    {
+      "run": "40354123749",
+      "failure": "CockpitDeviceTest: knowledge-answer citation not displayed (1408x792)",
+      "cause": "The list anchors on the top of the newest turn; the taller bubble layout pushed a trailing citation below the ~235 dp list",
+      "fix": "The citation heads the reply bubble (ADR-102 D7)"
+    },
+    {
+      "run": "40354123749",
+      "failure": "RealSlmAttemptDeviceTest: no envelope from the host's llama-server",
+      "cause": "The emulator booted with netd failing to install the 10.0.2.2 default route (Network is unreachable); the host was unreachable for the whole run",
+      "fix": "adb reverse tcp:8083 tunnels the server to the device loopback; 10.0.2.2 kept as a fallback with one Wi-Fi toggle"
+    }
+  ],
+  "out_of_scope": [
+    {
+      "item": "Layout floors at 1024x768",
+      "reason": "The input row wraps to two lines on a ~537 dp-tall window; a compact input row is a product change still to be designed and measured (ADR-101 D4)"
+    },
+    {
+      "item": "Live OBD-II data",
+      "reason": "No ELM327 adapter is attached to a cloud runner"
+    },
+    {
+      "item": "Urdu native-speaker review",
+      "reason": "New strings are agent-reviewed, not native-reviewed (standing ADR-069 caveat)"
+    }
+  ]
+}

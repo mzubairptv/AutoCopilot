@@ -339,7 +339,7 @@ The **cloud workflow** (`.github/workflows/aaos-cloud-test.yml`, manual dispatch
 - `suite=smoke`: one emulator job with the classes you name;
 - `suite=full`: every JVM suite, lint, all app variants, the platform-API floor, the offline
   check, four emulator configurations and the real-model AI gate. This is the plan behind the
-  [QA report](docs/qa/QA_REPORT_2026-10-23.pdf);
+  [QA report](docs/qa/QA_REPORT_2026-10-26.pdf);
 - `suite=demo`: records the redesigned app on the emulator from a simulated drive (MP4 + GIF).
 
 README media is regenerated from the real composables with:
@@ -377,6 +377,6 @@ tools/                      eval scripts, QA report builder, media builder
   [implementation roadmap](docs/architecture/IMPLEMENTATION_ROADMAP.md)
 - **Decisions:** [`docs/adr/ADR_INDEX.md`](docs/adr/ADR_INDEX.md), with every change since the freeze recorded as an ADR
 - **Feature inventory:** [`docs/FEATURES.md`](docs/FEATURES.md)
-- **Quality:** [test plan](docs/qa/TEST_PLAN.md) · [QA report](docs/qa/QA_REPORT_2026-10-23.pdf) ·
+- **Quality:** [test plan](docs/qa/TEST_PLAN.md) · [QA report](docs/qa/QA_REPORT_2026-10-26.pdf) ·
   [model scorecard](docs/evaluation/MODEL_SELECTION_SCORECARD.md)
 - **Third-party licenses:** [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)

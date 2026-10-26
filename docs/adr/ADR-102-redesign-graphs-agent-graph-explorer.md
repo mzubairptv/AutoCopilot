@@ -134,8 +134,13 @@ captures the display (MP4 → GIF). The screen tour now also captures Graphs.
 - `:vehicle-integration-analytics:test` 131/131 including `RepositoryConcurrencyTest` (shown to fail
   before D6); `MotionGateHostTest`; the extended `AgentGraphExplorerTest`.
 - Architecture guardian: CLEAR TO PROCEED (F1–F12 addressed in D4, D4b, D7 and the D2 correction).
-- Full repository JVM gate and the device suites: owed to the cloud workflow (`suite=full`, host RAM),
-  dispatched after this rung's last commit; the 2026-10-23 QA report predates this rung.
+- **Full test plan, run 40358618391 on `32ed64c`: ALL GATES PASSED** — JVM 1928/1931 across 16
+  modules (the 3 not run are `ReadmeShowcaseHostTest`, opt-in by design), lint 0 errors, every
+  variant builds, platform-API floor and offline guarantee held, §28 demo 16/16, 81/81 device tests
+  on four emulator configurations (incl. the real model reached from the emulator), AI quality gate
+  PASS. Report: `docs/qa/QA_REPORT_2026-10-26.pdf`, campaign log `docs/qa/campaign-2026-10-26.json`
+  (the five failures found on the way and their fixes). The `suite=demo` walk passed on run
+  40351718363.
 
 ## Not claimed
 
