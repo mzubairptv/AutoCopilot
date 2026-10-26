@@ -46,6 +46,29 @@ class AgentGraphExplorerTest {
     }
 
     @Test
+    fun `route and terminal names are localised, and an unknown one is stated as unknown`() {
+        assertEquals(R.string.shell_agent_graph_route_none, graphRouteLabel(null).id)
+        assertEquals(R.string.shell_agent_graph_route_mixed, graphRouteLabel("MIXED").id)
+        val routes = listOf("LIVE_STATE", "MEMORY", "KNOWLEDGE", "MIXED").map { graphRouteLabel(it).id }
+        assertEquals(4, routes.toSet().size)
+        val terminals = listOf("SUCCESS", "CLARIFICATION", "DENIED", "UNSUPPORTED", "FAILED", "TIMEOUT").map { graphTerminalLabel(it).id }
+        assertEquals(6, terminals.toSet().size)
+        val odd = graphTerminalLabel("SOMETHING_NEW")
+        assertEquals(R.string.shell_agent_graph_terminal_unknown, odd.id, "never coerced to a known terminal")
+        assertEquals(listOf("SOMETHING_NEW"), odd.args)
+    }
+
+    @Test
+    fun `suggestions are offered exactly where typing is - never while locked or in flight`() {
+        val parked = com.aurocopilot.ui.drivingSurfaceLockFor(com.aurocopilot.domain.UxMode.PARKED)
+        assertTrue(suggestionsOffered(parked, submitEnabled = true))
+        assertTrue(!suggestionsOffered(parked, submitEnabled = false), "a turn in flight")
+        listOf(com.aurocopilot.domain.UxMode.DRIVING, com.aurocopilot.domain.UxMode.UNKNOWN).forEach { mode ->
+            assertTrue(!suggestionsOffered(com.aurocopilot.ui.drivingSurfaceLockFor(mode), submitEnabled = true), "$mode offered suggestions")
+        }
+    }
+
+    @Test
     fun `four suggestions, each its own resource and tag`() {
         assertEquals(4, SUGGESTIONS.toSet().size)
         assertEquals(4, SUGGESTIONS.indices.map(::suggestionTestTag).toSet().size)

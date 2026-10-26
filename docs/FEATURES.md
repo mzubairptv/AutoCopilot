@@ -84,11 +84,11 @@ stationary trips, scrollable dashboard) are recorded in the code comments at the
 
 | Task | Start at |
 |---|---|
-| Decide where new code belongs / whether an import is allowed | `.claude/skills/aaos-architecture/SKILL.md`, then the freeze doc |
-| Add or change a wire type | `docs/architecture/INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` + `.claude/skills/aaos-contract-spec/SKILL.md` |
+| Decide where new code belongs / whether an import is allowed | the freeze doc (`docs/architecture/PHASE_0.8_ARCHITECTURE_FREEZE.md`) and the roadmap's dependency direction (§16) |
+| Add or change a wire type | `docs/architecture/INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md` |
 | Add a vehicle property / capability | `vehicle-integration/aaos/AaosCapabilityCatalog.kt` + `MetricBindings` in `:vehicle-integration-analytics` (analytics-facing) + the boundary checklist in the port skills |
 | Add an analytics question | `AnalyticsQueryKind` + `AnalyticsIntentMatcher` (closed tables) + the narrator branch + `MvpToolCatalog.QUERY_VEHICLE_ANALYTICS_KINDS` (pinned equal by `AnalyticsQueryToolSourceTest`) — a new KIND, never a new tool |
 | Change reply wording | `agent/respond/TurnResponder.kt` or `agent-analytics/AnalyticsRegisterTexts.kt` (per register); keep chrome in resources |
 | Touch memory persistence | `:memory` durability path + `MemoryPersistence` consent controls |
 | Add a UI surface | `:ui-analytics` / `:aaos-shell`; check the layout floors and string-resource guards first |
-| Run the loop for the next rung | `.claude/skills/aaos-sprint/SKILL.md` + the rung's ADR (`docs/adr/`) |
+| Run the loop for the next rung | the roadmap + the rung's ADR (`docs/adr/`): implement, test, audit, record |

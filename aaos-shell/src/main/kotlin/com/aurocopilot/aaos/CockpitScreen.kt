@@ -196,99 +196,104 @@ internal fun CockpitScreen(
     systemControls: @Composable () -> Unit,
 ) {
     val shown = effectiveDestination(destination, drivingMode, needsAttention)
-    // OBD-UI plan P6: test tags become resource ids, so UIAutomator and Maestro flows address the
-    // same stable tags the Compose device tests use instead of bilingual on-screen text.
-    Row(modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-        // Guardian N1: offered only when navigating is possible — never a rail whose taps the
-        // forced destination would ignore (the dead-control shape P1/P4 removed).
-        // ADR-090: icon-over-label items on a quiet surface; the selected one sits in the accent's
-        // container. The 76 dp touch floor is kept; 8 dp gaps so nine items fit the measured 792 dp
-        // window, and the rail scrolls rather than clip if a display is shorter.
-        if (railOffered(drivingMode, needsAttention)) Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                .width(NAV_RAIL_WIDTH)
-                .background(AuroColors.Surface)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 12.dp)
-                .testTag(NAV_RAIL_TEST_TAG),
-            verticalArrangement = Arrangement.spacedBy(RAIL_GAP),
-        ) {
-            ShellDestination.entries.forEach { item ->
-                RailItem(item, chosen = item == shown, onClick = { onNavigate(item) })
+    // ADR-102: the frame's own motion switch (the dashboards set theirs in DrivingModeLayout).
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.aurocopilot.ui.analytics.theme.LocalAuroMotion provides com.aurocopilot.ui.analytics.liveShowsFullView(drivingMode),
+    ) {
+        // OBD-UI plan P6: test tags become resource ids, so UIAutomator and Maestro flows address the
+        // same stable tags the Compose device tests use instead of bilingual on-screen text.
+        Row(modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+            // Guardian N1: offered only when navigating is possible — never a rail whose taps the
+            // forced destination would ignore (the dead-control shape P1/P4 removed).
+            // ADR-090/102: icon-over-label items on a quiet surface, the selection a pill behind the glyph.
+            // The 76 dp touch floor is kept and the rail SCROLLS: the measured AAOS window is ~554 dp tall
+            // (1408x792 px at density ~1.43), which no ten-item rail at that floor can fit.
+            if (railOffered(drivingMode, needsAttention)) Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(NAV_RAIL_WIDTH)
+                    .background(AuroColors.Surface)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 12.dp)
+                    .testTag(NAV_RAIL_TEST_TAG),
+                verticalArrangement = Arrangement.spacedBy(RAIL_GAP),
+            ) {
+                ShellDestination.entries.forEach { item ->
+                    RailItem(item, chosen = item == shown, onClick = { onNavigate(item) })
+                }
             }
-        }
-        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            when (shown) {
-                ShellDestination.COPILOT -> copilot()
-                ShellDestination.HOME -> Column(Modifier.fillMaxSize()) {
-                    FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
-                    if (analyticsUiState != null) {
-                        com.aurocopilot.ui.analytics.OverviewSurface(
-                            uiState = analyticsUiState,
-                            modifier = Modifier.fillMaxSize().padding(24.dp),
-                            roster = profiles?.roster,
-                            activity = profiles?.activity,
-                            onOpen = { onNavigate(destinationFor(it)) },
-                        )
-                    } else {
-                        Text(
-                            labelText(
-                                if (systemStatus.vehicle == VehicleLink.CONNECTING) LabelSpec(R.string.shell_status_vehicle_connecting)
-                                else LabelSpec(R.string.shell_vehicle_unavailable),
-                            ),
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(24.dp),
-                        )
-                    }
-                }
-                ShellDestination.LIVE, ShellDestination.GRAPHS, ShellDestination.DIAGNOSTICS, ShellDestination.TRIPS -> Column(Modifier.fillMaxSize()) {
-                    FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
-                    if (shown == ShellDestination.DIAGNOSTICS && obdCard != null) {
-                        Box(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)) { obdCard() }
-                    }
-                    VehicleSurface(shown, analyticsUiState, systemStatus.vehicle, maintenance, pins)
-                }
-                ShellDestination.SERVICE -> Column(Modifier.fillMaxSize()) {
-                    FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
-                    if (maintenance != null) {
-                        MaintenanceSurface(maintenance, analyticsUiState, Modifier.fillMaxSize().padding(24.dp))
-                    } else {
-                        Text(labelText(LabelSpec(R.string.shell_service_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
-                    }
-                }
-                ShellDestination.ACTIVITY -> Column(Modifier.fillMaxSize()) {
-                    FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
-                    val activity = profiles?.activity
-                    if (activity != null) {
-                        com.aurocopilot.ui.analytics.ActivitySurface(activity, profiles.roster, drivingMode, Modifier.fillMaxSize().padding(24.dp))
-                    } else {
-                        val reason = if (profiles?.activityCustodyUnavailable == true) R.string.shell_activity_custody_unavailable else R.string.shell_profiles_unavailable
-                        Text(labelText(LabelSpec(reason)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
-                    }
-                }
-                ShellDestination.DRIVERS -> Column(Modifier.fillMaxSize()) {
-                    FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
-                    val roster = profiles?.roster
-                    if (roster != null) {
-                        com.aurocopilot.ui.analytics.DriversSurface(roster, profiles.activity, drivingMode, Modifier.fillMaxSize().padding(24.dp))
-                    } else {
-                        Text(labelText(LabelSpec(R.string.shell_profiles_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
-                    }
-                }
-                ShellDestination.SYSTEM -> Column(Modifier.fillMaxSize()) {
-                    FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
-                    SystemSurface(systemStatus, drivingMode) {
-                        AgentGraphCard(contextProbe)
-                        systemControls()
-                        profiles?.retention?.let { retention ->
-                            com.aurocopilot.ui.analytics.DataPrivacyCard(
-                                retention = retention,
-                                sweeper = profiles.sweeper,
-                                onEraseTrips = profiles.eraseTrips,
-                                activity = profiles.activity,
-                                drivingMode = drivingMode,
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                when (shown) {
+                    ShellDestination.COPILOT -> copilot()
+                    ShellDestination.HOME -> Column(Modifier.fillMaxSize()) {
+                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
+                        if (analyticsUiState != null) {
+                            com.aurocopilot.ui.analytics.OverviewSurface(
+                                uiState = analyticsUiState,
+                                modifier = Modifier.fillMaxSize().padding(24.dp),
+                                roster = profiles?.roster,
+                                activity = profiles?.activity,
+                                onOpen = { onNavigate(destinationFor(it)) },
                             )
+                        } else {
+                            Text(
+                                labelText(
+                                    if (systemStatus.vehicle == VehicleLink.CONNECTING) LabelSpec(R.string.shell_status_vehicle_connecting)
+                                    else LabelSpec(R.string.shell_vehicle_unavailable),
+                                ),
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.padding(24.dp),
+                            )
+                        }
+                    }
+                    ShellDestination.LIVE, ShellDestination.GRAPHS, ShellDestination.DIAGNOSTICS, ShellDestination.TRIPS -> Column(Modifier.fillMaxSize()) {
+                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
+                        if (shown == ShellDestination.DIAGNOSTICS && obdCard != null) {
+                            Box(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)) { obdCard() }
+                        }
+                        VehicleSurface(shown, analyticsUiState, systemStatus.vehicle, maintenance, pins)
+                    }
+                    ShellDestination.SERVICE -> Column(Modifier.fillMaxSize()) {
+                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
+                        if (maintenance != null) {
+                            MaintenanceSurface(maintenance, analyticsUiState, Modifier.fillMaxSize().padding(24.dp))
+                        } else {
+                            Text(labelText(LabelSpec(R.string.shell_service_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
+                        }
+                    }
+                    ShellDestination.ACTIVITY -> Column(Modifier.fillMaxSize()) {
+                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
+                        val activity = profiles?.activity
+                        if (activity != null) {
+                            com.aurocopilot.ui.analytics.ActivitySurface(activity, profiles.roster, drivingMode, Modifier.fillMaxSize().padding(24.dp))
+                        } else {
+                            val reason = if (profiles?.activityCustodyUnavailable == true) R.string.shell_activity_custody_unavailable else R.string.shell_profiles_unavailable
+                            Text(labelText(LabelSpec(reason)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
+                        }
+                    }
+                    ShellDestination.DRIVERS -> Column(Modifier.fillMaxSize()) {
+                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
+                        val roster = profiles?.roster
+                        if (roster != null) {
+                            com.aurocopilot.ui.analytics.DriversSurface(roster, profiles.activity, drivingMode, Modifier.fillMaxSize().padding(24.dp))
+                        } else {
+                            Text(labelText(LabelSpec(R.string.shell_profiles_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
+                        }
+                    }
+                    ShellDestination.SYSTEM -> Column(Modifier.fillMaxSize()) {
+                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
+                        SystemSurface(systemStatus, drivingMode) {
+                            AgentGraphCard(contextProbe)
+                            systemControls()
+                            profiles?.retention?.let { retention ->
+                                com.aurocopilot.ui.analytics.DataPrivacyCard(
+                                    retention = retention,
+                                    sweeper = profiles.sweeper,
+                                    onEraseTrips = profiles.eraseTrips,
+                                    activity = profiles.activity,
+                                    drivingMode = drivingMode,
+                                )
+                            }
                         }
                     }
                 }
@@ -380,22 +385,26 @@ private val NAV_RAIL_WIDTH = 140.dp
 
 /**
  * ADR-090: the gap between rail items (the touch floor stays 76 dp; see CockpitTokensTest).
- * ADR-102: zero — ten 76 dp items fit the measured 792 dp window only without gaps, and the items
- * no longer need one: the selection is a pill around the glyph, not a fill of the whole item.
+ * ADR-102: zero, because the selection is now a pill behind the glyph rather than a fill of the
+ * whole item, so items need no gap to stay distinct. (The rail scrolls; see the frame's comment.)
  */
 internal val RAIL_GAP = 0.dp
 
 /**
  * One rail destination: its glyph over its label. ADR-102: the selection is a pill behind the glyph
- * (the Material 3 rail pattern) that eases in while the rail is shown — the rail is offered only
- * while parked, so the motion never meets a moving driver. The whole 76 dp item stays the target.
+ * (the Material 3 rail pattern). It eases in only when [com.aurocopilot.ui.analytics.theme.LocalAuroMotion]
+ * allows (parked), the same switch every other surface uses, so a later change to when the rail is
+ * offered cannot bring motion back for a moving driver. The whole 76 dp item stays the target.
  */
 @Composable
 private fun RailItem(item: ShellDestination, chosen: Boolean, onClick: () -> Unit) {
     val label = labelText(destinationLabel(item))
-    val pill by androidx.compose.animation.animateColorAsState(
-        if (chosen) AuroColors.AccentContainer else androidx.compose.ui.graphics.Color.Transparent,
-    )
+    val target = if (chosen) AuroColors.AccentContainer else androidx.compose.ui.graphics.Color.Transparent
+    val pill = if (com.aurocopilot.ui.analytics.theme.LocalAuroMotion.current) {
+        androidx.compose.animation.animateColorAsState(target).value
+    } else {
+        target
+    }
     androidx.compose.material3.Surface(
         onClick = onClick,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),

@@ -27,8 +27,16 @@ import kotlinx.coroutines.flow.mapNotNull
  * [TripHistoryStore].
  *
  * Single-threaded confinement, like the rest of the platform's in-memory engines: all
- * mutation happens on the caller's coroutine context (the telemetry collector collects on
- * one dispatcher; tests are sequential).
+ * mutation happens on the caller's coroutine context.
+ *
+ * ADR-102 (found by the cloud demo run 40347962814): that sentence used to end "the telemetry
+ * collector collects on one dispatcher" — it does not. [TelemetryCollector] launches one coroutine
+ * PER METRIC on a multi-threaded scope, and the dashboard and the agent query this repository from
+ * their own threads, so two writers could trim one history list while a third read it: a
+ * ConcurrentModificationException that took the telemetry pipeline down on a simulated drive. Every
+ * read and write of the history maps and the trip state now holds [state]'s monitor. The trip list
+ * keeps its own monitor (the retention sweep takes only that one); it is only ever taken INSIDE
+ * [state], never the other way round, so the two cannot deadlock.
  *
  * Trip definition (this platform exposes no ignition signal): a trip STARTS on the first
  * speed sample above [VehicleRepositoryConfig.startSpeedMps], and ENDS after the vehicle has
@@ -52,6 +60,9 @@ class InMemoryVehicleRepository(
     private val analyticsEngine: AnalyticsEngine? = null,
     private val tripHistoryStore: TripHistoryStore? = null,
 ) : VehicleRepository {
+
+    /** The monitor for [history], [errorHistory], [latestReadings] updates and the open-trip state. */
+    private val state = Any()
 
     private val history: MutableMap<String, MutableList<HistoryEntry>> = mutableMapOf()
     private val errorHistory: MutableMap<String, MutableList<ErrorEntry>> = mutableMapOf()
@@ -79,7 +90,7 @@ class InMemoryVehicleRepository(
         }
     }
 
-    override fun recordSnapshot(snapshot: TelemetrySnapshot) {
+    override fun recordSnapshot(snapshot: TelemetrySnapshot): Unit = synchronized(state) {
         // 1. Record raw readings first, so trip finalization and derived computation see the
         //    sample that just arrived.
         snapshot.metrics.forEach { (metricId, reading) ->
@@ -275,7 +286,7 @@ class InMemoryVehicleRepository(
     // ------------------------------------------------------------------ queries
 
     override fun getLatest(metricId: String): MetricValue.Success? =
-        history[metricId]?.firstOrNull()?.value
+        synchronized(state) { history[metricId]?.firstOrNull()?.value }
 
     override fun getLatestOrError(metricId: String): MetricValue? = latestReadings.value[metricId]
 
@@ -284,22 +295,25 @@ class InMemoryVehicleRepository(
         start: Instant,
         end: Instant,
         limit: Int,
-    ): List<MetricValue.Success> =
+    ): List<MetricValue.Success> = synchronized(state) {
         history[metricId]
             ?.filter { it.timestamp >= start && it.timestamp <= end }
             ?.map { it.value }
             ?.take(limit)
             ?: emptyList()
+    }
 
     override fun getAggregates(
         metricId: String,
         start: Instant,
         end: Instant,
     ): MetricAggregates? {
-        val values = history[metricId]
-            ?.filter { it.timestamp >= start && it.timestamp <= end }
-            ?.mapNotNull { (it.value.value as? Value.NumberValue)?.v }
-            ?: emptyList()
+        val values = synchronized(state) {
+            history[metricId]
+                ?.filter { it.timestamp >= start && it.timestamp <= end }
+                ?.mapNotNull { (it.value.value as? Value.NumberValue)?.v }
+                ?: emptyList()
+        }
         if (values.isEmpty()) return null
         return MetricAggregates(
             metricId = metricId,
@@ -316,15 +330,16 @@ class InMemoryVehicleRepository(
         metricId: String,
         start: Instant,
         end: Instant,
-    ): List<MetricValue.Error> =
+    ): List<MetricValue.Error> = synchronized(state) {
         errorHistory[metricId]
             ?.filter { it.timestamp >= start && it.timestamp <= end }
             ?.map { it.value }
             ?: emptyList()
+    }
 
     override fun getTrips(start: Instant, end: Instant): List<TripSummary> {
         val all = buildList {
-            currentTrip?.let { add(it) }
+            synchronized(state) { currentTrip }?.let { add(it) }
             synchronized(trips) { addAll(trips) }
         }
         return all
@@ -333,9 +348,10 @@ class InMemoryVehicleRepository(
     }
 
     override fun getTrip(tripId: UUID): TripSummary? =
-        synchronized(trips) { trips.firstOrNull { it.tripId == tripId } } ?: currentTrip?.takeIf { it.tripId == tripId }
+        synchronized(trips) { trips.firstOrNull { it.tripId == tripId } }
+            ?: synchronized(state) { currentTrip }?.takeIf { it.tripId == tripId }
 
-    override fun getCurrentTrip(): TripSummary? = currentTrip
+    override fun getCurrentTrip(): TripSummary? = synchronized(state) { currentTrip }
 
     override fun getTripHistoryProblem(): String? = tripHistoryProblem
 
@@ -355,10 +371,10 @@ class InMemoryVehicleRepository(
 
     override fun observeTrips(): Flow<TripSummary> = tripsFlow
 
-    override fun close() {
+    override fun close(): Unit = synchronized(state) {
         history.clear()
         errorHistory.clear()
-        trips.clear()
+        synchronized(trips) { trips.clear() }
         latestReadings.value = emptyMap()
         currentTrip = null
         pendingCompletion = null

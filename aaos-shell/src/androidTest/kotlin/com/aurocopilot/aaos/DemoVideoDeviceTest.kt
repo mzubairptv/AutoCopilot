@@ -9,7 +9,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aurocopilot.domain.UxMode
+import com.aurocopilot.domain.analytics.MetricIds
 import com.aurocopilot.ui.analytics.GRAPHS_SURFACE_TEST_TAG
+import com.aurocopilot.ui.analytics.GRAPH_OVERLAY_TEST_TAG
+import com.aurocopilot.ui.analytics.graphChartTestTag
 import com.aurocopilot.ui.analytics.GraphLayout
 import com.aurocopilot.ui.analytics.LIVE_SURFACE_TEST_TAG
 import com.aurocopilot.ui.analytics.OVERVIEW_SURFACE_TEST_TAG
@@ -112,9 +115,16 @@ class DemoVideoDeviceTest {
         // Graphs: let the simulated drive draw a while before and after switching to the overlay.
         onActivity { it.navigateTo(ShellDestination.GRAPHS) }
         awaitTag(GRAPHS_SURFACE_TEST_TAG)
+        // The ~554 dp window puts the first chart just below the controls: bring it into view.
+        retrying("graphs-scroll") {
+            composeTestRule.onNodeWithTag(graphChartTestTag(MetricIds.VEHICLE_SPEED), useUnmergedTree = true).performScrollTo()
+        }
         hold("graphs-stacked", ms = 12_000)
-        if (composeTestRule.onAllNodesWithTag(graphLayoutTestTag(GraphLayout.OVERLAY)).fetchSemanticsNodes().isNotEmpty()) {
-            composeTestRule.onNodeWithTag(graphLayoutTestTag(GraphLayout.OVERLAY)).performClick()
+        retrying("overlay-click") {
+            composeTestRule.onNodeWithTag(graphLayoutTestTag(GraphLayout.OVERLAY), useUnmergedTree = true).performScrollTo().performClick()
+        }
+        retrying("overlay-scroll") {
+            composeTestRule.onNodeWithTag(GRAPH_OVERLAY_TEST_TAG, useUnmergedTree = true).performScrollTo()
         }
         hold("graphs-overlay", ms = 8_000)
 
@@ -124,13 +134,13 @@ class DemoVideoDeviceTest {
         hold("trips")
 
         // The agent-graph explorer: run the mixed probe and show the path it took.
-        // Run 40336182584: on the SIMULATED build every semantics read on System threw a
-        // ConcurrentModificationException while the card was plainly on screen, so this step retries
-        // the click for a bounded time, logs what it hit, and keeps the footage going either way.
+        // Bounded retries: a step that cannot be performed is logged and the footage goes on. (The
+        // ConcurrentModificationException runs 40336182584/40339991967 saw was the repository's, fixed
+        // in ADR-102 D6; it is not a reason to retry.)
         onActivity { it.navigateTo(ShellDestination.SYSTEM) }
         Thread.sleep(2_000)
         val probed = retrying("probe-click") {
-            composeTestRule.onNodeWithTag(agentGraphProbeTestTag(GraphProbe.MIXED), useUnmergedTree = true).performClick()
+            composeTestRule.onNodeWithTag(agentGraphProbeTestTag(GraphProbe.MIXED), useUnmergedTree = true).performScrollTo().performClick()
         }
         if (probed) {
             // Bring the executed path into view (the card sits below the status card).

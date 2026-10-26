@@ -2,7 +2,8 @@
 
 **Status:** accepted 2026-10-26 (the user delegated every decision for this rung: "make the
 decisions yourself")
-**Kind:** ADR-recordable — no ACR. No frozen boundary, wire shape, module edge, production
+**Kind:** ADR-recordable, plus **ACR-R1** (spec §12 `AgentGraphPort` reconciliation, D4b), accepted
+under the user's standing approval of 2026-10-26 ("auto approves acrs"). No module edge, production
 dependency, tool-catalog entry or policy path moves (checks below).
 
 ## Context
@@ -29,8 +30,10 @@ a glow and an end marker — still no warning band (no sourced threshold exists)
 original "no animation" rule is narrowed, not dropped — `LocalAuroMotion` is provided `true` only by
 `DrivingModeLayout` while PARKED (default `false`), so a value eases (450 ms) only for a parked
 driver and jumps while DRIVING/UNKNOWN; printed numbers never animate. The rail becomes the
-Material 3 pattern (pill behind the glyph, `RAIL_GAP` 0 — ten 76 dp items fit 792 dp by the same
-arithmetic test), pages get a heading, Copilot turns become chat bubbles (same nodes and tags; the
+Material 3 pattern (pill behind the glyph, `RAIL_GAP` 0 because items no longer need a gap to stay
+distinct; the rail SCROLLS — the measured AAOS window is 1408×792 px at density ~1.43, ≈ 554 dp tall,
+which no ten-item rail at the 76 dp floor can fit; guardian F4 corrected an earlier "fits 792 dp"
+claim that read pixels as dp), pages get a heading, Copilot turns become chat bubbles (same nodes and tags; the
 `» ` marker resource is removed — the device tests match the utterance by substring), and the
 first-run card offers four suggestion chips that call the SAME `onSend` path as typing and are
 offered only when `drivingSurfaceLockFor(mode).textInput` holds.
@@ -50,12 +53,50 @@ the on-device runtime remains the benchmark-gated open item of Phase 0.4 §24; t
 runner behind `AgentGraphPort` stays. Two additive changes:
 (a) `DeterministicGraphRunner` records its execution **trace** (`GraphRunResult.trace`,
 `AgentGraphResult.trace`, default empty, node names only — no state or utterance text);
-(b) `AuroCopilotGraph.traceContextGraph(utterance)` runs ONE bounded, read-only context-graph
-execution and returns a plain `ContextGraphTrace` (route, nodes, terminal, steps, context counts),
-which the System surface's **Agent graph** card draws (fixed probes, one per route, run off the main
-thread). The live turn path is **not** rewired through the graph — that would be a frozen-boundary
-change (ACR); the explorer only makes the existing graph observable. Nodes still cannot hold a tool
-call, command or policy decision, so a probe cannot act.
+(b) `AuroCopilotGraph.traceContextGraph(utterance)` runs ONE bounded context-graph execution and
+returns a plain `ContextGraphTrace` (route, nodes, terminal, steps, context counts), which the System
+surface's **Agent graph** card draws (fixed probes, one per route, run off the main thread). The live
+turn path is **not** rewired through the graph; the explorer only makes the existing graph
+observable, and the driver-facing text and the README say so (guardian F1). A probe **acts on
+nothing** — nodes cannot hold a tool call, command or policy decision — but a run that ends
+`FAILED`/`TIMEOUT` appends an `UNEXPECTED_GRAPH_TERMINATION` audit event carrying the probe's synthetic
+turn id (guardian F3).
+
+**D4b — ACR-R1: spec §12 `AgentGraphPort` reconciliation (accepted under standing approval).**
+*Change:* record the implemented port, `execute(AgentGraphRequest): AgentGraphResult{terminal, state,
+stepsTaken, trace: List<GraphNodeName>}`, against spec §12's `route(pack)` +
+`runBoundedWorkflow(pack, route) → WorkflowResult{intent, trace: List<String>}`. *Reason:* the graph
+assembles context only and is structurally barred from producing an `Intent` (GraphState has no
+ToolCall/Command/Policy field); a `WorkflowResult.intent` would hand the graph an output policy must
+gate. *Problem:* §12 pins an Intent-returning port the fail-closed design deliberately does not build;
+the divergence dates from Sprint 5 (`14a8a3c`) and was never recorded. *Impact:* `:agent` only — the
+port's consumers are `:app`, the §28 demo and the explorer. *Migration:* this record is the
+reconciliation; when the turn path is rewired through the graph, an adapter will produce §12's shape
+(or §12 is amended to the typed form) in that rung's ADR. The `trace` this rung adds is additive,
+defaulted, diagnostic-only (§12's own rule for `trace`) and typed to the closed `GraphNodeName` set —
+stricter than `List<String>`. *Risk:* low; the trace authorizes nothing. *Validation:*
+`AgentGraphTest` trace assertions, `ContextGraphTraceWiringTest`. The frozen spec text is not edited
+by this rung.
+
+**D6 — A telemetry crash found by the demo footage, fixed.** The `suite=demo` runs surfaced a
+`ConcurrentModificationException` in `InMemoryVehicleRepository.trim` (runs 40336182584,
+40339991967, 40347962814): `TelemetryCollector` collects each metric in its own coroutine on a
+multi-threaded scope, and the dashboard and the agent read the repository from their own threads,
+while the class assumed a single collector thread. The exception killed the process on a simulated
+drive. Every read and write of the history maps and the open-trip state now holds one private
+monitor; the trip list keeps its own (taken only inside the new one, so no lock-order inversion).
+`RepositoryConcurrencyTest` reproduces the crash shape (4 writers trimming at a cap of 8 with the
+analytics engine on, 4 readers) — it FAILS on the previous code and passes now.
+
+**D7 — Guardian follow-ups.** Route and terminal names localised (unknown names stated as unknown,
+never coerced); trend arrows are decorative mirrored glyphs, not spoken literals; roles/selected states
+on signal chips, probe chips, suggestion chips and Pause; the overlay chart has a description; the
+rail's pill motion follows `LocalAuroMotion` (the frame provides it from the driving mode); the
+suggestion gate is a pure `suggestionsOffered` pinned for every mode; `MotionGateHostTest` pins
+motion off for DRIVING/UNKNOWN and by default; `LayoutRegressionDeviceTest` waits on the utterance
+NODE (a suggestion chip carries the same words); the README states ADR-008's actual exclusion list
+and the in-process engine's "not device-proven" caveat; FEATURES.md no longer points at untracked
+agent files.
 
 **D5 — README and media.** The README is rewritten as a product README. Its animations are host
 renders of the production composables (`ReadmeShowcaseHostTest`, opt-in with
@@ -66,8 +107,9 @@ captures the display (MP4 → GIF). The screen tour now also captures Graphs.
 
 ## Mechanical checks (why no ACR)
 
-- No frozen doc edited; no wire type changed (the trace fields are additive defaults on in-module
-  result types that are not spec §-pinned wire shapes; `ContextGraphTrace` lives in `:app`).
+- No frozen doc edited. The trace field is additive on the result of `AgentGraphPort`, which spec
+  §12 DOES pin (in a different shape) — recorded as ACR-R1 (D4b) rather than claimed to be unpinned
+  (guardian F2). `ContextGraphTrace` is plain display data in `:app`, not a §0 wire boundary.
 - No module edge: `:aaos-shell` already depended on `:app` and `:ui-analytics`; `:ui-analytics`
   still depends on `:domain-analytics` and `:ui` only.
 - No production dependency: FlowRow/TextMeasurer are in the Compose BOM already on the classpath;
@@ -82,8 +124,11 @@ captures the display (MP4 → GIF). The screen tour now also captures Graphs.
   green (the string-resource guards: EN/UR key parity, no literals, no dead strings).
 - `:agent:test` green (trace assertions added to four graph tests), `:app` `ContextGraphTraceWiringTest` green.
 - `:aaos-shell:compileDebugAndroidTestKotlin` green (`DemoVideoDeviceTest`, tour update).
-- Full repository JVM gate and device suites: owed to the cloud workflow (host RAM), see the run
-  recorded in the commit that closes this rung.
+- `:vehicle-integration-analytics:test` 131/131 including `RepositoryConcurrencyTest` (shown to fail
+  before D6); `MotionGateHostTest`; the extended `AgentGraphExplorerTest`.
+- Architecture guardian: CLEAR TO PROCEED (F1–F12 addressed in D4, D4b, D7 and the D2 correction).
+- Full repository JVM gate and the device suites: owed to the cloud workflow (`suite=full`, host RAM),
+  dispatched after this rung's last commit; the 2026-10-23 QA report predates this rung.
 
 ## Not claimed
 

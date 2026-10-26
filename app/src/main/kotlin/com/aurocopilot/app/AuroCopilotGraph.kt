@@ -1315,10 +1315,11 @@ class AuroCopilotGraph(
      * data for the System surface's agent-graph explorer — which route the router chose, which nodes
      * executed in order, how it ended, and how much context each source contributed.
      *
-     * READ-ONLY by construction: graph nodes hold no ToolCall, VehicleCommand or PolicyDecision
-     * (GraphState's KDoc), so a probe can read vehicle state, memory and knowledge but can never act.
-     * It runs the same bounded runner the scenario-16 demo runs. Call it off the main thread — the
-     * vehicle node reads the adapter.
+     * ACTS ON NOTHING by construction: graph nodes hold no ToolCall, VehicleCommand or PolicyDecision
+     * (GraphState's KDoc), so a probe reads vehicle state, memory and knowledge and never acts on the
+     * car or the stores. The one write: a run ending FAILED/TIMEOUT appends an audit event (with this
+     * probe's synthetic turn id). Live turns do not go through this graph. It runs the same bounded
+     * runner the scenario-16 demo runs. Call it off the main thread — the vehicle node reads the adapter.
      */
     fun traceContextGraph(utterance: String): ContextGraphTrace {
         val result = agentGraph.execute(

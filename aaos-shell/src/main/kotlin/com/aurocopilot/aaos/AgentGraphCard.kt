@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -77,12 +79,34 @@ internal data class GraphPathView(val visited: List<String>, val skipped: List<S
 internal fun graphPathView(trace: ContextGraphTrace, allNodes: List<String> = AuroCopilotGraph.CONTEXT_GRAPH_NODES): GraphPathView =
     GraphPathView(visited = trace.nodes, skipped = allNodes.filter { it !in trace.nodes })
 
+/** The localised route name; a run that ended before routing says so. Unknown names are shown as-is. */
+internal fun graphRouteLabel(route: String?): LabelSpec = when (route) {
+    null -> LabelSpec(R.string.shell_agent_graph_route_none)
+    "LIVE_STATE" -> LabelSpec(R.string.shell_agent_graph_route_live_state)
+    "MEMORY" -> LabelSpec(R.string.shell_agent_graph_route_memory)
+    "KNOWLEDGE" -> LabelSpec(R.string.shell_agent_graph_route_knowledge)
+    "MIXED" -> LabelSpec(R.string.shell_agent_graph_route_mixed)
+    else -> LabelSpec(R.string.shell_agent_graph_terminal_unknown, listOf(route))
+}
+
+/** The localised terminal; an unrecognised name is stated as unrecognised, never mapped to another. */
+internal fun graphTerminalLabel(terminal: String): LabelSpec = when (terminal) {
+    "SUCCESS" -> LabelSpec(R.string.shell_agent_graph_terminal_success)
+    "CLARIFICATION" -> LabelSpec(R.string.shell_agent_graph_terminal_clarification)
+    "DENIED" -> LabelSpec(R.string.shell_agent_graph_terminal_denied)
+    "UNSUPPORTED" -> LabelSpec(R.string.shell_agent_graph_terminal_unsupported)
+    "FAILED" -> LabelSpec(R.string.shell_agent_graph_terminal_failed)
+    "TIMEOUT" -> LabelSpec(R.string.shell_agent_graph_terminal_timeout)
+    else -> LabelSpec(R.string.shell_agent_graph_terminal_unknown, listOf(terminal))
+}
+
 /**
  * ADR-102: the agent-graph explorer on the System surface — the LangGraph-style context graph made
- * visible. A probe runs ONE bounded, read-only graph execution off the main thread
+ * visible. A probe runs ONE bounded graph execution off the main thread
  * ([AuroCopilotGraph.traceContextGraph]) and the card draws the route, the executed path step by
- * step, the terminal, and how much context each source gave. Nothing here can act on the car: graph
- * nodes hold no tool call, command or policy decision.
+ * step, the terminal, and how much context each source gave. It acts on nothing — graph nodes hold
+ * no tool call, command or policy decision; a run that ends FAILED/TIMEOUT appends an audit event.
+ * Live turns do not run through this graph (ADR-102 D4).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -155,7 +179,10 @@ internal fun AgentGraphCard(probe: ((String) -> ContextGraphTrace?)?) {
                         shape = RoundedCornerShape(38.dp),
                         color = if (chosen) AuroColors.AccentContainer else AuroColors.Surface,
                         border = BorderStroke(1.dp, if (chosen) AuroColors.BrandStart.copy(alpha = 0.6f) else AuroColors.Hairline),
-                        modifier = Modifier.heightIn(min = 76.dp).testTag(agentGraphProbeTestTag(p)),
+                        modifier = Modifier.heightIn(min = 76.dp).testTag(agentGraphProbeTestTag(p)).semantics {
+                            role = androidx.compose.ui.semantics.Role.Button
+                            selected = chosen
+                        },
                     ) {
                         Box(Modifier.padding(horizontal = 22.dp), contentAlignment = Alignment.Center) {
                             Text(labelText(graphProbeLabel(p)), style = MaterialTheme.typography.labelLarge, color = AuroColors.OnSurface)
@@ -225,7 +252,12 @@ private fun TracePath(trace: ContextGraphTrace) {
         }
     }
     Text(
-        labelText(LabelSpec(R.string.shell_agent_graph_result, listOf(trace.route ?: "—", trace.steps.toString(), trace.terminal))),
+        labelText(
+            LabelSpec(
+                R.string.shell_agent_graph_result,
+                listOf(labelText(graphRouteLabel(trace.route)), trace.steps.toString(), labelText(graphTerminalLabel(trace.terminal))),
+            ),
+        ),
         style = MaterialTheme.typography.titleSmall,
         color = AuroColors.OnSurface,
     )

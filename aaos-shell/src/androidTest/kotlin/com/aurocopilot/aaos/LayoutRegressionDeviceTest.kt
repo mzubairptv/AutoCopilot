@@ -208,8 +208,13 @@ class LayoutRegressionDeviceTest {
             activity.submitUtterance(SCRIPTED_COMMAND)
         }
         composeTestRule.waitUntil(timeoutMillis = 60_000) {
-            composeTestRule.onAllNodesWithText(SCRIPTED_COMMAND, substring = true)
-                .fetchSemanticsNodes().isNotEmpty()
+            // ADR-102 (guardian F7): a suggestion chip carries the same words, so the wait is on the
+            // conversation's utterance node holding them — a chip can no longer satisfy it.
+            composeTestRule.onAllNodes(
+                androidx.compose.ui.test.hasTestTag(TURN_UTTERANCE_TEST_TAG) and
+                    androidx.compose.ui.test.hasText(SCRIPTED_COMMAND, substring = true),
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes().isNotEmpty()
         }
 
         composeTestRule.onNodeWithText(MIC_BLOCKED).assertExists()

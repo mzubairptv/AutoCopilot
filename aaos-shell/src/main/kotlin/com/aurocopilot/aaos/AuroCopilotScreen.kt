@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -292,7 +293,7 @@ internal fun AuroCopilotScreen(
                 // are offered only where typing is — never while the mode locks text input.
                 item {
                     FirstRunCard(
-                        onSuggest = if (surfaceLock.textInput && submitEnabled) onSend else null,
+                        onSuggest = if (suggestionsOffered(surfaceLock, submitEnabled)) onSend else null,
                     )
                 }
             }
@@ -1402,6 +1403,13 @@ private fun FirstRunCard(onSuggest: ((String) -> Unit)?) {
     }
 }
 
+/**
+ * ADR-102: suggestions are TYPED turns, so they are offered exactly where typing is — the mode's lock
+ * allows text input (UNKNOWN does not) and no turn is in flight. Pure, so the JVM tests pin it.
+ */
+internal fun suggestionsOffered(lock: com.aurocopilot.ui.DrivingSurfaceLock, submitEnabled: Boolean): Boolean =
+    lock.textInput && submitEnabled
+
 /** ADR-102: the four suggestions for the chrome language; each submits its words as a typed turn. */
 internal val SUGGESTIONS: List<Int> = listOf(
     R.string.shell_suggest_1,
@@ -1428,7 +1436,10 @@ private fun SuggestionChips(onSuggest: (String) -> Unit) {
                 color = com.aurocopilot.ui.analytics.theme.AuroColors.Surface,
                 border = androidx.compose.foundation.BorderStroke(1.dp, com.aurocopilot.ui.analytics.theme.AuroColors.BrandStart.copy(alpha = 0.45f)),
                 // The 76 dp floor the rest of this surface keeps.
-                modifier = Modifier.heightIn(min = 76.dp).testTag(suggestionTestTag(index)).semantics { contentDescription = spoken },
+                modifier = Modifier.heightIn(min = 76.dp).testTag(suggestionTestTag(index)).semantics {
+                    contentDescription = spoken
+                    role = androidx.compose.ui.semantics.Role.Button
+                },
             ) {
                 Box(Modifier.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
                     Text(words, style = MaterialTheme.typography.bodyLarge)

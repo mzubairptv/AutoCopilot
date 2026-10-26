@@ -58,8 +58,9 @@ object AuroColors {
     val Hairline = Color(0x1AFFFFFF)
 
     /**
-     * Redesign rung (ADR-102): the brand gradient, DECORATIVE ONLY — the wordmark, the header rule and
-     * the rail's selection glow. It never marks a value, a status or a verdict.
+     * Redesign rung (ADR-102): the brand gradient, DECORATIVE ONLY — the wordmark, header rules, the
+     * copilot mark, selection accents and chip outlines. It never marks a vehicle value, a data status
+     * or a verdict (those keep their own colours, and always their words).
      */
     val BrandStart = Color(0xFF5FD4E6)
     val BrandEnd = Color(0xFF9AA8FF)

@@ -58,7 +58,20 @@ before saying "done".
   These animations are host renders of the app's real Compose surfaces, fed with a simulated drive.</sub>
 </p>
 
-<!-- DEVICE-DEMO -->
+### On the Android Automotive emulator
+
+<p align="center">
+  <img src="docs/media/device_demo.gif" alt="Screen recording of AuroCopilot on the Android Automotive emulator" width="90%">
+  <br><sub>A real screen recording, made by the cloud workflow (<code>suite=demo</code>) on the Android
+  Automotive API 35 emulator at 1408×792 from a simulated-drive build. Every value is labelled
+  <i>Simulated data</i>. The full-quality MP4 is in that run's artifacts.</sub>
+</p>
+
+| Copilot, first run | A verified command | Urdu interface (RTL) |
+|---|---|---|
+| <img src="docs/media/device_copilot-welcome.png" alt="Copilot welcome card with suggestions"> | <img src="docs/media/device_copilot-turn.png" alt="A verified command as chat bubbles"> | <img src="docs/media/device_copilot-urdu.png" alt="The interface in Urdu, mirrored right to left"> |
+| **Graphs** | **Live gauges** | **While driving** |
+| <img src="docs/media/device_graphs-overlay.png" alt="Graphs on the emulator"> | <img src="docs/media/device_live-gauges.png" alt="Live gauges on the emulator"> | <img src="docs/media/device_copilot-driving.png" alt="The locked driving surface"> |
 
 ---
 
@@ -134,15 +147,18 @@ sequenceDiagram
 The model never touches the car. It returns a structured **Intent**, nothing else. The closed
 **tool catalog** has nine entries: `get_vehicle_capabilities`, `get_vehicle_state`,
 `get_hvac_state`, `set_hvac_temperature`, `set_hvac_power`, `set_fan_speed`, `get_audio_state`,
-`set_audio_volume`, `query_vehicle_analytics`. **No safety-critical operation can ever be added**
-(no brakes, steering, doors or windows).
+`set_audio_volume`, `query_vehicle_analytics`. **No safety-critical operation can ever be added**:
+steering, braking, acceleration, ADAS, airbags, autonomous driving, emergency systems and the
+immobiliser are excluded by decision (ADR-008).
 
 ### The LangGraph-style context graph
 
-Before an answer, a **bounded state graph** gathers context from the right sources. It follows
-LangGraph's model (typed state, named nodes, conditional edges, a runner with hard bounds) and
-is implemented natively in Kotlin behind an `AgentGraphPort`, so a real LangGraph runtime can be
-swapped in later without touching any consumer.
+A **bounded state graph** gathers context from the right sources. It follows LangGraph's model
+(typed state, named nodes, conditional edges, a runner with hard bounds) and is implemented
+natively in Kotlin behind an `AgentGraphPort`, so a real LangGraph runtime can be swapped in later
+without touching any consumer. Today it runs in the §28 demo and in the **System → Agent graph**
+explorer. Live answers still assemble their context on the deterministic turn path; routing them
+through the graph is the next planned step.
 
 ```mermaid
 flowchart LR
@@ -158,13 +174,14 @@ flowchart LR
     RR --> CA
 ```
 
-- **Read-only by construction.** Graph state has no field that can hold a tool call, a vehicle
-  command or a policy decision, so a node *cannot* act.
+- **Acts on nothing by construction.** Graph state has no field that can hold a tool call, a
+  vehicle command or a policy decision, so a node cannot act. The only thing a run writes is a
+  security-audit event when it ends in `FAILED` or `TIMEOUT`.
 - **Bounded:** at most 12 steps, 2 context expansions and **0 tool calls**. A retry guard stops
   cycles, and every run ends in one closed terminal (`SUCCESS`, `CLARIFICATION`, `DENIED`,
   `UNSUPPORTED`, `FAILED`, `TIMEOUT`). Failures are audited.
-- **Authority reconciliation:** the live vehicle registry outranks memory, and memory outranks
-  manual text. Conflicts are disclosed, never silently resolved.
+- **Authority reconciliation inside the graph:** the live vehicle registry outranks memory, and
+  memory outranks manual text. Conflicts are disclosed, never silently resolved.
 - **Observable:** every run records its execution **trace**. The **System → Agent graph** card
   runs a probe and draws the path the graph took.
 
@@ -250,9 +267,10 @@ flowchart TB
 - Every wire type carries `schemaVersion`, closed enums **reject** unknown values (never coerce
   them), and the frozen contract lives in
   [`INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md`](docs/architecture/INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md).
-- **Model runtime:** `llama.cpp` in-process (side-loaded GGUF), a loopback `llama-server` for
-  development, or a deterministic scripted model (the default). `gemma-2-2b-it` is the measured
-  reference model.
+- **Model runtime:** a deterministic scripted model (the default), a loopback `llama-server` for
+  development, or `llama.cpp` in-process with a side-loaded GGUF. The in-process engine is an
+  opt-in build that has not yet been run on a device, and its decode parity with the measured
+  transport is unproven. `gemma-2-2b-it` is the measured reference model.
 
 ---
 
@@ -289,7 +307,7 @@ for the emulator.
 # Real speech through the platform's on-device recognizer
 ./gradlew :aaos-shell:assembleDebug -Paaos.asrBinding=PLATFORM_ON_DEVICE
 
-# Real model: in-process llama.cpp (side-load the GGUF into files/models/)
+# Real model, in-process llama.cpp (side-load the GGUF into files/models/; not yet device-proven)
 ./gradlew :aaos-shell:assembleDebug -Paaos.slmBinding=IN_PROCESS_GGUF
 ```
 

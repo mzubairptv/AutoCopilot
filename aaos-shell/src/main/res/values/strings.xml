@@ -286,7 +286,7 @@
     <string name="shell_suggest_4">how is idle time calculated</string>
     <string name="shell_a11y_suggestion">Ask: %1$s</string>
     <string name="shell_agent_graph_title">Agent graph</string>
-    <string name="shell_agent_graph_body">Before Copilot answers, a bounded LangGraph-style state graph gathers context: it routes the question, then reads the car, memory and the owner\'s manual. It can read but never act — it holds no tool calls, commands or policy decisions.</string>
+    <string name="shell_agent_graph_body">A bounded, LangGraph-style state graph that gathers context: it routes a question, then reads the car, memory and the owner\'s manual. Run a probe to see the path it takes. It acts on nothing — no tool calls, commands or policy decisions — and live answers do not go through it yet.</string>
     <string name="shell_agent_graph_bounds">Bounds: at most %1$s steps · %2$s context expansions · %3$s tool calls</string>
     <string name="shell_agent_graph_probe">Run a probe</string>
     <string name="shell_agent_graph_probe_live">Live state</string>
@@ -301,4 +301,18 @@
     <string name="shell_agent_graph_unavailable">The agent graph can be explored once the vehicle is connected.</string>
     <string name="shell_agent_graph_a11y_node_visited">%1$s, step %2$s</string>
     <string name="shell_agent_graph_a11y_node_skipped">%1$s, not visited</string>
+
+    <!-- ADR-102 guardian F9: route and terminal names -->
+    <string name="shell_agent_graph_route_live_state">live state</string>
+    <string name="shell_agent_graph_route_memory">memory</string>
+    <string name="shell_agent_graph_route_knowledge">knowledge</string>
+    <string name="shell_agent_graph_route_mixed">mixed</string>
+    <string name="shell_agent_graph_route_none">not routed</string>
+    <string name="shell_agent_graph_terminal_success">success</string>
+    <string name="shell_agent_graph_terminal_clarification">clarification</string>
+    <string name="shell_agent_graph_terminal_denied">denied</string>
+    <string name="shell_agent_graph_terminal_unsupported">unsupported</string>
+    <string name="shell_agent_graph_terminal_failed">failed</string>
+    <string name="shell_agent_graph_terminal_timeout">timed out</string>
+    <string name="shell_agent_graph_terminal_unknown">unrecognised end (%1$s)</string>
 </resources>

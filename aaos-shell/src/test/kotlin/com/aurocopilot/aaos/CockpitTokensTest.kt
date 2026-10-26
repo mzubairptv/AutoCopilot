@@ -61,12 +61,15 @@ class CockpitTokensTest {
     }
 
     @Test
-    fun `the rail still fits the measured window with the touch floor`() {
-        // N targets at the 76 dp floor + (N-1) gaps of RAIL_GAP + 2 x 12 dp padding, against the 792 dp
-        // automotive window measured in Sprint 30. ARITHMETIC ONLY: the nine-item rail (ADR-090; it
-        // also scrolls rather than clip) is owed a LayoutRegressionDeviceTest re-measurement on a device.
-        val gap = RAIL_GAP.value.toInt()
-        val railHeight = ShellDestination.entries.size * 76 + (ShellDestination.entries.size - 1) * gap + 24
-        assertTrue(railHeight <= 792, "rail needs $railHeight dp")
+    fun `the rail keeps the touch floor and scrolls instead of clipping`() {
+        // ADR-102 (guardian F4): the measured AAOS window is 1408x792 PX at density ~1.43, i.e. ~554 dp
+        // tall. Ten 76 dp items cannot fit it, so the claim that holds is: every item keeps the floor
+        // and the rail scrolls. (The old check budgeted 792 dp - pixels read as dp - and proved nothing.)
+        val source = Files.readString(moduleRoot.resolve("src/main/kotlin/com/aurocopilot/aaos/CockpitScreen.kt"))
+        val rail = source.substringAfter("if (railOffered(drivingMode, needsAttention)) Column(").substringBefore(".testTag(NAV_RAIL_TEST_TAG)")
+        assertTrue(".verticalScroll(" in rail, "the rail must scroll rather than clip items")
+        val item = source.substringAfter("private fun RailItem(").substringBefore(".testTag(navItemTestTag(item))")
+        assertTrue(".heightIn(min = 76.dp)" in item, "every rail item keeps the 76 dp touch floor")
+        assertEquals(0, RAIL_GAP.value.toInt())
     }
 }

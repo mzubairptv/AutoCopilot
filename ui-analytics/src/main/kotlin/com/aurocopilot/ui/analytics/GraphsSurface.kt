@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -297,7 +298,18 @@ private fun OverlayChartCard(
         if (lines.isEmpty()) {
             Text(stringResource(R.string.analytics_graphs_waiting), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = AuroSpacing.Xl))
         } else {
-            LiveChart(lines = lines, window = window, rightEdge = rightEdge, yAxis = null, modifier = Modifier.fillMaxWidth().height(OVERLAY_HEIGHT))
+            val windowText = stringResource(windowLabelRes(window))
+            val parts = ArrayList<String>()
+            for ((d, v) in views) {
+                val stats = v.stats
+                parts += metricLabel(d) + if (stats != null) " " + statsLine(stats, d, v.unit) else ""
+            }
+            val described = parts.joinToString("; ")
+            val a11y = stringResource(R.string.analytics_graphs_chart_a11y, stringResource(R.string.analytics_graphs_layout_overlay), windowText, described)
+            LiveChart(
+                lines = lines, window = window, rightEdge = rightEdge, yAxis = null,
+                modifier = Modifier.fillMaxWidth().height(OVERLAY_HEIGHT).semantics { contentDescription = a11y },
+            )
         }
         Text(stringResource(R.string.analytics_graphs_overlay_hint), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
     }
@@ -333,14 +345,21 @@ private fun ObservationsCard(views: List<Pair<MetricDescriptor, GraphSeries>>, c
                 GraphTrend.STEADY -> stringResource(R.string.analytics_graphs_trend_steady, metricLabel(d), amount(note.average), span)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
-                Text(
-                    when (note.direction) {
-                        GraphTrend.RISING -> "↗"
-                        GraphTrend.FALLING -> "↘"
-                        GraphTrend.STEADY -> "→"
+                // The sentence carries the meaning; the arrow is a decorative glyph (no spoken text),
+                // tilted for the direction and mirrored under RTL with the reading order.
+                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                androidx.compose.material3.Icon(
+                    com.aurocopilot.ui.analytics.theme.AuroIcons.Arrow,
+                    contentDescription = null,
+                    tint = colorOf(d),
+                    modifier = Modifier.size(24.dp).graphicsLayer {
+                        rotationZ = when (note.direction) {
+                            GraphTrend.RISING -> -35f
+                            GraphTrend.FALLING -> 35f
+                            GraphTrend.STEADY -> 0f
+                        }
+                        scaleX = if (rtl) -1f else 1f
                     },
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
-                    color = colorOf(d),
                 )
                 Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("graph-note-${d.id}"))
             }
@@ -562,7 +581,10 @@ private fun SignalChip(descriptor: MetricDescriptor, color: Color?, selected: Bo
         modifier = Modifier
             .heightIn(min = SEGMENT_HEIGHT)
             .testTag(graphChipTestTag(descriptor.id))
-            .semantics { this.selected = selected },
+            .semantics {
+                this.selected = selected
+                role = Role.Checkbox
+            },
     ) {
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
             Box(Modifier.size(10.dp).background(if (enabled) accent else accent.copy(alpha = 0.35f), CircleShape))
@@ -587,7 +609,10 @@ private fun PillButton(text: String, selected: Boolean, modifier: Modifier = Mod
         shape = RoundedCornerShape(SEGMENT_HEIGHT / 2),
         color = if (selected) AuroColors.AccentContainer else AuroColors.Surface,
         border = AuroCardBorder,
-        modifier = modifier.heightIn(min = AuroShape.MinTouchTarget),
+        modifier = modifier.heightIn(min = AuroShape.MinTouchTarget).semantics {
+            role = Role.Button
+            this.selected = selected
+        },
     ) {
         Box(Modifier.padding(horizontal = 28.dp), contentAlignment = Alignment.Center) {
             Text(text, style = MaterialTheme.typography.titleSmall, color = AuroColors.OnSurface)
