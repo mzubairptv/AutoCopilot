@@ -228,7 +228,6 @@ def main():
     demo_log = read_text(os.path.join(art, "jvm-results", "demo-deterministic.log"))
     demo_m = re.search(r"(\d+)/(\d+) scenarios passed", demo_log)
     demo_ok = bool(demo_m) and demo_m.group(1) == demo_m.group(2)
-    verify_ok = "PASS" in read_text(os.path.join(art, "jvm-results", "verify-setup.log"))
     mcp_ok = "SMOKE OK" in read_text(os.path.join(art, "ai-eval", "mcp-smoke.log"))
     builds_log = read_text(os.path.join(art, "jvm-results", "build-variants.log"))
     # release (R8), SIMULATED debug, OBD head-unit debug, and the head-unit instrumentation APK
@@ -248,7 +247,6 @@ def main():
              ("Lint (Android modules): 0 errors", lint_ok),
              ("Platform-API floor: nothing above minSdk 31 called by our code", api_ok),
              ("Offline guarantee: no shipped APK requests INTERNET", offline_ok),
-             ("Agent-setup parity", verify_ok),
              ("MCP dev-tool smoke", mcp_ok),
              ("AI quality gate", ai_ok)]
     gates += [(f"Emulator: {k}", summary_ok(v["summary"])) for k, v in devices.items()]
@@ -341,7 +339,6 @@ def main():
          "no violation" if api_ok else "FAIL - see api-level-check.log"],
         ["Offline guarantee (aapt2 on release, SIMULATED, head-unit APKs)",
          "no INTERNET in any" if offline_ok else "FAIL - see offline-guarantee.log"],
-        ["Agent-setup parity (tools/verify-setup.sh)", "PASS" if verify_ok else "FAIL"],
     ], [W - 60 * mm, 60 * mm], st))
     story.append(PageBreak())
 

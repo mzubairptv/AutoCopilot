@@ -66,3 +66,18 @@ __pycache__/
 *.jks
 *.keystore
 google-services.json
+
+# AI coding-agent configuration (Claude Code, Cursor, ZCode, Verdent, Codebuff) — kept on the
+# developer's machine only; the repository carries the project itself.
+/.claude/
+/.cursor/
+/.zcode/
+/.verdent/
+/.agents/
+/AGENTS.md
+/CLAUDE.md
+/GETTING_STARTED.md
+/.mcp.json
+/docs/AGENT_SETUP_PARITY.md
+/docs/FREEBUFF_SETUP.md
+/tools/verify-setup.sh

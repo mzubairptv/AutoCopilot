@@ -25,7 +25,7 @@ Design rules, from the project's own measurement discipline:
     reports land in build/eval/; committing one is a human decision.
 
 No third-party packages: JSON-RPC 2.0 over newline-delimited stdio, hand-rolled on the stdlib.
-Run:  python tools/mcp/aaos_eval_mcp.py   (configured for this repo in .mcp.json)
+Run:  python tools/mcp/aaos_eval_mcp.py   (register it as a stdio MCP server in your editor)
 Env:  AAOS_EVAL_DIR (default ~/aaos-eval), AAOS_LLAMA_SERVER (default <eval dir>/llama-server[.exe])
 """
 from __future__ import annotations

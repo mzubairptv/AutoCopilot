@@ -127,11 +127,6 @@ jobs:
             return $status
           }
           check 2>&1 | tee ci-artifacts/offline-guarantee.log
-      - name: Agent-setup parity (four hosts)
-        if: success() || failure()
-        run: |
-          set -o pipefail
-          sh tools/verify-setup.sh 2>&1 | tee ci-artifacts/verify-setup.log
       - name: Summarise
         if: always()
         run: |

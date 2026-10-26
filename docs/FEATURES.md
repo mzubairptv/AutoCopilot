@@ -2,11 +2,11 @@
 
 **Status: living document.** This is the map of *what exists in the tree*: each feature area, the
 module that owns it, where to start reading, and where its tests live. The *timeline* — which rung
-landed when, and why — lives in `GETTING_STARTED.md` §1 and `docs/adr/ADR_INDEX.md`; this file never
+landed when, and why — lives in `docs/adr/ADR_INDEX.md`; this file never
 replaces those. When a rung lands, add or update its row here.
 
 Where this file and an accepted ADR disagree, the ADR wins. Module dependency direction is mapped
-in `.claude/skills/aaos-architecture/SKILL.md` (mirrored into every host); wire shapes are pinned in
+in `docs/architecture/IMPLEMENTATION_ROADMAP.md` §16; wire shapes are pinned in
 `docs/architecture/INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md`.
 
 Conventions used below:
