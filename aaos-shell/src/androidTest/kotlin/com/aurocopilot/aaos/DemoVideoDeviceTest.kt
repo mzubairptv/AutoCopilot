@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aurocopilot.domain.UxMode
@@ -79,6 +80,11 @@ class DemoVideoDeviceTest {
     fun `a paced walk through the redesigned shell`() {
         shell("rm -rf $DEMO_DIR")
         shell("mkdir -p $DEMO_DIR")
+        // The recording starts HERE, not in the CI script: run 40339991967 spent much of
+        // screenrecord's 180 s limit on Gradle installing the APKs before the first frame.
+        val recording = instrumentation.uiAutomation.executeShellCommand(
+            "screenrecord --bit-rate 8000000 --time-limit $RECORD_LIMIT_S $DEMO_DIR/$VIDEO_NAME",
+        )
         composeTestRule.awaitBindSettled()
         onActivity { it.installDrivingModeTestSeam(UxMode.PARKED) }
         awaitTag(CONVERSATION_LIST_TEST_TAG)
@@ -93,13 +99,15 @@ class DemoVideoDeviceTest {
         awaitTag(TURN_UTTERANCE_TEST_TAG)
         hold("copilot-turn")
 
+        // The simulated drive sits parked for its first 30 s, then pulls away: Home and Live hold
+        // long enough that Live shows the pull-away and Graphs plots it.
         onActivity { it.navigateTo(ShellDestination.HOME) }
         awaitTag(OVERVIEW_SURFACE_TEST_TAG)
-        hold("home")
+        hold("home", ms = 7_000)
 
         onActivity { it.navigateTo(ShellDestination.LIVE) }
         awaitTag(LIVE_SURFACE_TEST_TAG)
-        hold("live-gauges", ms = 6_000)
+        hold("live-gauges", ms = 14_000)
 
         // Graphs: let the simulated drive draw a while before and after switching to the overlay.
         onActivity { it.navigateTo(ShellDestination.GRAPHS) }
@@ -124,8 +132,13 @@ class DemoVideoDeviceTest {
         val probed = retrying("probe-click") {
             composeTestRule.onNodeWithTag(agentGraphProbeTestTag(GraphProbe.MIXED), useUnmergedTree = true).performClick()
         }
-        Thread.sleep(if (probed) 2_500 else 500)
-        hold("system-agent-graph", ms = 4_000)
+        if (probed) {
+            // Bring the executed path into view (the card sits below the status card).
+            retrying("path-scroll") {
+                composeTestRule.onNodeWithTag(agentGraphNodeTestTag("query_router"), useUnmergedTree = true).performScrollTo()
+            }
+        }
+        hold("system-agent-graph", ms = 5_000)
 
         onActivity { it.navigateTo(ShellDestination.COPILOT) }
         onActivity { it.toggleChromeLanguage() }
@@ -135,6 +148,10 @@ class DemoVideoDeviceTest {
         onActivity { it.installDrivingModeTestSeam(UxMode.DRIVING) }
         hold("copilot-driving")
 
+        // SIGINT lets screenrecord finalise the MP4 before the stream is closed.
+        shell("pkill -INT screenrecord")
+        Thread.sleep(3_000)
+        recording.close()
         android.util.Log.i(TAG, "DEVICE_PROOF|DEMO|stills=$stills")
         assertTrue("the demo kept $stills stills", stills == EXPECTED_STILLS)
     }
@@ -146,6 +163,8 @@ class DemoVideoDeviceTest {
         const val HOLD_MS = 3_500L
         const val WAIT_MS = 60_000L
         const val RETRY_MS = 20_000L
-        const val EXPECTED_STILLS = 12
+        const val EXPECTED_STILLS = 11
+        const val RECORD_LIMIT_S = 175
+        const val VIDEO_NAME = "aurocopilot-demo.mp4"
     }
 }

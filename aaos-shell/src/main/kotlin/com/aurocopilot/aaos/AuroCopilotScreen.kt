@@ -459,8 +459,10 @@ internal fun AuroCopilotScreen(
             // in that language's own script — the one convention that works when the driver
             // cannot read the language they are currently in.
             val languageDescription = labelText(LabelSpec(R.string.shell_a11y_language_toggle))
+            // ADR-102: the row's secondary controls are tonal; Mic and Send stay the filled primaries.
             Button(
                 onClick = onToggleChromeLanguage,
+                colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
                 modifier = Modifier
                     .layoutId(InputRowRole.CONTROL)
                     .heightIn(min = 76.dp)
@@ -492,6 +494,7 @@ internal fun AuroCopilotScreen(
                 val memoryDescription = labelText(memoryToggleA11yLabel(memoryExpanded))
                 Button(
                     onClick = onToggleMemoryExpanded,
+                    colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
                     modifier = Modifier
                         .layoutId(InputRowRole.CONTROL)
                         .heightIn(min = 76.dp)
@@ -510,6 +513,7 @@ internal fun AuroCopilotScreen(
                 val analyticsDescription = labelText(analyticsToggleA11yLabel(analyticsExpanded))
                 Button(
                     onClick = onToggleAnalyticsExpanded,
+                    colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
                     modifier = Modifier
                         .layoutId(InputRowRole.CONTROL)
                         .heightIn(min = 76.dp)

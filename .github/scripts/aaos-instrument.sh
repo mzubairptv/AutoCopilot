@@ -70,15 +70,6 @@ LOGCAT_PID=$!
 
 shot before-tests
 
-# ADR-102 (suite=demo): record the display while the demo test walks the shell. screenrecord stops
-# itself at its 180 s limit; the recording is pulled after the classes ran.
-if [ "${RECORD_VIDEO:-false}" = "true" ]; then
-  adb shell rm -f /data/local/tmp/aurocopilot-demo.mp4
-  adb shell screenrecord --bit-rate 8000000 --time-limit 180 /data/local/tmp/aurocopilot-demo.mp4 \
-    > "$OUT/screenrecord.log" 2>&1 &
-  RECORD_PID=$!
-  echo "screenrecord started (pid $RECORD_PID)" | tee -a "$OUT/device-summary.txt"
-fi
 
 # One connected run PER CLASS. A comma-separated `class=A,B` filter reached the runner as a single
 # class on run 39825471567 (4 tests ran; InputRowLayoutDeviceTest was dropped), so the classes are
@@ -152,12 +143,9 @@ for CLASS in $CLASSES; do
 done
 
 if [ "${RECORD_VIDEO:-false}" = "true" ]; then
-  # Stop the recording cleanly (SIGINT finalises the MP4), then pull it.
-  adb shell pkill -INT screenrecord > /dev/null 2>&1 || true
-  sleep 3
-  wait "$RECORD_PID" 2>/dev/null || true
-  adb pull /data/local/tmp/aurocopilot-demo.mp4 "$OUT/demo/aurocopilot-demo.mp4" >> "$OUT/screenrecord.log" 2>&1 || true
-  ls -la "$OUT/demo" | tee -a "$OUT/screenrecord.log"
+  # ADR-102 (suite=demo): DemoVideoDeviceTest records its own walk into the demo directory pulled
+  # above (aurocopilot-demo.mp4 beside the stills); this only states what arrived.
+  ls -la "$OUT/demo" 2>&1 | tee "$OUT/screenrecord.log"
 fi
 
 # Best-effort visual evidence only (not a test): install the debug app and launch it on the AAOS
