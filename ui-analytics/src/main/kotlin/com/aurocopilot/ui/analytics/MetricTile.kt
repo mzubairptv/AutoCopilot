@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.analytics.MetricDescriptor
 import com.aurocopilot.domain.analytics.MetricValue
+import com.aurocopilot.ui.analytics.theme.AuroCardBorder
 import com.aurocopilot.ui.analytics.theme.AuroShape
 import com.aurocopilot.ui.analytics.theme.AuroSpacing
 import com.aurocopilot.ui.analytics.theme.categoryColor
@@ -40,13 +41,13 @@ fun DataStatusChip(status: DataStatus, modifier: Modifier = Modifier) {
     val color = statusColor(status)
     Row(
         modifier = modifier
-            .background(color.copy(alpha = 0.14f), RoundedCornerShape(AuroShape.ChipRadius))
-            .padding(horizontal = AuroSpacing.S, vertical = AuroSpacing.Xs)
+            .background(color.copy(alpha = 0.16f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 3.dp)
             .testTag(dataStatusTestTag(status)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(modifier = Modifier.size(8.dp).background(color, CircleShape))
+        Box(modifier = Modifier.size(7.dp).background(color, CircleShape))
         Text(
             text = stringResource(dataStatusLabelRes(status)),
             style = MaterialTheme.typography.labelMedium,
@@ -76,9 +77,9 @@ fun MetricTile(
     val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     val shape = RoundedCornerShape(AuroShape.CardRadius)
     if (onClick != null) {
-        Card(onClick = onClick, modifier = tileModifier, colors = colors, shape = shape) { MetricTileBody(descriptor, reading, status) }
+        Card(onClick = onClick, modifier = tileModifier, colors = colors, shape = shape, border = AuroCardBorder) { MetricTileBody(descriptor, reading, status) }
     } else {
-        Card(modifier = tileModifier, colors = colors, shape = shape) { MetricTileBody(descriptor, reading, status) }
+        Card(modifier = tileModifier, colors = colors, shape = shape, border = AuroCardBorder) { MetricTileBody(descriptor, reading, status) }
     }
 }
 
@@ -88,25 +89,25 @@ fun metricTileTestTag(metricId: String): String = "metric-tile-$metricId"
 @Composable
 private fun MetricTileBody(descriptor: MetricDescriptor, reading: MetricValue?, status: DataStatus) {
     run {
-        Row(modifier = Modifier.fillMaxWidth().padding(AuroSpacing.M), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(width = 4.dp, height = 48.dp)
-                    .background(categoryColor(descriptor.category), RoundedCornerShape(2.dp)),
-            )
-            Column(modifier = Modifier.weight(1f).padding(start = AuroSpacing.M), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
-                Text(
-                    text = metricLabel(descriptor),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = AuroSpacing.L, vertical = AuroSpacing.M), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+                    // The category's identity hue (never a status): a small dot beside the name.
+                    Box(Modifier.size(8.dp).background(categoryColor(descriptor.category), CircleShape))
+                    Text(
+                        text = metricLabel(descriptor),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 val success = (reading as? MetricValue.Success)?.takeIf { status.hasValue() }
                 Text(
                     text = success?.let { s ->
                         successText(s.value, descriptor) + (numberUnit(s.value, descriptor)?.let { " $it" } ?: "")
                     } ?: DASH,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

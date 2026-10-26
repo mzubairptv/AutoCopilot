@@ -185,6 +185,7 @@ private fun OverviewCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
         shape = RoundedCornerShape(12.dp),
     ) {
         Column(

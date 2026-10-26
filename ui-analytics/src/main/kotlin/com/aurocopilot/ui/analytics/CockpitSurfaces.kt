@@ -334,6 +334,7 @@ private fun WarningRow(line: WarningLine) {
     Card(
         modifier = Modifier.fillMaxWidth().testTag("warning-${line.metricId}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
         shape = RoundedCornerShape(AuroShape.CardRadius),
     ) {
         Row(
@@ -375,6 +376,7 @@ fun DtcRow(
     Card(
         modifier = modifier.fillMaxWidth().testTag(dtcTestTag(code)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
         shape = RoundedCornerShape(AuroShape.CardRadius),
     ) {
         Row(
@@ -461,6 +463,7 @@ private fun RecentTripRow(trip: TripSummary, onOpen: () -> Unit) {
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth().heightIn(min = AuroShape.MinTouchTarget).testTag("trip-row-${trip.tripId}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
         shape = RoundedCornerShape(AuroShape.CardRadius),
     ) {
         Column(Modifier.fillMaxWidth().padding(AuroSpacing.L), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {

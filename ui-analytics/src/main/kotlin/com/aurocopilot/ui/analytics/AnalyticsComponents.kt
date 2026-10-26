@@ -41,20 +41,24 @@ internal fun AnalyticsSectionHeader(titleRes: Int, modifier: Modifier = Modifier
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 4.dp)
+            .padding(top = 16.dp, bottom = 6.dp)
             .semantics { heading() },
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Redesign rung (ADR-102): the bar wears the decorative brand gradient — still structure only.
         Box(
             Modifier
-                .size(width = 4.dp, height = 20.dp)
-                .background(AuroColors.Accent, RoundedCornerShape(2.dp)),
+                .size(width = 4.dp, height = 22.dp)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(AuroColors.BrandStart, AuroColors.BrandEnd)),
+                    RoundedCornerShape(2.dp),
+                ),
         )
         Text(
             text = stringResource(titleRes),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 10.dp),
+            modifier = Modifier.padding(start = 12.dp),
         )
     }
 }

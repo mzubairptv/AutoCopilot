@@ -747,6 +747,8 @@ class AuroCopilotActivity : ComponentActivity() {
                                 )
                             }
                         },
+                        // ADR-102: the System surface's agent-graph explorer (read-only; null graph = stated).
+                        contextProbe = { utterance -> graph?.traceContextGraph(utterance) },
                         systemControls = { SystemControls() },
                         copilot = { AuroCopilotScreen(
                         state = screenState,

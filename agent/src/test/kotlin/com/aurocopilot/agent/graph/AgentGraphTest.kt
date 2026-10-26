@@ -74,6 +74,11 @@ class DeterministicGraphRunnerTest {
         assertEquals(GraphTerminal.SUCCESS, result.terminal)
         assertEquals(listOf(GraphNodeName.QUERY_ROUTER, GraphNodeName.VEHICLE_CONTEXT_FETCH), visited)
         assertEquals(3, result.stepsTaken)
+        // ADR-102: the run reports its own execution path, terminal node included.
+        assertEquals(
+            listOf(GraphNodeName.QUERY_ROUTER, GraphNodeName.VEHICLE_CONTEXT_FETCH, GraphNodeName.CONTEXT_ASSEMBLE),
+            result.trace,
+        )
     }
 
     @Test
@@ -87,6 +92,11 @@ class DeterministicGraphRunnerTest {
         val result = DeterministicGraphRunner(GraphBounds(maxSteps = 3)).run(graph, GraphState("loop"))
         assertEquals(GraphTerminal.TIMEOUT, result.terminal)
         assertEquals(3, result.stepsTaken)
+        assertEquals(
+            listOf(GraphNodeName.QUERY_ROUTER, GraphNodeName.MEMORY_LOOKUP, GraphNodeName.QUERY_ROUTER),
+            result.trace,
+            "a timed-out run still reports the path it executed",
+        )
     }
 
     @Test
@@ -409,6 +419,10 @@ class MultiSourceAgentGraphTest {
         assertTrue(vehicle.capabilities.all { it.category == "HVAC" }, "relevant-domain only, never the full registry")
         assertTrue(vehicle.properties.keys.all { it.startsWith("HVAC_") })
         assertNull(result.state.knowledge)
+        assertEquals(
+            listOf(GraphNodeName.QUERY_ROUTER, GraphNodeName.VEHICLE_CONTEXT_FETCH, GraphNodeName.CONTEXT_ASSEMBLE),
+            result.trace,
+        )
     }
 
     @Test
@@ -472,6 +486,14 @@ class MultiSourceAgentGraphTest {
             "preferred_hvac_temperature",
             result.state.preferenceContext!!.preferences.keys.single(),
         )
+        // ADR-102: the MIXED route visits every context source before assembling.
+        val trace = result.trace
+        assertEquals(GraphNodeName.QUERY_ROUTER, trace.first())
+        assertTrue(
+            trace.containsAll(listOf(GraphNodeName.VEHICLE_CONTEXT_FETCH, GraphNodeName.MEMORY_LOOKUP, GraphNodeName.RAG_RETRIEVE)),
+            "trace: $trace",
+        )
+        assertEquals(result.stepsTaken, trace.size)
     }
 
     @Test

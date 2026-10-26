@@ -1,0 +1,127 @@
+package com.aurocopilot.aaos
+
+import android.os.ParcelFileDescriptor
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.aurocopilot.domain.UxMode
+import com.aurocopilot.ui.analytics.GRAPHS_SURFACE_TEST_TAG
+import com.aurocopilot.ui.analytics.GraphLayout
+import com.aurocopilot.ui.analytics.LIVE_SURFACE_TEST_TAG
+import com.aurocopilot.ui.analytics.OVERVIEW_SURFACE_TEST_TAG
+import com.aurocopilot.ui.analytics.graphLayoutTestTag
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * ADR-102: the README demo — a paced walk through the redesigned shell for the cloud workflow's
+ * `suite=demo` job, which records the display with `screenrecord` while this runs on a
+ * `-Paaos.vehicleSource=SIMULATED` build (the deterministic drive simulator gives the gauges and
+ * graphs moving data; every value on screen is labelled SIMULATED).
+ *
+ * This is presentation footage, not a behaviour proof: each surface's behaviour is asserted by its own
+ * test. It asserts only that each step was reachable within a bound, and it captures a still per
+ * step into [DEMO_DIR] (pulled by aaos-instrument.sh) for the README's stills.
+ */
+@RunWith(AndroidJUnit4::class)
+class DemoVideoDeviceTest {
+
+    @get:Rule
+    val composeTestRule = createAndroidComposeRule<AuroCopilotActivity>()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .use { String(it.readBytes()) }
+
+    private var stills = 0
+
+    private fun onActivity(block: (AuroCopilotActivity) -> Unit) {
+        composeTestRule.activityRule.scenario.onActivity(block)
+        composeTestRule.waitForIdle()
+    }
+
+    private fun awaitTag(tag: String) = composeTestRule.waitUntil(timeoutMillis = WAIT_MS) {
+        composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /** Holds the frame for the viewer, then keeps a still of it. */
+    private fun hold(name: String, ms: Long = HOLD_MS) {
+        composeTestRule.waitForIdle()
+        Thread.sleep(ms)
+        shell("screencap -p $DEMO_DIR/${"%02d".format(++stills)}-$name.png")
+    }
+
+    @Test(timeout = 300_000)
+    fun `a paced walk through the redesigned shell`() {
+        shell("rm -rf $DEMO_DIR")
+        shell("mkdir -p $DEMO_DIR")
+        composeTestRule.awaitBindSettled()
+        onActivity { it.installDrivingModeTestSeam(UxMode.PARKED) }
+        awaitTag(CONVERSATION_LIST_TEST_TAG)
+        hold("copilot-welcome")
+
+        // A suggestion chip submits exactly like typing.
+        if (composeTestRule.onAllNodesWithTag(suggestionTestTag(1)).fetchSemanticsNodes().isNotEmpty()) {
+            composeTestRule.onNodeWithTag(suggestionTestTag(1)).performClick()
+        } else {
+            onActivity { it.submitUtterance("turn on the AC") }
+        }
+        awaitTag(TURN_UTTERANCE_TEST_TAG)
+        hold("copilot-turn")
+
+        onActivity { it.navigateTo(ShellDestination.HOME) }
+        awaitTag(OVERVIEW_SURFACE_TEST_TAG)
+        hold("home")
+
+        onActivity { it.navigateTo(ShellDestination.LIVE) }
+        awaitTag(LIVE_SURFACE_TEST_TAG)
+        hold("live-gauges", ms = 6_000)
+
+        // Graphs: let the simulated drive draw a while before and after switching to the overlay.
+        onActivity { it.navigateTo(ShellDestination.GRAPHS) }
+        awaitTag(GRAPHS_SURFACE_TEST_TAG)
+        hold("graphs-stacked", ms = 12_000)
+        if (composeTestRule.onAllNodesWithTag(graphLayoutTestTag(GraphLayout.OVERLAY)).fetchSemanticsNodes().isNotEmpty()) {
+            composeTestRule.onNodeWithTag(graphLayoutTestTag(GraphLayout.OVERLAY)).performClick()
+        }
+        hold("graphs-overlay", ms = 8_000)
+
+        onActivity { it.navigateTo(ShellDestination.DIAGNOSTICS) }
+        hold("diagnostics")
+        onActivity { it.navigateTo(ShellDestination.TRIPS) }
+        hold("trips")
+
+        // The agent-graph explorer: run the mixed probe and show the path it took.
+        onActivity { it.navigateTo(ShellDestination.SYSTEM) }
+        awaitTag(AGENT_GRAPH_CARD_TEST_TAG)
+        composeTestRule.onNodeWithTag(agentGraphProbeTestTag(GraphProbe.MIXED)).performClick()
+        awaitTag(agentGraphNodeTestTag("query_router"))
+        hold("system-agent-graph", ms = 5_000)
+
+        onActivity { it.navigateTo(ShellDestination.COPILOT) }
+        onActivity { it.toggleChromeLanguage() }
+        hold("copilot-urdu")
+        onActivity { it.toggleChromeLanguage() }
+
+        onActivity { it.installDrivingModeTestSeam(UxMode.DRIVING) }
+        hold("copilot-driving")
+
+        android.util.Log.i(TAG, "DEVICE_PROOF|DEMO|stills=$stills")
+        assertTrue("the demo kept $stills stills", stills == EXPECTED_STILLS)
+    }
+
+    private companion object {
+        const val TAG = "AAOS_DEMO_VIDEO"
+        /** Shell-owned and adb-readable; pulled by .github/scripts/aaos-instrument.sh. */
+        const val DEMO_DIR = "/data/local/tmp/aurocopilot-demo"
+        const val HOLD_MS = 3_500L
+        const val WAIT_MS = 60_000L
+        const val EXPECTED_STILLS = 12
+    }
+}

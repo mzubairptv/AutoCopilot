@@ -103,6 +103,33 @@ object AuroIcons {
         }
     }
 
+    /** ADR-102: the Graphs destination — axes and a live line. */
+    val Graph: ImageVector by lazy {
+        glyph("graph") {
+            moveTo(4f, 4f); lineTo(4f, 20f); lineTo(20f, 20f)
+            moveTo(7f, 15f); lineTo(11f, 10f); lineTo(14f, 13f); lineTo(19f, 7f)
+        }
+    }
+
+    /** ADR-102: the agent graph — three linked nodes. */
+    val AgentGraph: ImageVector by lazy {
+        glyph("agent-graph") {
+            moveTo(4f, 6f); lineTo(8f, 6f); lineTo(8f, 10f); lineTo(4f, 10f); close()
+            moveTo(16f, 4f); lineTo(20f, 4f); lineTo(20f, 8f); lineTo(16f, 8f); close()
+            moveTo(16f, 16f); lineTo(20f, 16f); lineTo(20f, 20f); lineTo(16f, 20f); close()
+            moveTo(8f, 8f); lineTo(16f, 6f)
+            moveTo(8f, 9f); lineTo(16f, 18f)
+        }
+    }
+
+    /** ADR-102: a forward arrow (callers mirror it under RTL). */
+    val Arrow: ImageVector by lazy {
+        glyph("arrow") {
+            moveTo(4f, 12f); lineTo(19f, 12f)
+            moveTo(13f, 6f); lineTo(19f, 12f); lineTo(13f, 18f)
+        }
+    }
+
     val Mic: ImageVector by lazy {
         glyph("mic") {
             moveTo(9f, 6f); arcTo(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 15f, y1 = 6f)

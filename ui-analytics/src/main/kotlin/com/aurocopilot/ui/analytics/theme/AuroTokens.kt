@@ -19,12 +19,14 @@ import com.aurocopilot.ui.analytics.ScoreBand
  * status is ever conveyed by colour alone — every chip carries its text.
  */
 object AuroColors {
-    val Background = Color(0xFF101418)
-    val Surface = Color(0xFF1A1F24)
-    val SurfaceVariant = Color(0xFF232A31)
-    val OnSurface = Color(0xFFE6E9EC)
-    val OnSurfaceVariant = Color(0xFFB9C1C9)
-    val Outline = Color(0xFF8A949E)
+    // Redesign rung (ADR-102): a deeper, cooler night palette — more separation between the window,
+    // the rail and the cards, so the card boundaries carry without heavy borders in glare.
+    val Background = Color(0xFF0A0E13)
+    val Surface = Color(0xFF111821)
+    val SurfaceVariant = Color(0xFF18212C)
+    val OnSurface = Color(0xFFE8EDF2)
+    val OnSurfaceVariant = Color(0xFFAAB5C1)
+    val Outline = Color(0xFF8592A0)
 
     /** Success-licensable verification only. */
     val Verified = Color(0xFF7FC4A8)
@@ -44,13 +46,23 @@ object AuroColors {
     val Accent = Color(0xFFDDE3EA)
 
     /** The accent's quiet container: the selected rail item, selected chips. */
-    val AccentContainer = Color(0xFF2F3A46)
+    val AccentContainer = Color(0xFF26354A)
 
     /** A raised surface (dialog/sheet level), one step above [SurfaceVariant]. */
-    val SurfaceRaised = Color(0xFF2A323A)
+    val SurfaceRaised = Color(0xFF212C39)
 
     /** Gauge track (the unfilled arc / bar). */
-    val GaugeTrack = Color(0xFF2C343C)
+    val GaugeTrack = Color(0xFF243142)
+
+    /** A 1 dp hairline around cards and tiles — structure only, never a status. */
+    val Hairline = Color(0x1AFFFFFF)
+
+    /**
+     * Redesign rung (ADR-102): the brand gradient, DECORATIVE ONLY — the wordmark, the header rule and
+     * the rail's selection glow. It never marks a value, a status or a verdict.
+     */
+    val BrandStart = Color(0xFF5FD4E6)
+    val BrandEnd = Color(0xFF9AA8FF)
 
     /** Per data status; see [statusColor]. */
     val StatusLive = Color(0xFF6FB3E0)
@@ -69,8 +81,8 @@ object AuroSpacing {
 
 /** Shape and size tokens. */
 object AuroShape {
-    val CardRadius = 12.dp
-    val ChipRadius = 8.dp
+    val CardRadius = 18.dp
+    val ChipRadius = 10.dp
 
     /** The shell's measured touch-target floor (ADR-046/050). */
     val MinTouchTarget = 76.dp
@@ -106,6 +118,22 @@ fun categoryColor(category: MetricCategory): Color = when (category) {
     MetricCategory.ENVIRONMENT -> Color(0xFF9FA8DA)
     MetricCategory.OTHER -> Color(0xFF9E9E9E)
 }
+
+/**
+ * Graphs rung (ADR-102): one colour per PLOTTED LINE, by its position in the selection, so two
+ * signals of the same category (speed and engine speed are both powertrain) never share a colour
+ * in an overlay. Same rule as the category hues: cool and neutral only — no red, green or amber,
+ * which carry verdict meaning (pinned by GraphsModelTest).
+ */
+val GraphSeriesPalette: List<Color> = listOf(
+    Color(0xFF7FA7FF), // blue
+    Color(0xFF4DD9E8), // cyan
+    Color(0xFFC58CF2), // violet
+    Color(0xFFEEF2F7), // white
+)
+
+/** The colour of the line at [index] in the selection. */
+fun graphSeriesColor(index: Int): Color = GraphSeriesPalette[index.mod(GraphSeriesPalette.size)]
 
 /** Driving-mode banner accents. */
 fun drivingModeColor(mode: UxMode): Color = when (mode) {

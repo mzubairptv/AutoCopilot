@@ -158,6 +158,7 @@ class ScreenTourDeviceTest {
         val DESTINATIONS = listOf(
             ShellDestination.HOME,
             ShellDestination.LIVE,
+            ShellDestination.GRAPHS,
             ShellDestination.DIAGNOSTICS,
             ShellDestination.TRIPS,
             ShellDestination.SERVICE,
@@ -166,7 +167,7 @@ class ScreenTourDeviceTest {
             ShellDestination.SYSTEM,
         )
 
-        /** 6 Copilot states + the 8 destinations + Urdu chrome, mic card and the driving lock. */
+        /** 6 Copilot states + the 9 destinations + Urdu chrome, mic card and the driving lock. */
         val EXPECTED_CAPTURES = 6 + DESTINATIONS.size + 3
 
         const val KNOWLEDGE_QUESTION = "how is idle time calculated"

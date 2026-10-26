@@ -94,7 +94,7 @@ class MultiSourceAgentGraph(
                 )
             )
         }
-        return AgentGraphResult(run.terminal, run.finalState, run.stepsTaken)
+        return AgentGraphResult(run.terminal, run.finalState, run.stepsTaken, run.trace)
     }
 
     // ------------------------------------------------------------------ nodes

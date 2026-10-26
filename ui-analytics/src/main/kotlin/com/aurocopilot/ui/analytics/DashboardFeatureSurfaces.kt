@@ -56,6 +56,7 @@ internal fun FeatureCard(modifier: Modifier = Modifier, content: @Composable () 
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
         shape = cardShape,
     ) {
         Column(Modifier.fillMaxWidth().padding(AuroSpacing.L), verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) { content() }

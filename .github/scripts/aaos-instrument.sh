@@ -70,6 +70,16 @@ LOGCAT_PID=$!
 
 shot before-tests
 
+# ADR-102 (suite=demo): record the display while the demo test walks the shell. screenrecord stops
+# itself at its 180 s limit; the recording is pulled after the classes ran.
+if [ "${RECORD_VIDEO:-false}" = "true" ]; then
+  adb shell rm -f /data/local/tmp/aurocopilot-demo.mp4
+  adb shell screenrecord --bit-rate 8000000 --time-limit 180 /data/local/tmp/aurocopilot-demo.mp4 \
+    > "$OUT/screenrecord.log" 2>&1 &
+  RECORD_PID=$!
+  echo "screenrecord started (pid $RECORD_PID)" | tee -a "$OUT/device-summary.txt"
+fi
+
 # One connected run PER CLASS. A comma-separated `class=A,B` filter reached the runner as a single
 # class on run 39825471567 (4 tests ran; InputRowLayoutDeviceTest was dropped), so the classes are
 # not combined into one filter. Each run's results are copied out before the next overwrites them.
@@ -125,6 +135,12 @@ for CLASS in $CLASSES; do
   cp -r aaos-shell/build/outputs/androidTest-results/connected/. "$OUT/test-results/$CLASS/" 2>/dev/null || true
   cp -r aaos-shell/build/reports/androidTests/connected/. "$OUT/test-results/$CLASS/report/" 2>/dev/null || true
 
+  if [ "$CLASS" = "DemoVideoDeviceTest" ]; then
+    mkdir -p "$OUT/demo"
+    adb pull /data/local/tmp/aurocopilot-demo/. "$OUT/demo/" > "$OUT/demo-pull.log" 2>&1 || true
+    echo "demo stills pulled: $(ls "$OUT/demo" | grep -c '\.png$')"
+  fi
+
   if [ "$CLASS" = "ScreenTourDeviceTest" ]; then
     # The tour captures as the SHELL user into a shell-owned directory (ScreenTourDeviceTest's
     # DEVICE_TOUR_DIR): app-private files were unreachable on AAOS, where apps run as the driver
@@ -134,6 +150,15 @@ for CLASS in $CLASSES; do
     echo "tour screenshots pulled: $(ls "$OUT/tour" | grep -c '\.png$')"
   fi
 done
+
+if [ "${RECORD_VIDEO:-false}" = "true" ]; then
+  # Stop the recording cleanly (SIGINT finalises the MP4), then pull it.
+  adb shell pkill -INT screenrecord > /dev/null 2>&1 || true
+  sleep 3
+  wait "$RECORD_PID" 2>/dev/null || true
+  adb pull /data/local/tmp/aurocopilot-demo.mp4 "$OUT/demo/aurocopilot-demo.mp4" >> "$OUT/screenrecord.log" 2>&1 || true
+  ls -la "$OUT/demo" | tee -a "$OUT/screenrecord.log"
+fi
 
 # Best-effort visual evidence only (not a test): install the debug app and launch it on the AAOS
 # display. The connected task uninstalls its APKs when it finishes.

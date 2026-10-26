@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
@@ -114,17 +117,38 @@ fun OverviewSurface(
         val lines = warningLines(descriptors, readings, uiState.dataOrigin, now)
         SectionScaffold(R.string.analytics_home_warnings, null) {
             val headline = warningHeadline(lines)
-            Text(
-                text = when (headline) {
-                    WarningHeadline.NO_WARNING_SIGNALS -> stringResource(R.string.analytics_home_warnings_none_offered)
-                    WarningHeadline.REPORTED -> stringResource(R.string.analytics_home_warnings_reported, lines.count { it.state == WarningState.ACTIVE })
-                    WarningHeadline.SOME_UNKNOWN -> stringResource(R.string.analytics_home_warnings_unknown)
-                    WarningHeadline.NOTHING_REPORTED -> stringResource(R.string.analytics_home_warnings_nothing)
-                },
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = if (headline == WarningHeadline.REPORTED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.testTag("overview-warning-headline-${headline.name.lowercase()}"),
-            )
+            // Redesign rung (ADR-102): the headline sits in a card with the diagnostics glyph. The
+            // glyph is neutral unless the vehicle REPORTED a warning — no all-clear colour exists.
+            androidx.compose.material3.Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(AuroShape.CardRadius),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(AuroSpacing.L),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M),
+                ) {
+                    androidx.compose.material3.Icon(
+                        com.aurocopilot.ui.analytics.theme.AuroIcons.Diagnostics,
+                        contentDescription = null,
+                        tint = if (headline == WarningHeadline.REPORTED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Text(
+                        text = when (headline) {
+                            WarningHeadline.NO_WARNING_SIGNALS -> stringResource(R.string.analytics_home_warnings_none_offered)
+                            WarningHeadline.REPORTED -> stringResource(R.string.analytics_home_warnings_reported, lines.count { it.state == WarningState.ACTIVE })
+                            WarningHeadline.SOME_UNKNOWN -> stringResource(R.string.analytics_home_warnings_unknown)
+                            WarningHeadline.NOTHING_REPORTED -> stringResource(R.string.analytics_home_warnings_nothing)
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (headline == WarningHeadline.REPORTED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f).testTag("overview-warning-headline-${headline.name.lowercase()}"),
+                    )
+                }
+            }
             if (full && lines.isNotEmpty()) OpenLink(OverviewLink.DIAGNOSTICS)
         }
 

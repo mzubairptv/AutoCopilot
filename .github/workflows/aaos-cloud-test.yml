@@ -12,13 +12,16 @@ name: AAOS cloud instrumentation test
 #                                         head-unit build on a plain Android 13 1024x600 emulator;
 #               - ai-eval:                the scored SLM eval + the §28 demo on the real model,
 #                                         gated against the committed baseline (ai_gate.py).
+#  suite=demo   one emulator job: a SIMULATED-drive build walked through every screen by
+#               DemoVideoDeviceTest while screenrecord captures the display - the README footage
+#               (MP4 + GIF + stills in the device-demo-video artifact).
 on:
   workflow_dispatch:
     inputs:
       suite:
-        description: 'smoke = one emulator job running test_classes; full = the whole test plan'
+        description: 'smoke = one emulator job running test_classes; full = the whole test plan; demo = README video'
         type: choice
-        options: [smoke, full]
+        options: [smoke, full, demo]
         default: smoke
       test_classes:
         description: 'smoke only: space-separated androidTest classes in com.aurocopilot.aaos'
@@ -159,7 +162,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.suite == 'full' && '[{"id":"full-1408x792","display":"1408x792","audio":"true","real_slm":"0","ram":"3072M","target":"android-automotive-playstore","classes":"MockRungDeviceTest InputRowLayoutDeviceTest FakeVhalDeviceTest KeystoreCustodyDeviceTest ShellOnDeviceProofTest CockpitDeviceTest AccessibilityDeviceTest ChromeLanguageDeviceTest ConfirmationPressDeviceTest AnalyticsDashboardDeviceTest DrivingModeSurfaceDeviceTest BluetoothPermissionDeviceTest LayoutRegressionDeviceTest PushToTalkDeviceTest PlatformAudioDeviceTest DemoTranscriptDeviceTest ScreenTourDeviceTest DrivingStateDeviceTest"},{"id":"responsive-1024x768","display":"1024x768","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest InputRowLayoutDeviceTest DemoTranscriptDeviceTest ScreenTourDeviceTest DrivingStateDeviceTest"},{"id":"real-slm-on-emulator","display":"1408x792","audio":"false","real_slm":"1","ram":"2560M","classes":"RealSlmAttemptDeviceTest","props":"-Paaos.slmBinding=LLAMA_SERVER_DEVICE"},{"id":"headunit-obd-android13-1024x600","display":"default","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest BluetoothPermissionDeviceTest ScreenTourDeviceTest","api":"33","image_api":"33","target":"google_apis","profile":"7in WSVGA (Tablet)","props":"-Paaos.vehicleSource=OBD_ADAPTER","automotive":"false"}]' || '[{"id":"smoke","display":"1024x768","audio":"input","real_slm":"0","ram":"3072M","classes":"input"}]') }}
+        include: ${{ fromJSON(inputs.suite == 'full' && '[{"id":"full-1408x792","display":"1408x792","audio":"true","real_slm":"0","ram":"3072M","target":"android-automotive-playstore","classes":"MockRungDeviceTest InputRowLayoutDeviceTest FakeVhalDeviceTest KeystoreCustodyDeviceTest ShellOnDeviceProofTest CockpitDeviceTest AccessibilityDeviceTest ChromeLanguageDeviceTest ConfirmationPressDeviceTest AnalyticsDashboardDeviceTest DrivingModeSurfaceDeviceTest BluetoothPermissionDeviceTest LayoutRegressionDeviceTest PushToTalkDeviceTest PlatformAudioDeviceTest DemoTranscriptDeviceTest ScreenTourDeviceTest DrivingStateDeviceTest"},{"id":"responsive-1024x768","display":"1024x768","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest InputRowLayoutDeviceTest DemoTranscriptDeviceTest ScreenTourDeviceTest DrivingStateDeviceTest"},{"id":"real-slm-on-emulator","display":"1408x792","audio":"false","real_slm":"1","ram":"2560M","classes":"RealSlmAttemptDeviceTest","props":"-Paaos.slmBinding=LLAMA_SERVER_DEVICE"},{"id":"headunit-obd-android13-1024x600","display":"default","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest BluetoothPermissionDeviceTest ScreenTourDeviceTest","api":"33","image_api":"33","target":"google_apis","profile":"7in WSVGA (Tablet)","props":"-Paaos.vehicleSource=OBD_ADAPTER","automotive":"false"}]' || (inputs.suite == 'demo' && '[{"id":"demo-video","display":"1408x792","audio":"false","real_slm":"0","ram":"3072M","classes":"DemoVideoDeviceTest","props":"-Paaos.vehicleSource=SIMULATED","record":"true"}]' || '[{"id":"smoke","display":"1024x768","audio":"input","real_slm":"0","ram":"3072M","classes":"input"}]')) }}
     env:
       DISPLAY_PRESET: ${{ matrix.display }}
       REAL_SLM: ${{ matrix.real_slm }}
@@ -170,6 +173,7 @@ jobs:
       # runs it on a plain Android 13 emulator; it is labelled as such and never counted as AAOS.
       GRADLE_PROPS: ${{ matrix.props || '' }}
       EXPECT_AUTOMOTIVE: ${{ matrix.automotive || 'true' }}
+      RECORD_VIDEO: ${{ matrix.record || 'false' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -236,6 +240,19 @@ jobs:
           disable-animations: true
           pre-emulator-launch-script: ./.github/scripts/avd-display.sh
           script: ./.github/scripts/aaos-instrument.sh
+
+      - name: Convert the demo recording to a README GIF
+        if: always() && matrix.record == 'true'
+        run: |
+          if [ -f ci-artifacts/demo/aurocopilot-demo.mp4 ]; then
+            command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+            ffmpeg -y -i ci-artifacts/demo/aurocopilot-demo.mp4 \
+              -vf "fps=8,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer" \
+              ci-artifacts/demo/aurocopilot-demo.gif || true
+            ls -la ci-artifacts/demo
+          else
+            echo "::warning::no recording was pulled (see screenrecord.log)"
+          fi
 
       - name: Summarise results
         if: always()

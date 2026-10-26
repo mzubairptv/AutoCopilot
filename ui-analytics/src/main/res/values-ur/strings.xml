@@ -404,4 +404,38 @@
     <!-- OBD-II permanent denial (ADR-091) — not native-reviewed -->
     <string name="analytics_obd_permission_blocked">بلوٹوتھ کی اجازت نہیں دی گئی۔ ایپ کی سسٹم ترتیبات میں AuroCopilot کے لیے اجازت دیں۔</string>
     <string name="analytics_obd_open_settings">ایپ کی ترتیبات کھولیں</string>
+
+    <!-- Graphs rung (ADR-102) — agent-reviewed, not native-reviewed -->
+    <string name="analytics_graphs_title">لائیو گراف</string>
+    <string name="analytics_graphs_subtitle">اس سیشن کی ریڈنگز سے ایک وقت میں %1$d سگنل تک کا گراف بنائیں۔ کسی بھی لمحے کی قدر دیکھنے کے لیے گراف پر انگلی پھیریں۔</string>
+    <string name="analytics_graphs_parked_only">گراف صرف گاڑی کھڑی ہونے پر دکھائے جاتے ہیں۔</string>
+    <string name="analytics_graphs_no_signals">یہ گاڑی کوئی ایسا سگنل فراہم نہیں کرتی جس کا گراف بن سکے۔</string>
+    <string name="analytics_graphs_signals">سگنل</string>
+    <string name="analytics_graphs_signals_limit">ایک وقت میں %1$d تک</string>
+    <string name="analytics_graphs_window">وقفہ</string>
+    <string name="analytics_graphs_window_30s">30 سیکنڈ</string>
+    <string name="analytics_graphs_window_1m">1 منٹ</string>
+    <string name="analytics_graphs_window_5m">5 منٹ</string>
+    <string name="analytics_graphs_window_10m">10 منٹ</string>
+    <string name="analytics_graphs_layout">ترتیب</string>
+    <string name="analytics_graphs_layout_stacked">الگ الگ</string>
+    <string name="analytics_graphs_layout_overlay">ایک ساتھ</string>
+    <string name="analytics_graphs_overlay_hint">ہر لکیر اپنے پیمانے پر بنی ہے؛ قدریں فہرست سے پڑھیں۔</string>
+    <string name="analytics_graphs_pause">روکیں</string>
+    <string name="analytics_graphs_resume">جاری رکھیں</string>
+    <string name="analytics_graphs_paused">رکا ہوا — روکنے کے لمحے کا منظر۔</string>
+    <string name="analytics_graphs_pick_one">گراف کے لیے اوپر سے کوئی سگنل چنیں۔</string>
+    <string name="analytics_graphs_waiting">اس وقفے میں ابھی کوئی ریڈنگ نہیں۔</string>
+    <string name="analytics_graphs_stats">کم از کم %1$s · اوسط %2$s · زیادہ سے زیادہ %3$s</string>
+    <string name="analytics_graphs_now">ابھی</string>
+    <string name="analytics_graphs_tick_seconds">−%1$d سیکنڈ</string>
+    <string name="analytics_graphs_tick_minutes">−%1$d منٹ</string>
+    <string name="analytics_graphs_chart_a11y">%2$s کا %1$s گراف: %3$s</string>
+    <string name="analytics_graphs_scrub_clear">نشان چھپانے کے لیے گراف کو دوبارہ چھوئیں۔</string>
+    <string name="analytics_graphs_observations">کوپائلٹ کے مشاہدات</string>
+    <string name="analytics_graphs_observations_hint">دکھائے گئے وقفے سے اخذ کیے گئے — یہ بیان ہیں، انتباہ نہیں۔</string>
+    <string name="analytics_graphs_observations_none">یہ بتانے کے لیے ابھی کافی ریڈنگز نہیں کہ یہ سگنل کیسے بدلے۔</string>
+    <string name="analytics_graphs_trend_rising">%1$s میں %3$s کے دوران %2$s کا اضافہ</string>
+    <string name="analytics_graphs_trend_falling">%1$s میں %3$s کے دوران %2$s کی کمی</string>
+    <string name="analytics_graphs_trend_steady">%1$s: %3$s کے دوران تقریباً %2$s پر مستحکم</string>
 </resources>

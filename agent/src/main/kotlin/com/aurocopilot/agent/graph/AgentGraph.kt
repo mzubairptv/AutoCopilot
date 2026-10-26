@@ -149,11 +149,19 @@ data class GraphBounds(
     }
 }
 
-/** Result of one bounded graph execution. */
+/**
+ * Result of one bounded graph execution.
+ *
+ * Redesign rung (ADR-102): [trace] is the execution path — every node the runner EXECUTED, in order
+ * (a node that failed the retry guard before executing is not in it). It is observability only: the
+ * same run with or without a reader of the trace behaves identically, and the trace holds node NAMES
+ * from the closed set, never state or utterance text.
+ */
 data class GraphRunResult(
     val terminal: GraphTerminal,
     val finalState: GraphState,
     val stepsTaken: Int,
+    val trace: List<GraphNodeName> = emptyList(),
 )
 
 /**
@@ -214,13 +222,14 @@ class DeterministicGraphRunner(private val bounds: GraphBounds = GraphBounds()) 
         var steps = 0
         var previousNode: GraphNodeName? = null
         var consecutiveSameNode = 0
+        val trace = ArrayList<GraphNodeName>()
 
         while (true) {
             steps++
             if (steps > bounds.maxSteps) {
                 // §23: the run MUST terminate — exceeding the step bound is a TIMEOUT,
                 // not a graceless exception.
-                return GraphRunResult(GraphTerminal.TIMEOUT, state, steps - 1)
+                return GraphRunResult(GraphTerminal.TIMEOUT, state, steps - 1, trace.toList())
             }
 
             val node = graph.nodes[currentNode]
@@ -228,6 +237,7 @@ class DeterministicGraphRunner(private val bounds: GraphBounds = GraphBounds()) 
                     GraphTerminal.FAILED,
                     state.withDisclosures(listOf("graph integrity: node '$currentNode' missing — fail-closed")),
                     steps,
+                    trace.toList(),
                 )
 
             if (currentNode == previousNode) {
@@ -239,12 +249,14 @@ class DeterministicGraphRunner(private val bounds: GraphBounds = GraphBounds()) 
                             listOf("cycle detected: node '$currentNode' retried beyond max_retry_count — fail-closed")
                         ),
                         steps,
+                        trace.toList(),
                     )
                 }
             } else {
                 consecutiveSameNode = 0
             }
 
+            trace.add(currentNode)
             val transition = node.execute(state)
             state = transition.state
 
@@ -255,6 +267,7 @@ class DeterministicGraphRunner(private val bounds: GraphBounds = GraphBounds()) 
                         listOf("context expansion exceeded max_context_expansion (${bounds.maxContextExpansion}) — fail-closed")
                     ),
                     steps,
+                    trace.toList(),
                 )
             }
 
@@ -263,7 +276,7 @@ class DeterministicGraphRunner(private val bounds: GraphBounds = GraphBounds()) 
                     previousNode = currentNode
                     currentNode = next.node
                 }
-                is GraphNext.End -> return GraphRunResult(next.terminal, state, steps)
+                is GraphNext.End -> return GraphRunResult(next.terminal, state, steps, trace.toList())
             }
         }
     }
@@ -289,9 +302,13 @@ data class AgentGraphRequest(
     }
 }
 
-/** How a graph run ended: the terminal reached, the final state, and how many steps it took (bounded by the graph). */
+/**
+ * How a graph run ended: the terminal reached, the final state, how many steps it took (bounded by
+ * the graph), and — ADR-102 — the execution path ([GraphRunResult.trace]).
+ */
 data class AgentGraphResult(
     val terminal: GraphTerminal,
     val state: GraphState,
     val stepsTaken: Int,
+    val trace: List<GraphNodeName> = emptyList(),
 )

@@ -2,7 +2,10 @@ package com.aurocopilot.aaos
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -285,11 +288,24 @@ internal fun AuroCopilotScreen(
             // P6 (ADR-056): with restored history this condition is simply false — a returning
             // driver sees their conversation, not the capability card they have outgrown.
             if (state?.conversation.isNullOrEmpty()) {
-                item { FirstRunCard() }
+                // ADR-102: the suggestions submit through the SAME path as typing (onSend), so they
+                // are offered only where typing is — never while the mode locks text input.
+                item {
+                    FirstRunCard(
+                        onSuggest = if (surfaceLock.textInput && submitEnabled) onSend else null,
+                    )
+                }
             }
             items(state?.conversation ?: emptyList()) { turn ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                // ADR-102: chat bubbles — the driver's words on the trailing edge, the reply beside the
+                // copilot's mark on the leading edge. Same nodes, same tags as the old turn card.
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        androidx.compose.material3.Surface(
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
+                            color = com.aurocopilot.ui.analytics.theme.AuroColors.AccentContainer,
+                            modifier = Modifier.fillMaxWidth(0.8f).wrapContentWidth(Alignment.End),
+                        ) {
                         // P3 (ADR-050): the utterance node carries a tag so a device proof can
                         // assert "this turn's card is on the surface, and it is displayed" without
                         // matching on the utterance's TEXT. Text matching was the source of two
@@ -298,11 +314,22 @@ internal fun AuroCopilotScreen(
                         // bare substring like "yes" also matches prompt prose in a reply. A tag
                         // identifies the node the assertion is about, and nothing else.
                         Text(
-                            labelText(LabelSpec(R.string.shell_utterance_prefix)) + turn.utterance,
+                            turn.utterance,
                             style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.testTag(TURN_UTTERANCE_TEST_TAG),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).testTag(TURN_UTTERANCE_TEST_TAG),
                         )
-                        TurnReply(turn.reply)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                        CopilotMark()
+                        androidx.compose.material3.Surface(
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp, 20.dp, 20.dp, 20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
+                            modifier = Modifier.weight(1f, fill = false),
+                        ) {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { TurnReply(turn.reply) }
+                        }
                     }
                 }
             }
@@ -1039,7 +1066,11 @@ private fun TurnProgressSurface(
     onDismissFailure: () -> Unit,
 ) {
     if (phase == UiTurnPhase.IDLE && failure == null) return
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
+    ) {
         Column(modifier = Modifier.padding(12.dp)) {
             if (phase == UiTurnPhase.IN_FLIGHT) {
                 val label = turnPhaseLabel(phase, partialTokenCount)
@@ -1315,13 +1346,33 @@ private fun VerificationBadge(outcome: UiCommandOutcome?) {
  * added below the input row would have re-created exactly that defect the moment it was needed.
  */
 @Composable
-private fun FirstRunCard() {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                labelText(LabelSpec(R.string.shell_first_run_title)),
-                style = MaterialTheme.typography.titleMedium,
-            )
+private fun FirstRunCard(onSuggest: ((String) -> Unit)?) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(com.aurocopilot.ui.analytics.theme.AuroShape.CardRadius),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CopilotMark()
+                Column {
+                    // ADR-102: the wordmark wears the decorative brand gradient (no meaning attached).
+                    Text(
+                        labelText(LabelSpec(R.string.shell_brand)),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(com.aurocopilot.ui.analytics.theme.AuroColors.BrandStart, com.aurocopilot.ui.analytics.theme.AuroColors.BrandEnd),
+                            ),
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        ),
+                    )
+                    Text(
+                        labelText(LabelSpec(R.string.shell_first_run_title)),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            }
             listOf(
                 R.string.shell_first_run_climate,
                 R.string.shell_first_run_audio,
@@ -1330,9 +1381,78 @@ private fun FirstRunCard() {
                 Text(
                     labelText(LabelSpec(id)),
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
+            if (onSuggest != null) {
+                Text(
+                    labelText(LabelSpec(R.string.shell_first_run_try)),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+                )
+                SuggestionChips(onSuggest)
+            }
         }
+    }
+}
+
+/** ADR-102: the four suggestions for the chrome language; each submits its words as a typed turn. */
+internal val SUGGESTIONS: List<Int> = listOf(
+    R.string.shell_suggest_1,
+    R.string.shell_suggest_2,
+    R.string.shell_suggest_3,
+    R.string.shell_suggest_4,
+)
+
+internal fun suggestionTestTag(index: Int): String = "suggestion-$index"
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SuggestionChips(onSuggest: (String) -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SUGGESTIONS.forEachIndexed { index, id ->
+            val words = labelText(LabelSpec(id))
+            val spoken = labelText(LabelSpec(R.string.shell_a11y_suggestion, listOf(words)))
+            androidx.compose.material3.Surface(
+                onClick = { onSuggest(words) },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(38.dp),
+                color = com.aurocopilot.ui.analytics.theme.AuroColors.Surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, com.aurocopilot.ui.analytics.theme.AuroColors.BrandStart.copy(alpha = 0.45f)),
+                // The 76 dp floor the rest of this surface keeps.
+                modifier = Modifier.heightIn(min = 76.dp).testTag(suggestionTestTag(index)).semantics { contentDescription = spoken },
+            ) {
+                Box(Modifier.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                    Text(words, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    }
+}
+
+/** ADR-102: the copilot's mark beside its replies — decorative (the reply text is the content). */
+@Composable
+private fun CopilotMark() {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(com.aurocopilot.ui.analytics.theme.AuroColors.BrandStart, com.aurocopilot.ui.analytics.theme.AuroColors.BrandEnd),
+                ),
+                androidx.compose.foundation.shape.CircleShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Icon(
+            com.aurocopilot.ui.analytics.theme.AuroIcons.Copilot,
+            contentDescription = null,
+            tint = com.aurocopilot.ui.analytics.theme.AuroColors.Background,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }

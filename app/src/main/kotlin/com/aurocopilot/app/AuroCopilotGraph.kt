@@ -1310,7 +1310,55 @@ class AuroCopilotGraph(
         audit = auditLog,
     )
 
+    /**
+     * Redesign rung (ADR-102): one bounded run of the multi-source context graph, reported as plain
+     * data for the System surface's agent-graph explorer — which route the router chose, which nodes
+     * executed in order, how it ended, and how much context each source contributed.
+     *
+     * READ-ONLY by construction: graph nodes hold no ToolCall, VehicleCommand or PolicyDecision
+     * (GraphState's KDoc), so a probe can read vehicle state, memory and knowledge but can never act.
+     * It runs the same bounded runner the scenario-16 demo runs. Call it off the main thread — the
+     * vehicle node reads the adapter.
+     */
+    fun traceContextGraph(utterance: String): ContextGraphTrace {
+        val result = agentGraph.execute(
+            com.aurocopilot.agent.graph.AgentGraphRequest(utterance, java.util.UUID.randomUUID(), java.util.UUID.randomUUID()),
+        )
+        val state = result.state
+        return ContextGraphTrace(
+            route = state.route?.name,
+            nodes = result.trace.map { it.wire },
+            terminal = result.terminal.name,
+            steps = result.stepsTaken,
+            vehicleSignals = state.vehicleContext?.properties?.size ?: 0,
+            memoryNotes = state.vehicleMemoryNotes.size + state.conversationNotes.size +
+                (state.preferenceContext?.preferences?.size ?: 0),
+            knowledgePassages = state.knowledge?.chunks?.size ?: 0,
+            disclosures = state.disclosures.size,
+        )
+    }
+
     companion object {
+        /**
+         * ADR-102: every node the context graph CAN visit, in the order the explorer draws them —
+         * the closed Phase 0.4 §22 vocabulary minus the two nodes this graph does not register
+         * (context_planner, answer_generate: answers come from the deterministic turn path).
+         */
+        val CONTEXT_GRAPH_NODES: List<String> = listOf(
+            com.aurocopilot.agent.graph.GraphNodeName.QUERY_ROUTER,
+            com.aurocopilot.agent.graph.GraphNodeName.VEHICLE_CONTEXT_FETCH,
+            com.aurocopilot.agent.graph.GraphNodeName.MEMORY_LOOKUP,
+            com.aurocopilot.agent.graph.GraphNodeName.RAG_RETRIEVE,
+            com.aurocopilot.agent.graph.GraphNodeName.RERANK,
+            com.aurocopilot.agent.graph.GraphNodeName.CONTEXT_ASSEMBLE,
+            com.aurocopilot.agent.graph.GraphNodeName.CLARIFICATION,
+        ).map { it.wire }
+
+        /** ADR-102: the bounds every context-graph run executes under (Phase 0.4 §23), for the explorer. */
+        const val CONTEXT_GRAPH_MAX_STEPS: Int = com.aurocopilot.agent.graph.GraphBounds.DEFAULT_MAX_STEPS
+        const val CONTEXT_GRAPH_MAX_EXPANSIONS: Int = com.aurocopilot.agent.graph.GraphBounds.DEFAULT_MAX_CONTEXT_EXPANSION
+        const val CONTEXT_GRAPH_MAX_TOOL_CALLS: Int = com.aurocopilot.agent.graph.GraphBounds.DEFAULT_MAX_TOOL_CALLS
+
         /** High bits of the shipped corpus's deterministic chunk ids ("0KF" + chunk). */
         private const val OKF_CHUNK_ID_MSB: Long = 0x0_0CF_C4C0_0000_0000L
 
@@ -1432,6 +1480,26 @@ open class RecordingSpeaker : Speaker {
         chunks += chunk
     }
 }
+
+/**
+ * ADR-102: one context-graph run as the System surface's explorer draws it. Plain values only —
+ * node and route NAMES from the closed sets and counts, never utterance text, state or evidence — so
+ * the shell needs no `:agent` type to render it.
+ */
+data class ContextGraphTrace(
+    /** The router's choice (QueryRoute name); null when the run ended before routing. */
+    val route: String?,
+    /** Executed nodes in order, as Phase 0.4 §22 wire names. */
+    val nodes: List<String>,
+    /** The §23 terminal (GraphTerminal name). */
+    val terminal: String,
+    val steps: Int,
+    val vehicleSignals: Int,
+    val memoryNotes: Int,
+    val knowledgePassages: Int,
+    /** Degradation / conflict disclosures the run accumulated (stated, never hidden). */
+    val disclosures: Int,
+)
 
 /**
  * Plan Phase 6: the language model's state as the System surface states it. Closed (spec §0): a

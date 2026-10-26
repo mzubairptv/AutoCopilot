@@ -18,12 +18,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.UxMode
+import com.aurocopilot.ui.analytics.theme.LocalAuroMotion
 import com.aurocopilot.ui.analytics.theme.drivingModeColor
 import com.aurocopilot.ui.drivingSurfaceLockFor
 
@@ -46,20 +48,23 @@ fun DrivingModeLayout(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val lock = drivingSurfaceLockFor(drivingMode)
-    Column(
-        // Sprint 30 device pass: the dashboard is taller than any single screen — the
-        // overview, metrics, trips, charts, insights and health sections stacked well past
-        // the automotive 792dp window, and with no scrollable container in the tree the
-        // lower sections were simply unreachable (measured on emulator-5554, 2026-10-03).
-        // The scroll lives HERE, on the wrapper every dashboard section renders inside, so
-        // a section added later cannot reintroduce the defect.
-        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (!lock.textInput) {
-            DrivingModeBanner(drivingMode)
+    // Redesign rung (ADR-102): values may ease only while parked; see LocalAuroMotion.
+    CompositionLocalProvider(LocalAuroMotion provides liveShowsFullView(drivingMode)) {
+        Column(
+            // Sprint 30 device pass: the dashboard is taller than any single screen — the
+            // overview, metrics, trips, charts, insights and health sections stacked well past
+            // the automotive 792dp window, and with no scrollable container in the tree the
+            // lower sections were simply unreachable (measured on emulator-5554, 2026-10-03).
+            // The scroll lives HERE, on the wrapper every dashboard section renders inside, so
+            // a section added later cannot reintroduce the defect.
+            modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (!lock.textInput) {
+                DrivingModeBanner(drivingMode)
+            }
+            content()
         }
-        content()
     }
 }
 

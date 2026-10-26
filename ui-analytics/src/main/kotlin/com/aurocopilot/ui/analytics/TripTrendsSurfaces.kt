@@ -60,6 +60,7 @@ internal fun TripTrendCard(trips: List<TripSummary>) {
     Card(
         modifier = Modifier.fillMaxWidth().testTag(TRIP_TREND_TEST_TAG),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
         shape = RoundedCornerShape(AuroShape.CardRadius),
     ) {
         Column(Modifier.fillMaxWidth().padding(AuroSpacing.L), verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {

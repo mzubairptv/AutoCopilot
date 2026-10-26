@@ -43,6 +43,7 @@ fun DrivingInsightsCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
         shape = RoundedCornerShape(12.dp),
     ) {
         Column(

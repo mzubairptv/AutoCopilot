@@ -19,7 +19,6 @@
     <string name="shell_mic">مائیک</string>
     <string name="shell_input_hint">گاڑی سے پوچھیں…</string>
     <string name="shell_send">بھیجیں</string>
-    <string name="shell_utterance_prefix">» </string>
     <!-- Both locales carry the same two values on purpose — see the note in values/strings.xml:
          the toggle names the target language in its own script. -->
     <string name="shell_language_switch_to_en">English</string>
@@ -209,4 +208,29 @@
     <string name="shell_turn_failed">درخواست اچانک ناکام ہو گئی (%1$s)۔ دوبارہ کوشش کریں۔</string>
     <string name="shell_turn_dismiss">ناکامی کا نوٹس ہٹائیں</string>
 
+    <!-- Redesign rung (ADR-102) — agent-reviewed, not native-reviewed -->
+    <string name="shell_nav_graphs">گراف</string>
+    <string name="shell_brand">AuroCopilot</string>
+    <string name="shell_first_run_try">یہ کہہ کر دیکھیں</string>
+    <string name="shell_suggest_1">اے سی آن کرو</string>
+    <string name="shell_suggest_2">یہ گاڑی کیا کر سکتی ہے</string>
+    <string name="shell_suggest_3">گاڑی کی حالت بتاؤ</string>
+    <string name="shell_suggest_4">آڈیو کی حالت بتاؤ</string>
+    <string name="shell_a11y_suggestion">پوچھیں: %1$s</string>
+    <string name="shell_agent_graph_title">ایجنٹ گراف</string>
+    <string name="shell_agent_graph_body">کوپائلٹ کے جواب سے پہلے ایک محدود، LangGraph طرز کا اسٹیٹ گراف سیاق جمع کرتا ہے: سوال کا راستہ طے کرتا ہے، پھر گاڑی، یادداشت اور مالک کی کتاب سے پڑھتا ہے۔ یہ صرف پڑھ سکتا ہے، کوئی عمل نہیں کر سکتا — اس کے پاس نہ کوئی ٹول کال ہے، نہ حکم، نہ پالیسی فیصلہ۔</string>
+    <string name="shell_agent_graph_bounds">حدود: زیادہ سے زیادہ %1$s مراحل · %2$s سیاق توسیع · %3$s ٹول کال</string>
+    <string name="shell_agent_graph_probe">جانچ چلائیں</string>
+    <string name="shell_agent_graph_probe_live">لائیو حالت</string>
+    <string name="shell_agent_graph_probe_knowledge">معلومات</string>
+    <string name="shell_agent_graph_probe_memory">یادداشت</string>
+    <string name="shell_agent_graph_probe_mixed">ملا جلا</string>
+    <string name="shell_agent_graph_asked">جانچ: “%1$s”</string>
+    <string name="shell_agent_graph_running">گراف چل رہا ہے…</string>
+    <string name="shell_agent_graph_result">راستہ %1$s · %2$s مراحل · اختتام %3$s</string>
+    <string name="shell_agent_graph_context">جمع شدہ سیاق: %1$s گاڑی کے سگنل · %2$s یادداشت نوٹ · %3$s کتاب کے اقتباسات · %4$s انکشافات</string>
+    <string name="shell_agent_graph_failed">جانچ نہیں چل سکی: %1$s</string>
+    <string name="shell_agent_graph_unavailable">گاڑی سے رابطے کے بعد ایجنٹ گراف دیکھا جا سکتا ہے۔</string>
+    <string name="shell_agent_graph_a11y_node_visited">%1$s، مرحلہ %2$s</string>
+    <string name="shell_agent_graph_a11y_node_skipped">%1$s، نہیں گیا</string>
 </resources>

@@ -20,8 +20,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -48,7 +50,7 @@ import com.aurocopilot.ui.analytics.theme.AuroIcons
  * knowledge base can do. There are no vehicle controls here by decision (plan J-3: a tap-to-command
  * path is an ACR) — climate and audio appear on LIVE as read-only signals.
  */
-internal enum class ShellDestination { COPILOT, HOME, LIVE, DIAGNOSTICS, TRIPS, SERVICE, ACTIVITY, DRIVERS, SYSTEM }
+internal enum class ShellDestination { COPILOT, HOME, LIVE, GRAPHS, DIAGNOSTICS, TRIPS, SERVICE, ACTIVITY, DRIVERS, SYSTEM }
 
 /**
  * ADR-089: the driver roster, the activity log, the retention policy and its sweep, and the
@@ -131,6 +133,7 @@ internal fun destinationLabel(destination: ShellDestination): LabelSpec = when (
     ShellDestination.COPILOT -> LabelSpec(R.string.shell_nav_copilot)
     ShellDestination.HOME -> LabelSpec(R.string.shell_nav_home)
     ShellDestination.LIVE -> LabelSpec(R.string.shell_nav_live)
+    ShellDestination.GRAPHS -> LabelSpec(R.string.shell_nav_graphs)
     ShellDestination.DIAGNOSTICS -> LabelSpec(R.string.shell_nav_diagnostics)
     ShellDestination.TRIPS -> LabelSpec(R.string.shell_nav_trips)
     ShellDestination.SERVICE -> LabelSpec(R.string.shell_nav_service)
@@ -146,6 +149,7 @@ internal fun destinationIcon(destination: ShellDestination): androidx.compose.ui
     ShellDestination.COPILOT -> AuroIcons.Copilot
     ShellDestination.HOME -> AuroIcons.Home
     ShellDestination.LIVE -> AuroIcons.Gauge
+    ShellDestination.GRAPHS -> AuroIcons.Graph
     ShellDestination.DIAGNOSTICS -> AuroIcons.Diagnostics
     ShellDestination.TRIPS -> AuroIcons.Trips
     ShellDestination.SERVICE -> AuroIcons.Service
@@ -183,6 +187,11 @@ internal fun CockpitScreen(
     profiles: ProfileBooks? = null,
     /** ACR-O1 (ADR-091): the OBD-II adapter card, shown above Diagnostics on a build that has one. */
     obdCard: (@Composable () -> Unit)? = null,
+    /**
+     * ADR-102: one read-only run of the context graph for the System surface's explorer; null while
+     * no graph is bound (the explorer then states that). Called off the main thread.
+     */
+    contextProbe: ((String) -> com.aurocopilot.app.ContextGraphTrace?)? = null,
     copilot: @Composable () -> Unit,
     systemControls: @Composable () -> Unit,
 ) {
@@ -201,7 +210,7 @@ internal fun CockpitScreen(
                 .width(NAV_RAIL_WIDTH)
                 .background(AuroColors.Surface)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 12.dp)
+                .padding(horizontal = 8.dp, vertical = 12.dp)
                 .testTag(NAV_RAIL_TEST_TAG),
             verticalArrangement = Arrangement.spacedBy(RAIL_GAP),
         ) {
@@ -213,7 +222,7 @@ internal fun CockpitScreen(
             when (shown) {
                 ShellDestination.COPILOT -> copilot()
                 ShellDestination.HOME -> Column(Modifier.fillMaxSize()) {
-                    FrameHeader(drivingMode, systemStatus.dataOrigin)
+                    FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
                     if (analyticsUiState != null) {
                         com.aurocopilot.ui.analytics.OverviewSurface(
                             uiState = analyticsUiState,
@@ -233,15 +242,15 @@ internal fun CockpitScreen(
                         )
                     }
                 }
-                ShellDestination.LIVE, ShellDestination.DIAGNOSTICS, ShellDestination.TRIPS -> Column(Modifier.fillMaxSize()) {
-                    FrameHeader(drivingMode, systemStatus.dataOrigin)
+                ShellDestination.LIVE, ShellDestination.GRAPHS, ShellDestination.DIAGNOSTICS, ShellDestination.TRIPS -> Column(Modifier.fillMaxSize()) {
+                    FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
                     if (shown == ShellDestination.DIAGNOSTICS && obdCard != null) {
                         Box(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)) { obdCard() }
                     }
                     VehicleSurface(shown, analyticsUiState, systemStatus.vehicle, maintenance, pins)
                 }
                 ShellDestination.SERVICE -> Column(Modifier.fillMaxSize()) {
-                    FrameHeader(drivingMode, systemStatus.dataOrigin)
+                    FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
                     if (maintenance != null) {
                         MaintenanceSurface(maintenance, analyticsUiState, Modifier.fillMaxSize().padding(24.dp))
                     } else {
@@ -249,7 +258,7 @@ internal fun CockpitScreen(
                     }
                 }
                 ShellDestination.ACTIVITY -> Column(Modifier.fillMaxSize()) {
-                    FrameHeader(drivingMode, systemStatus.dataOrigin)
+                    FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
                     val activity = profiles?.activity
                     if (activity != null) {
                         com.aurocopilot.ui.analytics.ActivitySurface(activity, profiles.roster, drivingMode, Modifier.fillMaxSize().padding(24.dp))
@@ -259,7 +268,7 @@ internal fun CockpitScreen(
                     }
                 }
                 ShellDestination.DRIVERS -> Column(Modifier.fillMaxSize()) {
-                    FrameHeader(drivingMode, systemStatus.dataOrigin)
+                    FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
                     val roster = profiles?.roster
                     if (roster != null) {
                         com.aurocopilot.ui.analytics.DriversSurface(roster, profiles.activity, drivingMode, Modifier.fillMaxSize().padding(24.dp))
@@ -268,8 +277,9 @@ internal fun CockpitScreen(
                     }
                 }
                 ShellDestination.SYSTEM -> Column(Modifier.fillMaxSize()) {
-                    FrameHeader(drivingMode, systemStatus.dataOrigin)
+                    FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
                     SystemSurface(systemStatus, drivingMode) {
+                        AgentGraphCard(contextProbe)
                         systemControls()
                         profiles?.retention?.let { retention ->
                             com.aurocopilot.ui.analytics.DataPrivacyCard(
@@ -293,11 +303,20 @@ internal fun CockpitScreen(
  * passes for real values on the full-height dashboard.
  */
 @Composable
-private fun FrameHeader(drivingMode: UxMode, dataOrigin: VehicleDataOrigin?) {
+private fun FrameHeader(destination: ShellDestination, drivingMode: UxMode, dataOrigin: VehicleDataOrigin?) {
+    // ADR-102: the destination's name heads the page, the ambient facts sit beside it as before.
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
+        Text(
+            labelText(destinationLabel(destination)),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            color = AuroColors.OnSurface,
+            modifier = Modifier.weight(1f).semantics { heading() },
+            maxLines = 1,
+        )
         DrivingModeBadge(drivingMode)
         if (dataOrigin == VehicleDataOrigin.SIMULATED) SimulatedDataChip()
     }
@@ -317,6 +336,7 @@ private fun VehicleSurface(
         val modifier = Modifier.fillMaxSize().padding(24.dp)
         when (destination) {
             ShellDestination.LIVE -> LiveSurface(analyticsUiState, modifier, pins)
+            ShellDestination.GRAPHS -> com.aurocopilot.ui.analytics.GraphsSurface(analyticsUiState, modifier)
             ShellDestination.DIAGNOSTICS -> DiagnosticsSurface(analyticsUiState, modifier, maintenance)
             ShellDestination.TRIPS -> TripsSurface(analyticsUiState, modifier)
             else -> error("not a vehicle surface: $destination")
@@ -339,7 +359,12 @@ private fun SystemSurface(status: UiSystemStatus, drivingMode: UxMode, controls:
         modifier = Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Card(modifier = Modifier.fillMaxWidth().testTag(SYSTEM_STATUS_TEST_TAG)) {
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag(SYSTEM_STATUS_TEST_TAG),
+            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(com.aurocopilot.ui.analytics.theme.AuroShape.CardRadius),
+        ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(labelText(LabelSpec(R.string.shell_status_title)), style = MaterialTheme.typography.titleMedium)
                 systemStatusLines(status, drivingMode).forEach { line ->
@@ -353,17 +378,28 @@ private fun SystemSurface(status: UiSystemStatus, drivingMode: UxMode, controls:
 
 private val NAV_RAIL_WIDTH = 140.dp
 
-/** ADR-090: the gap between rail items (the touch floor stays 76 dp; see CockpitTokensTest). */
-internal val RAIL_GAP = 8.dp
+/**
+ * ADR-090: the gap between rail items (the touch floor stays 76 dp; see CockpitTokensTest).
+ * ADR-102: zero — ten 76 dp items fit the measured 792 dp window only without gaps, and the items
+ * no longer need one: the selection is a pill around the glyph, not a fill of the whole item.
+ */
+internal val RAIL_GAP = 0.dp
 
-/** One rail destination: its glyph over its label; the selected one in the accent's container. */
+/**
+ * One rail destination: its glyph over its label. ADR-102: the selection is a pill behind the glyph
+ * (the Material 3 rail pattern) that eases in while the rail is shown — the rail is offered only
+ * while parked, so the motion never meets a moving driver. The whole 76 dp item stays the target.
+ */
 @Composable
 private fun RailItem(item: ShellDestination, chosen: Boolean, onClick: () -> Unit) {
     val label = labelText(destinationLabel(item))
+    val pill by androidx.compose.animation.animateColorAsState(
+        if (chosen) AuroColors.AccentContainer else androidx.compose.ui.graphics.Color.Transparent,
+    )
     androidx.compose.material3.Surface(
         onClick = onClick,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-        color = if (chosen) AuroColors.AccentContainer else androidx.compose.ui.graphics.Color.Transparent,
+        color = androidx.compose.ui.graphics.Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 76.dp)
@@ -374,21 +410,30 @@ private fun RailItem(item: ShellDestination, chosen: Boolean, onClick: () -> Uni
             },
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+            modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp, androidx.compose.ui.Alignment.CenterVertically),
         ) {
-            androidx.compose.material3.Icon(
-                imageVector = destinationIcon(item),
-                contentDescription = null, // the label below is the accessible name
-                tint = if (chosen) AuroColors.Accent else AuroColors.OnSurfaceVariant,
-                modifier = Modifier.size(26.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(width = 60.dp, height = 34.dp)
+                    .background(pill, androidx.compose.foundation.shape.RoundedCornerShape(17.dp)),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(
+                    imageVector = destinationIcon(item),
+                    contentDescription = null, // the label below is the accessible name
+                    tint = if (chosen) AuroColors.BrandStart else AuroColors.OnSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
             // Two lines at the smaller label size, centred: a long word ("Diagnostics", a Nastaliq
             // label) wraps whole instead of being cut to "Diagnost…" (guardian, ADR-090).
             Text(
                 label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (chosen) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                ),
                 color = if (chosen) AuroColors.OnSurface else AuroColors.OnSurfaceVariant,
                 maxLines = 2,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,

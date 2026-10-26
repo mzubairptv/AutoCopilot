@@ -46,6 +46,7 @@ fun TelemetryCard(
             .fillMaxWidth()
             .heightIn(min = 88.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
         shape = RoundedCornerShape(12.dp),
     ) {
         Row(

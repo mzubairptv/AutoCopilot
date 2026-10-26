@@ -411,4 +411,38 @@
     <!-- OBD-II permanent denial (ADR-091) -->
     <string name="analytics_obd_permission_blocked">Bluetooth was not allowed. Allow it for AuroCopilot in the app\'s system settings.</string>
     <string name="analytics_obd_open_settings">Open app settings</string>
+
+    <!-- Graphs rung (ADR-102) -->
+    <string name="analytics_graphs_title">Live graphs</string>
+    <string name="analytics_graphs_subtitle">Plot up to %1$d signals from this session\'s readings. Drag across a chart to read any moment.</string>
+    <string name="analytics_graphs_parked_only">Graphs are shown while parked.</string>
+    <string name="analytics_graphs_no_signals">This car offers no signals that can be graphed.</string>
+    <string name="analytics_graphs_signals">Signals</string>
+    <string name="analytics_graphs_signals_limit">Up to %1$d at a time</string>
+    <string name="analytics_graphs_window">Window</string>
+    <string name="analytics_graphs_window_30s">30 s</string>
+    <string name="analytics_graphs_window_1m">1 min</string>
+    <string name="analytics_graphs_window_5m">5 min</string>
+    <string name="analytics_graphs_window_10m">10 min</string>
+    <string name="analytics_graphs_layout">Layout</string>
+    <string name="analytics_graphs_layout_stacked">Stacked</string>
+    <string name="analytics_graphs_layout_overlay">Overlay</string>
+    <string name="analytics_graphs_overlay_hint">Each line is drawn on its own scale; read values from the legend.</string>
+    <string name="analytics_graphs_pause">Pause</string>
+    <string name="analytics_graphs_resume">Resume</string>
+    <string name="analytics_graphs_paused">Paused — showing the moment you paused.</string>
+    <string name="analytics_graphs_pick_one">Choose a signal above to plot it.</string>
+    <string name="analytics_graphs_waiting">No readings in this window yet.</string>
+    <string name="analytics_graphs_stats">min %1$s · avg %2$s · max %3$s</string>
+    <string name="analytics_graphs_now">now</string>
+    <string name="analytics_graphs_tick_seconds">−%1$d s</string>
+    <string name="analytics_graphs_tick_minutes">−%1$d min</string>
+    <string name="analytics_graphs_chart_a11y">%1$s chart over %2$s: %3$s</string>
+    <string name="analytics_graphs_scrub_clear">Tap the chart again to hide the marker.</string>
+    <string name="analytics_graphs_observations">Copilot observations</string>
+    <string name="analytics_graphs_observations_hint">Worked out from the plotted window — descriptions, not warnings.</string>
+    <string name="analytics_graphs_observations_none">Not enough readings yet to describe how these signals moved.</string>
+    <string name="analytics_graphs_trend_rising">%1$s rose by %2$s over %3$s</string>
+    <string name="analytics_graphs_trend_falling">%1$s fell by %2$s over %3$s</string>
+    <string name="analytics_graphs_trend_steady">%1$s held steady around %2$s over %3$s</string>
 </resources>
