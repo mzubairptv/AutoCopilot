@@ -595,21 +595,26 @@ private fun TurnReply(reply: UiReply) {
             modifier = Modifier.padding(top = 4.dp).testTag(TURN_REPLY_TEST_TAG),
         )
     }
-    if (direction == null) {
-        text()
-    } else {
-        CompositionLocalProvider(LocalLayoutDirection provides direction) { text() }
-    }
     // Plan Phase 6: where a knowledge answer came from — the corpus sections it quoted, so the
     // driver can tell sourced reference text from anything else. Rendered only when there ARE
     // sources (never a placeholder), in the chrome's direction: the titles are corpus text.
+    //
+    // ADR-102 (full run 40354123749): the line now HEADS the reply instead of trailing it. The list
+    // anchors on the top of the newest turn, and with the taller bubble layout a long knowledge
+    // answer pushed a trailing citation below the ~235 dp list on the 1408x792 window
+    // (CockpitDeviceTest). At the top it is on screen whenever the turn is, whatever the length.
     if (reply.sources.isNotEmpty()) {
         Text(
             sourcesText(sourcesLabel(reply.sources)),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.padding(top = 4.dp).testTag(TURN_SOURCES_TEST_TAG),
+            modifier = Modifier.padding(bottom = 2.dp).testTag(TURN_SOURCES_TEST_TAG),
         )
+    }
+    if (direction == null) {
+        text()
+    } else {
+        CompositionLocalProvider(LocalLayoutDirection provides direction) { text() }
     }
 }
 

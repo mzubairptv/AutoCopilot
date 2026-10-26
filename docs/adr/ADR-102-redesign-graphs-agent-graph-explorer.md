@@ -94,7 +94,10 @@ on signal chips, probe chips, suggestion chips and Pause; the overlay chart has 
 rail's pill motion follows `LocalAuroMotion` (the frame provides it from the driving mode); the
 suggestion gate is a pure `suggestionsOffered` pinned for every mode; `MotionGateHostTest` pins
 motion off for DRIVING/UNKNOWN and by default; `LayoutRegressionDeviceTest` waits on the utterance
-NODE (a suggestion chip carries the same words); the README states ADR-008's actual exclusion list
+NODE (a suggestion chip carries the same words); a knowledge answer's citation line now HEADS the
+reply bubble — full run 40354123749 failed CockpitDeviceTest at 1408x792 because the taller bubble
+layout pushed a trailing citation below the ~235 dp conversation list (the list anchors on the top of
+the newest turn), so at the top it is visible whenever the turn is; the README states ADR-008's actual exclusion list
 and the in-process engine's "not device-proven" caveat; FEATURES.md no longer points at untracked
 agent files.
 
