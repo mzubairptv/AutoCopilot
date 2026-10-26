@@ -168,3 +168,34 @@ internal fun planInputRow(
  * the buttons themselves (the 1024x768 panel's ~528dp).
  */
 internal val INPUT_FIELD_MIN_WIDTH = 160.dp
+
+/**
+ * ADR-103: how the Copilot input row is drawn for the width it has.
+ *
+ * FULL is the row every measured floor was taken on: Mic and Send with their words, and the
+ * language / Memory / Analytics toggles inline. COMPACT is for a row too narrow for that on one line:
+ * Mic and Send become 76 dp icon buttons (same spoken names) and the three toggles fold into ONE
+ * "More" button whose menu offers the same controls (same spoken names, 76 dp items). On the
+ * 1024x768 Automotive panel (~528 dp row) that is 76 + 160 + 76 + 76 + 3 x 12 = 424 dp — one line —
+ * where FULL wrapped onto a second, 88 dp line and took the conversation list under its floors.
+ */
+internal enum class InputRowMode { FULL, COMPACT }
+
+/** FULL when the full row fits one line with the field at its minimum; COMPACT otherwise. */
+internal fun inputRowMode(rowWidth: androidx.compose.ui.unit.Dp): InputRowMode =
+    if (rowWidth >= FULL_INPUT_ROW_MIN_WIDTH) InputRowMode.FULL else InputRowMode.COMPACT
+
+/**
+ * The narrowest row that holds the FULL layout on one line, from the device measurements recorded
+ * in ADR-101: mic 112 + send 122 + language 79 + Memory 121 + Analytics 129 + five 12 dp gaps
+ * (623 dp) + the field's [INPUT_FIELD_MIN_WIDTH] (160 dp). The 1408x792 panel's ~796 dp row stays
+ * FULL — byte-for-byte the layout `LayoutRegressionDeviceTest`'s floors were measured on.
+ */
+internal val FULL_INPUT_ROW_MIN_WIDTH = 783.dp
+
+/**
+ * ADR-103: the Copilot surface's padding. The compact panel is also ~16 dp shorter than the 1408x792
+ * one (768 vs 792 px at the same density), so the compact surface pays 16 dp padding, not 24.
+ */
+internal fun copilotSurfacePadding(mode: InputRowMode): androidx.compose.ui.unit.Dp =
+    if (mode == InputRowMode.COMPACT) 16.dp else 24.dp

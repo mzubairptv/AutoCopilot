@@ -315,4 +315,7 @@
     <string name="shell_agent_graph_terminal_failed">failed</string>
     <string name="shell_agent_graph_terminal_timeout">timed out</string>
     <string name="shell_agent_graph_terminal_unknown">unrecognised end (%1$s)</string>
+
+    <!-- ADR-103: the compact input row -->
+    <string name="shell_a11y_more_controls">More controls: language, memory and analytics</string>
 </resources>

@@ -4,6 +4,7 @@ import com.aurocopilot.aaos.InputRowRole.CONTROL
 import com.aurocopilot.aaos.InputRowRole.FIELD
 import com.aurocopilot.aaos.InputRowRole.INPUT
 import kotlin.test.Test
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -78,6 +79,31 @@ class AdaptiveInputRowTest {
      * 434 → 607 px at density ~1.43), plus the field's 2 × 16dp padding ≈ 153dp; below 150dp the
      * hint clips.
      */
+    @Test
+    fun `the row mode - the 1408x792 panel keeps FULL, the 1024x768 panel goes COMPACT`() {
+        // ADR-103: the threshold is the measured FULL row (623 dp of buttons and gaps) plus the field minimum.
+        assertEquals(buttonsAndGaps + minField, FULL_INPUT_ROW_MIN_WIDTH.value.toInt())
+        assertEquals(InputRowMode.FULL, inputRowMode(796.dp), "the reference panel the floors were measured on")
+        assertEquals(InputRowMode.COMPACT, inputRowMode(528.dp), "the 1024x768 Automotive row")
+        assertEquals(InputRowMode.FULL, inputRowMode(FULL_INPUT_ROW_MIN_WIDTH))
+        assertEquals(InputRowMode.COMPACT, inputRowMode(FULL_INPUT_ROW_MIN_WIDTH - 1.dp))
+        assertEquals(24.dp, copilotSurfacePadding(InputRowMode.FULL), "FULL keeps the measured layout's padding")
+        assertEquals(16.dp, copilotSurfacePadding(InputRowMode.COMPACT))
+    }
+
+    @Test
+    fun `the COMPACT row is one line on the 1024x768 panel, with a usable field`() {
+        // mic, field, send, More - every button a 76 dp square.
+        val compactRoles = listOf(InputRowRole.INPUT, InputRowRole.FIELD, InputRowRole.INPUT, InputRowRole.INPUT)
+        val plan = plan(maxWidth = 528, roles = compactRoles, widths = listOf(76, 0, 76, 76))
+        assertEquals(listOf(listOf(0, 1, 2, 3)), plan.lines)
+        assertEquals(528 - 3 * 76 - 3 * spacing, plan.fieldWidth)
+        assertTrue(plan.fieldWidth!! >= minField)
+        // While the mode locks text input there is no field or Send: mic and More only.
+        val locked = plan(maxWidth = 528, roles = listOf(InputRowRole.INPUT, InputRowRole.INPUT), widths = listOf(76, 76))
+        assertEquals(listOf(listOf(0, 1)), locked.lines)
+    }
+
     @Test
     fun `the field minimum never drops below the width its hint needs`() {
         assertTrue(INPUT_FIELD_MIN_WIDTH.value >= 150f, "INPUT_FIELD_MIN_WIDTH=${INPUT_FIELD_MIN_WIDTH} clips the hint")

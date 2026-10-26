@@ -6,6 +6,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -44,10 +47,38 @@ class InputRowLayoutDeviceTest {
         composeTestRule.awaitBindSettled()
         // Memory and the field are not rendered until the driving mode is first observed (ADR-064),
         // which can land after the bind settles; wait for every control before measuring.
+        // ADR-103: on a row too narrow for the FULL layout the toggles live behind ONE "More"
+        // control, so the row is asserted in whichever mode the display chose, and in COMPACT the
+        // menu is opened and its items held to the same 76 dp target.
         composeTestRule.waitUntil(60_000) {
-            CONTROLS.all { composeTestRule.onAllNodesWithContentDescription(it).fetchSemanticsNodes().isNotEmpty() }
+            val full = CONTROLS.all { composeTestRule.onAllNodesWithContentDescription(it).fetchSemanticsNodes().isNotEmpty() }
+            val compact = composeTestRule.onAllNodesWithTag(MORE_CONTROLS_TEST_TAG).fetchSemanticsNodes().isNotEmpty() &&
+                composeTestRule.onAllNodesWithContentDescription(A11Y_SEND).fetchSemanticsNodes().isNotEmpty()
+            full || compact
         }
+        val compact = composeTestRule.onAllNodesWithTag(MORE_CONTROLS_TEST_TAG).fetchSemanticsNodes().isNotEmpty()
         val window = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+        android.util.Log.i(TAG, "DEVICE_PROOF|INPUT_ROW|mode=${if (compact) "COMPACT" else "FULL"}|window_width_dp=${window.width.toDp()}")
+
+        if (compact) {
+            val rowControls = listOf(A11Y_MIC, A11Y_SEND, A11Y_MORE)
+            val tops = rowControls.map { boundsOf(it).top }
+            for (description in rowControls) assertOneLineInside(description, window)
+            assertTrue(
+                "the COMPACT row must be ONE line: control tops $tops",
+                tops.max() - tops.min() < MIN_TARGET_DP * composeTestRule.density.density / 2,
+            )
+            composeTestRule.onNodeWithTag(MORE_CONTROLS_TEST_TAG).performClick()
+            composeTestRule.waitUntil(10_000) {
+                composeTestRule.onAllNodesWithContentDescription(A11Y_LANGUAGE).fetchSemanticsNodes().isNotEmpty()
+            }
+            for (description in listOf(A11Y_LANGUAGE, A11Y_MEMORY_SHOW, A11Y_ANALYTICS_SHOW)) {
+                val item = boundsOf(description)
+                android.util.Log.i(TAG, "DEVICE_PROOF|INPUT_ROW|menu_item=$description|height_dp=${item.height.toDp()}")
+                assertTrue("menu item '$description' is ${item.height.toDp()}dp tall, under the 76dp target", item.height.toDp() >= MIN_TARGET_DP - 1f)
+            }
+            return
+        }
 
         for (description in CONTROLS) {
             val bounds = boundsOf(description)
@@ -66,6 +97,16 @@ class InputRowLayoutDeviceTest {
                 bounds.left >= window.left && bounds.right <= window.right,
             )
         }
+    }
+
+    private fun assertOneLineInside(description: String, window: Rect) {
+        val bounds = boundsOf(description)
+        android.util.Log.i(
+            TAG,
+            "DEVICE_PROOF|INPUT_ROW|control=$description|width_dp=${bounds.width.toDp()}|height_dp=${bounds.height.toDp()}",
+        )
+        assertTrue("'$description' measured ${bounds.height.toDp()}dp tall", bounds.height.toDp() < MIN_TARGET_DP * 1.5f)
+        assertTrue("'$description' is not inside the window: $bounds vs $window", bounds.left >= window.left && bounds.right <= window.right)
     }
 
     @Test(timeout = 120_000)
@@ -92,6 +133,7 @@ class InputRowLayoutDeviceTest {
         const val A11Y_MEMORY_SHOW = "Show memory settings"
         const val A11Y_ANALYTICS_SHOW = "Show vehicle analytics"
         const val A11Y_LANGUAGE = "Switch the interface language"
+        const val A11Y_MORE = "More controls: language, memory and analytics"
         val CONTROLS = listOf(A11Y_MIC, A11Y_SEND, A11Y_LANGUAGE, A11Y_MEMORY_SHOW, A11Y_ANALYTICS_SHOW)
     }
 }

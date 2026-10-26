@@ -188,7 +188,11 @@ internal fun AuroCopilotScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+    // ADR-103: the row's mode follows the width the row will have (the surface minus its padding).
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val rowMode = inputRowMode(maxWidth - copilotSurfacePadding(InputRowMode.FULL) * 2)
+    val compact = rowMode == InputRowMode.COMPACT
+    Column(modifier = Modifier.fillMaxSize().padding(copilotSurfacePadding(rowMode))) {
 
         // Verification badge of the last command (the L1 "verification result" contract).
         VerificationBadge(state?.lastOutcome)
@@ -397,7 +401,7 @@ internal fun AuroCopilotScreen(
         // one letter per line and the field to zero width (2026-10-22 cloud run). Each child is tagged with its
         // role so the toggles can wrap below the input group instead.
         AdaptiveInputRow(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 12.dp),
             spacing = 12.dp,
         ) {
             // P3 (ADR-050): the spoken label is the ACTION, not the visible word — "Mic" tells a
@@ -409,16 +413,19 @@ internal fun AuroCopilotScreen(
                 modifier = Modifier
                     .layoutId(InputRowRole.INPUT)
                     .heightIn(min = 76.dp)
+                    .then(if (compact) Modifier.size(76.dp) else Modifier)
                     .semantics { contentDescription = micDescription },
+                contentPadding = if (compact) androidx.compose.foundation.layout.PaddingValues(0.dp) else androidx.compose.material3.ButtonDefaults.ContentPadding,
             ) {
                 // ADR-090: the glyph beside the word; the word stays (the row's measured height and
-                // the button's accessible name are unchanged).
+                // the button's accessible name are unchanged). ADR-103: COMPACT shows the glyph only;
+                // the spoken name above is the same in both modes.
                 androidx.compose.material3.Icon(
                     com.aurocopilot.ui.analytics.theme.AuroIcons.Mic,
                     contentDescription = null,
-                    modifier = Modifier.padding(end = 8.dp).size(24.dp),
+                    modifier = Modifier.padding(end = if (compact) 0.dp else 8.dp).size(if (compact) 30.dp else 24.dp),
                 )
-                Text(labelText(LabelSpec(R.string.shell_mic)))
+                if (!compact) Text(labelText(LabelSpec(R.string.shell_mic)))
             }
             // Port-ladder rung 2 (ADR-064): the field and its Send control are NOT RENDERED while
             // the mode is restrictive, rather than rendered-disabled. A disabled field still
@@ -446,20 +453,34 @@ internal fun AuroCopilotScreen(
                         .layoutId(InputRowRole.INPUT)
                         .padding(top = 4.dp)
                         .heightIn(min = 76.dp)
+                        .then(if (compact) Modifier.size(76.dp) else Modifier)
                         .semantics { contentDescription = sendDescription },
+                    contentPadding = if (compact) androidx.compose.foundation.layout.PaddingValues(0.dp) else androidx.compose.material3.ButtonDefaults.ContentPadding,
                 ) {
                     androidx.compose.material3.Icon(
                         com.aurocopilot.ui.analytics.theme.AuroIcons.Send,
                         contentDescription = null,
-                        modifier = Modifier.padding(end = 8.dp).size(22.dp),
+                        modifier = Modifier.padding(end = if (compact) 0.dp else 8.dp).size(if (compact) 28.dp else 22.dp),
                     )
-                    Text(labelText(LabelSpec(R.string.shell_send)))
+                    if (!compact) Text(labelText(LabelSpec(R.string.shell_send)))
                 }
             }
             // P2 (ADR-049): the chrome-language toggle. It names the language it switches TO,
             // in that language's own script — the one convention that works when the driver
             // cannot read the language they are currently in.
             val languageDescription = labelText(LabelSpec(R.string.shell_a11y_language_toggle))
+            if (compact) {
+                CompactMoreControls(
+                    chromeLanguage = chromeLanguage,
+                    onToggleChromeLanguage = onToggleChromeLanguage,
+                    memoryOffered = surfaceLock.memoryControl,
+                    memoryExpanded = memoryExpanded,
+                    onToggleMemoryExpanded = onToggleMemoryExpanded,
+                    analyticsOffered = analyticsUiState != null,
+                    analyticsExpanded = analyticsExpanded,
+                    onToggleAnalyticsExpanded = onToggleAnalyticsExpanded,
+                )
+            } else {
             // ADR-102: the row's secondary controls are tonal; Mic and Send stay the filled primaries.
             Button(
                 onClick = onToggleChromeLanguage,
@@ -523,6 +544,7 @@ internal fun AuroCopilotScreen(
                     Text(labelText(LabelSpec(R.string.shell_analytics_toggle)))
                 }
             }
+            }
         }
 
         // P3 (ADR-050): rendered only when the driver opened it — see the toggle above.
@@ -562,6 +584,7 @@ internal fun AuroCopilotScreen(
                 )
             }
         }
+    }
     }
 }
 
@@ -1453,6 +1476,81 @@ private fun SuggestionChips(onSuggest: (String) -> Unit) {
         }
     }
 }
+
+/**
+ * ADR-103: the COMPACT row's "More" control — the language, Memory and Analytics toggles folded into
+ * one 76 dp button and its menu. Each menu item keeps the toggle's own words, spoken name and 76 dp
+ * target, and is offered under the same conditions the inline toggle is (Memory only where the
+ * driving lock allows it, Analytics only when there is a dashboard to open).
+ */
+@Composable
+private fun CompactMoreControls(
+    chromeLanguage: ChromeLanguage,
+    onToggleChromeLanguage: () -> Unit,
+    memoryOffered: Boolean,
+    memoryExpanded: Boolean,
+    onToggleMemoryExpanded: () -> Unit,
+    analyticsOffered: Boolean,
+    analyticsExpanded: Boolean,
+    onToggleAnalyticsExpanded: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val moreDescription = labelText(LabelSpec(R.string.shell_a11y_more_controls))
+    Box(modifier = Modifier.layoutId(InputRowRole.INPUT)) {
+        Button(
+            onClick = { open = true },
+            colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+            modifier = Modifier
+                .size(76.dp)
+                .testTag(MORE_CONTROLS_TEST_TAG)
+                .semantics { contentDescription = moreDescription },
+        ) {
+            androidx.compose.material3.Icon(
+                com.aurocopilot.ui.analytics.theme.AuroIcons.More,
+                contentDescription = null,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            val languageDescription = labelText(LabelSpec(R.string.shell_a11y_language_toggle))
+            MoreItem(
+                text = labelText(
+                    if (chromeLanguage == ChromeLanguage.EN) LabelSpec(R.string.shell_language_switch_to_ur)
+                    else LabelSpec(R.string.shell_language_switch_to_en),
+                ),
+                description = languageDescription,
+                onClick = { open = false; onToggleChromeLanguage() },
+            )
+            if (memoryOffered) {
+                MoreItem(
+                    text = labelText(LabelSpec(R.string.shell_memory_toggle)),
+                    description = labelText(memoryToggleA11yLabel(memoryExpanded)),
+                    onClick = { open = false; onToggleMemoryExpanded() },
+                )
+            }
+            if (analyticsOffered) {
+                MoreItem(
+                    text = labelText(LabelSpec(R.string.shell_analytics_toggle)),
+                    description = labelText(analyticsToggleA11yLabel(analyticsExpanded)),
+                    onClick = { open = false; onToggleAnalyticsExpanded() },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreItem(text: String, description: String, onClick: () -> Unit) {
+    androidx.compose.material3.DropdownMenuItem(
+        text = { Text(text, style = MaterialTheme.typography.titleMedium) },
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 76.dp).semantics { contentDescription = description },
+    )
+}
+
+/** ADR-103: the COMPACT row's More button, for the device proofs. */
+internal const val MORE_CONTROLS_TEST_TAG = "input-more-controls"
 
 /** ADR-102: the copilot's mark beside its replies — decorative (the reply text is the content). */
 @Composable

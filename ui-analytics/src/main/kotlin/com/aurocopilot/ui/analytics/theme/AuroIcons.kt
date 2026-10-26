@@ -122,6 +122,15 @@ object AuroIcons {
         }
     }
 
+    /** ADR-103: "more controls" — three dots. */
+    val More: ImageVector by lazy {
+        glyph("more") {
+            moveTo(5.5f, 12f); lineTo(6.5f, 12f)
+            moveTo(11.5f, 12f); lineTo(12.5f, 12f)
+            moveTo(17.5f, 12f); lineTo(18.5f, 12f)
+        }
+    }
+
     /** ADR-102: a forward arrow (callers mirror it under RTL). */
     val Arrow: ImageVector by lazy {
         glyph("arrow") {
