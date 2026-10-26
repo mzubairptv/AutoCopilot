@@ -70,8 +70,8 @@ before saying "done".
 | Copilot, first run | A verified command | Urdu interface (RTL) |
 |---|---|---|
 | <img src="docs/media/device_copilot-welcome.png" alt="Copilot welcome card with suggestions"> | <img src="docs/media/device_copilot-turn.png" alt="A verified command as chat bubbles"> | <img src="docs/media/device_copilot-urdu.png" alt="The interface in Urdu, mirrored right to left"> |
-| **Graphs** | **Live gauges** | **While driving** |
-| <img src="docs/media/device_graphs-overlay.png" alt="Graphs on the emulator"> | <img src="docs/media/device_live-gauges.png" alt="Live gauges on the emulator"> | <img src="docs/media/device_copilot-driving.png" alt="The locked driving surface"> |
+| **Graphs: the simulated pull-away** | **Agent graph explorer** | **While driving** |
+| <img src="docs/media/device_graphs-stacked.png" alt="Graphs plotting the simulated pull-away on the emulator"> | <img src="docs/media/device_system-agent-graph.png" alt="System screen: the agent graph probe and the path it took"> | <img src="docs/media/device_copilot-driving.png" alt="The locked driving surface"> |
 
 ---
 
