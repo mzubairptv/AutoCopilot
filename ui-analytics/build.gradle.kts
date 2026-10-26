@@ -38,6 +38,9 @@ android {
         unitTests.all {
             it.systemProperty("roborazzi.test.record", (findProperty("aaos.renders") ?: "true").toString())
             it.systemProperty("roborazzi.outputDir", layout.buildDirectory.dir("outputs/roborazzi").get().asFile.path)
+            // ADR-102: `-Paaos.showcase=true` renders the README's animation frames (ReadmeShowcaseHostTest);
+            // skipped otherwise, so the normal gate does not spend time drawing them.
+            it.systemProperty("aaos.showcase", (findProperty("aaos.showcase") ?: "false").toString())
             it.maxHeapSize = "1g"
         }
     }

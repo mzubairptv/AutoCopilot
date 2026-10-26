@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -137,41 +139,15 @@ fun GraphsSurface(
             return@DrivingModeLayout
         }
 
-        // Header: what this is, and the pause control.
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.L)) {
-            Column(Modifier.weight(1f)) {
-                AnalyticsSectionHeader(R.string.analytics_graphs_title)
-                Text(
-                    stringResource(R.string.analytics_graphs_subtitle, MAX_GRAPH_SIGNALS),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            PillButton(
-                text = stringResource(if (pausedAt == null) R.string.analytics_graphs_pause else R.string.analytics_graphs_resume),
-                selected = pausedAt != null,
-                modifier = Modifier.testTag(GRAPHS_PAUSE_TEST_TAG),
-                onClick = {
-                    if (pausedAt == null) {
-                        pausedAt = nowMs
-                        pausedSeries = series
-                    } else {
-                        pausedAt = null
-                        pausedSeries = null
-                    }
-                },
-            )
-        }
-        if (pausedAt != null) {
-            Text(
-                stringResource(R.string.analytics_graphs_paused),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // Controls: the window and the layout, as two segmented groups.
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.Xl), verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+        // Compact controls (measured on the 1408x792 AAOS window, ~985x554 dp at its density): the window
+        // and layout groups and Pause share ONE row, the chips scroll sideways in one row, so the first
+        // chart starts in the upper half of the screen. The page title is the frame's header.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M),
+            verticalArrangement = Arrangement.spacedBy(AuroSpacing.S),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             Segmented(
                 label = stringResource(R.string.analytics_graphs_window),
                 options = GraphWindow.entries,
@@ -188,18 +164,33 @@ fun GraphsSurface(
                 tag = ::graphLayoutTestTag,
                 onSelect = { layoutName = it.name },
             )
-        }
-
-        // Signal chips.
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
-            Text(stringResource(R.string.analytics_graphs_signals), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-            Text(
-                stringResource(R.string.analytics_graphs_signals_limit, MAX_GRAPH_SIGNALS),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.outline,
+            PillButton(
+                text = stringResource(if (pausedAt == null) R.string.analytics_graphs_pause else R.string.analytics_graphs_resume),
+                selected = pausedAt != null,
+                modifier = Modifier.testTag(GRAPHS_PAUSE_TEST_TAG),
+                onClick = {
+                    if (pausedAt == null) {
+                        pausedAt = nowMs
+                        pausedSeries = series
+                    } else {
+                        pausedAt = null
+                        pausedSeries = null
+                    }
+                },
             )
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S), verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+
+        // Signal chips: one sideways-scrolling row; the limit is stated as the row's own description.
+        val limitText = stringResource(R.string.analytics_graphs_signals_limit, MAX_GRAPH_SIGNALS)
+        val signalsText = stringResource(R.string.analytics_graphs_signals)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .semantics { contentDescription = "$signalsText, $limitText" },
+            horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             graphable.forEach { d ->
                 val chosen = d.id in selection
                 SignalChip(
@@ -211,6 +202,12 @@ fun GraphsSurface(
                 )
             }
         }
+        Text(
+            if (pausedAt != null) stringResource(R.string.analytics_graphs_paused)
+            else stringResource(R.string.analytics_graphs_subtitle, MAX_GRAPH_SIGNALS),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         val chosen = selection.mapNotNull { id -> graphable.firstOrNull { it.id == id } }
         if (chosen.isEmpty()) {
@@ -518,10 +515,12 @@ private fun <T> Segmented(
     tag: (T) -> String,
     onSelect: (T) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+    run {
         Row(
-            Modifier.background(AuroColors.Surface, RoundedCornerShape(SEGMENT_HEIGHT / 2)).padding(4.dp),
+            Modifier
+                .background(AuroColors.Surface, RoundedCornerShape(SEGMENT_HEIGHT / 2))
+                .padding(4.dp)
+                .semantics { contentDescription = label },
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             options.forEach { option ->

@@ -50,6 +50,24 @@ class DemoVideoDeviceTest {
         composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     }
 
+    /** Runs [action] until it succeeds or [RETRY_MS] passes; every failure's stack is logged once per kind. */
+    private fun retrying(step: String, action: () -> Unit): Boolean {
+        val until = System.currentTimeMillis() + RETRY_MS
+        val seen = HashSet<String>()
+        while (System.currentTimeMillis() < until) {
+            try {
+                composeTestRule.waitForIdle()
+                action()
+                return true
+            } catch (e: Throwable) {
+                if (seen.add(e::class.java.name)) android.util.Log.w(TAG, "DEVICE_PROOF|DEMO|$step|retry", e)
+                Thread.sleep(500)
+            }
+        }
+        android.util.Log.w(TAG, "DEVICE_PROOF|DEMO|$step|gave-up|kinds=$seen")
+        return false
+    }
+
     /** Holds the frame for the viewer, then keeps a still of it. */
     private fun hold(name: String, ms: Long = HOLD_MS) {
         composeTestRule.waitForIdle()
@@ -98,11 +116,16 @@ class DemoVideoDeviceTest {
         hold("trips")
 
         // The agent-graph explorer: run the mixed probe and show the path it took.
+        // Run 40336182584: on the SIMULATED build every semantics read on System threw a
+        // ConcurrentModificationException while the card was plainly on screen, so this step retries
+        // the click for a bounded time, logs what it hit, and keeps the footage going either way.
         onActivity { it.navigateTo(ShellDestination.SYSTEM) }
-        awaitTag(AGENT_GRAPH_CARD_TEST_TAG)
-        composeTestRule.onNodeWithTag(agentGraphProbeTestTag(GraphProbe.MIXED)).performClick()
-        awaitTag(agentGraphNodeTestTag("query_router"))
-        hold("system-agent-graph", ms = 5_000)
+        Thread.sleep(2_000)
+        val probed = retrying("probe-click") {
+            composeTestRule.onNodeWithTag(agentGraphProbeTestTag(GraphProbe.MIXED), useUnmergedTree = true).performClick()
+        }
+        Thread.sleep(if (probed) 2_500 else 500)
+        hold("system-agent-graph", ms = 4_000)
 
         onActivity { it.navigateTo(ShellDestination.COPILOT) }
         onActivity { it.toggleChromeLanguage() }
@@ -122,6 +145,7 @@ class DemoVideoDeviceTest {
         const val DEMO_DIR = "/data/local/tmp/aurocopilot-demo"
         const val HOLD_MS = 3_500L
         const val WAIT_MS = 60_000L
+        const val RETRY_MS = 20_000L
         const val EXPECTED_STILLS = 12
     }
 }

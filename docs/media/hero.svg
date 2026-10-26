@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="AuroCopilot — an on-device AI copilot for Android Automotive">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A0E13"/>
+      <stop offset="1" stop-color="#111821"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5FD4E6"/>
+      <stop offset="1" stop-color="#9AA8FF"/>
+    </linearGradient>
+    <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7FA7FF" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#7FA7FF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#5FD4E6" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#5FD4E6" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="chartClip"><rect x="700" y="196" width="440" height="120" rx="6"/></clipPath>
+  </defs>
+
+  <rect width="1200" height="360" rx="24" fill="url(#bg)"/>
+  <rect x="0.5" y="0.5" width="1199" height="359" rx="24" fill="none" stroke="#FFFFFF" stroke-opacity="0.08"/>
+
+  <!-- wordmark -->
+  <g font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+    <circle cx="86" cy="96" r="30" fill="url(#brand)"/>
+    <path d="M72 84 h28 v19 h-17 l-7 7 v-7 h-4 z" fill="none" stroke="#0A0E13" stroke-width="3.2" stroke-linejoin="round"/>
+    <text x="132" y="110" font-size="46" font-weight="700" fill="url(#brand)">AuroCopilot</text>
+    <text x="62" y="168" font-size="22" fill="#E8EDF2">An AI copilot for Android Automotive that runs fully on the car.</text>
+    <text x="62" y="202" font-size="18" fill="#AAB5C1">Agent, not chatbot · verified vehicle control · Urdu / Roman-Urdu first-class</text>
+
+    <!-- chips -->
+    <g font-size="15" fill="#E8EDF2">
+      <rect x="62" y="236" width="128" height="36" rx="18" fill="#18212C" stroke="#5FD4E6" stroke-opacity="0.5"/>
+      <text x="82" y="259">100% offline</text>
+      <rect x="202" y="236" width="150" height="36" rx="18" fill="#18212C" stroke="#9AA8FF" stroke-opacity="0.5"/>
+      <text x="222" y="259">Fail-closed core</text>
+      <rect x="364" y="236" width="150" height="36" rx="18" fill="#18212C" stroke="#C58CF2" stroke-opacity="0.5"/>
+      <text x="384" y="259">LangGraph-style</text>
+      <rect x="62" y="284" width="168" height="36" rx="18" fill="#18212C" stroke="#4DD9E8" stroke-opacity="0.5"/>
+      <text x="82" y="307">Live OBD-II graphs</text>
+      <rect x="242" y="284" width="170" height="36" rx="18" fill="#18212C" stroke="#7FA7FF" stroke-opacity="0.5"/>
+      <text x="262" y="307">Bilingual EN · اردو</text>
+    </g>
+  </g>
+
+  <!-- gauge -->
+  <g transform="translate(800 100)">
+    <circle r="92" fill="url(#glow)"/>
+    <!-- track: a 270° arc of radius 64 = 301.6 units of a 402.1 circumference -->
+    <circle r="64" fill="none" stroke="#243142" stroke-width="12" stroke-linecap="round"
+            stroke-dasharray="301.6 402.1" transform="rotate(135)"/>
+    <circle r="64" fill="none" stroke="url(#brand)" stroke-width="12" stroke-linecap="round"
+            stroke-dasharray="301.6 402.1" transform="rotate(135)">
+      <animate attributeName="stroke-dashoffset" values="290;150;190;80;210;290" dur="9s" repeatCount="indefinite"
+               calcMode="spline" keySplines="0.4 0 0.2 1;0.4 0 0.2 1;0.4 0 0.2 1;0.4 0 0.2 1;0.4 0 0.2 1"/>
+    </circle>
+    <text y="-2" text-anchor="middle" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="26" font-weight="600" fill="#E8EDF2">Speed</text>
+    <text y="22" text-anchor="middle" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="15" fill="#7FA7FF">km/h</text>
+    <text y="88" text-anchor="middle" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="12" letter-spacing="1.5" fill="#8592A0">SIMULATED DRIVE</text>
+  </g>
+
+  <!-- telemetry tiles -->
+  <g font-family="Segoe UI, Roboto, Arial, sans-serif">
+    <rect x="920" y="40" width="220" height="64" rx="16" fill="#18212C" stroke="#FFFFFF" stroke-opacity="0.08"/>
+    <circle cx="942" cy="62" r="5" fill="#4DD9E8"/>
+    <text x="956" y="67" font-size="14" fill="#AAB5C1">Engine speed</text>
+    <text x="942" y="94" font-size="22" font-weight="600" fill="#E8EDF2">2 216 rpm</text>
+    <rect x="920" y="116" width="220" height="64" rx="16" fill="#18212C" stroke="#FFFFFF" stroke-opacity="0.08"/>
+    <circle cx="942" cy="138" r="5" fill="#C58CF2"/>
+    <text x="956" y="143" font-size="14" fill="#AAB5C1">Coolant</text>
+    <text x="942" y="170" font-size="22" font-weight="600" fill="#E8EDF2">88.4 °C</text>
+  </g>
+
+  <!-- live chart: the line draws itself, then scrolls -->
+  <rect x="690" y="190" width="460" height="134" rx="16" fill="#18212C" stroke="#FFFFFF" stroke-opacity="0.08"/>
+  <g stroke="#8592A0" stroke-opacity="0.18" stroke-dasharray="5 5">
+    <line x1="700" y1="226" x2="1140" y2="226"/><line x1="700" y1="256" x2="1140" y2="256"/><line x1="700" y1="286" x2="1140" y2="286"/>
+  </g>
+  <g clip-path="url(#chartClip)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0 0;-440 0" dur="12s" repeatCount="indefinite"/>
+      <path d="M700 290 C 740 270, 770 230, 810 236 S 880 300, 920 282 S 990 220, 1030 228 S 1100 290, 1140 270 C 1180 250, 1210 230, 1250 236 S 1320 300, 1360 282 S 1430 220, 1470 228 S 1540 290, 1580 270 L1580 316 L700 316 Z" fill="url(#fill)"/>
+      <path d="M700 290 C 740 270, 770 230, 810 236 S 880 300, 920 282 S 990 220, 1030 228 S 1100 290, 1140 270 C 1180 250, 1210 230, 1250 236 S 1320 300, 1360 282 S 1430 220, 1470 228 S 1540 290, 1580 270"
+            fill="none" stroke="#7FA7FF" stroke-width="3" stroke-linecap="round"/>
+      <path d="M700 250 C 760 262, 800 280, 860 268 S 960 240, 1010 250 S 1090 276, 1140 262 C 1200 250, 1240 280, 1300 268 S 1400 240, 1450 250 S 1530 276, 1580 262"
+            fill="none" stroke="#4DD9E8" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.9"/>
+    </g>
+  </g>
+  <circle cx="1140" cy="270" r="9" fill="#7FA7FF" fill-opacity="0.25">
+    <animate attributeName="r" values="7;12;7" dur="1.6s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="1140" cy="270" r="4.5" fill="#7FA7FF"/>
+  <text x="706" y="212" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="13" fill="#AAB5C1">Live graphs · speed · engine speed</text>
+</svg>

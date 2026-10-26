@@ -1,89 +1,364 @@
-# AAOS AI Platform — Agent Setup
+<p align="center">
+  <img src="docs/media/hero.svg" alt="AuroCopilot — an on-device AI copilot for Android Automotive" width="100%">
+</p>
 
-A complete agent setup for the AAOS AI platform: eight subagents (three core + five sibling-app
-port agents), eight knowledge skills, a `/sprint` command, and the frozen architecture docs they
-all work from. Installed for
-**four hosts** — Claude Code (`.claude/`), Cursor (`.cursor/`), ZCode (`.zcode/`), and Verdent
-(`.verdent/`) — plus a knowledge-only mirror for Codebuff/Freebuff under `.agents/skills/`
-(see `docs/FREEBUFF_SETUP.md`).
+<p align="center">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white">
+  <img alt="Android Automotive" src="https://img.shields.io/badge/Android%20Automotive-API%2035-3DDC84?logo=android&logoColor=white">
+  <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white">
+  <img alt="Offline" src="https://img.shields.io/badge/runs-100%25%20on--device-0A0E13">
+  <img alt="Languages" src="https://img.shields.io/badge/languages-English%20%C2%B7%20Urdu%20%C2%B7%20Roman--Urdu-9AA8FF">
+  <img alt="Head unit" src="https://img.shields.io/badge/head%20unit-Android%2012%2B%20%2B%20OBD--II-5FD4E6">
+</p>
 
-## What's installed
+**AuroCopilot** is an AI copilot for **Android Automotive OS** that runs entirely on the car. You can
+talk to it in English, Urdu or Roman-Urdu, ask it to change the climate or the volume, ask how your
+car works, and watch the vehicle's live data on a modern dashboard, all without sending a byte
+off the vehicle.
 
-| Piece | Location | What it does |
+It is built as an **agent, not a chatbot**. A small language model only *understands* the request.
+Everything that touches the car goes through a deterministic, verified, **fail-closed** core:
+validate the intent, check the policy, execute, then **read the vehicle back to prove it worked**
+before saying "done".
+
+---
+
+## Contents
+
+- [See it in action](#see-it-in-action)
+- [Features](#features)
+- [Live graphs](#live-graphs--obd-ii-style)
+- [The agent](#the-agent--how-a-request-becomes-a-verified-action)
+- [Screens](#screens)
+- [Architecture](#architecture)
+- [Safety by design](#safety-by-design)
+- [Build and run](#build-and-run)
+- [Testing](#testing)
+- [Project layout](#project-layout)
+- [Documentation](#documentation)
+
+---
+
+## See it in action
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/graphs_overlay.gif" alt="Live graphs: four signals overlaid while a drive plays"></td>
+    <td width="50%"><img src="docs/media/live_gauges.gif" alt="Live gauges following a drive"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Live graphs</b>: four signals overlaid, scrolling with the drive</td>
+    <td align="center"><b>Live gauges</b>: graduated dials that ease to each reading (parked only)</td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/media/graphs_stacked.gif" alt="Stacked strip charts with min, average and max" width="85%">
+  <br><sub>Stacked strip charts with their own axes, min · avg · max, and the data status of every signal.
+  These animations are host renders of the app's real Compose surfaces, fed with a simulated drive.</sub>
+</p>
+
+<!-- DEVICE-DEMO -->
+
+---
+
+## Features
+
+| | Feature | What it does |
 |---|---|---|
-| `aaos-implementer` | `.claude/agents/` | Writes Kotlin inside the frozen architecture, sprint by sprint, against the pinned contract spec. Escalates boundary tensions instead of improvising. |
-| `aaos-tester` | `.claude/agents/` | Fills the frozen test architecture; keeps deterministic-correctness tests and SLM-quality evaluation strictly separate. |
-| `aaos-architecture-guardian` | `.claude/agents/` | Read-only audit of code/diffs against the freeze doc, contract spec, and smell list, with runnable greps. Verdict: `CLEAR TO PROCEED` or `ARCHITECTURE BLOCKER(S) FOUND`. |
-| `aaos-property-bridge`, `aaos-driving-state`, `aaos-permission-tiers`, `aaos-vehicle-telemetry`, `aaos-shell-screens` | `.claude/agents/` | The five port agents: each decides what a sibling reference app in `../other apps/` contributes, what must never be ported, and where it lands. Their companion skills (same names) carry the how. |
-| `aaos-architecture` | `.claude/skills/` | Condensed frozen-architecture map: L1–L9 spine, all 11 modules' dependency rules, the 10 Final Frozen Principles, blocker smells, fail-closed invariants, ACR process. Auto-triggers on architecture questions. |
-| `aaos-contract-spec` | `.claude/skills/` | Pinned wire-contract cheat sheet: §0 conventions, `schemaVersion`, the 8 MVP tools (§3.1), `verify()`/`VerificationRecord` (§8), the command-lifecycle and verification state machines (§13). Auto-triggers on schema/fixture/field-name work. |
-| `aaos-sprint` | `.claude/skills/` | The implement → test → audit orchestration loop across the core subagents (and the matching port pair when a rung is a port). |
-| `/sprint [N]` | `.claude/commands/` | Kicks off the sprint loop; with no argument it infers the current sprint from roadmap + codebase state. |
-| `settings.json` | `.claude/` | Writes to `docs/architecture/**` prompt for approval (that's the ACR requirement in permission form); the stale archive is denied outright. |
-| `CLAUDE.md` | repo root | Loaded every session by Claude Code: doc map, agent pipeline, hard rules. |
-| `AGENTS.md` | repo root | The same, host-neutral — read by ZCode, Cursor, Codex, and Verdent, none of which read `CLAUDE.md`. |
-| `GETTING_STARTED.md` | repo root | Human onboarding playbook: the sprint ladder, UI tools, step-by-step Android Studio setup, and the first prompts to GLM. |
-| `docs/architecture/` | `docs/` | The 11 frozen phase docs — the single source of truth. |
-| `docs/adr/` | `docs/` | `ADR_INDEX.md` plus the post-freeze ADRs (ADR-015 onward; the index is the living record). |
-| `docs/FEATURES.md` | `docs/` | The feature inventory: every feature area, its module, its entry point, and where its tests live — for humans and agents orienting in the codebase. |
-| `docs/AGENT_SETUP_PARITY.md` | `docs/` | What maps to what across the four hosts, what differs, and why. |
-| `tools/verify-setup.sh` | `tools/` | Checks that doc paths resolve, frontmatter parses, and the hosts stay in parity. |
+| 🗣️ | **Voice and text copilot** | Type, or push-to-talk through the platform's on-device recognizer (an opt-in build). Suggestion chips get a first-time driver started. Replies are spoken and shown as chat bubbles. |
+| ✅ | **Verified vehicle control** | Climate temperature, power and fan, plus audio volume. Every write is read back and labelled `VERIFIED`, `VERIFIED_CLOSE` (with its caveat), or the exact reason it was refused. |
+| 🌐 | **Urdu first-class** | English, Urdu script and Roman-Urdu, including code-switching ("AC chalao"). The whole interface switches language and layout direction (RTL) at runtime. |
+| 📚 | **Owner's-manual answers** | A local knowledge base (hybrid lexical + vector retrieval and a reranker) answers "how is idle time calculated?" and cites the sections it used. |
+| 📈 | **Live graphs** *(new)* | OBD-II-app-style plotter: up to 4 signals, 30 s – 10 min windows, stacked or overlay, pause, drag-to-read marker, min/avg/max and "Copilot observations". |
+| 🎛️ | **Live dashboard** | Graduated radial gauges, bar gauges and a tile for every signal the car exposes, each with its data status (Live · Simulated · Stale · Waiting · Not available). |
+| 🩺 | **Diagnostics** | A health report, vehicle-raised warnings and stored trouble codes, read-only, through the platform or a paired **ELM327 OBD-II** adapter. |
+| 🧭 | **Trips and driving score** | Movement-defined trips, a trip computer, trends across trips and a per-trip driving-score breakdown. |
+| 🔧 | **Service schedule** | Driver-entered maintenance items with calendar and distance reminders. |
+| 👥 | **Drivers and privacy** | Up to 8 local driver profiles (each with a language), an encrypted activity log, per-store retention and one-tap erase. |
+| 🕸️ | **Agent-graph explorer** *(new)* | Shows how the LangGraph-style context graph routes a question, step by step: route, executed nodes, terminal, and the context each source gave. |
+| 🚗 | **Driving-aware UI** | While moving (or when the state is unknown), the cockpit drops to a glance-only surface: no rail, no text input, no charts, no motion. |
 
-## Usage
+---
 
-Open your editor in **this folder** (it's the project root — all agent/skill paths are relative
-to it). Agents and skills are discovered automatically; there is nothing to install.
+## Live graphs — OBD-II style
 
-**New to the project?** Start with [`GETTING_STARTED.md`](GETTING_STARTED.md) — the human playbook
-for going from these frozen docs to running Kotlin with GLM 5.3 Flash in ZCode.
+<p align="center"><img src="docs/media/graphs_stacked.png" alt="Graphs screen, stacked layout" width="90%"></p>
 
-```text
-/sprint                # find the current sprint, run implement -> test -> audit
-/sprint 2              # run sprint 2 (tool schemas, registry, validator)
-Implement Sprint 1     # same as /sprint 1 — the aaos-sprint skill triggers
-Audit the current diff # guardian-only run
-Where does the capability registry belong?   # aaos-architecture skill answers
+The **Graphs** destination plots the session's live series the way dedicated OBD-II apps do, with
+this app's honesty rules built in:
+
+- **Pick up to four signals.** The chips double as the legend, and every line gets its own colour,
+  even two signals from the same system.
+- **Window:** 30 s, 1 min, 5 min or 10 min, cut on the readings' **own timestamps**. A signal that
+  stops arriving visibly scrolls away instead of freezing at its last value.
+- **Stacked** strip charts on round-number axes, or **Overlay** with each line normalised to its
+  own range (values are read from the legend).
+- **Pause** freezes the moment, and a **drag-to-read** marker shows the nearest reading of every line.
+- **min · avg · max** are computed over *every* reading in the window, not just the drawn points,
+  so a short spike is never lost to downsampling.
+- **Copilot observations**: deterministic sentences such as *"Coolant temperature rose by 4.4 °C
+  over 1 min"*. They describe the movement you can see; they are **never warnings** (only the
+  vehicle raises warnings in this app).
+- An empty window says *"No readings in this window yet"* and never draws a flat zero.
+  Enum-coded signals (gear, ignition) are never plotted.
+- **Parked only.** While driving the screen states that and draws nothing.
+
+<p align="center"><img src="docs/media/graphs_overlay.png" alt="Graphs screen, overlay layout with Copilot observations" width="90%"></p>
+
+---
+
+## The agent — how a request becomes a verified action
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor D as Driver
+    participant V as Voice (on-device ASR / TTS)
+    participant S as SLM (understanding only)
+    participant C as Deterministic core
+    participant P as Policy engine
+    participant A as Vehicle adapter
+    D->>V: "AC ka temperature 22 kar do"
+    V->>S: transcript + language
+    S->>C: Intent (tool, arguments, confidence)
+    C->>C: validate against the closed tool catalog
+    C->>P: authorize (driving state, permissions, confirmation rules)
+    P-->>C: ALLOW / CONFIRM / DENY (with a reason)
+    C->>A: execute set_hvac_temperature(22)
+    A-->>C: VehicleResult
+    C->>A: read back HVAC temperature
+    C-->>D: "Done — 22 °C" only if the read-back MATCHED
 ```
 
-Typical loop for a sprint: `aaos-implementer` writes the code → `aaos-tester` writes and runs the
-tests → `aaos-architecture-guardian` audits the diff → blockers route back to the implementer in
-a separate turn. Nothing is "finished" without a `CLEAR TO PROCEED`.
+The model never touches the car. It returns a structured **Intent**, nothing else. The closed
+**tool catalog** has nine entries: `get_vehicle_capabilities`, `get_vehicle_state`,
+`get_hvac_state`, `set_hvac_temperature`, `set_hvac_power`, `set_fan_speed`, `get_audio_state`,
+`set_audio_volume`, `query_vehicle_analytics`. **No safety-critical operation can ever be added**
+(no brakes, steering, doors or windows).
 
-## Four hosts
+### The LangGraph-style context graph
 
-The same 8 agents and 8 skills exist in all four hosts, in each host's native format, because
-none of them can read another's config:
+Before an answer, a **bounded state graph** gathers context from the right sources. It follows
+LangGraph's model (typed state, named nodes, conditional edges, a runner with hard bounds) and
+is implemented natively in Kotlin behind an `AgentGraphPort`, so a real LangGraph runtime can be
+swapped in later without touching any consumer.
 
-| | Claude Code | Cursor | ZCode | Verdent |
-|---|---|---|---|---|
-| Entry point | `CLAUDE.md` | `.cursor/rules/aaos-frozen-architecture.mdc` (always-apply) + `AGENTS.md` | `AGENTS.md` | `AGENTS.md` |
-| Agents | `.claude/agents/*.md` | `.cursor/agents/*.md` | `.zcode/agents/*.md` | `.verdent/agents/*.md` (installed to `~/.verdent/subagents/`) |
-| Skills | `.claude/skills/<n>/SKILL.md` | `.cursor/skills/<n>/SKILL.md` | `.zcode/skills/<n>/SKILL.md` | `.verdent/skills/<n>/SKILL.md` |
-| `/sprint` | `.claude/commands/sprint.md` | `.cursor/skills/sprint/` (`disable-model-invocation: true`) | `.zcode/commands/sprint.md` | `.verdent/skills/sprint/` (`disable-model-invocation: true`) |
-| Read-only guardian | tool list omits `Write`/`Edit` | `readonly: true` (Cursor has no `tools` field) | `tools` list omits `Write`/`Edit` | role prose (no `tools` field) |
+```mermaid
+flowchart LR
+    Q([query_router]) -->|live state| V[vehicle_context_fetch]
+    Q -->|memory| M[memory_lookup]
+    Q -->|knowledge| R[rag_retrieve]
+    Q -->|mixed| V
+    V -->|mixed| M
+    M -->|mixed| R
+    R --> RR[rerank]
+    V --> CA([context_assemble])
+    M --> CA
+    RR --> CA
+```
 
-Codebuff/Freebuff is a **knowledge-skill-only host**: its runtime loads the same 8 skills from
-`.agents/skills/` (byte-identical to `.claude/skills/`, enforced by `verify-setup.sh`) and reads
-`AGENTS.md` as its entry point, but it has no agent/command schema — the three-role workflow runs
-as three clearly-labelled passes instead (`docs/FREEBUFF_SETUP.md`).
+- **Read-only by construction.** Graph state has no field that can hold a tool call, a vehicle
+  command or a policy decision, so a node *cannot* act.
+- **Bounded:** at most 12 steps, 2 context expansions and **0 tool calls**. A retry guard stops
+  cycles, and every run ends in one closed terminal (`SUCCESS`, `CLARIFICATION`, `DENIED`,
+  `UNSUPPORTED`, `FAILED`, `TIMEOUT`). Failures are audited.
+- **Authority reconciliation:** the live vehicle registry outranks memory, and memory outranks
+  manual text. Conflicts are disclosed, never silently resolved.
+- **Observable:** every run records its execution **trace**. The **System → Agent graph** card
+  runs a probe and draws the path the graph took.
 
-`.claude/` is canonical. Edit it first, mirror second, then run:
+Other modern agent patterns in the codebase: **human-in-the-loop confirmation** for gated
+commands, **four separate memory stores** (conversation, preferences, vehicle, agentic, which is
+deliberately *not* RAG), **grounded writes** (a write must name a device or value from the
+utterance), **grammar-constrained decoding** that locks the model's arguments to the catalog's
+names and types, and a scored **evaluation harness** with frozen gates in CI.
+
+---
+
+## Screens
+
+| Home | Live |
+|---|---|
+| <img src="docs/media/home_overview_parked.png" alt="Home overview"> | <img src="docs/media/cockpit_live_parked.png" alt="Live gauges and signals"> |
+| **Diagnostics** | **Trips** |
+| <img src="docs/media/cockpit_diagnostics_health_report.png" alt="Diagnostics health report"> | <img src="docs/media/cockpit_trips_computer.png" alt="Trip computer"> |
+| **Trip trends and score** | **Drivers** |
+| <img src="docs/media/cockpit_trip_trends_score.png" alt="Trip trends and driving score"> | <img src="docs/media/drivers_parked.png" alt="Driver profiles"> |
+
+<sub>Host renders (Robolectric + Roborazzi) of the production composables, in the app's own theme.</sub>
+
+### Design system
+
+- **Night palette** tuned for glare: deep navy-black window, layered surfaces, 1 dp hairlines.
+- **Colour that means what it says.** Green is reserved for *verified*, amber for *caveat* and red
+  for *failure*. Category and chart colours stay cool so a normal reading never looks like an alarm,
+  and a JVM test pins the hue distances.
+- **Motion only while parked.** Gauges and the rail indicator ease into place when the car is
+  parked; while driving every value jumps straight to the reading.
+- **76 dp touch targets** everywhere, and bilingual resources with RTL layouts and Nastaliq-aware
+  line heights for Urdu.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph L1[L1 Presentation]
+        shell[":aaos-shell<br/>Compose cockpit"]
+        ui[":ui · :ui-analytics<br/>state, dashboard, graphs"]
+    end
+    subgraph L2[L2 Voice]
+        voice[":voice<br/>ASR · VAD · TTS · push-to-talk"]
+    end
+    subgraph L3[L3 Agent]
+        agent[":agent<br/>conversation · context graph · SLM port"]
+        aan[":agent-analytics"]
+    end
+    subgraph L4[L4 Knowledge & memory]
+        rag[":rag<br/>hybrid retrieval · rerank"]
+        mem[":memory<br/>4 structured stores"]
+    end
+    subgraph L5[L5 Tools]
+        tooling[":tooling<br/>catalog · validator · lifecycle"]
+    end
+    subgraph L6[L6 Safety]
+        safety[":safety<br/>audit · content policy"]
+    end
+    subgraph L7[L7 Domain]
+        domain[":domain · :domain-analytics<br/>pure Kotlin models & ports"]
+    end
+    subgraph L8[L8 Vehicle]
+        vi[":vehicle-integration<br/>AAOS CarService · mock · simulator · OBD-II"]
+        via[":vehicle-integration-analytics"]
+    end
+    app[":app — composition root"]
+    shell --> app
+    shell --> ui
+    app --> agent & voice & tooling & rag & mem & vi & safety & via & aan
+    agent --> tooling & rag & mem
+    tooling --> domain
+    vi --> domain
+    rag --> domain
+    mem --> domain
+    ui --> domain
+```
+
+- `:domain` is **dependency-free** pure Kotlin, and `:vehicle-integration` is the **only** module
+  that may import `android.car`.
+- Every wire type carries `schemaVersion`, closed enums **reject** unknown values (never coerce
+  them), and the frozen contract lives in
+  [`INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md`](docs/architecture/INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md).
+- **Model runtime:** `llama.cpp` in-process (side-loaded GGUF), a loopback `llama-server` for
+  development, or a deterministic scripted model (the default). `gemma-2-2b-it` is the measured
+  reference model.
+
+---
+
+## Safety by design
+
+1. **No success without verification.** "Done" requires a read-back that matched;
+   `CLOSE_MATCH` is a caveat, not a success.
+2. **Fail-closed everywhere.** An unknown driving state locks like *driving*, an unknown
+   permission denies, and an unreadable store prunes nothing.
+3. **No safety-critical tools, ever.** This is enforced by the frozen catalog, not by convention.
+4. **Driving lock.** Text input, settings, history, charts and navigation are offered only while parked.
+5. **Offline guarantee.** No shipped build requests `INTERNET` (checked on the packaged APKs in
+   CI). The only exception is an explicit debug-only loopback build for a local model server.
+6. **Honest data.** Every value carries its status, simulated data is labelled on every surface,
+   and a signal the car does not expose is listed as unavailable, never drawn as zero.
+
+---
+
+## Build and run
+
+**Requirements:** Android Studio (latest), JDK 21, and the Android Automotive API 35 system image
+for the emulator.
 
 ```bash
-sh tools/verify-setup.sh
+# AAOS app on the platform's CarService (default)
+./gradlew :aaos-shell:assembleDebug
+
+# A deterministic simulated drive: moving gauges and graphs with no car (debug only)
+./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=SIMULATED
+
+# Android 12+ head unit with an ELM327 OBD-II adapter (no android.car)
+./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER
+
+# Real speech through the platform's on-device recognizer
+./gradlew :aaos-shell:assembleDebug -Paaos.asrBinding=PLATFORM_ON_DEVICE
+
+# Real model: in-process llama.cpp (side-load the GGUF into files/models/)
+./gradlew :aaos-shell:assembleDebug -Paaos.slmBinding=IN_PROCESS_GGUF
 ```
 
-`docs/AGENT_SETUP_PARITY.md` has the full mapping and the reasoning behind each difference.
+Install on an **Automotive (API 35)** emulator with
+`adb install aaos-shell/build/outputs/apk/debug/aaos-shell-debug.apk`. Every build property is
+validated at configuration time, so an unknown value fails the build instead of falling back to
+a default.
 
-## Notes
+The pure-JVM **§28 demo** runs the whole agent end to end with no device:
 
-- The phase docs under `..\..\system_design_phases\` are a **stale, incomplete archive** — no
-  `INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md`, and a differently-named Phase 0.3 file. They are
-  not a substitute for `docs/architecture/`, which is canonical. Don't read them and don't edit
-  them; `.claude/settings.json` denies writes there.
-- Freeze §16's 12 consolidated deliverable files are intentionally not duplicated; `CLAUDE.md`
-  maps each topic to the doc that already contains it.
-- Post-freeze boundary changes go through an Architecture Change Record (freeze doc §15); once
-  accepted, file the ADR in `docs/adr/` and update `ADR_INDEX.md`.
-- The agents read the docs fresh every run — they don't trust memory of them, so edits to
-  `docs/architecture/` take effect immediately.
+```bash
+./gradlew :app:run    # 16 scenarios across English, Roman-Urdu, Urdu and code-switching
+```
+
+---
+
+## Testing
+
+| Layer | How | Where |
+|---|---|---|
+| Unit and domain | JUnit, pure JVM | every module's `src/test` |
+| UI | Robolectric + Roborazzi host renders (no emulator) | `ui-analytics/src/test` |
+| Device | Compose instrumentation on AAOS emulators (1408×792, 1024×768) and an Android 13 head unit | `aaos-shell/src/androidTest` |
+| Model quality | scored SLM evaluation against frozen gates (kept separate from correctness) | `docs/evaluation`, `tools/eval` |
+| UI flows | Maestro flows | `aaos-shell/maestro` |
+
+The **cloud workflow** (`.github/workflows/aaos-cloud-test.yml`, manual dispatch) runs:
+
+- `suite=smoke`: one emulator job with the classes you name;
+- `suite=full`: every JVM suite, lint, all app variants, the platform-API floor, the offline
+  check, four emulator configurations and the real-model AI gate. This is the plan behind the
+  [QA report](docs/qa/QA_REPORT_2026-10-23.pdf);
+- `suite=demo`: records the redesigned app on the emulator from a simulated drive (MP4 + GIF).
+
+README media is regenerated from the real composables with:
+
+```bash
+./gradlew :ui-analytics:testDebugUnitTest -Paaos.showcase=true
+python tools/media/build_readme_media.py
+```
+
+---
+
+## Project layout
+
+```text
+aaos-shell/                 Android app: Compose cockpit, Activity, device tests, Maestro flows
+app/                        composition root (AuroCopilotGraph) + the §28 demo
+agent/ agent-analytics/     conversation, context graph, SLM port, analytics queries
+tooling/                    tool catalog, intent validator, command lifecycle
+voice/                      ASR / VAD / TTS / push-to-talk
+rag/ memory/ knowledge/     retrieval pipeline, structured memory stores, OKF knowledge bundle
+safety/                     security-event audit, content policy
+domain/ domain-analytics/   pure-Kotlin models and ports
+vehicle-integration*/       AAOS CarService adapter, mock, drive simulator, OBD-II, telemetry
+ui/ ui-analytics/           presentation state, dashboard, gauges, graphs, theme
+docs/                       frozen architecture, ADRs, QA, evaluation, media
+tools/                      eval scripts, QA report builder, media builder
+```
+
+---
+
+## Documentation
+
+- **Architecture (frozen):** [`docs/architecture/`](docs/architecture/), starting with the
+  [freeze](docs/architecture/PHASE_0.8_ARCHITECTURE_FREEZE.md) and the
+  [implementation roadmap](docs/architecture/IMPLEMENTATION_ROADMAP.md)
+- **Decisions:** [`docs/adr/ADR_INDEX.md`](docs/adr/ADR_INDEX.md), with every change since the freeze recorded as an ADR
+- **Feature inventory:** [`docs/FEATURES.md`](docs/FEATURES.md)
+- **Quality:** [test plan](docs/qa/TEST_PLAN.md) · [QA report](docs/qa/QA_REPORT_2026-10-23.pdf) ·
+  [model scorecard](docs/evaluation/MODEL_SELECTION_SCORECARD.md)
+- **Third-party licenses:** [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)
