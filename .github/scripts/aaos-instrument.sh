@@ -94,11 +94,31 @@ for CLASS in $CLASSES; do
   # REAL_SLM=1 only on the job that runs a llama-server the emulator can reach at 10.0.2.2:8083.
   if [ "$CLASS" = "RealSlmAttemptDeviceTest" ] && [ "${REAL_SLM:-0}" = "1" ]; then
     EXTRA="-Pandroid.testInstrumentationRunnerArguments.realSlmAttempt=1"
+    # ADR-102: reach the host's llama-server through an adb reverse tunnel on the device's loopback.
+    # It does not depend on the emulator's network at all - full run 40354123749 booted with netd
+    # failing to install the 10.0.2.2 default route ("Network is unreachable"), and the 10.0.2.2 path
+    # below could never come up. The 10.0.2.2 wait stays only as the fallback if the tunnel fails.
+    if adb reverse tcp:8083 tcp:8083 >> "$OUT/real-slm-network.txt" 2>&1; then
+      adb reverse --list >> "$OUT/real-slm-network.txt" 2>&1
+      echo "llama-server tunnelled to the device loopback (adb reverse tcp:8083)" | tee -a "$OUT/real-slm-network.txt"
+      EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.realSlmHost=http://127.0.0.1:8083"
+      SLM_ROUTE=loopback
+    else
+      echo "adb reverse failed - falling back to 10.0.2.2" | tee -a "$OUT/real-slm-network.txt"
+      SLM_ROUTE=host
+    fi
     # The emulator's network comes up after boot completes; run 39981298693 fired the one attempt
     # while Android's own probes still failed (ECONNREFUSED) and nothing reached llama-server. Wait
     # until the DEVICE can open a socket to the host's server, then let the test make its attempt.
     HAS_NC=$(adb shell "command -v nc > /dev/null && echo yes" | tr -d '\r')
-    for _ in $(seq 1 36); do
+    TOGGLED=no
+    for ATTEMPT in $(seq 1 36); do
+      [ "$SLM_ROUTE" = "loopback" ] && break
+      # Halfway through, re-run the Wi-Fi bring-up once: a failed default-route install does not heal.
+      if [ "$ATTEMPT" -eq 18 ] && [ "$TOGGLED" = "no" ]; then
+        adb shell svc wifi disable > /dev/null 2>&1; sleep 3; adb shell svc wifi enable > /dev/null 2>&1
+        TOGGLED=yes; echo "toggled Wi-Fi to redo the route setup ($(date +%T))" >> "$OUT/real-slm-network.txt"
+      fi
       if [ "$HAS_NC" = "yes" ]; then
         PROBE=$(adb shell "nc -w 3 10.0.2.2 8083 < /dev/null > /dev/null 2>&1 && echo REACHABLE")
       else

@@ -97,7 +97,11 @@ motion off for DRIVING/UNKNOWN and by default; `LayoutRegressionDeviceTest` wait
 NODE (a suggestion chip carries the same words); a knowledge answer's citation line now HEADS the
 reply bubble — full run 40354123749 failed CockpitDeviceTest at 1408x792 because the taller bubble
 layout pushed a trailing citation below the ~235 dp conversation list (the list anchors on the top of
-the newest turn), so at the top it is visible whenever the turn is; the README states ADR-008's actual exclusion list
+the newest turn), so at the top it is visible whenever the turn is; the real-model device job reaches the host's
+llama-server over an `adb reverse tcp:8083` tunnel on the device loopback (allowed hosts pinned in the
+test) — the same full run booted with netd failing to install the 10.0.2.2 default route ("Network is
+unreachable"), so the 10.0.2.2 path could not come up at all; that path remains the fallback, with a
+one-time Wi-Fi toggle to redo the route setup; the README states ADR-008's actual exclusion list
 and the in-process engine's "not device-proven" caveat; FEATURES.md no longer points at untracked
 agent files.
 

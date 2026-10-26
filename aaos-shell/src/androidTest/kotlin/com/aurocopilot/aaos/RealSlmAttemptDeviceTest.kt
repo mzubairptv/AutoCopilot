@@ -67,6 +67,15 @@ class RealSlmAttemptDeviceTest {
             return
         }
 
+        // ADR-102: where the host's llama-server is reached from. Default 10.0.2.2 (the emulator's
+        // route to its host); CI passes the device LOOPBACK, tunnelled to the host by `adb reverse`,
+        // because full run 40354123749 booted with netd failing to install the 10.0.2.2 default route
+        // ("Network is unreachable") and nothing could reach the host for the whole run. Only these
+        // two values are accepted — an instrumentation argument must not point the attempt anywhere else.
+        val host = args.getString("realSlmHost")?.takeIf { it.isNotBlank() } ?: HOST
+        require(host in ALLOWED_HOSTS) { "realSlmHost must be one of $ALLOWED_HOSTS, was '$host'" }
+        android.util.Log.i(TAG, "SLM_ATTEMPT|HOST|$host")
+
         val graph = AuroCopilotGraph(
             adapter = MockVehicleAdapter(),
             modelScript = DemoSlmScripts.standard(),
@@ -78,7 +87,7 @@ class RealSlmAttemptDeviceTest {
             // Binding the real transport here means the opt-in attempt exercises the same code
             // path a configured device build does, rather than a path only this test took.
             slmBinding = SlmBinding.LLAMA_SERVER_DEVICE,
-            slmBaseUrl = HOST,
+            slmBaseUrl = host,
         )
         val session = graph.textTurns.openSession()
 
@@ -96,7 +105,7 @@ class RealSlmAttemptDeviceTest {
                 "SLM_ATTEMPT|MODEL_PROVIDER|FAILURE|errorType=$errorTypes|latencyMs=$latencyMs",
             )
             assertTrue(
-                "MODEL_PROVIDER failure recorded honestly: the real model at $HOST produced no " +
+                "MODEL_PROVIDER failure recorded honestly: the real model at $host produced no " +
                     "decodable envelope for '$SCRIPTED_TURN' (audit errorType=$errorTypes, " +
                     "latencyMs=$latencyMs) — check llama-server reachability from the emulator and " +
                     "the loaded model",
@@ -130,6 +139,10 @@ class RealSlmAttemptDeviceTest {
 
         /** The host's llama-server, from the emulator's perspective (10.0.2.2 = host loopback). */
         const val HOST = "http://10.0.2.2:8083"
+
+        /** The host's server over an `adb reverse tcp:8083 tcp:8083` tunnel (ADR-102). */
+        const val LOOPBACK_HOST = "http://127.0.0.1:8083"
+        val ALLOWED_HOSTS = setOf(HOST, LOOPBACK_HOST)
 
         /** Present in the bound script — the same one-turn shape the §28 demo opens with. */
         const val SCRIPTED_TURN = "set the temperature to 24"
