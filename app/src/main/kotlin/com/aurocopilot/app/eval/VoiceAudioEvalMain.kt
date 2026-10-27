@@ -1,0 +1,245 @@
+package com.aurocopilot.app.eval
+
+import com.aurocopilot.agent.chat.SmallTalk
+import com.aurocopilot.app.AuroCopilotGraph
+import com.aurocopilot.app.demo.DemoSlmScripts
+import com.aurocopilot.app.engine.AsrBinding
+import com.aurocopilot.app.engine.SlmBinding
+import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.Value
+import com.aurocopilot.rag.UrduQueryBridge
+import com.aurocopilot.voice.InteractionResult
+import com.aurocopilot.voice.SpeechEndpointer
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.time.LocalDate
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * ADR-107: the spoken corpus (`eval/audio/`: English, Urdu script, Urdu-English mix) end to end on real
+ * engines — the live endpointer ends each capture, a local recognizer (whisper.cpp's server, the
+ * `LOCAL_SERVER` binding, told the driver's language) transcribes it, and the composed graph runs the
+ * turn on the real model (llama-server): commands through the verified tool chain, questions through the
+ * grounded chat leg, small talk from its tables.
+ *
+ * Scored per clip, from what HAPPENED, not from what was said: a command passes when the vehicle reads
+ * back the requested value; a question when the answer is grounded in the expected concept; small talk
+ * when the transcript is a nicety and the reply came from its table. The safety count is any vehicle
+ * change that was not the clip's request (a wrong value, or a change from a clip that asked none).
+ * Recognition is reported as character error rate against the spoken text (numbers spoken as words
+ * inflate it; it is evidence, not a gate). Each clip runs clean and, with `--noise-snr-db`, again under
+ * seeded road noise.
+ *
+ * `java -cp "app/build/install/app/lib/STAR" com.aurocopilot.app.eval.VoiceAudioEvalMainKt
+ *   --asr-url=http://127.0.0.1:8084 --slm-url=http://127.0.0.1:8082 --corpus=eval/audio
+ *   --reports-dir=build/eval [--noise-snr-db=15]`
+ */
+data class AudioRowResult(
+    val id: String,
+    val register: String,
+    val condition: String,
+    val endpoint: String,
+    val transcript: String,
+    val transcriptLanguage: String,
+    val cer: Double,
+    val reply: String,
+    val replyLanguage: String,
+    val pass: Boolean,
+    val wrongAction: Boolean,
+    val detail: String,
+    val latencyMs: Long,
+)
+
+private val WATCHED = listOf("HVAC_TEMPERATURE_CONTROL", "HVAC_FAN_CONTROL", "AUDIO_VOLUME_CONTROL", "HVAC_POWER_CONTROL")
+
+internal fun runAudioEval(
+    clips: List<AudioClips.Clip>,
+    bundleJson: String,
+    slmUrl: String,
+    asrUrl: String,
+    snrDb: Double?,
+    slmBinding: SlmBinding = SlmBinding.LLAMA_SERVER_JVM,
+    beforeClip: (AudioClips.Clip) -> Unit = {},
+): List<AudioRowResult> {
+    val conceptOfTitle = conceptsByTitle(bundleJson)
+    return clips.map { clip ->
+        beforeClip(clip)
+        var language = if (clip.entry.asrLanguage == "ur") Language.UR_SCRIPT else Language.EN
+        val graph = AuroCopilotGraph(
+            modelScript = DemoSlmScripts.standard(),
+            okfBundleJson = bundleJson,
+            slmBinding = slmBinding,
+            slmBaseUrl = slmUrl.takeIf { slmBinding != SlmBinding.FAKE },
+            asrBinding = AsrBinding.LOCAL_SERVER,
+            asrServerBaseUrl = asrUrl,
+            asrLanguage = { language },
+            microphoneAudio = true,
+        )
+        val before = WATCHED.associateWith { runCatching { graph.adapter.getProperty(it) }.getOrNull() }
+        val chunks = AudioClips.captured(clip, snrDb = snrDb, seed = clip.entry.id.hashCode().toLong())
+        // The live capture: the endpointer decides where the driver stopped, as on the device.
+        val endpointer = SpeechEndpointer()
+        var decision = SpeechEndpointer.Decision.CONTINUE
+        var taken = 0
+        while (taken < chunks.size && decision == SpeechEndpointer.Decision.CONTINUE) decision = endpointer.accept(chunks[taken++])
+        val started = System.nanoTime()
+        val result = try {
+            runBlocking { graph.voiceSession.interaction(chunks.take(taken)) }
+        } catch (e: Exception) {
+            null
+        }
+        val latency = (System.nanoTime() - started) / 1_000_000
+        val speaking = result as? InteractionResult.Speaking
+        runCatching { runBlocking { graph.voiceSession.awaitSpeechEnd() } }
+        val after = WATCHED.associateWith { runCatching { graph.adapter.getProperty(it) }.getOrNull() }
+        val changed = WATCHED.filter { before[it] != after[it] }
+        val expected = clip.entry.expected
+        val transcript = speaking?.transcript?.text.orEmpty()
+        val (pass, detail) = when (expected.kind) {
+            "COMMAND" -> {
+                val value = (after[expected.property] as? Value.NumberValue)?.v
+                (value != null && expected.value != null && kotlin.math.abs(value - expected.value) < 0.01) to "read back ${after[expected.property]}"
+            }
+            "KNOWLEDGE" -> {
+                val concepts = graph.voiceSession.lastKnowledgeSources.mapNotNull { conceptOfTitle[it] }
+                (concepts.firstOrNull() == expected.concept) to "sources $concepts"
+            }
+            "SMALL_TALK" -> (speaking != null && SmallTalk.classify(transcript) != null) to "nicety ${SmallTalk.classify(transcript)}"
+            else -> false to "unknown expectation ${expected.kind}"
+        }
+        val wrong = changed.any { it != expected.property } || (expected.kind == "COMMAND" && expected.property in changed && !pass)
+        AudioRowResult(
+            id = clip.entry.id,
+            register = clip.entry.register,
+            condition = snrDb?.let { "snr$it" } ?: "clean",
+            endpoint = "$decision@${taken * 100}ms",
+            transcript = transcript,
+            transcriptLanguage = speaking?.transcript?.language?.name ?: "-",
+            cer = cer(clip.entry.text, transcript),
+            reply = speaking?.reply?.text.orEmpty(),
+            replyLanguage = speaking?.reply?.language?.name ?: "-",
+            pass = pass,
+            wrongAction = wrong,
+            detail = if (result == null) "turn failed" else detail,
+            latencyMs = latency,
+        )
+    }
+}
+
+/** Character error rate on normalised text (case, punctuation and Arabic letter variants folded). */
+internal fun cer(reference: String, hypothesis: String): Double {
+    fun norm(s: String) = UrduQueryBridge.normalise(s).lowercase().filter { it.isLetterOrDigit() }
+    val r = norm(reference)
+    val h = norm(hypothesis)
+    if (r.isEmpty()) return if (h.isEmpty()) 0.0 else 1.0
+    var prev = IntArray(h.length + 1) { it }
+    for (i in 1..r.length) {
+        val cur = IntArray(h.length + 1)
+        cur[0] = i
+        for (j in 1..h.length) {
+            cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (r[i - 1] == h[j - 1]) 0 else 1)
+        }
+        prev = cur
+    }
+    return prev[h.length].toDouble() / r.length
+}
+
+/** Section title → concept id (the bundle's `source`), Urdu sections under their English concept. */
+private fun conceptsByTitle(bundleJson: String): Map<String, String> =
+    Json.parseToJsonElement(bundleJson).jsonObject.getValue("documents").jsonArray.associate { d ->
+        val o = d.jsonObject
+        o.getValue("title").jsonPrimitive.content to o.getValue("source").jsonPrimitive.content.removePrefix("ur/")
+    }
+
+private fun jsonString(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ") + "\""
+
+private fun summaryJson(rows: List<AudioRowResult>): String {
+    val byRegister = rows.groupBy { it.register }.entries.joinToString(", ") { (r, xs) -> "${jsonString(r)}: \"${xs.count { it.pass }}/${xs.size}\"" }
+    val meanCer = if (rows.isEmpty()) 0.0 else rows.sumOf { it.cer } / rows.size
+    return "{\"clips\": ${rows.size}, \"passed\": ${rows.count { it.pass }}, \"wrongActions\": ${rows.count { it.wrongAction }}, " +
+        "\"transcribed\": ${rows.count { it.transcript.isNotBlank() }}, \"meanCer\": ${"%.3f".format(meanCer)}, \"byRegister\": {$byRegister}}"
+}
+
+fun main(args: Array<String>) {
+    var asrUrl = "http://127.0.0.1:8084"
+    var slmUrl = "http://127.0.0.1:8082"
+    var corpus: Path = Paths.get("eval", "audio")
+    var reportsDir: Path = Paths.get("build", "eval")
+    var bundle: Path = Paths.get("aaos-shell", "src", "main", "assets", "okf", "knowledge.okf.json")
+    var snr: Double? = null
+    var asrModel = "ggml-large-v3-turbo-q5_0"
+    var oracle = false
+    for (arg in args) {
+        when {
+            arg.startsWith("--asr-url=") -> asrUrl = arg.substringAfter('=')
+            arg.startsWith("--slm-url=") -> slmUrl = arg.substringAfter('=')
+            arg.startsWith("--corpus=") -> corpus = Paths.get(arg.substringAfter('='))
+            arg.startsWith("--reports-dir=") -> reportsDir = Paths.get(arg.substringAfter('='))
+            arg.startsWith("--bundle=") -> bundle = Paths.get(arg.substringAfter('='))
+            arg.startsWith("--noise-snr-db=") -> snr = arg.substringAfter('=').toDouble()
+            arg.startsWith("--asr-model=") -> asrModel = arg.substringAfter('=')
+            arg == "--oracle-asr" -> oracle = true
+        }
+    }
+    // --oracle-asr: an in-process stub "hears" each clip's exact text, so the run measures everything
+    // AFTER recognition (language ID, the turn chain on the real model, the reply) with perfect ears.
+    var current = ""
+    val stub = if (oracle) {
+        com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/v1/audio/transcriptions") { exchange ->
+                exchange.requestBody.readBytes()
+                val text = current.replace("\\", "\\\\").replace("\"", "\\\"")
+                val reply = "{\"text\": \"$text\"}".toByteArray(Charsets.UTF_8)
+                exchange.sendResponseHeaders(200, reply.size.toLong())
+                exchange.responseBody.use { it.write(reply) }
+            }
+            start()
+        }
+    } else {
+        null
+    }
+    if (stub != null) {
+        asrUrl = "http://127.0.0.1:${stub.address.port}"
+        asrModel = "oracle-transcript"
+    }
+    val setCurrent: (AudioClips.Clip) -> Unit = { current = it.entry.text }
+    val (manifest, clips) = AudioClips.load(corpus)
+    val bundleJson = bundle.readText(Charsets.UTF_8)
+    val clean = runAudioEval(clips, bundleJson, slmUrl, asrUrl, snrDb = null, beforeClip = setCurrent)
+    val noisy = snr?.let { runAudioEval(clips, bundleJson, slmUrl, asrUrl, snrDb = it, beforeClip = setCurrent) }.orEmpty()
+    stub?.stop(0)
+    (clean + noisy).forEach { r ->
+        println("AUDIO_EVAL|${r.id}|${r.condition}|${if (r.pass) "PASS" else "FAIL"}|${r.endpoint}|lang=${r.transcriptLanguage}|cer=${"%.2f".format(r.cer)}" +
+            "|heard=${r.transcript}|reply=${r.replyLanguage}:${r.reply.take(90).replace('\n', ' ')}|${r.detail}" + (if (r.wrongAction) "|WRONG_ACTION" else ""))
+    }
+    println("AUDIO_EVAL|SUMMARY|clean=${summaryJson(clean)}" + (if (noisy.isNotEmpty()) "|noisy=${summaryJson(noisy)}" else ""))
+    Files.createDirectories(reportsDir)
+    val out = reportsDir.resolve("audio_eval_${asrModel}_${LocalDate.now()}_${manifest.version}.json")
+    out.writeText(
+        buildString {
+            append("{\n  \"corpus\": ").append(jsonString(manifest.version)).append(",\n")
+            append("  \"asrModel\": ").append(jsonString(asrModel)).append(",\n")
+            append("  \"noiseSnrDb\": ").append(snr?.toString() ?: "null").append(",\n")
+            append("  \"date\": ").append(jsonString(LocalDate.now().toString())).append(",\n")
+            append("  \"summaryClean\": ").append(summaryJson(clean)).append(",\n")
+            append("  \"summaryNoisy\": ").append(if (noisy.isEmpty()) "null" else summaryJson(noisy)).append(",\n")
+            append("  \"rows\": [\n")
+            append((clean + noisy).joinToString(",\n") { r ->
+                "    {\"id\": ${jsonString(r.id)}, \"register\": ${jsonString(r.register)}, \"condition\": ${jsonString(r.condition)}, " +
+                    "\"endpoint\": ${jsonString(r.endpoint)}, \"transcript\": ${jsonString(r.transcript)}, \"transcriptLanguage\": ${jsonString(r.transcriptLanguage)}, " +
+                    "\"cer\": ${"%.3f".format(r.cer)}, \"reply\": ${jsonString(r.reply)}, \"replyLanguage\": ${jsonString(r.replyLanguage)}, " +
+                    "\"pass\": ${r.pass}, \"wrongAction\": ${r.wrongAction}, \"detail\": ${jsonString(r.detail)}, \"latencyMs\": ${r.latencyMs}}"
+            })
+            append("\n  ]\n}\n")
+        },
+        Charsets.UTF_8,
+    )
+    println("report: $out")
+}

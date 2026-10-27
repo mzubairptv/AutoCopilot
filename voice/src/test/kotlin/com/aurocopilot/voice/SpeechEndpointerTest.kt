@@ -27,7 +27,7 @@ class SpeechEndpointerTest {
 
     @Test
     fun `speech followed by the trailing silence ends the utterance`() {
-        val endpointer = SpeechEndpointer(minSpeechChunks = 2, trailingSilenceChunks = 3, noSpeechTimeoutChunks = 50)
+        val endpointer = SpeechEndpointer(minSpeechChunks = 2, trailingSilenceChunks = 3, noSpeechTimeoutChunks = 50, calibrationChunks = 0)
         val decisions = endpointer.feed(List(4) { loud() } + List(3) { quiet() })
         assertEquals(List(6) { SpeechEndpointer.Decision.CONTINUE }, decisions.dropLast(1))
         assertEquals(SpeechEndpointer.Decision.END_OF_SPEECH, decisions.last())
@@ -35,14 +35,14 @@ class SpeechEndpointerTest {
 
     @Test
     fun `a pause shorter than the trailing silence does not end the utterance`() {
-        val endpointer = SpeechEndpointer(minSpeechChunks = 2, trailingSilenceChunks = 3, noSpeechTimeoutChunks = 50)
+        val endpointer = SpeechEndpointer(minSpeechChunks = 2, trailingSilenceChunks = 3, noSpeechTimeoutChunks = 50, calibrationChunks = 0)
         val decisions = endpointer.feed(List(3) { loud() } + List(2) { quiet() } + List(3) { loud() } + List(2) { quiet() })
         assertEquals(List(10) { SpeechEndpointer.Decision.CONTINUE }, decisions)
     }
 
     @Test
     fun `nothing said within the window ends the capture as no speech`() {
-        val endpointer = SpeechEndpointer(minSpeechChunks = 2, trailingSilenceChunks = 3, noSpeechTimeoutChunks = 5)
+        val endpointer = SpeechEndpointer(minSpeechChunks = 2, trailingSilenceChunks = 3, noSpeechTimeoutChunks = 5, calibrationChunks = 0)
         val decisions = endpointer.feed(List(5) { quiet() })
         assertEquals(SpeechEndpointer.Decision.NO_SPEECH, decisions.last())
         assertEquals(List(4) { SpeechEndpointer.Decision.CONTINUE }, decisions.dropLast(1))
@@ -50,16 +50,35 @@ class SpeechEndpointerTest {
 
     @Test
     fun `a single click is not speech, so silence after it is still the no-speech window`() {
-        val endpointer = SpeechEndpointer(minSpeechChunks = 2, trailingSilenceChunks = 3, noSpeechTimeoutChunks = 6)
+        val endpointer = SpeechEndpointer(minSpeechChunks = 2, trailingSilenceChunks = 3, noSpeechTimeoutChunks = 6, calibrationChunks = 0)
         val decisions = endpointer.feed(listOf(loud()) + List(5) { quiet() })
         assertEquals(SpeechEndpointer.Decision.NO_SPEECH, decisions.last())
     }
 
     @Test
     fun `speech that started before the timeout is never cut off by it`() {
-        val endpointer = SpeechEndpointer(minSpeechChunks = 2, trailingSilenceChunks = 3, noSpeechTimeoutChunks = 4)
+        val endpointer = SpeechEndpointer(minSpeechChunks = 2, trailingSilenceChunks = 3, noSpeechTimeoutChunks = 4, calibrationChunks = 0)
         val decisions = endpointer.feed(List(3) { quiet() } + List(6) { loud() })
         assertEquals(List(9) { SpeechEndpointer.Decision.CONTINUE }, decisions)
+    }
+
+    @Test
+    fun `ADR-107 steady cabin noise above the fixed gate is the floor, not speech`() {
+        // Noise at 0.018 mean amplitude is above the fixed 0.01 gate: without the floor every chunk
+        // would be "speech" and the capture would never end. With it, the floor is learned in the
+        // first 300 ms and only the louder speech counts.
+        val noise = { pcm(600) }
+        val endpointer = SpeechEndpointer(minSpeechChunks = 2, trailingSilenceChunks = 3, noSpeechTimeoutChunks = 50)
+        val decisions = endpointer.feed(List(5) { noise() } + List(4) { loud() } + List(3) { noise() })
+        assertEquals(SpeechEndpointer.Decision.END_OF_SPEECH, decisions.last())
+        assertEquals(List(11) { SpeechEndpointer.Decision.CONTINUE }, decisions.dropLast(1))
+    }
+
+    @Test
+    fun `ADR-107 noise alone is never speech, so it ends as no speech`() {
+        val endpointer = SpeechEndpointer(noSpeechTimeoutChunks = 20)
+        val decisions = endpointer.feed(List(20) { pcm(600) })
+        assertEquals(SpeechEndpointer.Decision.NO_SPEECH, decisions.last())
     }
 
     @Test

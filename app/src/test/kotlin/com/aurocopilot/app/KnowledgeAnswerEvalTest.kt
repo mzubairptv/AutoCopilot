@@ -20,8 +20,9 @@ import kotlin.test.fail
  * gate, and a change to the rows bumps the version rather than moving the floor silently
  * (ADR-034 D2's discipline, applied to this instrument).
  *
- * Known, stated limit: the bundle is English-only, so Urdu-script questions are expected to
- * abstain; Roman-Urdu questions built on English nouns are expected to answer.
+ * ADR-106: the bundle has Urdu sections, so Urdu-script questions are answerable (they retrieve the
+ * Urdu sections, cited under their English concept); Roman-Urdu questions built on English nouns answer
+ * from the English ones.
  */
 class KnowledgeAnswerEvalTest {
 
@@ -38,6 +39,12 @@ class KnowledgeAnswerEvalTest {
         Row("en-coverage", "what does driving score coverage mean", "analytics/driving-score"),
         Row("ru-score", "driving score kya hai", "analytics/driving-score"),
         Row("ru-idle", "idle time kaise calculate hota hai", "analytics/trip-metrics"),
+        // --- v5 (ADR-106): Urdu-script questions now reach the English bundle via the closed glossary ---
+        Row("ur-score", "ڈرائیونگ اسکور کیا ہے", "analytics/driving-score"),
+        Row("ur-idle", "آئیڈل ٹائم کا حساب کیسے ہوتا ہے", "analytics/trip-metrics"),
+        Row("ur-red-warning", "سرخ وارننگ لائٹ کا کیا مطلب ہے", "warnings/warning-lights"),
+        Row("ur-offline", "کیا یہ انٹرنیٹ کے بغیر کام کرتا ہے", "app/offline-and-privacy"),
+        Row("ur-dtc", "کوڈ P0301 کا کیا مطلب ہے؟", "diagnostics/dtc-structure"),
         // --- app features, commands, voice, privacy ----------------------------------------
         Row("en-commands", "which commands are supported", "app/commands"),
         Row("en-temp-range", "what temperature range can I set", "app/commands"),
@@ -76,7 +83,7 @@ class KnowledgeAnswerEvalTest {
         Row("en-cricket", "who won the cricket match yesterday", ABSTAIN),
         Row("en-restaurant", "where is the nearest restaurant", ABSTAIN),
         Row("en-stock", "what is the share price of tesla", ABSTAIN),
-        Row("ur-score", "ڈرائیونگ اسکور کیا ہے", ABSTAIN),
+        Row("ur-weather", "کل موسم کیسا ہوگا؟", ABSTAIN),
     )
 
     private val repoRoot: Path by lazy {
@@ -97,7 +104,7 @@ class KnowledgeAnswerEvalTest {
             val got = when {
                 knowledge == null -> NOT_KNOWLEDGE
                 !knowledge.grounded -> ABSTAIN
-                else -> knowledge.sources.first().conceptId
+                else -> knowledge.sources.first().conceptId.removePrefix("ur/") // ADR-106: an Urdu section is its English concept
             }
             Triple(row, got, got == row.expected)
         }
@@ -134,7 +141,7 @@ class KnowledgeAnswerEvalTest {
     private companion object {
         const val ABSTAIN = "(abstain)"
         const val NOT_KNOWLEDGE = "(no knowledge answer)"
-        const val EVAL_SET_VERSION = 4
+        const val EVAL_SET_VERSION = 5
         // v1 (committed c946906): 20/29 = 0.690 — measured over RANDOM chunk ids, i.e. one draw of a
         // tie order (see the determinism test below). v2 (Phase 5: the simulator row returns with the
         // simulator itself; corpus chunk ids now deterministic): 20/30 answerable rows cite the
@@ -148,6 +155,11 @@ class KnowledgeAnswerEvalTest {
         // v4 (guardian F3: the unsupported label became "Not available to this app"; its row asks
         // about the new wording, and each status label is now its own section): 26/35 = 0.743,
         // the same nine v2 misses, 5/5 new rows, 5/5 abstain, 2/2 live probes.
+        // v5 (ADR-106, the Urdu glossary bridge): ur-score moves from ABSTAIN (a stated English-only
+        // limit) to answerable, three Urdu-script answerable rows join it, and an Urdu-script weather
+        // question keeps five unanswerable rows; ur-dtc joins with the Urdu sections. Measured, with the
+        // Urdu bundle and language-matched retrieval: 30/40 = 0.750 (the same nine v4 misses; Urdu rows
+        // 4/5 — ur-score is a near-tie with the trip page's cross-link), 5/5 abstain, 2/2 live probes.
         const val CITATION_FLOOR = 0.74
         const val ABSTAIN_FLOOR = 1.0
     }

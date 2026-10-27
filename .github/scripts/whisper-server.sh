@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# ADR-107: starts the reference speech recognizer on the GitHub runner for the audio eval: whisper.cpp's
+# whisper-server v1.9.2 (CPU build) serving ggml-large-v3-turbo-q5_0, the multilingual model the
+# English / Urdu / Urdu-English corpus is measured with. Both artifacts are integrity-checked before
+# use (the server tarball against the digest GitHub publishes for the release asset, the model against
+# the sha256 recorded when it was first fetched). It answers the OpenAI-compatible path the app's
+# LOCAL_SERVER binding calls. Nothing is started on a developer machine.
+#
+# Usage: whisper-server.sh <port>      (binds 127.0.0.1)
+set -eu
+
+PORT="${1:?port}"
+WHISPER_TAG=v1.9.2
+WHISPER_ASSET="whisper-bin-ubuntu-x64.tar.gz"
+WHISPER_SHA256=46811a3ecf584307480a220b9ef5ff81b7b22dc41577cbc274ce3afc61f753b1
+MODEL_NAME=ggml-large-v3-turbo-q5_0.bin
+MODEL_SHA256=394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2
+DIR="$HOME/aaos-asr"
+LOG="${WHISPER_LOG:-$PWD/ci-artifacts/whisper-server.log}"
+mkdir -p "$DIR" "$(dirname "$LOG")"
+
+if [ ! -x "$DIR/whisper-server" ]; then
+  curl -fsSL --retry 4 -o "$DIR/$WHISPER_ASSET" \
+    "https://github.com/ggml-org/whisper.cpp/releases/download/${WHISPER_TAG}/${WHISPER_ASSET}"
+  echo "${WHISPER_SHA256}  $DIR/$WHISPER_ASSET" | sha256sum -c -
+  tar -xzf "$DIR/$WHISPER_ASSET" -C "$DIR"
+  BIN=$(find "$DIR" -type f -name whisper-server | head -1)
+  [ -n "$BIN" ] || { echo "::error::whisper-server not found in $WHISPER_ASSET"; exit 1; }
+  chmod +x "$BIN"
+  ln -sf "$BIN" "$DIR/whisper-server"
+fi
+BIN_DIR=$(dirname "$(readlink -f "$DIR/whisper-server")")
+export LD_LIBRARY_PATH="$BIN_DIR:${LD_LIBRARY_PATH:-}"
+
+if [ ! -f "$DIR/$MODEL_NAME" ] || ! echo "${MODEL_SHA256}  $DIR/$MODEL_NAME" | sha256sum -c - > /dev/null 2>&1; then
+  curl -fsSL --retry 4 -o "$DIR/$MODEL_NAME" \
+    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${MODEL_NAME}"
+  echo "${MODEL_SHA256}  $DIR/$MODEL_NAME" | sha256sum -c -
+fi
+
+# -l auto is only the default: every request names the driver's language ("en" / "ur").
+nohup "$DIR/whisper-server" -m "$DIR/$MODEL_NAME" --host 127.0.0.1 --port "$PORT" \
+  --inference-path /v1/audio/transcriptions -l auto -t "$(nproc)" > "$LOG" 2>&1 &
+echo $! > "$DIR/whisper-server-$PORT.pid"
+
+for _ in $(seq 1 60); do
+  if curl -fsS "http://127.0.0.1:$PORT/" > /dev/null 2>&1; then
+    echo "whisper-server ready on 127.0.0.1:$PORT ($WHISPER_TAG, $MODEL_NAME)"
+    exit 0
+  fi
+  if ! kill -0 "$(cat "$DIR/whisper-server-$PORT.pid")" 2>/dev/null; then
+    echo "::error::whisper-server exited during startup"; tail -40 "$LOG"; exit 1
+  fi
+  sleep 5
+done
+echo "::error::whisper-server did not answer in 300s"; tail -40 "$LOG"; exit 1

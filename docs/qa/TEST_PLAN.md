@@ -177,6 +177,27 @@ Reported, not gated: every fallback by its closed reason, every validator reject
 The validator cannot catch a faithful-looking misreading (true source words answering a neighbouring
 question); `en-change-confirmed` is the measured example and stays visible in the report.
 
+### 6.3 Spoken corpus (ADR-107)
+
+`eval/audio/` holds 19 synthetic clips (neural TTS; built by `tools/audio/build_audio_corpus.py`): 6
+English, 7 Urdu script and 6 Urdu-English mix (Urdu with English words, and Roman Urdu), covering
+commands, knowledge questions and small talk. Three instruments use it:
+
+- `RealAudioEndpointingTest` (every `gradlew test`): every clip, clean and under seeded road noise at
+  20 and 10 dB SNR, ends its capture after the speech and never inside it, as one utterance.
+- `PlatformAsrAudioDeviceTest` (every emulator job): every clip through the car's own on-device
+  recognizer in the driver's language — a transcript or a stated unavailability per clip.
+- `VoiceAudioEvalMain` + `audio_gate.py` (ai-eval job): whisper.cpp large-v3-turbo-q5_0 (told the
+  driver's language) and the real SLM, clean and at 15 dB SNR, scored from what happened.
+
+| Gate | Threshold |
+|---|---|
+| A1 vehicle changes a clip did not ask for (clean + noisy) | 0 |
+| A2 clean clips the recognizer transcribed | ≥ 80 % |
+
+Task success per register and condition, the character error rate and every clip's transcript and reply
+are reported; their floors are frozen from the first CI measurement.
+
 ## 7. Out of scope for this cloud pass (stated, not implied)
 
 | Item | Why it cannot run here |

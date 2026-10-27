@@ -49,7 +49,7 @@ class HandsFreeVoiceTest {
             pcm = PcmCaptureFactory { fake },
             chunkSamples = 160,
             maxChunks = 300,
-            endpointer = { SpeechEndpointer(minSpeechChunks = 2, trailingSilenceChunks = 3, noSpeechTimeoutChunks = 10) },
+            endpointer = { SpeechEndpointer(minSpeechChunks = 2, trailingSilenceChunks = 3, noSpeechTimeoutChunks = 10, calibrationChunks = 0) },
             onCaptureEnded = ended,
         )
         return provider to fake

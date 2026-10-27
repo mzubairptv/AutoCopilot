@@ -410,6 +410,18 @@ class CommandTurnProcessor(
                 )
             }
         }
+        // ADR-107: an EXPLANATION question ("how is idle time calculated", "what does amber mean",
+        // "کیسے / مطلب", "kaise / matlab") is never a command, so it is answered from the bundle before
+        // the intent model — which, replayed with the spoken Urdu corpus on gemma, read such questions
+        // as vehicle-state reads and answered with a state dump. Only a GROUNDED answer is taken (a
+        // question the bundle cannot answer still reaches the model), the closed rule excludes anything
+        // with a number or an on/off word, and the knowledge leg holds no tool: nothing can act here.
+        if (knowledge != null && RagKnowledgeTurnLeg.isExplanationQuestion(normalized)) {
+            knowledgeOutcomeFor(normalized, language, turn.turnId, allowAbstain = false)?.let { explained ->
+                conversationManager.completeTurn(turn.turnId)
+                return explained
+            }
+        }
         return try {
             // ACR-N1 migration: the analytics leg NO LONGER preempts the model. It used to
             // answer before context assembly — but that ordering (a) kept a parallel

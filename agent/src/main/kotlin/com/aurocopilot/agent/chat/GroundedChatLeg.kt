@@ -9,9 +9,8 @@ import com.aurocopilot.agent.graph.AgentGraphPort
 import com.aurocopilot.agent.graph.AgentGraphRequest
 import com.aurocopilot.agent.graph.GraphTerminal
 import com.aurocopilot.domain.Language
-import com.aurocopilot.rag.FillerStrippingQueryRewriter
+import com.aurocopilot.rag.UrduQueryBridge
 import com.aurocopilot.rag.OkfMarkdownBundle
-import com.aurocopilot.rag.RagTokenizer
 import java.util.UUID
 
 /** What one chat-leg answer turned out to be — for the eval, the audit trail and the tests (closed). */
@@ -39,12 +38,6 @@ enum class ChatOutcome {
 
     /** The validator rejected the completion ([ChatLegReport.rejection] says why): the extractive answer. */
     FALLBACK_REJECTED,
-
-    /**
-     * Urdu-script questions are not generated: the corpus is English and no deterministic check can
-     * verify a translation, and the measured model's Urdu was not reliable. The extractive answer.
-     */
-    FALLBACK_UNSUPPORTED_REGISTER,
 }
 
 /** One leg decision, reported to [GroundedChatLeg]'s observer. Holds no utterance text (§22). */
@@ -97,9 +90,10 @@ class GroundedChatLeg(
         val run = contextGraph.execute(AgentGraphRequest(utterance, UUID.randomUUID(), UUID.randomUUID()))
         if (run.terminal != GraphTerminal.SUCCESS) return fallback(utterance, language, ChatReportOf(ChatOutcome.FALLBACK_GRAPH))
 
-        val terms = FillerStrippingQueryRewriter.contentTerms(utterance)
+        // ADR-106: coverage in the better of two views — as written (an Urdu question over an Urdu
+        // section) or bridged to English by the closed glossary; unknown words stay uncovered.
         val usable = run.state.knowledge?.chunks.orEmpty()
-            .filter { coverage(terms, it.text) >= MIN_COVERAGE }
+            .filter { UrduQueryBridge.coverage(utterance, UrduQueryBridge.tokensOf(it.text)) >= MIN_COVERAGE }
             .mapNotNull { chunk ->
                 val documentId = runCatching { UUID.fromString(chunk.sourceDocId) }.getOrNull() ?: return@mapNotNull null
                 describe(chunk.chunkId, documentId)?.let { chunk to it }
@@ -109,9 +103,6 @@ class GroundedChatLeg(
         if (usable.isEmpty()) return fallback(utterance, language, ChatReportOf(ChatOutcome.FALLBACK_NO_EVIDENCE))
 
         val register = language ?: RagKnowledgeTurnLeg.registerOf(utterance)
-        if (register == Language.UR_SCRIPT) {
-            return fallback(utterance, language, ChatReportOf(ChatOutcome.FALLBACK_UNSUPPORTED_REGISTER, passages = usable.size))
-        }
         val passages = usable.mapIndexed { i, (chunk, d) ->
             GroundingPassage(index = i + 1, title = d.title, text = OkfMarkdownBundle.bodyOf(chunk.text, d.title))
         }
@@ -127,12 +118,13 @@ class GroundedChatLeg(
             AnswerVerdict.NotInSources ->
                 fallback(utterance, language, ChatReportOf(ChatOutcome.FALLBACK_MODEL_ABSTAINED, passages = passages.size))
             is AnswerVerdict.Accepted -> {
+                val shown = verdict.text
                 val cited = verdict.cited.map { usable[it - 1].second }
                 val escalate = cited.any { it.safetyCritical }
                 val texts = KnowledgeRegisterTexts.of(register)
                 report(ChatOutcome.GENERATED, passages = passages.size)
                 KnowledgeTurnAnswer(
-                    text = if (escalate) verdict.text + "\n\n" + texts.safetyEscalation else verdict.text,
+                    text = if (escalate) shown + "\n\n" + texts.safetyEscalation else shown,
                     language = register,
                     grounded = true,
                     sources = cited.map { KnowledgeSource(it.title, it.conceptId, it.trustLevel) },
@@ -153,13 +145,6 @@ class GroundedChatLeg(
     @Suppress("FunctionName")
     private fun ChatReportOf(outcome: ChatOutcome, rejection: AnswerRejection? = null, passages: Int = 0) =
         ChatLegReport(outcome, rejection, passages)
-
-    /** Share of the question's content terms present in [text] (the extractive leg's coverage rule). */
-    private fun coverage(terms: List<String>, text: String): Double {
-        if (terms.isEmpty()) return 0.0
-        val present = RagTokenizer.tokenize(text).toHashSet()
-        return terms.count { it in present }.toDouble() / terms.size
-    }
 
     companion object {
         /** Passages numbered for the model at most. */

@@ -53,8 +53,9 @@ class KnowledgeTurnWiringTest {
         )
         assertTrue("0.3 m/s" in outcome.response.text, outcome.response.text)
         assertNull(outcome.result, "a knowledge answer executes nothing")
-        // The model still failed on the unscripted text, and that stays on the record.
-        assertTrue(g.auditLog.events().any { it.type == SecurityEventType.MODEL_FAILURE })
+        // ADR-107: an explanation question is answered before the intent model, so the model is not
+        // asked at all (before, it was asked, failed on the unscripted text, and the leg answered after).
+        assertTrue(g.auditLog.events().none { it.type == SecurityEventType.MODEL_FAILURE })
     }
 
     @Test

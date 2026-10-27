@@ -316,6 +316,27 @@ jobs:
         run: |
           python3 .github/scripts/chat_gate.py --report "ci-artifacts/eval/chat_eval_*.json" \
             --out ci-artifacts/chat-gate.md
+      - name: Cache the reference speech recognizer (ADR-107)
+        if: success() || failure()
+        uses: actions/cache@v4
+        with:
+          path: ~/aaos-asr
+          key: whisper-v1.9.2-large-v3-turbo-q5_0-39422170
+      - name: Start whisper-server (127.0.0.1:8084)
+        if: success() || failure()
+        run: .github/scripts/whisper-server.sh 8084
+      - name: Spoken-corpus eval (VoiceAudioEvalMain, ADR-107)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.VoiceAudioEvalMainKt \
+            --asr-url=http://127.0.0.1:8084 --slm-url=http://127.0.0.1:8082 --corpus=eval/audio \
+            --noise-snr-db=15 --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/audio-eval.log
+      - name: Spoken-corpus gate (docs/qa/TEST_PLAN.md section 6.3)
+        if: success() || failure()
+        run: |
+          python3 .github/scripts/audio_gate.py --report "ci-artifacts/eval/audio_eval_*.json" \
+            --out ci-artifacts/audio-gate.md
       - name: §28 demo on the real model
         if: success() || failure()
         run: |
@@ -345,6 +366,7 @@ jobs:
         run: |
           cat ci-artifacts/ai-gate.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no AI gate report" >> "$GITHUB_STEP_SUMMARY"
           cat ci-artifacts/chat-gate.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no chat gate report" >> "$GITHUB_STEP_SUMMARY"
+          cat ci-artifacts/audio-gate.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no audio gate report" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v5

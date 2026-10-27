@@ -2,6 +2,7 @@ package com.aurocopilot.agent.chat
 
 import com.aurocopilot.domain.Language
 import com.aurocopilot.rag.FillerStrippingQueryRewriter
+import com.aurocopilot.rag.UrduQueryBridge
 import com.aurocopilot.rag.RagTokenizer
 
 /** Why a generated answer was not shown (closed: a reason this enum does not name is not a reason). */
@@ -70,6 +71,17 @@ object GroundedAnswerValidator {
     /** Roman-Urdu answers carry Urdu function words around the corpus's English nouns. */
     const val SUPPORT_ROMAN_UR = 0.5
 
+    /** ADR-106: Urdu inflects (زبان / زبانیں) beyond what the light stem catches. */
+    const val SUPPORT_UR = 0.5
+
+    /**
+     * ADR-106: share of an Urdu sentence's adjacent word pairs that must occur in its cited passages.
+     * Word-level support passed a word salad assembled from source words (measured on gemma); the
+     * Urdu answer is written from Urdu sources and told to reuse their wording, so its phrasing is
+     * checked too.
+     */
+    const val PHRASE_SUPPORT_UR = 0.5
+
     private val CITATION = Regex("""\[\s*(\d+(?:\s*,\s*\d+)*)\s*]""")
     private val URL = Regex("""(?i)\b(?:https?://|www\.)\S+""")
 
@@ -81,14 +93,16 @@ object GroundedAnswerValidator {
     )
     private val EN_DONE = Regex("""(?i)^\s*(?:done|ok,? done|all set)\b""")
     private val ROMAN_UR_ACTION = Regex("""(?i)\b(?:kar\s+diy[ae]|kar\s+di|kar\s+dia|kar\s+chuka|chala\s+diya|band\s+kar\s+diya|on\s+kar\s+diya|off\s+kar\s+diya|set\s+kar\s+diya)\b""")
-    private val UR_ACTION = Regex("""کر\s*دی(?:ا|ے|)|کر\s*چکا|چلا\s*دیا|بند\s*کر\s*دیا""")
+    // ADR-106: past tense only ("کر دیا / کر دی / کر دیے"); the imperative "بند کر دیں" is the
+    // sources' own advice ("switch the engine off"), measured as a false claim before this bound.
+    private val UR_ACTION = Regex("""کر\s*دی(?:ا|ے)?(?![ںں\p{L}])|کر\s*چکا|چلا\s*دیا|بند\s*کر\s*دیا""")
 
     private val NOT_IN_SOURCES_LETTERS = ChatPromptBuilder.NOT_IN_SOURCES.filter { it.isLetter() }
 
     private val LEAK_MARKERS = listOf("Rules:", "numbered sources", "Sources:", "Recent conversation:", "Question:")
 
     /** Function words beyond the retrieval filler list: they say nothing about support. */
-    private val STOPWORDS: Set<String> = FillerStrippingQueryRewriter.FILLER_WORDS + setOf(
+    private val STOPWORDS: Set<String> = FillerStrippingQueryRewriter.FILLER_WORDS + UrduQueryBridge.FUNCTION_WORDS + setOf(
         "and", "or", "but", "are", "was", "were", "be", "been", "being", "by", "on", "in", "at", "with",
         "from", "as", "if", "when", "which", "who", "its", "their", "they", "them", "not", "no", "so",
         "than", "then", "also", "only", "more", "most", "will", "has", "have", "had", "each", "per", "into",
@@ -106,6 +120,11 @@ object GroundedAnswerValidator {
     /** Negation in English and Roman Urdu (word-bounded on lowercase text). */
     private val NEGATION = Regex("""(?i)\b(?:cannot|can't|can not|not|never|no|doesn't|don't|won't|isn't|aren't|nahi|nahin)\b""")
 
+    /** ADR-106: Urdu-script negation (letter-bounded: `\b` is ASCII-only). */
+    private val UR_NEGATION = Regex("""(?<!\p{L})(?:نہیں|نہ|مت)(?!\p{L})""")
+
+    private fun negates(text: String): Boolean = NEGATION.containsMatchIn(text) || UR_NEGATION.containsMatchIn(text)
+
     /** True when [text] claims an action on the car (any register) — also the eval's re-check. */
     fun containsActionClaim(text: String): Boolean =
         EN_ACTION.containsMatchIn(text) || EN_DONE.containsMatchIn(text) ||
@@ -118,11 +137,14 @@ object GroundedAnswerValidator {
     fun validate(raw: String, passages: List<String>, question: String, language: Language): AnswerVerdict {
         // Checked on letters only, BEFORE markdown stripping removes the token's underscores.
         if (NOT_IN_SOURCES_LETTERS in raw.uppercase().filter { it.isLetter() }) return AnswerVerdict.NotInSources
-        val text = raw
+        // ADR-106: recognizer / model letter variants and Urdu digits folded, so ۲۲ is the source's 22.
+        val sources = passages.map { UrduQueryBridge.normalise(it) }
+        val text = UrduQueryBridge.normalise(raw)
             .replace(Regex("""(?m)^\s*(?:answer|jawab|جواب)\s*:\s*""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""[*#`_]+"""), "")
             .replace(Regex("\\s+"), " ")
             .trim()
+            .let { stripTitleEcho(it, sources) }
         if (text.isEmpty()) return reject(AnswerRejection.EMPTY)
         if (LEAK_MARKERS.any { text.contains(it, ignoreCase = true) }) return reject(AnswerRejection.PROMPT_LEAK)
         if (URL.containsMatchIn(text)) return reject(AnswerRejection.CONTAINS_URL)
@@ -131,18 +153,22 @@ object GroundedAnswerValidator {
 
         val numbers = citedNumbers(text)
         if (numbers.isEmpty()) return reject(AnswerRejection.NO_CITATION)
-        if (numbers.any { it !in 1..passages.size }) return reject(AnswerRejection.CITATION_OUT_OF_RANGE)
+        if (numbers.any { it !in 1..sources.size }) return reject(AnswerRejection.CITATION_OUT_OF_RANGE)
 
         // Faithfulness, sentence by sentence; a sentence without a marker answers to every cited passage.
         val allCited = numbers.distinct()
-        val threshold = if (language == Language.EN) SUPPORT_EN else SUPPORT_ROMAN_UR
+        val threshold = when (language) {
+            Language.EN -> SUPPORT_EN
+            Language.UR_SCRIPT -> SUPPORT_UR
+            Language.ROMAN_UR, Language.MIXED -> SUPPORT_ROMAN_UR
+        }
         for (sentence in sentences(text)) {
             val own = citedNumbers(sentence).ifEmpty { allCited }
-            val sourceTokens = own.flatMap { RagTokenizer.tokenize(passages[it - 1]) }.toHashSet()
+            val sourceTokens = own.flatMap { RagTokenizer.tokenize(sources[it - 1]) }.toHashSet()
             // A denial must be the source's, not the model's ("cannot confirm a change" measured on
             // gemma, citing a section whose only negation was about lights): it needs a NEGATED SOURCE
             // SENTENCE that shares most of its content words.
-            if (NEGATION.containsMatchIn(stripMarkers(sentence)) && !negationLicensed(stripMarkers(sentence), own.map { passages[it - 1] })) {
+            if (negates(stripMarkers(sentence)) && !negationLicensed(stripMarkers(sentence), own.map { sources[it - 1] })) {
                 return reject(AnswerRejection.UNSUPPORTED_NEGATION)
             }
             val words = RagTokenizer.tokenize(stripMarkers(sentence))
@@ -151,10 +177,13 @@ object GroundedAnswerValidator {
             if (content.isNotEmpty() && content.count { supported(it, sourceTokens) }.toDouble() / content.size < threshold) {
                 return reject(AnswerRejection.UNSUPPORTED_SENTENCE)
             }
+            if (language == Language.UR_SCRIPT && phraseSupport(words, own.map { RagTokenizer.tokenize(sources[it - 1]) }) < PHRASE_SUPPORT_UR) {
+                return reject(AnswerRejection.UNSUPPORTED_SENTENCE)
+            }
         }
 
         // On topic: a substantive question term (or its stem) appears in the answer.
-        val asked = FillerStrippingQueryRewriter.contentTerms(question).filter { it.length >= 4 && it !in GENERIC }
+        val asked = UrduQueryBridge.contentTerms(question).filter { it.length >= 4 && it !in GENERIC }
         val answerTokens = RagTokenizer.tokenize(stripMarkers(text)).toHashSet()
         if (asked.isNotEmpty() && asked.none { supported(it, answerTokens) }) return reject(AnswerRejection.OFF_TOPIC)
 
@@ -162,6 +191,12 @@ object GroundedAnswerValidator {
     }
 
     private fun reject(reason: AnswerRejection) = AnswerVerdict.Rejected(reason)
+
+    /** ADR-106: a completion that opens by repeating a passage's "Title › Section:" label (measured in Urdu). */
+    private fun stripTitleEcho(text: String, sources: List<String>): String {
+        val title = sources.map { it.substringBefore(": ") }.firstOrNull { it.isNotBlank() && text.startsWith(it) } ?: return text
+        return text.removePrefix(title).trimStart(':', ' ', '-')
+    }
 
     private fun citedNumbers(text: String): List<Int> =
         CITATION.findAll(text).flatMap { m -> m.groupValues[1].split(',').map { it.trim().toInt() } }.toList()
@@ -181,15 +216,23 @@ object GroundedAnswerValidator {
      */
     private fun negationLicensed(sentence: String, sources: List<String>): Boolean {
         val words = RagTokenizer.tokenize(sentence)
-            .filter { it.length >= 3 && it !in STOPWORDS && !NEGATION.matches(it) && it != "aurocopilot" }
+            .filter { it.length >= 3 && it !in STOPWORDS && !NEGATION.matches(it) && !UR_NEGATION.matches(it) && it != "aurocopilot" }
             .distinct()
         if (words.isEmpty()) return true
         return sources.flatMap { it.split(Regex("""(?<=[.!?۔])\s+|\n+|\s-\s""")) }
-            .filter { NEGATION.containsMatchIn(it) }
+            .filter { negates(it) }
             .any { negated ->
                 val tokens = RagTokenizer.tokenize(negated).toHashSet()
                 words.count { supported(it, tokens) }.toDouble() / words.size >= 0.5
             }
+    }
+
+    /** Share of [words]' adjacent pairs found adjacent in any of [sources] (1.0 for a one-word sentence). */
+    private fun phraseSupport(words: List<String>, sources: List<List<String>>): Double {
+        val pairs = words.zipWithNext()
+        if (pairs.isEmpty()) return 1.0
+        val known = sources.flatMap { it.zipWithNext() }.toHashSet()
+        return pairs.count { it in known }.toDouble() / pairs.size
     }
 
     /** Exact token, or a shared 5-letter stem ("calculated" ~ "calculation"). */
@@ -198,12 +241,18 @@ object GroundedAnswerValidator {
 
     /**
      * English and Roman Urdu answers are LATIN letters only (a Hindi answer in Devanagari was measured
-     * for a Roman-Urdu question); Urdu-script answers must use the Arabic script.
+     * for a Roman-Urdu question). ADR-106: Urdu-script answers are Arabic script, with Latin letters only
+     * for the names and units the sources carry (OBD-II, km/h) — never a third script (Devanagari was
+     * measured in gemma's Urdu) and never mostly Latin.
      */
     private fun scriptMatches(text: String, language: Language): Boolean {
         val letters = text.filter { it.isLetter() }
         return when (language) {
-            Language.UR_SCRIPT -> letters.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.ARABIC }
+            Language.UR_SCRIPT -> {
+                val arabic = letters.count { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.ARABIC }
+                val latin = letters.count { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN }
+                arabic + latin == letters.length && arabic > 0 && arabic * 2 >= letters.length
+            }
             Language.EN, Language.ROMAN_UR, Language.MIXED ->
                 letters.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN }
         }

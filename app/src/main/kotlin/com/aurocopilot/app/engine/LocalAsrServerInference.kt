@@ -45,6 +45,13 @@ import kotlinx.serialization.json.Json
 class LocalAsrServerInference(
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val model: String = DEFAULT_MODEL,
+    /**
+     * ADR-107: the language the driver speaks, as a two-letter code ("en", "ur"), read per utterance
+     * and sent as the OpenAI-compatible `language` field — the same rule the platform recognizer
+     * follows (it is told ur-PK or en-US). Left to auto-detection, a multilingual engine transcribes
+     * Urdu speech in Hindi (Devanagari) script, which no later stage can read. Null sends none.
+     */
+    private val language: (() -> String?)? = null,
 ) : OnDeviceAsrInference {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -65,7 +72,7 @@ class LocalAsrServerInference(
         }
         val wav = pcm16MonoWav(chunks, sampleRate)
         val boundary = "----aurocopilot-asr-" + System.nanoTime()
-        val body = multipartBody(boundary, wav)
+        val body = multipartBody(boundary, wav, language?.invoke())
 
         val connection = (URI(baseUrl.trimEnd('/') + TRANSCRIPTIONS_PATH).toURL()
             .openConnection() as HttpURLConnection).apply {
@@ -115,12 +122,17 @@ class LocalAsrServerInference(
     @Serializable
     data class TranscriptionResponse(val text: String? = null)
 
-    private fun multipartBody(boundary: String, wav: ByteArray): ByteArray {
+    internal fun multipartBody(boundary: String, wav: ByteArray, language: String? = null): ByteArray {
         val out = ByteArrayOutputStream()
         fun text(value: String) = out.write(value.toByteArray(StandardCharsets.UTF_8))
         text("--$boundary\r\n")
         text("Content-Disposition: form-data; name=\"model\"\r\n\r\n")
         text(model)
+        if (!language.isNullOrBlank()) {
+            text("\r\n--$boundary\r\n")
+            text("Content-Disposition: form-data; name=\"language\"\r\n\r\n")
+            text(language)
+        }
         text("\r\n--$boundary\r\n")
         text("Content-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\n")
         text("Content-Type: audio/wav\r\n\r\n")

@@ -54,7 +54,7 @@ pipelines for it, RAG, OKF"; **ACR-C1 below is accepted under the user's standin
   closed tables in three registers BEFORE the model (a new `smallTalk` hook on the leg port, called by
   the spine after confirmation handling). Exact-match only: "hello, set the temperature to 22" is a
   command; "what can you do" stays the catalog's capabilities read.
-- **D4 — Urdu script is not generated** (FALLBACK_UNSUPPORTED_REGISTER): the bundle is English, no
+- **D4 — Urdu script is not generated** *(superseded by ADR-106: an Urdu bundle and an Urdu-aware validator)* (FALLBACK_UNSUPPORTED_REGISTER): the bundle is English, no
   deterministic check can verify a translation, and the measured model's Urdu was unreliable. Roman
   Urdu is generated and validated.
 - **D5 — Two fixes the chat leg exposed.** (a) The OKF bundle writes `vehicle_scope: generic`; the RAG

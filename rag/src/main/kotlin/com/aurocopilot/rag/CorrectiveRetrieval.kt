@@ -30,12 +30,11 @@ fun interface RetrievalQualityEvaluator {
 /** The deterministic default evaluator: term coverage over the union of the evidence texts. */
 class TokenCoverageQualityEvaluator : RetrievalQualityEvaluator {
     override fun evaluate(query: String, evidence: List<RetrievedEvidence>): Double {
-        val terms = FillerStrippingQueryRewriter.contentTerms(query)
-        if (terms.isEmpty() || evidence.isEmpty()) return 0.0
-        val present = evidence
-            .flatMap { RagTokenizer.tokenize(it.text) }
-            .toHashSet()
-        return terms.count { it in present }.toDouble() / terms.size
+        // ADR-106: an Urdu question is covered by an Urdu section as written, or by an English one
+        // through the glossary — the better view counts (unknown Urdu words stay uncovered in both).
+        if (evidence.isEmpty()) return 0.0
+        val present = evidence.flatMap { UrduQueryBridge.tokensOf(it.text) }.toHashSet()
+        return UrduQueryBridge.coverage(query, present)
     }
 }
 

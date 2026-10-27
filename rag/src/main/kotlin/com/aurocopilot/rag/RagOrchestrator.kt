@@ -81,7 +81,12 @@ class RagOrchestrator(
         }
     }
 
-    override fun retrieve(query: RagQuery): RagResult {
+    // ADR-106: an Urdu (or Roman-Urdu) question carries the English terms of its car words, from a
+    // closed glossary, so the English bundle can answer it. Unchanged when none apply.
+    override fun retrieve(query: RagQuery): RagResult =
+        retrieveCorrective(query.copy(text = UrduQueryBridge.retrievalText(query.text)))
+
+    private fun retrieveCorrective(query: RagQuery): RagResult {
         val primary = retrieveOnce(query)
         if (!config.correctiveRetrieval) return primary
 
@@ -125,12 +130,25 @@ class RagOrchestrator(
         // 2. Metadata filter: vehicle scope (§21 "Wrong vehicle scope → reject
         //    vehicle-specific claim").
         val scope = query.capabilityFilter?.vehicleScope ?: query.vehicleScope
-        val scopedChunks = scopeChunks(corpus.currentDocuments, scope, disclosures)
+        val documents = corpus.currentDocuments
+        val scopedChunks = scopeChunks(documents, scope, disclosures)
+
+        // 2b. ADR-106: the language of the sections searched. An Urdu-script question searches the
+        //     Urdu sections and every other question the English ones — so an English question ranks
+        //     against exactly the index it did before Urdu sections existed. A corpus with no section
+        //     in the wanted language is searched whole (the glossary bridge then reaches English).
+        val wanted = if (UrduQueryBridge.hasUrduScript(query.text)) "UR" else "EN"
+        val languageChunks = scopedChunks.filter { it.metadata.language.equals(wanted, ignoreCase = true) }
+        val searched = if (languageChunks.isEmpty() || languageChunks.size == scopedChunks.size) scopedChunks else languageChunks
 
         // 3. Hybrid retrieval over the scoped chunk set (candidate fusion happens inside
         //    HybridRetriever, then the optional reranker — rung 23, ADR-039). With no reranker
         //    bound, fusion order is the deterministic fallback exactly as before.
-        val retriever = retrieverFor(scopedChunks)
+        val retriever = if (searched !== scopedChunks && scopedChunks.size == documents.sumOf { it.chunks.size }) {
+            languageRetriever(documents, wanted, searched)
+        } else {
+            retrieverFor(searched)
+        }
         val hybrid = retriever.retrieve(normalized, query.topK)
         disclosures.addAll(hybrid.degradations)
 
@@ -164,6 +182,15 @@ class RagOrchestrator(
 
         return RagResult(RagStatus.EVIDENCE, selected, toMode(hybrid.mode), disclosures)
     }
+
+    /** ADR-106: one retriever per (corpus snapshot, language), built once rather than per question. */
+    private val languageRetrievers = HashMap<String, Pair<List<Document>, HybridRetriever>>()
+
+    private fun languageRetriever(documents: List<Document>, language: String, chunks: List<Chunk>): HybridRetriever =
+        synchronized(languageRetrievers) {
+            languageRetrievers[language]?.takeIf { it.first === documents }?.second
+                ?: retrieverFor(chunks).also { languageRetrievers[language] = documents to it }
+        }
 
     /** Hybrid retriever over the scoped chunk set, reusing the corpus snapshot when unscoped. */
     private fun retrieverFor(scopedChunks: List<Chunk>): HybridRetriever {

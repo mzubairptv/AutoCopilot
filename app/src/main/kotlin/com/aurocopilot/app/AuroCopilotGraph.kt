@@ -247,6 +247,12 @@ class AuroCopilotGraph(
      */
     captureEnded: (() -> Unit)? = null,
     /**
+     * ADR-107: the session's audio is real speech (a microphone, or recorded clips in an eval), so the
+     * speech detector bridges mid-sentence pauses as it does for a bound microphone. False keeps the
+     * fixture detector. A bound [pushToTalkHeld] implies it.
+     */
+    microphoneAudio: Boolean = false,
+    /**
      * Rung 25 (ADR-041 D5): additive opt-in REAL platform TTS. Non-null binds
      * [AndroidPlatformTts] over `android.speech.tts.TextToSpeech` in `synthesizeToFile` mode, so
      * the synthesized PCM flows through the SAME `Speaker` seam as the fixture's — which is what
@@ -1297,6 +1303,8 @@ class AuroCopilotGraph(
         AsrBinding.LOCAL_SERVER -> OnDeviceAsrProvider(
             inference = LocalAsrServerInference(
                 baseUrl = asrServerBaseUrl ?: LocalAsrServerInference.DEFAULT_BASE_URL,
+                // ADR-107: the language the driver speaks, as the platform binding is told it.
+                language = { if (asrLanguage() == com.aurocopilot.domain.Language.UR_SCRIPT) "ur" else "en" },
             ),
         )
         AsrBinding.PLATFORM_ON_DEVICE -> OnDeviceAsrProvider(
@@ -1323,7 +1331,7 @@ class AuroCopilotGraph(
     val voiceSession = VoiceSession(
         // ADR-105: a microphone utterance keeps its mid-sentence pauses (the same span the
         // endpointer waits through); the fixture rungs keep the split-at-first-silence detector.
-        vad = if (androidCapture != null) {
+        vad = if (androidCapture != null || microphoneAudio) {
             EnergyVoiceActivityDetector(maxPauseChunks = com.aurocopilot.voice.SpeechEndpointer.MATCHING_PAUSE_CHUNKS)
         } else {
             EnergyVoiceActivityDetector()

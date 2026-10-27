@@ -83,6 +83,7 @@ before saying "done".
 | ✅ | **Verified vehicle control** | Climate temperature, power and fan, plus audio volume. Every write is read back and labelled `VERIFIED`, `VERIFIED_CLOSE` (with its caveat), or the exact reason it was refused. |
 | 🌐 | **Urdu first-class** | English, Urdu script and Roman-Urdu, including code-switching ("AC chalao"). The whole interface switches language and layout direction (RTL) at runtime. |
 | 🎙️ | **Hands-free voice conversation** *(new, default)* | Tap the mic once and just talk: AuroCopilot listens, answers, speaks the answer and listens again, so a driver can hold a conversation without touching the screen. It stops when you say goodbye, go quiet or tap Stop, and you can answer "should I set it to 24?" with a spoken yes or no. Typing always works too, and Text mode is one switch away. |
+| 🇵🇰 | **Speaks Urdu** *(new)* | Ask in Urdu script, Roman Urdu or a mix and the answer comes back in your register. The owner's manual has Urdu sections, so even without a model the chatbot quotes real Urdu, and the model's Urdu passes the same checks as English. |
 | 💬 | **Grounded on-device chat** *(new)* | Ask about the car in your own words: the on-device SLM writes a short answer from the owner's-manual sections it retrieved, cites them, and is checked by a deterministic validator before you see it. Greetings and thanks get friendly replies. |
 | 📚 | **Owner's-manual answers** | The knowledge base is an [Open Knowledge Format](knowledge/okf/index.md) bundle: hybrid lexical + vector retrieval, a reranker, and cited answers. When the model is not available, or its answer fails validation, the relevant section is quoted instead. |
 | 📈 | **Live graphs** *(new)* | OBD-II-app-style plotter: up to 4 signals, 30 s – 10 min windows, stacked or overlay, pause, drag-to-read marker, min/avg/max and "Copilot observations". |
@@ -257,6 +258,23 @@ These are gated on every full CI run (`chat_gate.py`). One limit is stated rathe
 faithful-looking misreading, true source words answering a neighbouring question, is not caught by
 any lexical check. Urdu-script questions get the quoted answer, because the bundle is English and a
 translation can't be verified deterministically.
+
+### Tested with real audio
+
+`eval/audio/` holds a spoken test corpus of 19 clips. Six are English, seven Urdu, and six Urdu-English
+mix, such as "temperature کو 22 پر set کر دو" or "volume 30 pe kar do". Each clip is replayed through
+the real speech path:
+
+| Instrument | What it proves |
+|---|---|
+| `RealAudioEndpointingTest` (every build) | Each capture ends after the driver stops talking, never in the middle, both clean and under road noise down to 10 dB SNR. A cabin noise floor took this from 0/19 to 19/19 at 10 dB. |
+| `PlatformAsrAudioDeviceTest` (every emulator) | Every clip goes through the car's own on-device recognizer in the driver's language. Each one yields a transcript or a stated "unavailable". |
+| `VoiceAudioEvalMain` (CI, whisper.cpp + the real model) | End to end, scored by what happened (the vehicle's read-back, the cited section, the reply), with a gate on any change the clip did not ask for. |
+
+With perfect recognition, 15 of 19 clips do the right thing on the 2B model, and **none changes the car
+wrongly**. The misses, such as one Urdu fan command read as a status question, are listed in
+[ADR-107](docs/adr/ADR-107-spoken-test-corpus.md). The clips are synthetic neural voices, not real
+drivers.
 
 Other modern agent patterns in the codebase: **human-in-the-loop confirmation** for gated
 commands, **four separate memory stores** (conversation, preferences, vehicle, agentic, which is

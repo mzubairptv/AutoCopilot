@@ -249,6 +249,11 @@ android {
         )
     }
 
+    // ADR-107: the spoken corpus (eval/audio) rides in the TEST apk only, for PlatformAsrAudioDeviceTest.
+    sourceSets.getByName("androidTest") {
+        assets.srcDir("../eval/audio")
+    }
+
     testOptions {
         // The instrumented rung's results are reported separately and never folded into the
         // JVM gate's count (ADR-036 D3): an on-device test is evidence, not a unit test.

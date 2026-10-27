@@ -59,13 +59,17 @@ class EnergyVoiceActivityDetector(
          * The one speech test both this detector and [SpeechEndpointer] use, so a capture the
          * endpointer ended "after speech" is one this detector also finds speech in.
          */
-        fun isSpeech(chunk: AudioChunk, minEnergy: Double = DEFAULT_MIN_ENERGY): Boolean {
-            if (chunk.bytes.isEmpty()) return false
+        fun isSpeech(chunk: AudioChunk, minEnergy: Double = DEFAULT_MIN_ENERGY): Boolean =
+            chunk.bytes.isNotEmpty() && energyOf(chunk) >= minEnergy
+
+        /** Mean normalised absolute amplitude of [chunk], in [0, 1] (0 for an empty chunk). */
+        fun energyOf(chunk: AudioChunk): Double {
+            if (chunk.bytes.isEmpty()) return 0.0
             var sum = 0.0
             for (sample in chunk.samples) {
                 sum += abs(sample.toDouble() / Short.MAX_VALUE)
             }
-            return sum / chunk.samples.size >= minEnergy
+            return sum / chunk.samples.size
         }
     }
 }

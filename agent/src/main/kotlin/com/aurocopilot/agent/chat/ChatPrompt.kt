@@ -62,7 +62,10 @@ object ChatPromptBuilder {
     private fun languageRule(language: Language): String = when (language) {
         Language.EN -> "Reply in English."
         Language.ROMAN_UR, Language.MIXED -> "Reply in Roman Urdu (Urdu written in English letters)."
-        Language.UR_SCRIPT -> "Reply in Urdu, in Urdu script."
+        // ADR-106: the sources are the bundle's Urdu sections, so the answer reuses their words.
+        Language.UR_SCRIPT ->
+            "Reply in Urdu, in Urdu script only (never Hindi or Devanagari), using the words of the sources. " +
+                "Keep numbers, units and names such as OBD-II exactly as the sources write them."
     }
 
     /** Whitespace collapsed, cut at the last sentence end within [MAX_PASSAGE_CHARS]. */

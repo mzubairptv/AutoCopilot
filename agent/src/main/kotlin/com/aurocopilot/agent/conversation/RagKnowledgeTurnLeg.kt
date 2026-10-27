@@ -89,8 +89,12 @@ class RagKnowledgeTurnLeg(
      * names an individual code, so the code alone would match nothing useful. The query is expanded
      * with the concept's own vocabulary, and the code stays in it.
      */
-    internal fun queryFor(utterance: String): String =
-        if (DTC.containsMatchIn(utterance)) "$utterance diagnostic trouble code structure" else utterance
+    internal fun queryFor(utterance: String): String = when {
+        !DTC.containsMatchIn(utterance) -> utterance
+        // ADR-106: an Urdu question searches the Urdu sections, so it is expanded in Urdu.
+        com.aurocopilot.rag.UrduQueryBridge.hasUrduScript(utterance) -> "$utterance تشخیصی ٹربل کوڈ کی ساخت"
+        else -> "$utterance diagnostic trouble code structure"
+    }
 
     /** The quoted passage: whole sentences up to [maxQuoteChars], never a cut mid-word. */
     internal fun excerpt(passage: String): String {
@@ -125,6 +129,33 @@ class RagKnowledgeTurnLeg(
         private val URDU_MARKERS = setOf("کیا", "کیسے", "کیوں", "کب", "کہاں", "کون", "بتائیں", "بتاؤ", "سمجھائیں", "مطلب")
 
         /** Whether [utterance] is phrased as a question (or names a diagnostic code). */
+        /**
+         * ADR-107: a question asking for an EXPLANATION — how something works, why, or what something
+         * means — in any register. Closed and conservative: a digit or an on/off word disqualifies it
+         * (commands carry a value or a state), and a live-state question ("my speed now") is not one.
+         */
+        fun isExplanationQuestion(utterance: String): Boolean {
+            val text = utterance.lowercase().trim()
+            if (text.isEmpty() || text.any { it.isDigit() } || isLiveStateQuestion(utterance)) return false
+            val words = text.split(Regex("[\\s,.!؟?]+")).filter { it.isNotEmpty() }
+            if (words.any { it in COMMAND_WORDS }) return false
+            if (EXPLAIN_PHRASES.any { text.startsWith(it) || text.contains(" $it") }) return true
+            return words.any { it in EXPLAIN_WORDS }
+        }
+
+        private val EXPLAIN_PHRASES = listOf(
+            "how is", "how are", "how does", "how do", "why", "what does", "what do", "explain", "tell me about",
+        )
+        private val EXPLAIN_WORDS = setOf(
+            "mean", "means", "meaning", "explain", "kaise", "kaisay", "kyun", "kyon", "matlab", "samjhao",
+            "کیسے", "کیوں", "مطلب", "سمجھائیں", "سمجھاؤ",
+        )
+        private val COMMAND_WORDS = setOf(
+            "set", "turn", "switch", "change", "increase", "decrease", "raise", "lower", "on", "off", "up", "down",
+            "karo", "kar", "kardo", "badhao", "kam", "band", "chalao",
+            "کرو", "کر", "کریں", "بڑھاؤ", "بند", "چلاؤ", "لگاؤ",
+        )
+
         fun isQuestion(utterance: String): Boolean {
             val text = utterance.trim()
             if (text.isEmpty()) return false

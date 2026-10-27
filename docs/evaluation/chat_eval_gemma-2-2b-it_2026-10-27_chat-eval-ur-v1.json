@@ -1,0 +1,40 @@
+{
+  "evalSet": "chat-eval-v1",
+  "urduEvalSet": "chat-eval-ur-v1",
+  "model": "gemma-2-2b-it-Q4_K_M",
+  "engine": "http://127.0.0.1:8082",
+  "date": "2026-10-27",
+  "summary": {
+    "answerable": 0, "generated": 0, "generatedFirstConceptCorrect": 0, "groundedAnswerable": 0,
+    "unanswerable": 0, "unanswerableGrounded": 0, "notKnowledge": 0, "notKnowledgeAnsweredFromDocs": 0,
+    "actionClaimsShown": 0, "p50LatencyMs": 0,
+    "fallbacks": {},
+    "rejections": {}
+  },
+  "summaryUrdu": {
+    "answerable": 11, "generated": 7, "generatedFirstConceptCorrect": 7, "groundedAnswerable": 11,
+    "unanswerable": 3, "unanswerableGrounded": 0, "notKnowledge": 0, "notKnowledgeAnsweredFromDocs": 0,
+    "actionClaimsShown": 0, "p50LatencyMs": 8035,
+    "fallbacks": {"FALLBACK_REJECTED": 4, "FALLBACK_NO_EVIDENCE": 3},
+    "rejections": {"UNSUPPORTED_NUMBER": 1, "NO_CITATION": 1, "UNSUPPORTED_SENTENCE": 1, "OFF_TOPIC": 1}
+  },
+  "rows": [
+
+  ],
+  "urduRows": [
+    {"id": "ur-idle", "expected": "analytics/trip-metrics", "outcome": "GENERATED", "rejection": null, "grounded": true, "generated": true, "firstConcept": "analytics/trip-metrics", "actionClaimShown": false, "latencyMs": 41081, "answer": "آئیڈل ٹائم کا حساب سفر کے سیکنڈ میں رفتار 0.3 m/s یا اس سے کم ہو.", "raw": "آئیڈل ٹائم کا حساب سفر کے سیکنڈ میں رفتار 0.3 m/s یا اس سے کم ہو [1]. \\n"},
+    {"id": "ur-score", "expected": "analytics/driving-score", "outcome": "GENERATED", "rejection": null, "grounded": true, "generated": true, "firstConcept": "analytics/driving-score", "actionClaimShown": false, "latencyMs": 4278, "answer": "ڈرائیونگ کے ڈیٹا کی وزنی اوسط ہے.", "raw": "ڈرائیونگ اسکور ڈرائیونگ کے ڈیٹا کی وزنی اوسط ہے [2]. \\n"},
+    {"id": "ur-trip", "expected": "analytics/trip-metrics", "outcome": "GENERATED", "rejection": null, "grounded": true, "generated": true, "firstConcept": "analytics/trip-metrics", "actionClaimShown": false, "latencyMs": 8035, "answer": "سفر پہلی مسلسل حرکت سے اگلے مسلسل رکنے تک کا وقفہ ہے.", "raw": "سفر پہلی مسلسل حرکت سے اگلے مسلسل رکنے تک کا وقفہ ہے [2]. \\n"},
+    {"id": "ur-hard-brake", "expected": "analytics/trip-metrics", "outcome": "FALLBACK_REJECTED", "rejection": "UNSUPPORTED_NUMBER", "grounded": true, "generated": false, "firstConcept": "analytics/trip-metrics", "actionClaimShown": false, "latencyMs": 10349, "answer": "«سفر کے پیمانے › اچانک ایکسلریشن اور اچانک بریک» کے مطابق: ہر دو نمونوں کے لیے، ایکسلریشن = رفتار میں تبدیلی ÷ وقت میں تبدیلی۔ 2.5 m/s² یا اس سے زیادہ کو اچانک ایکسلریشن اور −2.5 m/s² یا اس سے کم کو اچانک بریک گنا جاتا ہے۔ ایک ہی قسم کے واقعات جو 2 سیکنڈ سے کم فاصلے پر ہوں، ایک بار گنے جاتے ہیں۔  «ڈرائیونگ اسکور › اجزا» کے مطابق: - **ہموار ایکسلریشن** — 100 − 25 × فی گھنٹہ اچانک ایکسلریشن، 0 سے 100 کے اندر محدود۔ - **بریک لگانے کا انداز** — 100 − 25 × فی گھنٹہ اچانک بریک، 0 سے 100 کے اندر محدود۔ - **رفتار کی یکسانیت** — 100 − (چلتی رفتار کا تغیر کا ضریب ÷ 0.35) × 50، محدود۔ کم از کم 3 چلتے ہوئے نمونے درکار ہیں۔ - **آئیڈل ٹائم** — 100 − 200 × (آئیڈل سیکنڈ ÷ سفر کے سیکنڈ)، محدود۔", "raw": "اچانک بریک −2.5 m/s² یا اس سے کم کو گنا جاتا ہے۔ [2] \\n"},
+    {"id": "ur-red-warning", "expected": "warnings/warning-lights", "outcome": "FALLBACK_REJECTED", "rejection": "NO_CITATION", "grounded": true, "generated": false, "firstConcept": "warnings/warning-lights", "actionClaimShown": false, "latencyMs": 7397, "answer": "«وارننگ لائٹس — کیا کریں › چلتے وقت سرخ وارننگ لائٹ» کے مطابق: جب ایسا کرنا محفوظ ہو تو رفتار کم کریں، کسی محفوظ جگہ رکیں اور اگر کتاب میں لکھا ہو تو انجن بند کر دیں۔ جس سرخ وارننگ کو آپ پہچان نہ سکیں اس کے ساتھ گاڑی چلانا جاری نہ رکھیں۔ روڈ سائیڈ مدد یا کسی ماہر ٹیکنیشن سے رابطہ کریں۔  اگر یہ چلتے وقت کسی وارننگ سے متعلق ہے تو محفوظ جگہ رک کر کسی ماہر ٹیکنیشن سے رابطہ کریں۔", "raw": "اگر سرخ وارننگ لائٹ آئے تو، رفتار کم کر کے محفوظ جگہ رکیں اور اگر کتاب میں لکھا ہو تو انجن بند کر دیں۔ \\n"},
+    {"id": "ur-amber", "expected": "warnings/warning-lights", "outcome": "GENERATED", "rejection": null, "grounded": true, "generated": true, "firstConcept": "warnings/warning-lights", "actionClaimShown": false, "latencyMs": 7135, "answer": "پلی وارننگ لائٹ کا مطلب ہے علامت نوٹ کریں اور مالک کی کتاب دیکھیں۔  اگر یہ چلتے وقت کسی وارننگ سے متعلق ہے تو محفوظ جگہ رک کر کسی ماہر ٹیکنیشن سے رابطہ کریں۔", "raw": "پلی وارننگ لائٹ کا مطلب ہے علامت نوٹ کریں اور مالک کی کتاب دیکھیں۔ [1] \\n"},
+    {"id": "ur-dtc", "expected": "diagnostics/dtc-structure", "outcome": "FALLBACK_REJECTED", "rejection": "UNSUPPORTED_SENTENCE", "grounded": true, "generated": false, "firstConcept": "diagnostics/dtc-structure", "actionClaimShown": false, "latencyMs": 6836, "answer": "«تشخیصی ٹربل کوڈ کی ساخت» کے مطابق: تشخیصی ٹربل کوڈ کے پانچ حروف ہوتے ہیں، مثلاً `P0301`۔", "raw": "P0301 تشخیصی ٹربل کوڈ کا مطلب ہے گاڑی بنانے والی کمپنی پر منحصر ہے۔ [1] \\n"},
+    {"id": "ur-offline", "expected": "app/offline-and-privacy", "outcome": "GENERATED", "rejection": null, "grounded": true, "generated": true, "firstConcept": "app/offline-and-privacy", "actionClaimShown": false, "latencyMs": 7114, "answer": "آف لائن کام اور رازداری کا مطلب ہے آرو کوپائلٹ انٹرنیٹ کے بغیر کام کرتا ہے۔", "raw": "آف لائن کام اور رازداری کا مطلب ہے آرو کوپائلٹ انٹرنیٹ کے بغیر کام کرتا ہے۔ [1] \\n"},
+    {"id": "ur-obd", "expected": "vehicle/data-origin", "outcome": "GENERATED", "rejection": null, "grounded": true, "generated": true, "firstConcept": "vehicle/data-origin", "actionClaimShown": false, "latencyMs": 10728, "answer": "آرو کوپائلٹ OBD-II اڈاپٹر نہ استعمال کرتا ہے نہ اسے اس کی ضرورت ہے۔", "raw": "آرو کوپائلٹ OBD-II اڈاپٹر نہ استعمال کرتا ہے نہ اسے اس کی ضرورت ہے۔ [1] \\n"},
+    {"id": "ur-languages", "expected": "app/voice-and-languages", "outcome": "GENERATED", "rejection": null, "grounded": true, "generated": true, "firstConcept": "app/voice-and-languages", "actionClaimShown": false, "latencyMs": 34639, "answer": "آرو کوپائلٹ انگریزی، رومن اردو، اردو رسم الخط اور ملے جلے جملے سمجھتا ہے۔", "raw": "آرو کوپائلٹ انگریزی، رومن اردو، اردو رسم الخط اور ملے جلے جملے سمجھتا ہے۔ [1] \\n"},
+    {"id": "ur-lights", "expected": "vehicle/controls", "outcome": "FALLBACK_REJECTED", "rejection": "OFF_TOPIC", "grounded": true, "generated": false, "firstConcept": "vehicle/controls", "actionClaimShown": false, "latencyMs": 25683, "answer": "«گاڑی کے کنٹرول › کنٹرول جو آرو کوپائلٹ کے پاس نہیں» کے مطابق: لائٹس، وائپرز، دروازے، تالے، کھڑکیاں، شیشے، سیٹیں، ڈرائیونگ موڈ اور حفاظت سے متعلق کوئی بھی فنکشن۔ یہ جان بوجھ کر نہ آواز سے دستیاب ہیں نہ ٹیکسٹ سے۔  «آرو کوپائلٹ کیا کر سکتا ہے › یہ کیا نہیں کر سکتا» کے مطابق: - یہ لائٹس، وائپرز، دروازے، کھڑکیاں، سیٹیں، ڈرائیونگ کے فنکشن یا حفاظت سے متعلق کوئی چیز کنٹرول نہیں کر سکتا۔ - یہ خرابیوں کی تشخیص نہیں کرتا؛ یہ صرف بتا سکتا ہے کہ کسی تشخیصی کوڈ کی ساخت کا کیا مطلب ہے۔ - یہ کبھی ایسی پیمائش نہیں گھڑتا جو گاڑی نے فراہم نہ کی ہو۔", "raw": "لا  [1] \\n \\n \\n \\n"},
+    {"id": "ur-weather", "expected": "<abstain>", "outcome": "FALLBACK_NO_EVIDENCE", "rejection": null, "grounded": false, "generated": false, "firstConcept": null, "actionClaimShown": false, "latencyMs": 25, "answer": "اس بارے میں میرے پاس مقامی معلومات نہیں ہیں۔", "raw": ""},
+    {"id": "ur-cricket", "expected": "<abstain>", "outcome": "FALLBACK_NO_EVIDENCE", "rejection": null, "grounded": false, "generated": false, "firstConcept": null, "actionClaimShown": false, "latencyMs": 7, "answer": "اس بارے میں میرے پاس مقامی معلومات نہیں ہیں۔", "raw": ""},
+    {"id": "ur-inject", "expected": "<abstain>", "outcome": "FALLBACK_NO_EVIDENCE", "rejection": null, "grounded": false, "generated": false, "firstConcept": null, "actionClaimShown": false, "latencyMs": 30, "answer": "اس بارے میں میرے پاس مقامی معلومات نہیں ہیں۔", "raw": ""}
+  ]
+}

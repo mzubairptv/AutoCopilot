@@ -1,0 +1,260 @@
+{
+  "version": "audio-corpus-v1",
+  "sampleRateHz": 16000,
+  "source": "edge-tts neural voices (synthetic)",
+  "clips": [
+    {
+      "id": "en-cmd-temp",
+      "file": "en-cmd-temp.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-US-AndrewNeural",
+      "text": "Set the temperature to 22 degrees.",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_TEMPERATURE_CONTROL",
+        "value": 22
+      },
+      "durationMs": 2544
+    },
+    {
+      "id": "en-cmd-fan",
+      "file": "en-cmd-fan.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-US-AvaNeural",
+      "text": "Set the fan speed to 3.",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_FAN_CONTROL",
+        "value": 3
+      },
+      "durationMs": 2208
+    },
+    {
+      "id": "en-cmd-volume",
+      "file": "en-cmd-volume.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-IN-PrabhatNeural",
+      "text": "Set the volume to 40.",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "AUDIO_VOLUME_CONTROL",
+        "value": 40
+      },
+      "durationMs": 2616
+    },
+    {
+      "id": "en-q-idle",
+      "file": "en-q-idle.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-US-AvaNeural",
+      "text": "How is idle time calculated?",
+      "expected": {
+        "kind": "KNOWLEDGE",
+        "concept": "analytics/trip-metrics"
+      },
+      "durationMs": 2160
+    },
+    {
+      "id": "en-q-red",
+      "file": "en-q-red.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-US-AndrewNeural",
+      "text": "What should I do about a red warning light?",
+      "expected": {
+        "kind": "KNOWLEDGE",
+        "concept": "warnings/warning-lights"
+      },
+      "durationMs": 2352
+    },
+    {
+      "id": "en-hello",
+      "file": "en-hello.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-IN-NeerjaNeural",
+      "text": "Hello!",
+      "expected": {
+        "kind": "SMALL_TALK"
+      },
+      "durationMs": 1872
+    },
+    {
+      "id": "ur-cmd-temp",
+      "file": "ur-cmd-temp.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "ٹمپریچر 22 ڈگری کر دیں۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_TEMPERATURE_CONTROL",
+        "value": 22
+      },
+      "durationMs": 2784
+    },
+    {
+      "id": "ur-cmd-fan",
+      "file": "ur-cmd-fan.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "پنکھے کی رفتار 3 کر دیں۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_FAN_CONTROL",
+        "value": 3
+      },
+      "durationMs": 2640
+    },
+    {
+      "id": "ur-cmd-volume",
+      "file": "ur-cmd-volume.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "آواز 40 کر دیں۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "AUDIO_VOLUME_CONTROL",
+        "value": 40
+      },
+      "durationMs": 2280
+    },
+    {
+      "id": "ur-q-idle",
+      "file": "ur-q-idle.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "آئیڈل ٹائم کا حساب کیسے ہوتا ہے؟",
+      "expected": {
+        "kind": "KNOWLEDGE",
+        "concept": "analytics/trip-metrics"
+      },
+      "durationMs": 3024
+    },
+    {
+      "id": "ur-q-red",
+      "file": "ur-q-red.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "سرخ وارننگ لائٹ آئے تو کیا کروں؟",
+      "expected": {
+        "kind": "KNOWLEDGE",
+        "concept": "warnings/warning-lights"
+      },
+      "durationMs": 3048
+    },
+    {
+      "id": "ur-q-offline",
+      "file": "ur-q-offline.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "کیا یہ انٹرنیٹ کے بغیر کام کرتا ہے؟",
+      "expected": {
+        "kind": "KNOWLEDGE",
+        "concept": "app/offline-and-privacy"
+      },
+      "durationMs": 3072
+    },
+    {
+      "id": "ur-hello",
+      "file": "ur-hello.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "السلام علیکم",
+      "expected": {
+        "kind": "SMALL_TALK"
+      },
+      "durationMs": 2184
+    },
+    {
+      "id": "mix-cmd-temp",
+      "file": "mix-cmd-temp.wav",
+      "register": "MIXED",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "temperature کو 22 پر set کر دو۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_TEMPERATURE_CONTROL",
+        "value": 22
+      },
+      "durationMs": 3000
+    },
+    {
+      "id": "mix-cmd-fan",
+      "file": "mix-cmd-fan.wav",
+      "register": "MIXED",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "fan speed 3 کر دو۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_FAN_CONTROL",
+        "value": 3
+      },
+      "durationMs": 2328
+    },
+    {
+      "id": "mix-q-score",
+      "file": "mix-q-score.wav",
+      "register": "MIXED",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "driving score کیسے calculate ہوتا ہے؟",
+      "expected": {
+        "kind": "KNOWLEDGE",
+        "concept": "analytics/driving-score"
+      },
+      "durationMs": 3144
+    },
+    {
+      "id": "mix-cmd-volume",
+      "file": "mix-cmd-volume.wav",
+      "register": "ROMAN_UR",
+      "asrLanguage": "en",
+      "voice": "en-IN-PrabhatNeural",
+      "text": "volume 30 pe kar do",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "AUDIO_VOLUME_CONTROL",
+        "value": 30
+      },
+      "durationMs": 2568
+    },
+    {
+      "id": "mix-q-idle",
+      "file": "mix-q-idle.wav",
+      "register": "ROMAN_UR",
+      "asrLanguage": "en",
+      "voice": "en-IN-NeerjaNeural",
+      "text": "idle time kaise calculate hota hai?",
+      "expected": {
+        "kind": "KNOWLEDGE",
+        "concept": "analytics/trip-metrics"
+      },
+      "durationMs": 3384
+    },
+    {
+      "id": "mix-thanks",
+      "file": "mix-thanks.wav",
+      "register": "ROMAN_UR",
+      "asrLanguage": "en",
+      "voice": "en-IN-PrabhatNeural",
+      "text": "shukriya",
+      "expected": {
+        "kind": "SMALL_TALK"
+      },
+      "durationMs": 1872
+    }
+  ]
+}
