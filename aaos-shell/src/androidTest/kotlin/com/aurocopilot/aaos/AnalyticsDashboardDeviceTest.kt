@@ -224,7 +224,7 @@ class AnalyticsDashboardDeviceTest {
 
         // A11y strings live in the shell's own resources; the proof reads the same constants
         // the surface renders, never a copy.
-        const val A11Y_MIC = "Start voice input"
+        const val A11Y_MIC = "Start a voice conversation" // ADR-105: the default VOICE mode's Mic
         const val A11Y_ANALYTICS_SHOW = "Show vehicle analytics"
         const val A11Y_ANALYTICS_HIDE = "Hide vehicle analytics"
 

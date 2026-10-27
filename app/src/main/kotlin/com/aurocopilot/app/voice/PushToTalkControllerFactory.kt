@@ -27,7 +27,21 @@ object PushToTalkControllerFactory {
      * A failure is a STATED outcome, never a throw across the seam: the shell renders
      * [UiPushToTalkOutcome.errorLabel] and the driver sees what happened.
      */
-    fun controller(session: VoiceSession): PushToTalkController = PushToTalkController {
+    fun controller(session: VoiceSession): PushToTalkController = object : PushToTalkController {
+        override fun beginPushToTalk(): UiPushToTalkOutcome = press(session)
+
+        // ADR-105: the hands-free loop waits here before it reopens the microphone. A session that
+        // has spoken nothing yet has nothing to wait for (awaitSpeechEnd states that as an error).
+        override fun awaitReplySpoken() {
+            try {
+                kotlinx.coroutines.runBlocking { session.awaitSpeechEnd() }
+            } catch (_: IllegalStateException) {
+                // nothing has been spoken in this session
+            }
+        }
+    }
+
+    private fun press(session: VoiceSession): UiPushToTalkOutcome =
         try {
             kotlinx.coroutines.runBlocking { session.pushToTalk() }.let { result ->
                 // P8 (ADR-057): the session's §13.2 pending state rides the outcome so the
@@ -59,7 +73,6 @@ object PushToTalkControllerFactory {
             // Exception CLASS name only — a message could carry stored content (Phase 0.5 §22).
             UiPushToTalkOutcome(reply = null, utteranceText = null, noSpeech = false, errorLabel = e.javaClass.simpleName)
         }
-    }
 
     /**
      * P8 (ADR-057): the session-backed §13.2 answer path. The WORD goes through the session's

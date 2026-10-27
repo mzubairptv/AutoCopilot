@@ -241,6 +241,12 @@ class AuroCopilotGraph(
      */
     pushToTalkHeld: (() -> Boolean)? = null,
     /**
+     * ADR-105: told when a microphone capture stops listening (end of speech, no speech, the bound,
+     * or a release), so the shell can move a hands-free conversation from "listening" to
+     * "thinking". Only read with [pushToTalkHeld] bound.
+     */
+    captureEnded: (() -> Unit)? = null,
+    /**
      * Rung 25 (ADR-041 D5): additive opt-in REAL platform TTS. Non-null binds
      * [AndroidPlatformTts] over `android.speech.tts.TextToSpeech` in `synthesizeToFile` mode, so
      * the synthesized PCM flows through the SAME `Speaker` seam as the fixture's — which is what
@@ -1266,7 +1272,14 @@ class AuroCopilotGraph(
     // push-to-talk is ONE interaction with two ends, and a microphone without a speaker would
     // leave a driver able to speak to a car that cannot answer.
     private val androidCapture: AudioCaptureProvider? = pushToTalkHeld?.let { held ->
-        AndroidAudioCapture(pcm = AudioRecordPcmFactory(), keepsCapturing = held)
+        // ADR-105: a real microphone ends the capture when the driver stops talking (or never
+        // starts), not at the 30 s bound — the precondition for a spoken back-and-forth.
+        AndroidAudioCapture(
+            pcm = AudioRecordPcmFactory(),
+            keepsCapturing = held,
+            endpointer = { com.aurocopilot.voice.SpeechEndpointer() },
+            onCaptureEnded = captureEnded ?: {},
+        )
     }
 
     private val androidSpeaker: Speaker? = pushToTalkHeld?.let {
@@ -1308,7 +1321,13 @@ class AuroCopilotGraph(
 
     /** L2 voice session with the deterministic fixture providers (D2). */
     val voiceSession = VoiceSession(
-        vad = EnergyVoiceActivityDetector(),
+        // ADR-105: a microphone utterance keeps its mid-sentence pauses (the same span the
+        // endpointer waits through); the fixture rungs keep the split-at-first-silence detector.
+        vad = if (androidCapture != null) {
+            EnergyVoiceActivityDetector(maxPauseChunks = com.aurocopilot.voice.SpeechEndpointer.MATCHING_PAUSE_CHUNKS)
+        } else {
+            EnergyVoiceActivityDetector()
+        },
         asr = resolvedAsr,
         // Rung 25 (ADR-041 D5): platform TTS when opted in, the fixture otherwise. A synthesis
         // failure lands on the session's existing §30 path, so a car with no voice for a reply's

@@ -56,11 +56,12 @@ if (resolvedSlmBinding == "LLAMA_SERVER_JVM") {
             "can load - build with LLAMA_SERVER_DEVICE for a llama-server on the device or the emulator's host.",
     )
 }
-// ADR-088: real speech is one flag away — -Paaos.asrBinding=PLATFORM_ON_DEVICE binds the platform's
-// on-device recognizer. The DEFAULT stays FAKE: roadmap §30.7 and ADR-058 (the user's 2026-09-26
-// decision) keep the fixture until an ASR candidate passes its WER / latency / offline gates, and
-// the platform recognizer has not been measured. Changing the default is the user's call.
-val resolvedAsrBinding = transportProperty("aaos.asrBinding", asrBindingNames, "FAKE")
+// ADR-088: PLATFORM_ON_DEVICE binds the platform's on-device recognizer. ADR-105 (ACR-V2, the
+// user's 2026-10-27 call: "default should be voice mode") makes it the DEFAULT, so the default build
+// hears the driver; an image with no on-device recognizer fails closed with a stated "speech
+// recognition failed" line. -Paaos.asrBinding=FAKE keeps the fixture transport. The recognizer is
+// still unmeasured against the WER / latency gates (stated in ADR-105).
+val resolvedAsrBinding = transportProperty("aaos.asrBinding", asrBindingNames, "PLATFORM_ON_DEVICE")
 
 // Plan Phase 5 (decision J-2): the vehicle DATA SOURCE, same closed, build-validated seam. PLATFORM
 // (the default) binds CarService exactly as before; SIMULATED binds the deterministic drive

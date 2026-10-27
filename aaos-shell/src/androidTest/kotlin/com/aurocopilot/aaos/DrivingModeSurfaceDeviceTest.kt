@@ -166,7 +166,7 @@ class DrivingModeSurfaceDeviceTest {
         const val MODE_UNKNOWN = "DRIVING STATE UNKNOWN — text input locked"
         const val INPUT_HINT = "Ask the car…"
         const val SEND = "Send"
-        const val A11Y_MIC = "Start voice input"
+        const val A11Y_MIC = "Start a voice conversation" // ADR-105: the default VOICE mode's Mic
         const val A11Y_MEMORY_SHOW = "Show memory settings"
         const val A11Y_MODE_UNKNOWN =
             "Driving mode: unknown, treated as driving. Text input is unavailable; voice input still works."

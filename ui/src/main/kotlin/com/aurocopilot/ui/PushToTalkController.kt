@@ -29,6 +29,14 @@ fun interface PushToTalkController {
      * rather than dispatching an empty turn as if the driver had said nothing (ADR-041 D2).
      */
     fun beginPushToTalk(): UiPushToTalkOutcome
+
+    /**
+     * ADR-105: blocks until the reply the last press produced has finished playing (naturally, by
+     * failure, or interrupted), so a hands-free conversation never opens the microphone over the
+     * car's own voice. Returns at once when nothing is playing. The default is for controllers
+     * with no speaker.
+     */
+    fun awaitReplySpoken() {}
 }
 
 /**

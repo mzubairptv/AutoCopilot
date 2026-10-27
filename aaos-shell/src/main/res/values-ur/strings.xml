@@ -253,4 +253,20 @@
 
     <!-- ADR-104 — agent-reviewed, not native-reviewed -->
     <string name="shell_reply_sources_generated">گاڑی پر ان ذرائع سے لکھا گیا: %1$s</string>
+    <!-- ADR-105: hands-free voice conversation -->
+    <string name="shell_voice_listening">سن رہا ہوں… بولیں</string>
+    <string name="shell_voice_thinking">سوچ رہا ہوں…</string>
+    <string name="shell_voice_speaking">بول رہا ہوں… ختم کر کے پھر سنوں گا</string>
+    <string name="shell_voice_stopped">گفتگو روک دی گئی۔ دوبارہ بات کرنے کے لیے مائیک دبائیں۔</string>
+    <string name="shell_voice_stopped_silence">کچھ سنائی نہیں دیا، اس لیے سننا بند کر دیا۔ دوبارہ بات کرنے کے لیے مائیک دبائیں۔</string>
+    <string name="shell_voice_stopped_farewell">خدا حافظ۔ جب ضرورت ہو مائیک دبائیں۔</string>
+    <string name="shell_voice_stopped_limit">گفتگو لمبی ہو گئی، اس لیے سننا بند کر دیا۔ جاری رکھنے کے لیے مائیک دبائیں۔</string>
+    <string name="shell_mic_stop">روکیں</string>
+    <string name="shell_a11y_mic_conversation">صوتی گفتگو شروع کریں</string>
+    <string name="shell_a11y_mic_stop">صوتی گفتگو روکیں</string>
+    <string name="shell_conversation_mode_title">گفتگو</string>
+    <string name="shell_conversation_mode_voice">صوتی موڈ: مائیک ایک بار دبانے سے ہاتھ لگائے بغیر گفتگو شروع ہوتی ہے۔ ٹائپ کرنا بھی ممکن ہے۔</string>
+    <string name="shell_conversation_mode_text">ٹیکسٹ موڈ: مائیک ہر بار دبانے پر ایک درخواست لیتا ہے۔ ٹائپ کرنا بھی ممکن ہے۔</string>
+    <string name="shell_conversation_mode_use_text">ٹیکسٹ موڈ استعمال کریں</string>
+    <string name="shell_conversation_mode_use_voice">صوتی موڈ استعمال کریں</string>
 </resources>

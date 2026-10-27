@@ -321,4 +321,20 @@
 
     <!-- ADR-104: a model-written, source-grounded answer -->
     <string name="shell_reply_sources_generated">Written on-device from: %1$s</string>
+    <!-- ADR-105: hands-free voice conversation -->
+    <string name="shell_voice_listening">Listening… speak now</string>
+    <string name="shell_voice_thinking">Thinking…</string>
+    <string name="shell_voice_speaking">Speaking… I will listen again when I finish</string>
+    <string name="shell_voice_stopped">Conversation stopped. Tap the mic to talk again.</string>
+    <string name="shell_voice_stopped_silence">I did not hear anything, so I stopped listening. Tap the mic to talk again.</string>
+    <string name="shell_voice_stopped_farewell">Goodbye. Tap the mic whenever you need me.</string>
+    <string name="shell_voice_stopped_limit">That was a long conversation, so I stopped listening. Tap the mic to continue.</string>
+    <string name="shell_mic_stop">Stop</string>
+    <string name="shell_a11y_mic_conversation">Start a voice conversation</string>
+    <string name="shell_a11y_mic_stop">Stop the voice conversation</string>
+    <string name="shell_conversation_mode_title">Conversation</string>
+    <string name="shell_conversation_mode_voice">Voice mode: one tap of the mic starts a hands-free conversation. Typing still works.</string>
+    <string name="shell_conversation_mode_text">Text mode: the mic takes one request per tap. Typing still works.</string>
+    <string name="shell_conversation_mode_use_text">Use text mode</string>
+    <string name="shell_conversation_mode_use_voice">Use voice mode</string>
 </resources>

@@ -114,6 +114,25 @@ class PushToTalkDeviceTest {
     }
 
     /**
+     * ADR-105: the default VOICE mode's hands-free conversation, on the emulator's silent microphone.
+     * The live endpointer must end the capture at its no-speech window (not the 30 s bound), and the
+     * loop must then stop BY ITSELF and state why — never keep the microphone open for nobody.
+     */
+    @Test(timeout = 120_000)
+    fun `a hands-free conversation on a silent microphone ends by itself and says why`() {
+        rebindGraph(boundCaptureWindow = true)
+        val startedAt = System.nanoTime()
+        composeTestRule.activityRule.scenario.onActivity { activity -> activity.startHandsFreeConversation() }
+
+        composeTestRule.waitUntil(timeoutMillis = 60_000) {
+            composeTestRule.onAllNodesWithText(VOICE_STOPPED_SILENCE).fetchSemanticsNodes().isNotEmpty()
+        }
+        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+        composeTestRule.onRoot().printToLog(LOG_TAG)
+        android.util.Log.i(TAG, "DEVICE_PROOF|HANDS_FREE|silence|elapsedMs=$elapsedMs|label=$VOICE_STOPPED_SILENCE")
+    }
+
+    /**
      * A press with NO capture window bound: the fail-closed posture, stated on the same surface.
      * This is the outcome the shell rendered for every press before rung 27's binding — it must
      * stay reachable and distinct from "no speech detected".
@@ -203,6 +222,7 @@ class PushToTalkDeviceTest {
          * The rendered wording, duplicated from the composable on purpose (rung-22 convention):
          * the test fails the moment the driver-facing wording changes.
          */
+        const val VOICE_STOPPED_SILENCE = "I did not hear anything, so I stopped listening. Tap the mic to talk again."
         const val MIC_NO_SPEECH = "MIC — no speech detected"
 
         /**

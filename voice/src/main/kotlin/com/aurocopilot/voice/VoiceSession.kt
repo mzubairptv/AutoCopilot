@@ -345,12 +345,28 @@ class VoiceSession(
         val transcription = final.copy(language = identified)
 
         transitionTo(VoiceSessionState.PROCESSING)
-        val outcome = processor.process(
-            sessionId = conversationSessionId,
-            text = transcription.text,
-            confidence = transcription.confidence,
-            language = transcription.language,
-        )
+        // ADR-105: with a confirmation pending, the next SPOKEN utterance is its answer — the
+        // ADR-027 D3 spoken path, until now reachable only from the Yes/No buttons. The processor
+        // applies the ASR-confidence gate first (a misheard "yes" never confirms), the closed-set
+        // classification decides yes / no, and anything else re-drives the full chain as a new
+        // request (NOT_A_CONFIRMATION). The real token never leaves this session.
+        val awaiting = lastPendingConfirmation
+        val outcome = if (awaiting != null) {
+            processor.processConfirmation(
+                sessionId = conversationSessionId,
+                text = transcription.text,
+                confidence = transcription.confidence,
+                pending = awaiting,
+                language = transcription.language,
+            )
+        } else {
+            processor.process(
+                sessionId = conversationSessionId,
+                text = transcription.text,
+                confidence = transcription.confidence,
+                language = transcription.language,
+            )
+        }
         return transcription to outcome
     }
 

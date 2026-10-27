@@ -5,6 +5,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import com.aurocopilot.voice.AudioCaptureProvider
 import com.aurocopilot.voice.AudioChunk
+import com.aurocopilot.voice.SpeechEndpointer
 
 /**
  * The slice of `android.media.AudioRecord` this binding actually uses (rung 25, ADR-041).
@@ -96,6 +97,13 @@ class AndroidAudioCapture(
     private val chunkSamples: Int = DEFAULT_CHUNK_SAMPLES,
     private val maxChunks: Int = DEFAULT_MAX_CHUNKS,
     private val keepsCapturing: () -> Boolean = { true },
+    /**
+     * ADR-105: a fresh [SpeechEndpointer] per capture ends it when the driver stops talking (or
+     * never starts) instead of at the 30 s bound. Null keeps the bound-only behaviour.
+     */
+    private val endpointer: (() -> SpeechEndpointer)? = null,
+    /** ADR-105: called once when the recorder stops, so a surface can say "thinking" instead of "listening". */
+    private val onCaptureEnded: () -> Unit = {},
 ) : AudioCaptureProvider {
 
     init {
@@ -117,6 +125,7 @@ class AndroidAudioCapture(
         }
         val chunks = ArrayList<AudioChunk>()
         val buffer = ShortArray(chunkSamples)
+        val endOfSpeech = endpointer?.invoke()
         try {
             recorder.start()
             while (chunks.size < maxChunks && keepsCapturing()) {
@@ -125,20 +134,24 @@ class AndroidAudioCapture(
                     throw AudioCaptureException("AudioRecord.read failed with platform error $read mid-interaction")
                 }
                 if (read == 0) break
-                chunks += AudioChunk(buffer.littleEndianPcm(read), sampleRateHz)
+                val chunk = AudioChunk(buffer.littleEndianPcm(read), sampleRateHz)
+                chunks += chunk
                 // A short read is the device saying the stream ended — the interaction is over,
                 // and asking again would block until the bound is hit.
                 if (read < buffer.size) break
+                if (endOfSpeech != null && endOfSpeech.accept(chunk) != SpeechEndpointer.Decision.CONTINUE) break
             }
         } catch (t: Throwable) {
             // Stop is best-effort (a device that errored on read may also error on stop); the
             // original failure is what the caller must see, never a cleanup error replacing it.
             runCatching { recorder.stop() }
             runCatching { recorder.release() }
+            runCatching { onCaptureEnded() }
             throw t
         }
         runCatching { recorder.stop() }
         recorder.release()
+        runCatching { onCaptureEnded() }
         return chunks
     }
 

@@ -148,6 +148,13 @@ object AuroIcons {
         }
     }
 
+    /** ADR-105: ends a hands-free conversation (the Mic button while one is running). */
+    val Stop: ImageVector by lazy {
+        glyph("stop") {
+            moveTo(7f, 7f); lineTo(17f, 7f); lineTo(17f, 17f); lineTo(7f, 17f); close()
+        }
+    }
+
     val Send: ImageVector by lazy {
         glyph("send") {
             moveTo(4f, 12f); lineTo(20f, 4f); lineTo(14f, 20f); lineTo(11f, 13f); close()

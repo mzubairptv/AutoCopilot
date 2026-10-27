@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -262,7 +264,7 @@ class AuroCopilotActivity : ComponentActivity() {
     ) { granted ->
         hasRequestedMicPermission = true
         refreshMicPermission()
-        if (granted) beginPushToTalk()
+        if (granted) startMicInteraction()
     }
 
     /** ACR-O1 (ADR-091): BLUETOOTH_CONNECT, asked only from the OBD-II card's "Allow Bluetooth". */
@@ -473,6 +475,24 @@ class AuroCopilotActivity : ComponentActivity() {
         chromeLanguage = store.read()
     }
 
+    /** ADR-105: flips Voice / Text and persists it. A running conversation is stopped first. */
+    internal fun toggleConversationMode() {
+        if (handsFreePhase != null) stopHandsFreeConversation()
+        val next = if (conversationMode == com.aurocopilot.ui.ConversationMode.VOICE) {
+            com.aurocopilot.ui.ConversationMode.TEXT
+        } else {
+            com.aurocopilot.ui.ConversationMode.VOICE
+        }
+        conversationMode = next
+        conversationModeStore?.write(next)
+    }
+
+    /** ADR-105 test seam: installs a store and applies its value (the language seam's pattern). */
+    internal fun installConversationModeStore(store: ConversationModeStore) {
+        conversationModeStore = store
+        conversationMode = store.read()
+    }
+
     /**
      * P3 (ADR-050): opens or closes the §20 memory-control card.
      *
@@ -524,9 +544,21 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     internal fun onMicPressed() {
         when (micPressAction(micPermission)) {
-            MicPressAction.CAPTURE -> beginPushToTalk()
+            MicPressAction.CAPTURE -> startMicInteraction()
             MicPressAction.REQUEST -> requestMicPermission()
             MicPressAction.OPEN_SETTINGS -> openAppSettings()
+        }
+    }
+
+    /**
+     * ADR-105: what a permitted Mic press does. While a hands-free conversation runs it is the Stop
+     * control; otherwise VOICE mode starts a conversation and TEXT mode takes one request.
+     */
+    private fun startMicInteraction() {
+        when {
+            handsFreePhase != null -> stopHandsFreeConversation()
+            conversationMode == com.aurocopilot.ui.ConversationMode.VOICE -> startHandsFreeConversation()
+            else -> beginPushToTalk()
         }
     }
 
@@ -595,6 +627,12 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     // @Volatile lives on the retained field (ShellSession.pushToTalkPressHeld).
     private var pushToTalkPressHeld by retained(ShellSession::pushToTalkPressHeld)
+
+    // ADR-105: the hands-free conversation (retained, so a recreation neither stops nor duplicates it).
+    private var conversationMode by retained(ShellSession::conversationMode)
+    private var handsFreePhase by retained(ShellSession::handsFreePhase)
+    private var handsFreeStopRequested by retained(ShellSession::handsFreeStopRequested)
+    private var conversationModeStore: ConversationModeStore? = null
 
     /**
      * Rung 27 (ADR-038 D4 route): the graph-injection seam the instrumented device proofs use.
@@ -690,6 +728,10 @@ class AuroCopilotActivity : ComponentActivity() {
         val languageStore = chromeLanguageStore ?: SharedPreferencesChromeLanguageStore(this)
             .also { chromeLanguageStore = it }
         chromeLanguage = languageStore.read()
+        // ADR-105: the Voice / Text choice, same read-at-bind rule and the same test-seam precedence.
+        val modeStore = conversationModeStore ?: SharedPreferencesConversationModeStore(this)
+            .also { conversationModeStore = it }
+        conversationMode = modeStore.read()
 
         // Plan Phase 1: bind ONCE per retained session, off the main thread (see [bindGraph]). A
         // recreation (day/night, locale, font scale) finds the session bound — or binding — and
@@ -767,6 +809,8 @@ class AuroCopilotActivity : ComponentActivity() {
                         onSend = { text -> submitUtterance(text) },
                         onPushToTalk = { onMicPressed() },
                         pushToTalkStatusLabel = pushToTalkStatusLabel,
+                        conversationMode = conversationMode,
+                        handsFreePhase = handsFreePhase,
                         micStatusLabel = micStatusLabel(micPermission),
                         micActionLabel = micActionLabel(micPermission),
                         onMicPermissionAction = { onMicPermissionAction() },
@@ -1053,6 +1097,21 @@ class AuroCopilotActivity : ComponentActivity() {
                 onClear = { clearConversation() },
             )
         }
+        // ADR-105: Voice (default) / Text. The choice is a preference; the mic and typing both stay.
+        androidx.compose.material3.Text(
+            labelText(conversationModeLabel(conversationMode)),
+            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+            modifier = androidx.compose.ui.Modifier.padding(vertical = 8.dp),
+        )
+        androidx.compose.material3.Button(
+            onClick = { toggleConversationMode() },
+            modifier = androidx.compose.ui.Modifier
+                .heightIn(min = 76.dp)
+                .padding(bottom = 12.dp)
+                .testTag(CONVERSATION_MODE_TEST_TAG),
+        ) {
+            androidx.compose.material3.Text(labelText(conversationModeSwitchLabel(conversationMode)))
+        }
         // Guardian F5: the same spoken description the Copilot surface's toggle carries.
         val languageDescription = labelText(LabelSpec(R.string.shell_a11y_language_toggle))
         androidx.compose.material3.Button(
@@ -1159,22 +1218,7 @@ class AuroCopilotActivity : ComponentActivity() {
             pushToTalkPressHeld = true
             try {
                 val outcome = withContext(Dispatchers.Default) { g.pushToTalkController().beginPushToTalk() }
-                outcome.reply?.let { reply ->
-                    visibleTurns += ShellTurn(outcome.utteranceText ?: "(spoken)", reply, outcome.sources)
-                }
-                // P8 (ADR-057): a SPOKEN command that asked for confirmation is ANSWERABLE — the
-                // DISPLAY-ONLY prompt facts cross the `:ui` seam (tool + argument summary + the
-                // register), the SAME Yes/No controls render, and the answer travels the SAME
-                // §13.2 authority. Critically, the shell does NOT fabricate a token: the real
-                // correlation id and target value stay in the voice session, and the answer is
-                // submitted through the session-backed answer path below, which forwards the
-                // WORD to `processConfirmation` against the REAL pending the registry holds.
-                // A synthesized PendingConfirmation with a shell-invented token would be an
-                // out-of-band approval route — the exact class of thing §13.2 correlation
-                // exists to prevent (ADR-027).
-                voicePendingToolName = outcome.pendingToolName
-                voicePendingArgumentsSummary = outcome.pendingArgumentsSummary
-                voicePendingLanguage = outcome.pendingLanguage
+                applyVoiceOutcome(outcome)
                 pushToTalkStatusLabel = pushToTalkStatusLabel(outcome)
                 refreshScreen(lastResult = null)
                 turnPhase = UiTurnPhase.IDLE
@@ -1192,6 +1236,107 @@ class AuroCopilotActivity : ComponentActivity() {
                 pushToTalkPressHeld = false
             }
         }
+    }
+
+    /**
+     * ADR-105: the hands-free conversation — the default VOICE mode's Mic press.
+     *
+     * Each step is the SAME push-to-talk turn as a single press (capture, recognition, the one turn
+     * chain, verification, the spoken reply); the loop only decides whether to listen again
+     * ([com.aurocopilot.ui.HandsFreeConversation], pure and JVM-tested) and waits for the reply to
+     * finish playing before it reopens the microphone, so the car never hears its own voice. It
+     * ends on Stop, silence, a failure, a goodbye or the turn bound, and states which. It runs in
+     * the retained session scope and stops when the screen leaves the foreground ([onStop]).
+     */
+    internal fun startHandsFreeConversation() {
+        val g = graph ?: run {
+            if (awaitBindThen { startHandsFreeConversation() }) return
+            turnFailure = UiTurnFailure(cause = VEHICLE_NOT_BOUND_CAUSE)
+            refreshScreen(lastResult = null)
+            return
+        }
+        if (handsFreePhase != null) return
+        handsFreeStopRequested = false
+        handsFreePhase = com.aurocopilot.ui.HandsFreePhase.LISTENING
+        pushToTalkStatusLabel = null
+        val controller = g.pushToTalkController()
+        uiScope.launch {
+            var turns = 0
+            var stop: com.aurocopilot.ui.HandsFreeStop? = null
+            var failureLine: LabelSpec? = null
+            try {
+                while (stop == null) {
+                    handsFreePhase = com.aurocopilot.ui.HandsFreePhase.LISTENING
+                    turnPhase = UiTurnPhase.IN_FLIGHT
+                    partialTokenCount = 0
+                    pushToTalkPressHeld = true
+                    val outcome = try {
+                        withContext(Dispatchers.Default) { controller.beginPushToTalk() }
+                    } finally {
+                        pushToTalkPressHeld = false
+                    }
+                    turns++
+                    applyVoiceOutcome(outcome)
+                    turnPhase = UiTurnPhase.IDLE
+                    refreshScreen(lastResult = null)
+                    failureLine = pushToTalkStatusLabel(outcome)
+                    stop = com.aurocopilot.ui.HandsFreeConversation.afterTurn(outcome, turns, handsFreeStopRequested)
+                    if (outcome.reply != null) {
+                        handsFreePhase = com.aurocopilot.ui.HandsFreePhase.SPEAKING
+                        withContext(Dispatchers.Default) { controller.awaitReplySpoken() }
+                    }
+                    if (stop == null && handsFreeStopRequested) stop = com.aurocopilot.ui.HandsFreeStop.DRIVER_STOPPED
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                turnFailure = UiTurnFailure(cause = e.javaClass.simpleName)
+                stop = com.aurocopilot.ui.HandsFreeStop.FAILURE
+            } finally {
+                pushToTalkPressHeld = false
+                handsFreePhase = null
+                handsFreeStopRequested = false
+                turnPhase = UiTurnPhase.IDLE
+                pushToTalkStatusLabel = stop?.let { handsFreeStopLabel(it, failureLine) }
+                refreshScreen(lastResult = null)
+            }
+        }
+    }
+
+    /**
+     * ADR-105: Stop. Releasing the capture window ends a capture in progress at once (what was
+     * said so far is still that turn's request, as a released push-to-talk press always was); the
+     * loop then stops after the current step.
+     */
+    internal fun stopHandsFreeConversation() {
+        handsFreeStopRequested = true
+        pushToTalkPressHeld = false
+    }
+
+    /** ADR-105: leaving the foreground ends a conversation: no microphone runs behind another app. */
+    override fun onStop() {
+        super.onStop()
+        if (handsFreePhase != null && !isChangingConfigurations) stopHandsFreeConversation()
+    }
+
+    /** One spoken turn's outcome into the visible conversation and the §13.2 prompt (shared by both modes). */
+    private fun applyVoiceOutcome(outcome: com.aurocopilot.ui.UiPushToTalkOutcome) {
+                outcome.reply?.let { reply ->
+                    visibleTurns += ShellTurn(outcome.utteranceText ?: "(spoken)", reply, outcome.sources)
+                }
+                // P8 (ADR-057): a SPOKEN command that asked for confirmation is ANSWERABLE — the
+                // DISPLAY-ONLY prompt facts cross the `:ui` seam (tool + argument summary + the
+                // register), the SAME Yes/No controls render, and the answer travels the SAME
+                // §13.2 authority. Critically, the shell does NOT fabricate a token: the real
+                // correlation id and target value stay in the voice session, and the answer is
+                // submitted through the session-backed answer path below, which forwards the
+                // WORD to `processConfirmation` against the REAL pending the registry holds.
+                // A synthesized PendingConfirmation with a shell-invented token would be an
+                // out-of-band approval route — the exact class of thing §13.2 correlation
+                // exists to prevent (ADR-027).
+                voicePendingToolName = outcome.pendingToolName
+                voicePendingArgumentsSummary = outcome.pendingArgumentsSummary
+                voicePendingLanguage = outcome.pendingLanguage
     }
 
     /** §20 grant/revoke for one scope. Takes effect on the NEXT write — the gate is live. */
@@ -1512,6 +1657,12 @@ class AuroCopilotActivity : ComponentActivity() {
                 atRestKeySourceOverride = if (durable) AndroidKeystoreKeySource(directory) else null,
                 // Rung 27 (ADR-045 D4): the capture window the mic press drives.
                 pushToTalkHeld = { session.pushToTalkPressHeld },
+                // ADR-105: the capture stopped listening — a running conversation is now "thinking".
+                captureEnded = {
+                    if (session.handsFreePhase == com.aurocopilot.ui.HandsFreePhase.LISTENING) {
+                        session.handsFreePhase = com.aurocopilot.ui.HandsFreePhase.THINKING
+                    }
+                },
                 // P4 (ADR-051): the decode-progress mirror — ticks the in-flight counter only.
                 // Kept in the fallback too (plan I-14: the old fallback silently dropped it).
                 decodeProgress = { _, partial ->

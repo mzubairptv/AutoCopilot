@@ -82,6 +82,7 @@ before saying "done".
 | 🗣️ | **Voice and text copilot** | Type, or push-to-talk through the platform's on-device recognizer (an opt-in build). Suggestion chips get a first-time driver started. Replies are spoken and shown as chat bubbles. |
 | ✅ | **Verified vehicle control** | Climate temperature, power and fan, plus audio volume. Every write is read back and labelled `VERIFIED`, `VERIFIED_CLOSE` (with its caveat), or the exact reason it was refused. |
 | 🌐 | **Urdu first-class** | English, Urdu script and Roman-Urdu, including code-switching ("AC chalao"). The whole interface switches language and layout direction (RTL) at runtime. |
+| 🎙️ | **Hands-free voice conversation** *(new, default)* | Tap the mic once and just talk: AuroCopilot listens, answers, speaks the answer and listens again, so a driver can hold a conversation without touching the screen. It stops when you say goodbye, go quiet or tap Stop, and you can answer "should I set it to 24?" with a spoken yes or no. Typing always works too, and Text mode is one switch away. |
 | 💬 | **Grounded on-device chat** *(new)* | Ask about the car in your own words: the on-device SLM writes a short answer from the owner's-manual sections it retrieved, cites them, and is checked by a deterministic validator before you see it. Greetings and thanks get friendly replies. |
 | 📚 | **Owner's-manual answers** | The knowledge base is an [Open Knowledge Format](knowledge/okf/index.md) bundle: hybrid lexical + vector retrieval, a reranker, and cited answers. When the model is not available, or its answer fails validation, the relevant section is quoted instead. |
 | 📈 | **Live graphs** *(new)* | OBD-II-app-style plotter: up to 4 signals, 30 s – 10 min windows, stacked or overlay, pause, drag-to-read marker, min/avg/max and "Copilot observations". |
@@ -185,6 +186,33 @@ flowchart LR
   memory outranks manual text. Conflicts are disclosed, never silently resolved.
 - **Observable:** every run records its execution **trace**. The **System → Agent graph** card
   runs a probe and draws the path the graph took.
+
+### Voice first — a hands-free conversation
+
+Voice is the default mode. One tap of the mic starts a conversation that runs until it has a reason
+to stop:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Listening: tap the mic
+    Listening --> Thinking: you stop talking (900 ms of silence)
+    Listening --> Ended: 7 s with no speech
+    Thinking --> Speaking: the same turn chain as a typed request
+    Speaking --> Listening: reply finished
+    Speaking --> Ended: you said goodbye, tapped Stop, or 12 turns
+    Ended --> [*]: the reason is shown on screen
+```
+
+- **It ends when you stop talking.** A live end-of-speech detector replaces the old fixed 30-second
+  recording, and short pauses inside a sentence stay part of it.
+- **It never hears itself.** The microphone reopens only after the spoken reply has finished.
+- **You can confirm by voice.** When a command needs confirmation, the next thing you say is the
+  answer. A spoken "yes" goes through the same confirmation authority as the button, behind the
+  speech-confidence gate, so a misheard word never confirms anything.
+- **It is honest when it can't hear you.** No speech, a missing recognizer and a recognition failure
+  each have their own line, and none of them is turned into a made-up transcript.
+- **Text stays on.** You can type at any time when no conversation is running. **System → Conversation**
+  switches to Text mode, where the mic takes one request per tap. The microphone never opens without a tap.
 
 ### Grounded chat — how a question becomes an answer
 
@@ -340,7 +368,7 @@ flowchart TB
 for the emulator.
 
 ```bash
-# AAOS app on the platform's CarService (default)
+# AAOS app on the platform's CarService, voice-first with the on-device recognizer (default)
 ./gradlew :aaos-shell:assembleDebug
 
 # A deterministic simulated drive: moving gauges and graphs with no car (debug only)
@@ -349,8 +377,8 @@ for the emulator.
 # Android 12+ head unit with an ELM327 OBD-II adapter (no android.car)
 ./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER
 
-# Real speech through the platform's on-device recognizer
-./gradlew :aaos-shell:assembleDebug -Paaos.asrBinding=PLATFORM_ON_DEVICE
+# Speech: the platform's on-device recognizer is the default; the scripted fixture is one flag away
+./gradlew :aaos-shell:assembleDebug -Paaos.asrBinding=FAKE
 
 # Real model for commands AND grounded chat: a llama-server on the host or device loopback
 ./gradlew :aaos-shell:assembleDebug -Paaos.slmBinding=LLAMA_SERVER_DEVICE

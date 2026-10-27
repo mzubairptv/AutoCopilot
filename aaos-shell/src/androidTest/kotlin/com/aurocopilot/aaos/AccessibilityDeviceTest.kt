@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
  * ## The two rules pinned here
  *
  *  1. **The spoken label is the ACTION, not the visible word.** The Mic control renders "Mic" and
- *     is announced as "Start voice input" — so a screen-reader user hears what pressing it DOES.
+ *     is announced as "Start a voice conversation" (ADR-105; "Start voice input" in Text mode) — so a screen-reader user hears what pressing it DOES.
  *     The test asserts both halves, including that the control is NOT announced as "Mic": asserting
  *     only the presence of the action phrase would pass even if the visible word were also
  *     announced beside it.
@@ -143,7 +143,7 @@ class AccessibilityDeviceTest {
         const val TAG = "AAOS_A11Y_PROOF"
 
         /** The spoken labels, duplicated from `values/strings.xml` on the rung-22 convention. */
-        const val A11Y_MIC = "Start voice input"
+        const val A11Y_MIC = "Start a voice conversation" // ADR-105: the default VOICE mode's Mic
         const val A11Y_MEMORY_SHOW = "Show memory settings"
         const val A11Y_MEMORY_HIDE = "Hide memory settings"
         const val A11Y_SCOPE_CONVERSATION = "Allow recording conversation memory"

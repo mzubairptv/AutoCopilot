@@ -158,6 +158,10 @@ internal fun AuroCopilotScreen(
     onSend: (String) -> Unit,
     onPushToTalk: () -> Unit,
     pushToTalkStatusLabel: LabelSpec?,
+    /** ADR-105: Voice (default) makes the Mic start a hands-free conversation; Text takes one request. */
+    conversationMode: com.aurocopilot.ui.ConversationMode = com.aurocopilot.ui.ConversationMode.DEFAULT,
+    /** ADR-105: the running hands-free conversation's phase; null when none runs. */
+    handsFreePhase: com.aurocopilot.ui.HandsFreePhase? = null,
     micStatusLabel: LabelSpec?,
     micActionLabel: LabelSpec?,
     onMicPermissionAction: () -> Unit,
@@ -176,6 +180,11 @@ internal fun AuroCopilotScreen(
     // leg is not a faster answer, it is a queued turn the driver cannot see (P4's phase
     // is what makes this state knowable).
     val submitEnabled = submitEnabledFor(turnPhase)
+    // ADR-105: during a hands-free conversation the Mic is its Stop control, so it stays enabled
+    // while a turn is in flight; typing waits until the conversation ends (one turn at a time).
+    val conversationRunning = handsFreePhase != null
+    val micEnabled = submitEnabled || conversationRunning
+    val typingEnabled = submitEnabled && !conversationRunning
 
     // Port-ladder rung 2 (ADR-064): what this mode offers. The mapping is PURE and lives in `:ui`
     // (`DrivingSurfaceLockTest` asserts the whole table exhaustively), so this surface only has to
@@ -377,7 +386,8 @@ internal fun AuroCopilotScreen(
             // Push-to-talk (ADR-045): the mic control beside the text input. The status label is
             // stated, never swallowed — "no microphone bound" and "no speech detected" are
             // different driver-facing facts and must not collapse into silence.
-            pushToTalkStatusLabel?.let { label ->
+            // ADR-105: a running conversation's phase takes the same single line (no extra height).
+            (handsFreePhase?.let { handsFreePhaseLabel(it) } ?: pushToTalkStatusLabel)?.let { label ->
                 Text(
                     labelText(label),
                     style = MaterialTheme.typography.labelMedium,
@@ -406,10 +416,10 @@ internal fun AuroCopilotScreen(
             ) {
                 // P3 (ADR-050): the spoken label is the ACTION, not the visible word — "Mic" tells a
                 // screen-reader user what the button is called, not what pressing it does.
-                val micDescription = labelText(LabelSpec(R.string.shell_a11y_mic))
+                val micDescription = labelText(micA11yLabel(conversationMode, conversationRunning))
                 Button(
                     onClick = onPushToTalk,
-                    enabled = submitEnabled,
+                    enabled = micEnabled,
                     modifier = Modifier
                         .layoutId(InputRowRole.INPUT)
                         .heightIn(min = 76.dp)
@@ -421,11 +431,11 @@ internal fun AuroCopilotScreen(
                     // the button's accessible name are unchanged). ADR-103: COMPACT shows the glyph only;
                     // the spoken name above is the same in both modes.
                     androidx.compose.material3.Icon(
-                        com.aurocopilot.ui.analytics.theme.AuroIcons.Mic,
+                        if (conversationRunning) com.aurocopilot.ui.analytics.theme.AuroIcons.Stop else com.aurocopilot.ui.analytics.theme.AuroIcons.Mic,
                         contentDescription = null,
                         modifier = Modifier.padding(end = if (compact) 0.dp else 8.dp).size(if (compact) 30.dp else 24.dp),
                     )
-                    if (!compact) Text(labelText(LabelSpec(R.string.shell_mic)))
+                    if (!compact) Text(labelText(LabelSpec(if (conversationRunning) R.string.shell_mic_stop else R.string.shell_mic)))
                 }
                 // Port-ladder rung 2 (ADR-064): the field and its Send control are NOT RENDERED while
                 // the mode is restrictive, rather than rendered-disabled. A disabled field still
@@ -441,14 +451,14 @@ internal fun AuroCopilotScreen(
                         singleLine = true,
                         // P5 (ADR-055): Enter SUBMITS, matching the button — a keyboard whose
                         // action did nothing was a dead control the mic row did not explain.
-                        enabled = submitEnabled,
+                        enabled = typingEnabled,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { sendInput() }),
                     )
                     val sendDescription = labelText(LabelSpec(R.string.shell_a11y_send))
                     Button(
                         onClick = { sendInput() },
-                        enabled = submitEnabled,
+                        enabled = typingEnabled,
                         modifier = Modifier
                             .layoutId(InputRowRole.INPUT)
                             .padding(top = 4.dp)
@@ -1554,6 +1564,9 @@ private fun MoreItem(text: String, description: String, onClick: () -> Unit) {
         modifier = Modifier.heightIn(min = 76.dp).semantics { contentDescription = description },
     )
 }
+
+/** ADR-105: the System card's Voice / Text switch, for the proofs. */
+internal const val CONVERSATION_MODE_TEST_TAG = "conversation-mode-switch"
 
 /** ADR-103: the COMPACT row's More button, for the device proofs. */
 internal const val MORE_CONTROLS_TEST_TAG = "input-more-controls"

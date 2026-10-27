@@ -143,6 +143,19 @@ internal class ShellSession : ViewModel() {
     @Volatile
     var pushToTalkPressHeld: Boolean = false
 
+    /** ADR-105: Voice (the default) or Text, read from the driver's stored choice at bind. */
+    var conversationMode: com.aurocopilot.ui.ConversationMode by mutableStateOf(com.aurocopilot.ui.ConversationMode.DEFAULT)
+
+    /**
+     * ADR-105: where the running hands-free conversation is; null when none runs. Written from the
+     * capture thread too (listening -> thinking), which snapshot state allows.
+     */
+    var handsFreePhase: com.aurocopilot.ui.HandsFreePhase? by mutableStateOf(null)
+
+    /** ADR-105: the driver tapped Stop; read by the loop between steps. */
+    @Volatile
+    var handsFreeStopRequested: Boolean = false
+
     /** The screen is finishing for good: stop the turns, the collectors and the simulator, then
      *  release CarService (plan I-07) — the only place the graph is closed. */
     override fun onCleared() {

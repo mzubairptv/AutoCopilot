@@ -25,12 +25,13 @@ import kotlin.test.assertTrue
 class ShellTransportConfigTest {
 
     @Test
-    fun `the default build resolves to the deterministic fake on both transports`() {
+    fun `the default build binds the scripted model and the platform recognizer`() {
         assertEquals("FAKE", BuildConfig.SLM_BINDING)
-        assertEquals("FAKE", BuildConfig.ASR_BINDING)
         assertEquals(SlmBinding.FAKE, SlmBinding.parseWire(BuildConfig.SLM_BINDING))
-        // ADR-088: the on-device recognizer is opt-in; ADR-058 / roadmap §30.7 keep the default.
-        assertEquals(AsrBinding.FAKE, AsrBinding.parseWire(BuildConfig.ASR_BINDING))
+        // ADR-105 (ACR-V2): voice is the default mode, so the default build hears the driver through
+        // the platform's on-device recognizer (fail closed where the image has none). FAKE stays a flag.
+        assertEquals("PLATFORM_ON_DEVICE", BuildConfig.ASR_BINDING)
+        assertEquals(AsrBinding.PLATFORM_ON_DEVICE, AsrBinding.parseWire(BuildConfig.ASR_BINDING))
     }
 
     @Test

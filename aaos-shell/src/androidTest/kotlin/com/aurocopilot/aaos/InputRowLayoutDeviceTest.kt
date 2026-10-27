@@ -128,7 +128,7 @@ class InputRowLayoutDeviceTest {
         const val MIN_TARGET_DP = 76f
 
         /** Spoken labels, duplicated on the rung-22 convention: the guard fails if they change. */
-        const val A11Y_MIC = "Start voice input"
+        const val A11Y_MIC = "Start a voice conversation" // ADR-105: the default VOICE mode's Mic
         const val A11Y_SEND = "Send the request"
         const val A11Y_MEMORY_SHOW = "Show memory settings"
         const val A11Y_ANALYTICS_SHOW = "Show vehicle analytics"
