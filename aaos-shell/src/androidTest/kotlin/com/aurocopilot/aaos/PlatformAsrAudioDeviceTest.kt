@@ -34,7 +34,7 @@ class PlatformAsrAudioDeviceTest {
     val recordAudio: GrantPermissionRule = GrantPermissionRule.grant(android.Manifest.permission.RECORD_AUDIO)
 
     @Test(timeout = 600_000)
-    fun `the spoken corpus through the platform recognizer is transcribed or stated unavailable, clip by clip`() {
+    fun `the spoken corpus through the platform recognizer is transcribed or stated unavailable clip by clip`() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val assets = instrumentation.context.assets
         val (manifest, clips) = AudioClips.parse(assets.open("manifest.json").bufferedReader().use { it.readText() }) { file ->
