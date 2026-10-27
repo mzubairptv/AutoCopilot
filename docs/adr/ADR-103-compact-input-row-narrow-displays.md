@@ -42,7 +42,7 @@ the toggles onto a second, 88 dp line, and the conversation list fell under ever
 - JVM: `AdaptiveInputRowTest` pins the threshold (= 623 + 160), FULL at 796 dp, COMPACT at 528 dp,
   the edges, both paddings, and the COMPACT plan (one line, field 264 dp at 528; mic + More only while
   locked). `:aaos-shell` and the string guards green.
-- The full test plan re-runs on the closing commit (the 1408x792 job proves FULL is unchanged).
+- **Full test plan, run 40372024031 on `8c86d09`: ALL GATES PASSED** - JVM 1930/1933 (the 3 not run are the opt-in README renderers), 85/85 device tests on four emulator configurations (the 1408x792 job proves FULL is unchanged; the 1024x768 job now asserts the floors), AI quality gate PASS. Report: `docs/qa/QA_REPORT_2026-10-27.pdf`.
 
 ## Not claimed
 
