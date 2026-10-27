@@ -225,6 +225,9 @@ def main():
             "dir": d,
         }
     ai_ok, ai_rows, ai_reported, ai_demo_failed = parse_ai_gate(os.path.join(art, "ai-eval", "ai-gate.md"))
+    # ADR-104: the grounded-chat gate (S1-S3 safety, Q1-Q3 quality), same table shape as the AI gate.
+    chat_text = read_text(os.path.join(art, "ai-eval", "chat-gate.md"))
+    chat_ok = "**Result: PASS**" in chat_text
     demo_log = read_text(os.path.join(art, "jvm-results", "demo-deterministic.log"))
     demo_m = re.search(r"(\d+)/(\d+) scenarios passed", demo_log)
     demo_ok = bool(demo_m) and demo_m.group(1) == demo_m.group(2)
@@ -248,7 +251,8 @@ def main():
              ("Platform-API floor: nothing above minSdk 31 called by our code", api_ok),
              ("Offline guarantee: no shipped APK requests INTERNET", offline_ok),
              ("MCP dev-tool smoke", mcp_ok),
-             ("AI quality gate", ai_ok)]
+             ("AI quality gate", ai_ok),
+             ("Grounded-chat gate (real model)", chat_ok)]
     gates += [(f"Emulator: {k}", summary_ok(v["summary"])) for k, v in devices.items()]
     skips = {k: stated_skips(v["dir"]) for k, v in devices.items()}
     # The injected DRIVE -> PARK cycle must have RUN somewhere in this run (a userdebug AAOS image);

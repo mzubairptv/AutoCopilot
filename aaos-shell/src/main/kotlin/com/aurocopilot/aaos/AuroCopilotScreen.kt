@@ -628,7 +628,9 @@ private fun TurnReply(reply: UiReply) {
     // (CockpitDeviceTest). At the top it is on screen whenever the turn is, whatever the length.
     if (reply.sources.isNotEmpty()) {
         Text(
-            sourcesText(sourcesLabel(reply.sources)),
+            // ADR-104: a model-written answer says so — the sources it was written from, never
+            // presented as a quotation.
+            sourcesText(if (reply.generated) generatedSourcesLabel(reply.sources) else sourcesLabel(reply.sources)),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.outline,
             modifier = Modifier.padding(bottom = 2.dp).testTag(TURN_SOURCES_TEST_TAG),
@@ -640,6 +642,10 @@ private fun TurnReply(reply: UiReply) {
         CompositionLocalProvider(LocalLayoutDirection provides direction) { text() }
     }
 }
+
+/** ADR-104: the citation line of a model-written answer — "written on-device from" its sources. */
+internal fun generatedSourcesLabel(sources: List<String>): LabelSpec =
+    LabelSpec(R.string.shell_reply_sources_generated, sources)
 
 /** Plan Phase 6: the citation line — one or more `Concept › Section` titles, in order. */
 internal fun sourcesLabel(sources: List<String>): LabelSpec =

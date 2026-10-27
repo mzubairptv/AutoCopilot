@@ -305,6 +305,17 @@ jobs:
           set -o pipefail
           java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.RealSlmEvalMainKt \
             --base-url=http://127.0.0.1:8082 --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/slm-eval.log
+      - name: Grounded-chat eval (ChatEvalMain, ADR-104)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.ChatEvalMainKt \
+            --base-url=http://127.0.0.1:8082 --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/chat-eval.log
+      - name: Grounded-chat gate (thresholds frozen in docs/qa/TEST_PLAN.md section 6.2)
+        if: success() || failure()
+        run: |
+          python3 .github/scripts/chat_gate.py --report "ci-artifacts/eval/chat_eval_*.json" \
+            --out ci-artifacts/chat-gate.md
       - name: §28 demo on the real model
         if: success() || failure()
         run: |
@@ -331,7 +342,9 @@ jobs:
             --demo-log ci-artifacts/demo-real-slm.log --out ci-artifacts/ai-gate.md
       - name: Summarise
         if: always()
-        run: cat ci-artifacts/ai-gate.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no AI gate report" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          cat ci-artifacts/ai-gate.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no AI gate report" >> "$GITHUB_STEP_SUMMARY"
+          cat ci-artifacts/chat-gate.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no chat gate report" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v5

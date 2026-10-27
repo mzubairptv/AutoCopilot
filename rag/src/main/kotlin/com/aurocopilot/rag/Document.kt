@@ -92,3 +92,14 @@ data class Document(
         }
     }
 }
+
+/**
+ * ADR-104: the OKF bundle's `vehicle_scope: generic` — a concept that applies to ANY vehicle. It is
+ * "unscoped" exactly as a null scope is: it can explain a concept, never make a claim about one car.
+ * Found by the grounded chat leg: the scope filter treated the literal "generic" as a different car
+ * and rejected every bundle section from any scoped query (the context graph's).
+ */
+const val GENERIC_VEHICLE_SCOPE: String = "generic"
+
+/** True when [scope] names one specific vehicle (neither null nor [GENERIC_VEHICLE_SCOPE]). */
+fun isVehicleSpecificScope(scope: String?): Boolean = scope != null && scope != GENERIC_VEHICLE_SCOPE

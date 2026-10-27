@@ -1100,7 +1100,12 @@ class AuroCopilotActivity : ComponentActivity() {
             partialTokenCount = 0
             try {
                 val outcome = withContext(Dispatchers.Default) { g.textTurns.process(s, text) }
-                visibleTurns += ShellTurn(text, outcome.response, outcome.knowledge?.sources.orEmpty().map { it.title })
+                visibleTurns += ShellTurn(
+                    text,
+                    outcome.response,
+                    outcome.knowledge?.sources.orEmpty().map { it.title },
+                    generated = outcome.knowledge?.generated == true,
+                )
                 // A turn that did not ask for a confirmation clears any pending token, which
                 // mirrors the §13.2 registry's own consume-once state instead of tracking it
                 // separately.
@@ -1386,6 +1391,8 @@ class AuroCopilotActivity : ComponentActivity() {
             turns = visibleTurns.map { it.utterance to it.response },
             // Plan Phase 6: each knowledge answer's cited sections, index-aligned with the turns.
             sources = visibleTurns.map { it.sources },
+            // ADR-104: which replies the on-device model wrote (the surface says so beside the citation).
+            generated = visibleTurns.map { it.generated },
             lastResult = lastResult,
             persistence = memoryPersistence.snapshot().filterKeys { it in WIRED_SCOPES },
             // P12 (ADR-059): the count comes from the recorder's own accounting instead of

@@ -97,12 +97,16 @@ Java_com_aurocopilot_app_engine_NativeGgufEngine_00024Jni_nativeComplete(
         return nullptr;
     }
 
+    // ADR-104: an EMPTY schema means free text (the grounded chat leg) - no grammar is applied.
+    const std::string schema = to_string(env, jschema);
     std::string grammar;
-    try {
-        grammar = json_schema_to_grammar(common_json::parse(to_string(env, jschema)));
-    } catch (...) {
-        LOGE("schema to grammar failed");
-        return nullptr;
+    if (!schema.empty()) {
+        try {
+            grammar = json_schema_to_grammar(common_json::parse(schema));
+        } catch (...) {
+            LOGE("schema to grammar failed");
+            return nullptr;
+        }
     }
 
     // Tokenize (first call sizes the buffer).
@@ -121,12 +125,14 @@ Java_com_aurocopilot_app_engine_NativeGgufEngine_00024Jni_nativeComplete(
 
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
             llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
-    llama_sampler * g = llama_sampler_init_grammar(vocab, grammar.c_str(), "root");
-    if (g == nullptr) {
-        LOGE("grammar sampler init failed");
-        return nullptr;
+    if (!grammar.empty()) {
+        llama_sampler * g = llama_sampler_init_grammar(vocab, grammar.c_str(), "root");
+        if (g == nullptr) {
+            LOGE("grammar sampler init failed");
+            return nullptr;
+        }
+        llama_sampler_chain_add(sampler.get(), g);
     }
-    llama_sampler_chain_add(sampler.get(), g);
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
 
     if (llama_decode(engine->ctx, llama_batch_get_one(tokens.data(), (int32_t) tokens.size())) != 0) return nullptr;

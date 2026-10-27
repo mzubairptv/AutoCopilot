@@ -213,7 +213,7 @@ class RagOrchestrator(
         if (scope == null) return documents.flatMap { it.chunks }
         var rejectedScope = 0
         val chunks = documents.flatMap { doc ->
-            if (doc.vehicleScope != null && doc.vehicleScope != scope) {
+            if (isVehicleSpecificScope(doc.vehicleScope) && doc.vehicleScope != scope) {
                 rejectedScope++
                 emptyList()
             } else {

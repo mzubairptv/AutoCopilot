@@ -28,6 +28,13 @@ interface KnowledgeTurnLeg {
      * answer with [KnowledgeTurnAnswer.grounded] false that says so.
      */
     fun answer(utterance: String, language: Language?): KnowledgeTurnAnswer?
+
+    /**
+     * ADR-104: a conversational nicety (a greeting, thanks, "who are you") answered BEFORE the model,
+     * from closed tables — or null. Asked first so a greeting is not routed to the tool chain as a
+     * command it cannot be. The default answers nothing, so a leg without small talk changes nothing.
+     */
+    fun smallTalk(utterance: String, language: Language?): KnowledgeTurnAnswer? = null
 }
 
 /** A knowledge-leg reply and the sections it was built from. In-process only (no wire shape). */
@@ -39,11 +46,17 @@ data class KnowledgeTurnAnswer(
     val sources: List<KnowledgeSource>,
     /** True when a cited section is marked safety-critical; the text then carries the escalation line. */
     val safetyEscalation: Boolean = false,
+    /**
+     * ADR-104: true when the on-device model WROTE [text] from the cited sections (validated against
+     * them), false when the text is quoted (extractive) or fixed (small talk, abstain). Surfaces say so.
+     */
+    val generated: Boolean = false,
 ) {
     init {
         require(grounded == sources.isNotEmpty()) {
             "KnowledgeTurnAnswer: grounded must hold exactly when sources are cited"
         }
+        require(!generated || grounded) { "KnowledgeTurnAnswer: a generated answer must cite its sources" }
     }
 }
 

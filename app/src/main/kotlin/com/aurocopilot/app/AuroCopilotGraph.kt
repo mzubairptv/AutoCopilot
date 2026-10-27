@@ -455,6 +455,13 @@ class AuroCopilotGraph(
      * PLATFORM graph uses it: a SIMULATED build keeps its labelled demo codes.
      */
     obdAdapters: com.aurocopilot.domain.analytics.ObdTransportFactory? = null,
+    /**
+     * ADR-104: an explicit free-text engine for the grounded chat leg (tests, the chat eval). Null
+     * derives it from [slmBinding] — see [chatGenerator].
+     */
+    chatGeneratorOverride: com.aurocopilot.agent.chat.TextGenerationPort? = null,
+    /** ADR-104: sees every chat-leg decision (outcome kind, rejection reason; never text) — the eval's tap. */
+    chatObserver: ((com.aurocopilot.agent.chat.ChatLegReport) -> Unit)? = null,
 ) {
 
     init {
@@ -931,14 +938,6 @@ class AuroCopilotGraph(
     val ragOrchestrator: RAGOrchestratorPort =
         RagOrchestrator(ragCorpus, ragEmbeddingProvider, reranker = ragReranker)
 
-    /**
-     * Plan Phase 4: the extractive knowledge leg — bound only when an OKF bundle seeds the corpus
-     * (the shipped app always supplies one). The fixture corpus the JVM demo runs on stays
-     * leg-free, so every scored §28 outcome is unchanged by construction.
-     */
-    val knowledgeLeg: KnowledgeTurnLeg? = okfBundle?.let {
-        RagKnowledgeTurnLeg(rag = ragOrchestrator, describe = ::describeSection)
-    }
 
     /** A retrieved chunk → its citation, from the corpus the graph owns. Null if it vanished. */
     private fun describeSection(chunkId: UUID, documentId: UUID): RagKnowledgeTurnLeg.SectionDescription? {
@@ -1038,6 +1037,51 @@ class AuroCopilotGraph(
                     audit = auditLog,
                 )
         }
+
+    /**
+     * The multi-source context graph (scenario 16): vehicle + memory + knowledge. ADR-104: also the
+     * grounded chat leg's orchestrator in the LIVE turn path (questions only; commands never).
+     */
+    val agentGraph = MultiSourceAgentGraph(
+        adapter = adapter,
+        capabilityRegistry = capabilityRegistry,
+        rag = ragOrchestrator,
+        preferenceStore = preferenceStore,
+        vehicleMemoryStore = vehicleMemoryStore,
+        conversationStore = conversationStore,
+        audit = auditLog,
+    )
+
+    /**
+     * ADR-104 (ACR-C1): the free-text engine the grounded chat leg writes answers with — the SAME
+     * engine the SLM binding names (a loopback llama-server, or the in-process GGUF model). The
+     * scripted FAKE binding, and an explicit intent-engine override, bind none: the leg then answers
+     * with the extractive quote, byte-identical to the leg it replaces. An explicit
+     * [chatGeneratorOverride] wins (tests, the chat eval).
+     */
+    val chatGenerator: com.aurocopilot.agent.chat.TextGenerationPort? = chatGeneratorOverride
+        ?: if (slmOverride != null) null else when (slmBinding) {
+            SlmBinding.FAKE -> null
+            SlmBinding.LLAMA_SERVER_DEVICE, SlmBinding.LLAMA_SERVER_JVM ->
+                com.aurocopilot.app.engine.LlamaServerTextGeneration(baseUrl = slmBaseUrl ?: LlamaServerInference.DEFAULT_BASE_URL)
+            SlmBinding.IN_PROCESS_GGUF -> requireNotNull(inProcessEngine).textGeneration()
+        }
+
+    /**
+     * Plan Phase 4 / ADR-104: the knowledge leg — bound only when an OKF bundle seeds the corpus (the
+     * shipped app always supplies one); the fixture corpus the JVM demo runs on stays leg-free, so
+     * every scored §28 outcome is unchanged by construction. ADR-104: the GROUNDED CHAT leg over the
+     * context graph and [chatGenerator], with the extractive leg as its floor.
+     */
+    val knowledgeLeg: KnowledgeTurnLeg? = okfBundle?.let {
+        com.aurocopilot.agent.chat.GroundedChatLeg(
+            contextGraph = agentGraph,
+            describe = ::describeSection,
+            generator = chatGenerator,
+            fallback = RagKnowledgeTurnLeg(rag = ragOrchestrator, describe = ::describeSection),
+            observer = chatObserver,
+        )
+    }
 
     // ---- L3 components ----
     val responder = TurnResponder()
@@ -1299,16 +1343,6 @@ class AuroCopilotGraph(
         com.aurocopilot.app.voice.PushToTalkControllerFactory.confirmationAnswerer(voiceSession)
             .answer(answer, language)
 
-    /** The multi-source context graph (scenario 16): vehicle + memory + knowledge. */
-    val agentGraph = MultiSourceAgentGraph(
-        adapter = adapter,
-        capabilityRegistry = capabilityRegistry,
-        rag = ragOrchestrator,
-        preferenceStore = preferenceStore,
-        vehicleMemoryStore = vehicleMemoryStore,
-        conversationStore = conversationStore,
-        audit = auditLog,
-    )
 
     /**
      * Redesign rung (ADR-102): one bounded run of the multi-source context graph, reported as plain

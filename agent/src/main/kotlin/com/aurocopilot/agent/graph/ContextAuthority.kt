@@ -118,9 +118,15 @@ object ContextAuthority {
         val knownIds = (capabilities.map { it.id } + capabilities.map { it.category }).toSet()
         val chunks = ArrayList<RetrievedChunk>()
         for (item in evidence) {
+            // ADR-104: evidence the retrieval layer flagged as a suspected prompt injection never
+            // enters graph state — a model downstream (the grounded chat leg) must not see it.
+            if (item.suspectedPromptInjection) {
+                disclosures.add("evidence flagged as suspected prompt injection dropped (Phase 0.5 §22)")
+                continue
+            }
             val category = item.category
             if (category != null && category in knownIds && category !in supportedIds &&
-                item.capabilityCaveat == null && item.vehicleScope != null
+                item.capabilityCaveat == null && com.aurocopilot.rag.isVehicleSpecificScope(item.vehicleScope)
             ) {
                 disclosures.add(
                     "knowledge claim for absent feature '$category' rejected (registry > RAG, Phase 0.4 §17)"

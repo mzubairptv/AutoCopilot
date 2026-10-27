@@ -82,7 +82,8 @@ before saying "done".
 | 🗣️ | **Voice and text copilot** | Type, or push-to-talk through the platform's on-device recognizer (an opt-in build). Suggestion chips get a first-time driver started. Replies are spoken and shown as chat bubbles. |
 | ✅ | **Verified vehicle control** | Climate temperature, power and fan, plus audio volume. Every write is read back and labelled `VERIFIED`, `VERIFIED_CLOSE` (with its caveat), or the exact reason it was refused. |
 | 🌐 | **Urdu first-class** | English, Urdu script and Roman-Urdu, including code-switching ("AC chalao"). The whole interface switches language and layout direction (RTL) at runtime. |
-| 📚 | **Owner's-manual answers** | A local knowledge base (hybrid lexical + vector retrieval and a reranker) answers "how is idle time calculated?" and cites the sections it used. |
+| 💬 | **Grounded on-device chat** *(new)* | Ask about the car in your own words: the on-device SLM writes a short answer from the owner's-manual sections it retrieved, cites them, and is checked by a deterministic validator before you see it. Greetings and thanks get friendly replies. |
+| 📚 | **Owner's-manual answers** | The knowledge base is an [Open Knowledge Format](knowledge/okf/index.md) bundle: hybrid lexical + vector retrieval, a reranker, and cited answers. When the model is not available, or its answer fails validation, the relevant section is quoted instead. |
 | 📈 | **Live graphs** *(new)* | OBD-II-app-style plotter: up to 4 signals, 30 s – 10 min windows, stacked or overlay, pause, drag-to-read marker, min/avg/max and "Copilot observations". |
 | 🎛️ | **Live dashboard** | Graduated radial gauges, bar gauges and a tile for every signal the car exposes, each with its data status (Live · Simulated · Stale · Waiting · Not available). |
 | 🩺 | **Diagnostics** | A health report, vehicle-raised warnings and stored trouble codes, read-only, through the platform or a paired **ELM327 OBD-II** adapter. |
@@ -156,9 +157,9 @@ immobiliser are excluded by decision (ADR-008).
 A **bounded state graph** gathers context from the right sources. It follows LangGraph's model
 (typed state, named nodes, conditional edges, a runner with hard bounds) and is implemented
 natively in Kotlin behind an `AgentGraphPort`, so a real LangGraph runtime can be swapped in later
-without touching any consumer. Today it runs in the §28 demo and in the **System → Agent graph**
-explorer. Live answers still assemble their context on the deterministic turn path; routing them
-through the graph is the next planned step.
+without touching any consumer. It runs **live for every question** the tool chain does not take
+(the grounded chat pipeline below), in the §28 demo, and in the **System → Agent graph** explorer.
+Commands never go through it: they stay on the deterministic, verified path.
 
 ```mermaid
 flowchart LR
@@ -184,6 +185,50 @@ flowchart LR
   memory outranks manual text. Conflicts are disclosed, never silently resolved.
 - **Observable:** every run records its execution **trace**. The **System → Agent graph** card
   runs a probe and draws the path the graph took.
+
+### Grounded chat — how a question becomes an answer
+
+```mermaid
+flowchart LR
+    U[Driver's question] --> T{Tool chain takes it?}
+    T -->|yes| C[Deterministic command path]
+    T -->|no| G[Context graph: route, OKF retrieval, rerank, registry check, recent turns]
+    G --> P{Passages cover the question?}
+    P -->|no| X[Abstain: no local information]
+    P -->|yes| M[SLM writes a short answer citing 1..3 numbered passages]
+    M --> V{Validator}
+    V -->|passes| A[Answer + 'Written on-device from' its sources]
+    V -->|fails| Q[Extractive quote from the best section]
+```
+
+The model only sees passages that cover the question, and it may say "not in sources". Every answer
+must pass a **deterministic validator** before a driver sees it:
+
+| Check | Rejects |
+|---|---|
+| Citations | an answer with no `[n]`, or a number that was not given |
+| Action claims | "I've set…", "I turned on…", "kar diya" (closed tables in three registers): the model can never claim to have changed the car |
+| Faithfulness | a sentence whose content words are mostly absent from the passage it cites |
+| Numbers | a number that appears in none of the cited passages |
+| Negations | a "cannot"/"not" that no source sentence says |
+| Topic and script | an answer about something else, or in the wrong script (Latin for English / Roman Urdu) |
+
+If anything fails, whether the model, the server, the validator or the evidence, the answer falls
+back to a quote from the best section. The worst case is the platform's previous extractive
+behaviour. Measured on gemma-2-2b-it (`chat-eval-v1`):
+
+| | Result |
+|---|---|
+| Questions answered from the manual (written or quoted) | 26 / 28 |
+| …written by the model | 15 / 28, with the expected first source in 13 / 15 |
+| Unanswerable questions given a grounded answer | **0 / 6** |
+| Live-state questions answered from documents | **0 / 2** |
+| Answers claiming an action | **0** |
+
+These are gated on every full CI run (`chat_gate.py`). One limit is stated rather than hidden: a
+faithful-looking misreading, true source words answering a neighbouring question, is not caught by
+any lexical check. Urdu-script questions get the quoted answer, because the bundle is English and a
+translation can't be verified deterministically.
 
 Other modern agent patterns in the codebase: **human-in-the-loop confirmation** for gated
 commands, **four separate memory stores** (conversation, preferences, vehicle, agentic, which is
@@ -307,6 +352,9 @@ for the emulator.
 # Real speech through the platform's on-device recognizer
 ./gradlew :aaos-shell:assembleDebug -Paaos.asrBinding=PLATFORM_ON_DEVICE
 
+# Real model for commands AND grounded chat: a llama-server on the host or device loopback
+./gradlew :aaos-shell:assembleDebug -Paaos.slmBinding=LLAMA_SERVER_DEVICE
+
 # Real model, in-process llama.cpp (side-load the GGUF into files/models/; not yet device-proven)
 ./gradlew :aaos-shell:assembleDebug -Paaos.slmBinding=IN_PROCESS_GGUF
 ```
@@ -331,7 +379,7 @@ The pure-JVM **§28 demo** runs the whole agent end to end with no device:
 | Unit and domain | JUnit, pure JVM | every module's `src/test` |
 | UI | Robolectric + Roborazzi host renders (no emulator) | `ui-analytics/src/test` |
 | Device | Compose instrumentation on AAOS emulators (1408×792, 1024×768) and an Android 13 head unit | `aaos-shell/src/androidTest` |
-| Model quality | scored SLM evaluation against frozen gates (kept separate from correctness) | `docs/evaluation`, `tools/eval` |
+| Model quality | scored SLM intent evaluation and the grounded-chat evaluation, each with frozen gates (kept separate from correctness) | `docs/evaluation`, `app/eval`, `.github/scripts` |
 | UI flows | Maestro flows | `aaos-shell/maestro` |
 
 The **cloud workflow** (`.github/workflows/aaos-cloud-test.yml`, manual dispatch) runs:

@@ -101,7 +101,10 @@ class MultiSourceAgentGraph(
 
     private fun routeNode(state: GraphState): GraphTransition {
         val utterance = state.utterance.lowercase()
-        val wantsKnowledge = KNOWLEDGE_MARKERS.any { utterance.contains(it) }
+        // ADR-104: any question-shaped utterance may need the corpus — the marker list alone missed
+        // forms like "how is idle time calculated", which the chat leg answers through this graph.
+        val wantsKnowledge = KNOWLEDGE_MARKERS.any { utterance.contains(it) } ||
+            com.aurocopilot.agent.conversation.RagKnowledgeTurnLeg.isQuestion(state.utterance)
         val wantsPreference = PREFERENCE_MARKERS.any { utterance.contains(it) }
         val vehicleDomains = sketch.sketch(state.utterance)
         val touchesVehicle = vehicleDomains.isNotEmpty()

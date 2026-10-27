@@ -123,6 +123,29 @@ class RagOrchestratorTest {
     }
 
     @Test
+    fun `an OKF generic-scope document is unscoped - a scoped query keeps it`() {
+        // ADR-104: the OKF bundle writes vehicle_scope "generic"; the scope filter used to treat that
+        // literal as a DIFFERENT vehicle and drop every bundle section from any scoped query.
+        assertTrue(!isVehicleSpecificScope(GENERIC_VEHICLE_SCOPE))
+        assertTrue(!isVehicleSpecificScope(null))
+        assertTrue(isVehicleSpecificScope("VIN-X"))
+        val corpus = RagFixtures.corpus(
+            embeddingProvider = null,
+            documents = listOf(
+                RagFixtures.raw(
+                    title = "Trip metrics",
+                    text = "Idle time is the seconds during the trip at or below 0.3 m/s.",
+                    vehicleScope = GENERIC_VEHICLE_SCOPE,
+                ),
+            ),
+        )
+        val result = RagOrchestrator(corpus, embeddingProvider = null)
+            .retrieve(RagQuery(text = "how is idle time calculated", vehicleScope = "default_vehicle"))
+        assertEquals(RagStatus.EVIDENCE, result.status)
+        assertTrue(result.disclosures.none { "vehicle-scoped" in it }, result.disclosures.toString())
+    }
+
+    @Test
     fun `capability-aware RAG - generic doc for absent feature carries a caveat`() {
         val filter = com.aurocopilot.rag.CapabilityFilter(
             vehicleScope = "VIN-X",

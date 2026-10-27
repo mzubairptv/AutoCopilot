@@ -318,4 +318,7 @@
 
     <!-- ADR-103: the compact input row -->
     <string name="shell_a11y_more_controls">More controls: language, memory and analytics</string>
+
+    <!-- ADR-104: a model-written, source-grounded answer -->
+    <string name="shell_reply_sources_generated">Written on-device from: %1$s</string>
 </resources>

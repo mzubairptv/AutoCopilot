@@ -177,6 +177,8 @@ internal data class ShellTurn(
     val utterance: String,
     val response: TurnResponse,
     val sources: List<String> = emptyList(),
+    /** ADR-104: the on-device model wrote the reply from [sources]. */
+    val generated: Boolean = false,
 )
 
 /** What a background graph construction hands back to the main thread. */

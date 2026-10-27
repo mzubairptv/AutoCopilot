@@ -394,6 +394,22 @@ class CommandTurnProcessor(
         normalized: String,
         language: Language?,
     ): CommandTurnOutcome {
+        // ADR-104: a conversational nicety ("hello", "thanks", "who are you") is answered from the
+        // leg's closed tables before the model — an exact-match table, so a command never matches
+        // it, and the answer is fixed text that carries no tool call. A leg without small talk
+        // answers null and the turn proceeds unchanged.
+        knowledge?.let { leg ->
+            val nicety = try { leg.smallTalk(normalized, language) } catch (_: RuntimeException) { null }
+            if (nicety != null) {
+                conversationManager.completeTurn(turn.turnId)
+                return CommandTurnOutcome(
+                    turnId = turn.turnId,
+                    response = TurnResponse(text = nicety.text, language = nicety.language, mode = ResponseMode.CONFIRM_RESULT),
+                    result = null,
+                    knowledge = nicety,
+                )
+            }
+        }
         return try {
             // ACR-N1 migration: the analytics leg NO LONGER preempts the model. It used to
             // answer before context assembly — but that ordering (a) kept a parallel

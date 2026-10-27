@@ -162,13 +162,23 @@ data class UiReply(
      * the surface shows where it came from. Empty on every other reply — never invented for one.
      */
     val sources: List<String> = emptyList(),
+    /**
+     * ADR-104: true when the on-device model WROTE the text from [sources] (validated against them);
+     * the surface then says so beside the citation. False for quoted, fixed or command replies.
+     */
+    val generated: Boolean = false,
 ) {
+    init {
+        require(!generated || sources.isNotEmpty()) { "UiReply: a generated reply must carry its sources" }
+    }
+
     companion object {
-        fun from(response: TurnResponse, sources: List<String> = emptyList()): UiReply = UiReply(
+        fun from(response: TurnResponse, sources: List<String> = emptyList(), generated: Boolean = false): UiReply = UiReply(
             text = response.text,
             language = response.language,
             mode = response.mode,
             sources = sources,
+            generated = generated && sources.isNotEmpty(),
         )
     }
 }
@@ -252,9 +262,14 @@ class UiStateMapper {
         memoryError: UiMemoryError? = null,
         /** Plan Phase 6: per-turn cited sections, aligned with [turns] by index (missing = none). */
         sources: List<List<String>> = emptyList(),
+        /** ADR-104: per-turn "the model wrote this from its sources", aligned with [turns] (missing = false). */
+        generated: List<Boolean> = emptyList(),
     ): UiScreenState = UiScreenState(
         conversation = turns.mapIndexed { index, (utterance, reply) ->
-            UiConversationTurn(utterance = utterance, reply = UiReply.from(reply, sources.getOrNull(index).orEmpty()))
+            UiConversationTurn(
+                utterance = utterance,
+                reply = UiReply.from(reply, sources.getOrNull(index).orEmpty(), generated.getOrNull(index) ?: false),
+            )
         },
         lastOutcome = lastResult?.let(::toUiOutcome),
         memoryPersistence = persistence.map { (store, allowed) ->

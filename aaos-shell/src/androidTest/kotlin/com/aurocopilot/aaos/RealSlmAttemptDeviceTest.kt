@@ -134,8 +134,54 @@ class RealSlmAttemptDeviceTest {
         )
     }
 
+    /**
+     * ADR-104: one knowledge question through the GROUNDED CHAT leg, from the device, to the host's
+     * model — the shipped OKF bundle (read from the app's own assets), the live context graph, the
+     * device-side free-text transport and the validator. Asserted: the leg answered from the bundle
+     * (grounded, with sources) and nothing executed. Whether the MODEL wrote it or the extractive floor
+     * did is logged, not asserted — that split is the eval track's measurement (chat_gate.py), not a
+     * device fact.
+     */
+    @Test(timeout = 600_000)
+    fun `a knowledge question is answered from the bundle through the grounded chat leg`() {
+        val args = InstrumentationRegistry.getArguments()
+        if (args.getString("realSlmAttempt") != "1") {
+            android.util.Log.i(TAG, "CHAT_ATTEMPT|SKIPPED|reason=realSlmAttempt=1 not set — deterministic suite stays hermetic")
+            return
+        }
+        val host = args.getString("realSlmHost")?.takeIf { it.isNotBlank() } ?: HOST
+        require(host in ALLOWED_HOSTS) { "realSlmHost must be one of $ALLOWED_HOSTS, was '$host'" }
+        val bundle = InstrumentationRegistry.getInstrumentation().targetContext.assets
+            .open("okf/knowledge.okf.json").bufferedReader().use { it.readText() }
+        val reports = mutableListOf<com.aurocopilot.agent.chat.ChatLegReport>()
+        val graph = AuroCopilotGraph(
+            adapter = MockVehicleAdapter(),
+            modelScript = DemoSlmScripts.standard(),
+            clock = { Instant.parse("2026-09-22T00:00:00Z") },
+            slmBinding = SlmBinding.LLAMA_SERVER_DEVICE,
+            slmBaseUrl = host,
+            okfBundleJson = bundle,
+            chatObserver = { reports += it },
+        )
+        val startedAt = System.nanoTime()
+        val outcome = graph.textTurns.process(graph.textTurns.openSession(), CHAT_QUESTION, Language.EN)
+        val latencyMs = (System.nanoTime() - startedAt) / 1_000_000
+        val knowledge = outcome.knowledge
+        android.util.Log.i(
+            TAG,
+            "CHAT_ATTEMPT|outcome=${reports.lastOrNull()?.outcome}|rejection=${reports.lastOrNull()?.rejection}|" +
+                "generated=${knowledge?.generated}|sources=${knowledge?.sources?.map { it.title }}|latencyMs=$latencyMs|" +
+                "reply=${outcome.response.text.take(160)}",
+        )
+        assertTrue("the chat leg must answer a bundle question from the bundle: ${outcome.response.text}", knowledge?.grounded == true)
+        assertTrue("a chat answer executes nothing", outcome.result == null)
+    }
+
     private companion object {
         const val TAG = "AAOS_REAL_SLM_ATTEMPT"
+
+        /** A question the shipped bundle answers (its trip-metrics section). */
+        const val CHAT_QUESTION = "how is idle time calculated"
 
         /** The host's llama-server, from the emulator's perspective (10.0.2.2 = host loopback). */
         const val HOST = "http://10.0.2.2:8083"

@@ -70,6 +70,22 @@ class InProcessGgufInference(
         return text
     }
 
+    /**
+     * ADR-104 (ACR-C1): free text for the grounded chat leg — the SAME loaded model, decoded without a
+     * grammar (an empty schema tells the native bridge to skip it). Greedy and bounded like [run].
+     */
+    @Synchronized
+    fun generateText(system: String, user: String, maxTokens: Int): String {
+        val engine = loadedHandle()
+        val text = native.complete(engine, system, user, "", maxTokens)
+        check(!text.isNullOrBlank()) { "in-process engine produced no text" }
+        return text
+    }
+
+    /** This engine as the chat leg's [com.aurocopilot.agent.chat.TextGenerationPort]. */
+    fun textGeneration(): com.aurocopilot.agent.chat.TextGenerationPort =
+        com.aurocopilot.agent.chat.TextGenerationPort { system, user, maxTokens -> generateText(system, user, maxTokens) }
+
     private fun loadedHandle(): Long {
         check(!closed) { "in-process engine used after close()" }
         if (handle != 0L) return handle
