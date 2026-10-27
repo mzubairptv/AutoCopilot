@@ -12,6 +12,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.time.LocalDate
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 
 /**
  * ADR-104: the grounded-chat evaluation — the chat leg on the REAL model, over the SHIPPED OKF bundle.
@@ -210,11 +212,11 @@ fun main(args: Array<String>) {
             arg.startsWith("--limit=") -> limit = arg.substringAfter('=').toInt()
         }
     }
-    val rows = runChatEval(LlamaServerTextGeneration(baseUrl = baseUrl), Files.readString(bundle), limit)
+    val rows = runChatEval(LlamaServerTextGeneration(baseUrl = baseUrl), bundle.readText(Charsets.UTF_8), limit)
     val summary = summarise(rows)
     Files.createDirectories(reportsDir)
     val out = reportsDir.resolve("chat_eval_${model}_${LocalDate.now()}_${ChatEvalSet.VERSION}.json")
-    Files.writeString(out, reportJson(rows, summary, model, baseUrl))
+    out.writeText(reportJson(rows, summary, model, baseUrl), Charsets.UTF_8)
     rows.forEach { r ->
         println("CHAT_EVAL|${r.id}|expected=${r.expected}|outcome=${r.outcome}|generated=${r.generated}|first=${r.firstConcept}|${r.latencyMs}ms" +
             (r.rejection?.let { "|rejected=$it" } ?: ""))
