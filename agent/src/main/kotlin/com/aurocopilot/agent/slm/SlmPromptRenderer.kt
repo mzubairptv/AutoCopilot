@@ -36,8 +36,13 @@ class SlmPromptRenderer {
 
         prompt.vehicleContext?.let { vehicle ->
             if (vehicle.properties.isNotEmpty()) {
+                // ADR-109: a value is stated with its source's unit. One capability id can carry
+                // different units per source (FUEL_LEVEL: mL on AAOS, % over OBD-II), so a bare
+                // number is ambiguous — 32000 and 45 would both read as "the fuel level".
+                val units = vehicle.capabilities.associate { it.id to it.unit }
                 sections += "[VEHICLE STATE]\n" + vehicle.properties.entries.joinToString("\n") {
-                    "${it.key}: current=${it.value.current} status=${it.value.status}"
+                    val unit = units[it.key]?.let { u -> " unit=$u" }.orEmpty()
+                    "${it.key}: current=${it.value.current}$unit status=${it.value.status}"
                 }
             }
             if (vehicle.capabilities.isNotEmpty()) {
