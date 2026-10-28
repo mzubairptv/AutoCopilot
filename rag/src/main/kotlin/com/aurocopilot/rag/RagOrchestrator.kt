@@ -83,11 +83,13 @@ class RagOrchestrator(
 
     // ADR-106: an Urdu (or Roman-Urdu) question carries the English terms of its car words, from a
     // closed glossary, so the English bundle can answer it. Unchanged when none apply.
+    // The section language is decided from the ORIGINAL question: the retrieval text carries English
+    // glossary terms, so it says nothing about what the driver wrote.
     override fun retrieve(query: RagQuery): RagResult =
-        retrieveCorrective(query.copy(text = UrduQueryBridge.retrievalText(query.text)))
+        retrieveCorrective(query.copy(text = UrduQueryBridge.retrievalText(query.text)), UrduQueryBridge.sectionLanguage(query.text))
 
-    private fun retrieveCorrective(query: RagQuery): RagResult {
-        val primary = retrieveOnce(query)
+    private fun retrieveCorrective(query: RagQuery, wanted: String?): RagResult {
+        val primary = retrieveOnce(query, wanted)
         if (!config.correctiveRetrieval) return primary
 
         // Corrective loop (ADR-044): CRAG's evaluate → rewrite → re-retrieve,
@@ -101,7 +103,7 @@ class RagOrchestrator(
         val rewritten = queryRewriter.rewrite(query.text)
         if (rewritten == query.text.trim()) return primary // nothing to correct with
 
-        val corrective = retrieveOnce(query.copy(text = rewritten))
+        val corrective = retrieveOnce(query.copy(text = rewritten), wanted)
         val correctiveQuality = qualityEvaluator.evaluate(rewritten, corrective.evidence)
         return if (correctiveQuality > primaryQuality) {
             corrective.copy(
@@ -121,7 +123,7 @@ class RagOrchestrator(
     }
 
     /** The single retrieval pass: the pipeline exactly as it existed before the loop. */
-    private fun retrieveOnce(query: RagQuery): RagResult {
+    private fun retrieveOnce(query: RagQuery, wanted: String?): RagResult {
         val disclosures = ArrayList<String>()
 
         // 1. Normalization (§4): trim; retrieval uses the verbatim text (BM25 tokenizes internally).
@@ -133,18 +135,18 @@ class RagOrchestrator(
         val documents = corpus.currentDocuments
         val scopedChunks = scopeChunks(documents, scope, disclosures)
 
-        // 2b. ADR-106: the language of the sections searched. An Urdu-script question searches the
-        //     Urdu sections and every other question the English ones — so an English question ranks
-        //     against exactly the index it did before Urdu sections existed. A corpus with no section
-        //     in the wanted language is searched whole (the glossary bridge then reaches English).
-        val wanted = if (UrduQueryBridge.hasUrduScript(query.text)) "UR" else "EN"
-        val languageChunks = scopedChunks.filter { it.metadata.language.equals(wanted, ignoreCase = true) }
+        // 2b. ADR-106: the language of the sections searched ([UrduQueryBridge.sectionLanguage]). An
+        //     Urdu-script question searches the Urdu sections and a Latin one the English ones — so an
+        //     English question ranks against exactly the index it did before Urdu sections existed. A
+        //     question mixing Urdu script with English words (null) searches both, and the better match
+        //     wins. A corpus with no section in the wanted language is searched whole.
+        val languageChunks = if (wanted == null) scopedChunks else scopedChunks.filter { it.metadata.language.equals(wanted, ignoreCase = true) }
         val searched = if (languageChunks.isEmpty() || languageChunks.size == scopedChunks.size) scopedChunks else languageChunks
 
         // 3. Hybrid retrieval over the scoped chunk set (candidate fusion happens inside
         //    HybridRetriever, then the optional reranker — rung 23, ADR-039). With no reranker
         //    bound, fusion order is the deterministic fallback exactly as before.
-        val retriever = if (searched !== scopedChunks && scopedChunks.size == documents.sumOf { it.chunks.size }) {
+        val retriever = if (wanted != null && searched !== scopedChunks && scopedChunks.size == documents.sumOf { it.chunks.size }) {
             languageRetriever(documents, wanted, searched)
         } else {
             retrieverFor(searched)

@@ -42,6 +42,18 @@ class UrduQueryBridgeTest {
     }
 
     @Test
+    fun `the sections searched follow what the driver wrote, not the glossary terms`() {
+        assertEquals("EN", UrduQueryBridge.sectionLanguage("how is idle time calculated"))
+        assertEquals("EN", UrduQueryBridge.sectionLanguage("idle time kaise calculate hota hai"))
+        assertEquals("UR", UrduQueryBridge.sectionLanguage("آئیڈل ٹائم کا حساب کیسے ہوتا ہے"))
+        // A code or a number is not an English word: still an Urdu question.
+        assertEquals("UR", UrduQueryBridge.sectionLanguage("کوڈ P0301 کا کیا مطلب ہے؟"))
+        // Urdu script mixed with English words searches both bundles (null).
+        assertEquals(null, UrduQueryBridge.sectionLanguage("idle time کا حساب کیسے ہوتا ہے؟"))
+        assertEquals(null, UrduQueryBridge.sectionLanguage("driving score کیسے calculate ہوتا ہے؟"))
+    }
+
+    @Test
     fun `normalisation folds Arabic letter variants and Urdu digits`() {
         assertEquals("ٹمپریچر 22 کیجیے", UrduQueryBridge.normalise("ٹمپریچر ۲۲ كيجيے"))
         assertEquals("ہے", UrduQueryBridge.normalise("هے"))

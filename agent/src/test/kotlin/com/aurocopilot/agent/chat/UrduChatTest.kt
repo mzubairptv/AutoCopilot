@@ -89,6 +89,19 @@ class UrduChatTest {
     }
 
     @Test
+    fun `a mixed or Roman-Urdu question answered from an Urdu section is answered in Urdu script`() {
+        val urduSource = "آئیڈل ٹائم کا حساب: سفر کے دوران وہ سیکنڈ"
+        val englishSource = "Idle time: seconds during the trip at or below 0.3 m/s."
+        assertEquals(Language.UR_SCRIPT, RagKnowledgeTurnLeg.replyRegisterFor(Language.MIXED, urduSource))
+        assertEquals(Language.UR_SCRIPT, RagKnowledgeTurnLeg.replyRegisterFor(Language.ROMAN_UR, urduSource))
+        // From an English source the asked register stands; English and Urdu-script are never changed.
+        assertEquals(Language.MIXED, RagKnowledgeTurnLeg.replyRegisterFor(Language.MIXED, englishSource))
+        assertEquals(Language.ROMAN_UR, RagKnowledgeTurnLeg.replyRegisterFor(Language.ROMAN_UR, englishSource))
+        assertEquals(Language.EN, RagKnowledgeTurnLeg.replyRegisterFor(Language.EN, urduSource))
+        assertEquals(Language.UR_SCRIPT, RagKnowledgeTurnLeg.replyRegisterFor(Language.UR_SCRIPT, englishSource))
+    }
+
+    @Test
     fun `an Urdu question is answered in the Urdu register when the caller names none`() {
         assertEquals(Language.UR_SCRIPT, RagKnowledgeTurnLeg.registerOf("آئیڈل ٹائم کیا ہے؟"))
     }

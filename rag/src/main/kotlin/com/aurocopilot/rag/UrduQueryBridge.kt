@@ -82,6 +82,18 @@ object UrduQueryBridge {
     /** A section's tokens as [coverage] compares them. */
     fun tokensOf(text: String): Set<String> = RagTokenizer.tokenize(normalise(text)).toHashSet()
 
+    /**
+     * Which bundle sections a question searches: "UR" for Urdu script only, "EN" for Latin only, and
+     * null — both — when Urdu script is mixed with English WORDS ("idle time کا حساب کیسے ہوتا ہے"), so
+     * the English words can still match the English sections and the Urdu words the Urdu ones.
+     * Codes and numbers (P0301, 22) are not words: "کوڈ P0301 کا مطلب" is an Urdu question.
+     */
+    fun sectionLanguage(question: String): String? {
+        if (!hasUrduScript(question)) return "EN"
+        val englishWords = contentTerms(question).any { term -> term.isNotEmpty() && term.all { it in 'a'..'z' } }
+        return if (englishWords) null else "UR"
+    }
+
     /** True when [text] contains Urdu (Arabic-block) script. */
     fun hasUrduScript(text: String): Boolean = text.any { it.code in 0x0600..0x06FF || it.code in 0x0750..0x077F }
 

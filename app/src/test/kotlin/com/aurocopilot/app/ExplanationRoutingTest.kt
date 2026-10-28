@@ -56,6 +56,19 @@ class ExplanationRoutingTest {
     }
 
     @Test
+    fun `a question mixing Urdu script with English words is answered from the bundle`() {
+        // Before the mixed-question rule, retrieval searched only the Urdu sections, which spell the
+        // term "آئیڈل ٹائم" and never contain "idle time": the question abstained although both
+        // bundles answer it. Now both are searched and the covering section is cited.
+        val g = graph { stateRead }
+        val outcome = g.textTurns.process(g.textTurns.openSession(), "idle time کا حساب کیسے ہوتا ہے؟", Language.MIXED)
+        val knowledge = outcome.knowledge
+        assertTrue(knowledge?.grounded == true, outcome.response.text)
+        assertEquals("analytics/trip-metrics", knowledge!!.sources.first().conceptId.removePrefix("ur/"))
+        assertNull(outcome.result)
+    }
+
+    @Test
     fun `a command still reaches the model and executes`() {
         val g = graph { prompt -> if ("set the temperature" in prompt) temperature else stateRead }
         val outcome = g.textTurns.process(g.textTurns.openSession(), "set the temperature to 22", Language.EN)

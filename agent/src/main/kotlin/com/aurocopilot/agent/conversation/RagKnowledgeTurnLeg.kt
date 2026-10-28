@@ -65,14 +65,19 @@ class RagKnowledgeTurnLeg(
                 evidence.score >= first.first.score * SECOND_SOURCE_RATIO
         }
         val cited = listOfNotNull(first, second)
+        // ADR-106 follow-up: the framing follows the script of what is QUOTED. A mixed-script question
+        // can retrieve the Urdu sections; Roman-Urdu framing around an Urdu-script passage was one
+        // reply in two scripts (and spoken by the wrong voice).
+        val shown = replyRegisterFor(register, first.first.text)
+        val shownTexts = if (shown == register) texts else KnowledgeRegisterTexts.of(shown)
         val body = cited.joinToString("\n\n") { (evidence, description) ->
-            texts.quote(description.title, excerpt(OkfMarkdownBundle.bodyOf(evidence.text, description.title)))
+            shownTexts.quote(description.title, excerpt(OkfMarkdownBundle.bodyOf(evidence.text, description.title)))
         }
         val escalate = cited.any { it.second.safetyCritical }
-        val text = if (escalate) body + "\n\n" + texts.safetyEscalation else body
+        val text = if (escalate) body + "\n\n" + shownTexts.safetyEscalation else body
         return KnowledgeTurnAnswer(
             text = text,
-            language = register,
+            language = shown,
             grounded = true,
             sources = cited.map { (_, d) -> KnowledgeSource(d.title, d.conceptId, d.trustLevel) },
             safetyEscalation = escalate,
@@ -183,6 +188,19 @@ class RagKnowledgeTurnLeg(
             if (words.any { it in NOW_MARKERS }) return true
             return words.any { it in POSSESSIVES } && words.any { it in LIVE_NOUNS }
         }
+
+        /**
+         * ADR-106 follow-up: the register an answer built from [sourceText] is SHOWN in. A Roman-Urdu or
+         * mixed-script question answered from an Urdu-script section is answered in Urdu script —
+         * the only register in which the answer can be checked against its source word by word, and
+         * the one the source's words are written in. Every other case keeps [asked].
+         */
+        fun replyRegisterFor(asked: Language, sourceText: String): Language =
+            if ((asked == Language.MIXED || asked == Language.ROMAN_UR) && com.aurocopilot.rag.UrduQueryBridge.hasUrduScript(sourceText)) {
+                Language.UR_SCRIPT
+            } else {
+                asked
+            }
 
         /** The reply register when the caller supplied none: script first, then Roman-Urdu markers. */
         fun registerOf(utterance: String): Language = when {

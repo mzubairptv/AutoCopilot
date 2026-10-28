@@ -102,7 +102,10 @@ class GroundedChatLeg(
             .take(MAX_PASSAGES)
         if (usable.isEmpty()) return fallback(utterance, language, ChatReportOf(ChatOutcome.FALLBACK_NO_EVIDENCE))
 
-        val register = language ?: RagKnowledgeTurnLeg.registerOf(utterance)
+        // ADR-106 follow-up: answered in the script of its sources — a mixed-script question answered
+        // from Urdu sections is written (and validated) in Urdu script, never as Roman Urdu that no
+        // Urdu passage can support word for word.
+        val register = RagKnowledgeTurnLeg.replyRegisterFor(language ?: RagKnowledgeTurnLeg.registerOf(utterance), usable.first().first.text)
         val passages = usable.mapIndexed { i, (chunk, d) ->
             GroundingPassage(index = i + 1, title = d.title, text = OkfMarkdownBundle.bodyOf(chunk.text, d.title))
         }
