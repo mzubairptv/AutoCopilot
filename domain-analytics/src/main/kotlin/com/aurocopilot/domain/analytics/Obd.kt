@@ -42,6 +42,21 @@ object ObdCommandPolicy {
     }
 }
 
+/**
+ * ADR-110: the one ELM327 reply cleaner. An adapter reply as its lines: upper-case, the "SEARCHING..."
+ * protocol-search notice removed, split at line breaks and the `>` prompt, spaces removed, blank lines
+ * dropped. Every decoder in the analytics modules reads replies through this. (`:vehicle-integration`,
+ * which cannot depend on this module, keeps `PidDecoder.replyLines`, pinned equal to this by
+ * `ObdPolicyParityTest`.)
+ */
+object ObdReply {
+    fun lines(reply: String): List<String> = reply.uppercase()
+        .replace("SEARCHING...", "")
+        .split('\r', '\n', '>')
+        .map { it.trim().replace(" ", "") }
+        .filter { it.isNotEmpty() }
+}
+
 /** A command outside [ObdCommandPolicy] was attempted — a structural defect, never an adapter problem. */
 class ObdCommandRefusedException : IllegalArgumentException("OBD command refused: only AT setup and read-only modes 01-03 may be sent")
 

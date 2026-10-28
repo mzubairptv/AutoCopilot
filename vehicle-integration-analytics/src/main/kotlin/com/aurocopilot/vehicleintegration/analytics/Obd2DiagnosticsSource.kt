@@ -4,6 +4,7 @@ import com.aurocopilot.domain.analytics.DiagnosticsReading
 import com.aurocopilot.domain.analytics.DiagnosticsSource
 import com.aurocopilot.domain.analytics.DiagnosticsUnavailableReason
 import com.aurocopilot.domain.analytics.ObdCommandPolicy
+import com.aurocopilot.domain.analytics.ObdReply
 import com.aurocopilot.domain.analytics.PolicedObdTransport
 import com.aurocopilot.domain.analytics.ObdTransport
 import com.aurocopilot.domain.analytics.ObdTransportFactory
@@ -27,11 +28,7 @@ object Mode03Decoder {
     private val ERRORS = listOf("?", "UNABLE TO CONNECT", "ERROR", "STOPPED", "BUFFER FULL", "BUS BUSY", "FB ERROR", "DATA ERROR")
 
     fun decode(reply: String): Mode03Result {
-        val raw = reply.uppercase()
-            .replace("SEARCHING...", "")
-            .split('\r', '\n')
-            .map { it.trim().replace(" ", "") }
-            .filter { it.isNotEmpty() }
+        val raw = ObdReply.lines(reply)
         val lines = isoTpMessage(raw)?.let { listOf(it) }
             // A single-frame CAN line may still carry a "0:" frame index — the index, not data.
             ?: raw.map { it.substringAfter(':') }
