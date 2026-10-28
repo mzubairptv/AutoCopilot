@@ -218,7 +218,7 @@
     <string name="shell_suggest_4">آڈیو کی حالت بتاؤ</string>
     <string name="shell_a11y_suggestion">پوچھیں: %1$s</string>
     <string name="shell_agent_graph_title">ایجنٹ گراف</string>
-    <string name="shell_agent_graph_body">ایک محدود، LangGraph طرز کا اسٹیٹ گراف جو سیاق جمع کرتا ہے: سوال کا راستہ طے کرتا ہے، پھر گاڑی، یادداشت اور مالک کی کتاب سے پڑھتا ہے۔ جانچ چلا کر اس کا راستہ دیکھیں۔ یہ کوئی عمل نہیں کرتا — نہ ٹول کال، نہ حکم، نہ پالیسی فیصلہ — اور براہِ راست جوابات ابھی اس سے نہیں گزرتے۔</string>
+    <string name="shell_agent_graph_body">ایک محدود، LangGraph طرز کا اسٹیٹ گراف جو سیاق جمع کرتا ہے: سوال کا راستہ طے کرتا ہے، پھر گاڑی، یادداشت اور مالک کی کتاب سے پڑھتا ہے۔ جانچ چلا کر اس کا راستہ دیکھیں۔ یہ کوئی عمل نہیں کرتا — نہ ٹول کال، نہ حکم، نہ پالیسی فیصلہ۔ گاڑی سے پوچھا گیا ہر سوال اسی سے گزرتا ہے تاکہ کتاب کے وہ حصے ملیں جن سے جواب دیا جا سکے۔</string>
     <string name="shell_agent_graph_bounds">حدود: زیادہ سے زیادہ %1$s مراحل · %2$s سیاق توسیع · %3$s ٹول کال</string>
     <string name="shell_agent_graph_probe">جانچ چلائیں</string>
     <string name="shell_agent_graph_probe_live">لائیو حالت</string>

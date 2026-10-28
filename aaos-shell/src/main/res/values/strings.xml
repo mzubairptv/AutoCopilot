@@ -286,7 +286,7 @@
     <string name="shell_suggest_4">how is idle time calculated</string>
     <string name="shell_a11y_suggestion">Ask: %1$s</string>
     <string name="shell_agent_graph_title">Agent graph</string>
-    <string name="shell_agent_graph_body">A bounded, LangGraph-style state graph that gathers context: it routes a question, then reads the car, memory and the owner\'s manual. Run a probe to see the path it takes. It acts on nothing — no tool calls, commands or policy decisions — and live answers do not go through it yet.</string>
+    <string name="shell_agent_graph_body">A bounded, LangGraph-style state graph that gathers context: it routes a question, then reads the car, memory and the owner\'s manual. Run a probe to see the path it takes. It acts on nothing — no tool calls, commands or policy decisions. Every question the car is asked goes through it to find the manual sections an answer may use.</string>
     <string name="shell_agent_graph_bounds">Bounds: at most %1$s steps · %2$s context expansions · %3$s tool calls</string>
     <string name="shell_agent_graph_probe">Run a probe</string>
     <string name="shell_agent_graph_probe_live">Live state</string>
