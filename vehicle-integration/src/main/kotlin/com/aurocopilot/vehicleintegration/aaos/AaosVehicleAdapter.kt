@@ -286,6 +286,11 @@ class AaosVehicleAdapter(
         flow.tryEmit(seed)
         val callback = object : CarPropertyEventCallback {
             override fun onChangeEvent(value: CarPropertyValue<*>) {
+                // ADR-108: registerCallback subscribes the whole PROPERTY, so CarService delivers
+                // every area's change on this callback. Only the binding's own area is this
+                // capability's observation — the passenger seat's temperature is not the driver's,
+                // and must neither update this flow nor be published as this capability's event.
+                if (value.areaId != binding.areaId) return
                 if (value.status != CarPropertyValue.STATUS_AVAILABLE) {
                     // ADR-019 D1: an unavailable/error status rides the dedicated error
                     // stream; the last-known-good value is retained (never fabricated) and

@@ -605,6 +605,92 @@ class AaosVehicleAdapterTest {
         collector.cancel()
     }
 
+    /**
+     * ADR-108: registerCallback subscribes the whole property, so CarService delivers EVERY area's
+     * change on one callback. The passenger seat's temperature (SEAT_ROW_1_RIGHT = 0x0004) is not the
+     * driver-side capability's observation: it must not update the flow, must not be published as a
+     * HVAC_TEMPERATURE_CONTROL event (which a verifier or the dashboard would take as the driver's),
+     * and the driver-side read stays the driver's value.
+     */
+    @Test
+    fun `another seat's temperature change neither updates nor verifies the driver-side value`() = runBlocking {
+        val env = Sprint3VehicleTestEnvironment()
+        var registered: CarPropertyEventCallback? = null
+        val capturingManager = object : CarPropertyManager() {
+            override fun getPropertyList() = env.manager.getPropertyList()
+            override fun getProperty(
+                valueClass: Class<*>,
+                propertyId: Int,
+                areaId: Int,
+            ) = env.manager.getProperty(valueClass, propertyId, areaId)
+            override fun registerCallback(
+                callback: CarPropertyEventCallback,
+                propertyId: Int,
+                updateRateHz: Float,
+            ): Boolean {
+                registered = callback
+                return true
+            }
+        }
+        val adapter = AaosVehicleAdapter(
+            managerProvider = { capturingManager },
+            permissionState = emulatorDevPermissionState(),
+            clock = { env.clock.tickMillis() },
+            idGenerator = { env.ids.next() },
+        )
+        val flow = adapter.subscribeToProperty("HVAC_TEMPERATURE_CONTROL")
+        assertEquals(NumberValue(22.0), flow.first())
+
+        val events = Channel<VehicleEvent>(capacity = 8)
+        val collector = launch { adapter.events.collect { events.send(it) } }
+        val errors = Channel<com.aurocopilot.domain.VehicleError>(capacity = 8)
+        val errorCollector = launch { adapter.subscriptionErrors.collect { errors.send(it) } }
+        kotlinx.coroutines.yield()
+
+        val passengerSide = 0x0004
+        registered!!.onChangeEvent(
+            CarPropertyValue(
+                propertyId = VehiclePropertyIds.HVAC_TEMPERATURE_SET,
+                areaId = passengerSide,
+                status = CarPropertyValue.STATUS_AVAILABLE,
+                timestampNanos = env.clock.nanos(),
+                backingValue = 18.0f,
+            ),
+        )
+        // Another area's unavailable status is not this capability's error either.
+        registered.onChangeEvent(
+            CarPropertyValue(
+                propertyId = VehiclePropertyIds.HVAC_TEMPERATURE_SET,
+                areaId = passengerSide,
+                status = CarPropertyValue.STATUS_UNAVAILABLE,
+                timestampNanos = env.clock.nanos(),
+                backingValue = 0.0f,
+            ),
+        )
+        kotlinx.coroutines.yield()
+        assertEquals(NumberValue(22.0), flow.first(), "the passenger seat must not move the driver-side flow")
+        assertNull(events.tryReceive().getOrNull(), "the passenger seat must not be published as the driver's event")
+        assertNull(errors.tryReceive().getOrNull(), "the passenger seat's status is not this capability's error")
+        assertEquals(NumberValue(22.0), adapter.getProperty("HVAC_TEMPERATURE_CONTROL"))
+
+        // The driver's own area still flows.
+        registered.onChangeEvent(
+            CarPropertyValue(
+                propertyId = VehiclePropertyIds.HVAC_TEMPERATURE_SET,
+                areaId = AaosAreaIds.SEAT_ROW_1_LEFT,
+                status = CarPropertyValue.STATUS_AVAILABLE,
+                timestampNanos = env.clock.nanos(),
+                backingValue = 24.0f,
+            ),
+        )
+        val event = withTimeout(5_000) { events.receive() }
+        assertEquals("HVAC_TEMPERATURE_CONTROL", event.propertyId)
+        assertEquals(NumberValue(24.0), event.value)
+        assertEquals(NumberValue(24.0), flow.first())
+        collector.cancel()
+        errorCollector.cancel()
+    }
+
     @Test
     fun `subscription error dropped on buffer exhaustion is counted and the value stream is untouched`() = runBlocking {
         val env = Sprint3VehicleTestEnvironment()
