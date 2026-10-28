@@ -102,6 +102,32 @@ class LocalAsrServerInferenceTest {
     }
 
     @Test
+    fun `non-speech markers are not the driver's words, and markers alone fail closed`() {
+        // whisper.cpp writes non-speech as bracketed upper-case tags.
+        val (baseUrl, server) = serve(200, """{"text":" [BLANK_AUDIO] set the temperature to 22 [MUSIC] "}""")
+        server.use {
+            assertEquals("set the temperature to 22", LocalAsrServerInference(baseUrl = baseUrl).transcribe(speech("x")))
+        }
+        val (silentUrl, silent) = serve(200, """{"text":" [BLANK_AUDIO] "}""")
+        silent.use {
+            assertFailsWith<IllegalStateException> { LocalAsrServerInference(baseUrl = silentUrl).transcribe(speech("x")) }
+        }
+        // Only the closed tag shape: lower-case brackets and ordinary text are kept.
+        val inference = LocalAsrServerInference()
+        assertEquals("fan [on] please", inference.withoutNonSpeechMarkers("fan [on] please"))
+        assertEquals("آواز 40 کر دیں", inference.withoutNonSpeechMarkers("[NOISE] آواز 40 کر دیں"))
+    }
+
+    @Test
+    fun `the language the driver speaks is sent, and none is sent when unknown`() {
+        val inference = LocalAsrServerInference()
+        val withLanguage = inference.multipartBody("b", ByteArray(0), "ur").toString(StandardCharsets.UTF_8)
+        assertTrue("name=\"language\"\r\n\r\nur" in withLanguage, withLanguage)
+        val without = inference.multipartBody("b", ByteArray(0), null).toString(StandardCharsets.UTF_8)
+        assertTrue("name=\"language\"" !in without, without)
+    }
+
+    @Test
     fun `an unreachable engine fails closed`() {
         // Port 1 is reserved and never listening: a deterministic connection refusal.
         assertFailsWith<IllegalStateException> {

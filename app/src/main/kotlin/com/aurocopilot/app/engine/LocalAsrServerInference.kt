@@ -112,11 +112,21 @@ class LocalAsrServerInference(
                 failure,
             )
         }
-        return decoded.text?.trim().takeIf { !it.isNullOrBlank() }
+        return decoded.text?.let(::withoutNonSpeechMarkers)?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException(
                 "LocalAsrServerInference: ASR response carried no non-blank text",
             )
     }
+
+    /**
+     * The transcript without the engine's non-speech markers. whisper.cpp writes what it heard that
+     * was NOT speech as bracketed upper-case tags ("[BLANK_AUDIO]", "[MUSIC]", "[NOISE]"); passed on,
+     * a noise-only capture would become a turn whose "utterance" is the tag. Only that closed shape is
+     * removed — ordinary words, brackets around lower-case text and numbers are kept — and a transcript
+     * that was nothing but markers is blank, which this transport reports as a stated failure.
+     */
+    internal fun withoutNonSpeechMarkers(text: String): String =
+        text.replace(NON_SPEECH_MARKER, " ").replace(Regex("\\s+"), " ").trim()
 
     /** The OpenAI-compatible transcription response subset this transport consumes. */
     @Serializable
@@ -199,5 +209,8 @@ class LocalAsrServerInference(
 
         /** A cabin utterance is short; a bounded read is a fail-closed read. */
         const val READ_TIMEOUT_MS: Int = 60_000
+
+        /** A bracketed upper-case non-speech tag: "[BLANK_AUDIO]", "[MUSIC]", "[ NOISE ]". */
+        private val NON_SPEECH_MARKER = Regex("""\[\s*[A-Z][A-Z_ ]*\s*]""")
     }
 }
