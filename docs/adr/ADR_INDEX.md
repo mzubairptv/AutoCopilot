@@ -150,6 +150,7 @@ Phase 0.7's fourteen").
 | [ADR-113](ADR-113-driver-facing-wording.md) | **Driver-facing wording: capabilities named, units stated, on/off in words (U1)** (closed CapabilityWording table in EN/Roman Urdu/Urdu; 'Done - climate is on', 'Confirmed by the car: 22 °C'; per-state failure resources instead of raw enum names; caveat in the register; source units win (ADR-109); eight pinned wording tests changed deliberately) (accepted 2026-10-28; ADR) |
 | [ADR-114](ADR-114-stop-cuts-reply-welcome-card-questions.md) | **Stop cuts a reply that is playing (V6); the welcome card teaches questions, in Urdu too (U2)** (VoiceSession.stopSpeaking through the existing barge-in cut, no new turn; 'Ask about the car' line and an Urdu question chip on both cards, answered from the bundle on the typed path) (accepted 2026-10-28; ADR) |
 | [ADR-115](ADR-115-ci-whisper-small.md) | **The CI reference recognizer is whisper.cpp small-q5_1, not large-v3-turbo-q5_0** (large-v3-turbo on 2 CPU threads hit the 60 s read timeout on 38/38 requests, A2 = 0/19; small-q5_1 sha256-pinned, new cache key, the report names the model; gates and product timeout unchanged) (accepted 2026-10-30; ADR) |
+| [ADR-116](ADR-116-obd-policy-edge.md) | **ACR-P1: :vehicle-integration uses the one OBD policy in :domain-analytics** (new production edge, import scope pinned to Obd* by ModuleBoundaryTest; ADR-110's mirrors and ObdPolicyParityTest deleted; behaviour unchanged) (accepted by the owner 2026-10-30; ACR) |
 
 ## Adding a new ADR / ACR
 

@@ -45,9 +45,8 @@ object ObdCommandPolicy {
 /**
  * ADR-110: the one ELM327 reply cleaner. An adapter reply as its lines: upper-case, the "SEARCHING..."
  * protocol-search notice removed, split at line breaks and the `>` prompt, spaces removed, blank lines
- * dropped. Every decoder in the analytics modules reads replies through this. (`:vehicle-integration`,
- * which cannot depend on this module, keeps `PidDecoder.replyLines`, pinned equal to this by
- * `ObdPolicyParityTest`.)
+ * dropped. Every decoder reads replies through this — the analytics modules' and, since ACR-P1
+ * (ADR-116), the live adapter's `PidDecoder` in `:vehicle-integration` too.
  */
 object ObdReply {
     fun lines(reply: String): List<String> = reply.uppercase()

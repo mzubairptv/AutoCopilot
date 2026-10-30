@@ -1,6 +1,6 @@
 # ACR-P1 — `:vehicle-integration` may depend on `:domain-analytics` (OBD policy only)
 
-**Status:** DRAFT, waiting for the owner's decision. Not implemented.
+**Status:** ACCEPTED by the owner 2026-10-30; implemented in ADR-116.
 **Raised by:** Phase 1 step 1c (ADR-110).
 
 ## Change

@@ -1,5 +1,7 @@
 package com.aurocopilot.vehicleintegration.obd
 
+import com.aurocopilot.domain.analytics.ObdCommandPolicy
+import com.aurocopilot.domain.analytics.ObdReply
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
 import com.aurocopilot.domain.CapabilityDataType
 import com.aurocopilot.domain.CapabilitySource
@@ -150,7 +152,7 @@ class ObdLiveVehicleAdapter(
             return linkState(ObdLinkState.UNREACHABLE)
         }
         try {
-            for (command in SETUP) {
+            for (command in ObdCommandPolicy.SETUP) {
                 if (send(opened, command).contains('?')) {
                     opened.close()
                     return linkState(ObdLinkState.UNREADABLE)
@@ -246,7 +248,8 @@ class ObdLiveVehicleAdapter(
             override fun send(command: String): String {
                 // Policed here too (guardian): AT setup and ACR-O1's read-only modes 01-03 only, so a
                 // future borrower that skipped Obd2DiagnosticsSource still cannot reach mode 04+.
-                if (!isReadOnly(command)) throw ObdCommandNotAllowedException(command)
+                // ACR-P1: ACR-O1's one read-only allowlist (setup + modes 01-03; never mode 04).
+                if (!ObdCommandPolicy.isAllowed(command)) throw ObdCommandNotAllowedException(command)
                 return synchronized(ioLock) { (link ?: throw IOException("the OBD-II link is closed")).send(command) }
             }
 
@@ -406,7 +409,9 @@ class ObdLiveVehicleAdapter(
 
     private fun send(open: ObdLink, command: String): String {
         // The read-only allowlist, narrowed: the live poll itself sends only setup and mode-01 PIDs.
-        if (!isReadOnly(command) || (command !in SETUP && !MODE_01.matches(command))) throw ObdCommandNotAllowedException(command)
+        if (!ObdCommandPolicy.isAllowed(command) || (command !in ObdCommandPolicy.SETUP && !MODE_01.matches(command))) {
+            throw ObdCommandNotAllowedException(command)
+        }
         return open.send(command)
     }
 
@@ -468,24 +473,8 @@ class ObdLiveVehicleAdapter(
     )
 
     companion object {
-        /**
-         * ACR-O1's AT setup: reset, echo off, linefeeds off, spaces off, headers off, automatic protocol.
-         * ADR-110: the canonical list is `ObdCommandPolicy.SETUP` in `:domain-analytics`, which this
-         * module cannot depend on; `ObdPolicyParityTest` (`:aaos-shell`) pins this copy equal to it.
-         */
-        val SETUP: List<String> = listOf("ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0")
-
         /** The only data command this adapter sends: a mode-01 (current data) request for one PID. */
         val MODE_01 = Regex("01[0-9A-F]{2}")
-
-        /** ACR-O1's read-only data modes 01-03 (current data, freeze frame, stored codes). */
-        private val READ_ONLY_DATA = Regex("0[123][0-9A-F]*")
-
-        /**
-         * ACR-O1's read-only allowlist: [SETUP] and modes 01-03, nothing else (mode 04 clears codes).
-         * Mirrors `ObdCommandPolicy.isAllowed` — pinned equal by `ObdPolicyParityTest` (ADR-110).
-         */
-        fun isReadOnly(command: String): Boolean = command in SETUP || READ_ONLY_DATA.matches(command)
 
         /** ACR-H1: how long a fresh zero-speed run must last before the car counts as parked (the user's 5 s). */
         val DEFAULT_PARKED_AFTER: Duration = Duration.ofSeconds(5)
@@ -533,21 +522,10 @@ class ObdCommandNotAllowedException(command: String) :
 object PidDecoder {
     private const val HEX = "0123456789ABCDEF"
 
-    /**
-     * An ELM327 reply as its lines: upper-case, the "SEARCHING..." protocol-search notice removed, split
-     * at line breaks and the `>` prompt, spaces removed, blank lines dropped. ADR-110: mirrors
-     * `ObdReply.lines` in `:domain-analytics` — pinned equal by `ObdPolicyParityTest`.
-     */
-    fun replyLines(reply: String): List<String> = reply.uppercase()
-        .replace("SEARCHING...", "")
-        .split('\r', '\n', '>')
-        .map { it.trim().replace(" ", "") }
-        .filter { it.isNotEmpty() }
-
     /** The data bytes of the first well-formed `41 <pid>` line in [reply], or null. */
     fun dataBytes(pid: Int, count: Int, reply: String): IntArray? {
         val prefix = "41%02X".format(pid)
-        val line = replyLines(reply).firstOrNull { it.startsWith(prefix) } ?: return null
+        val line = ObdReply.lines(reply).firstOrNull { it.startsWith(prefix) } ?: return null
         val data = line.drop(prefix.length)
         if (data.length != count * 2 || data.any { it !in HEX }) return null
         return IntArray(count) { data.substring(it * 2, it * 2 + 2).toInt(16) }
@@ -559,7 +537,7 @@ object PidDecoder {
     /** The 32-bit supported-PID mask a PID-00/20/40 reply carries; ECUs answering separately are OR-ed. */
     fun supportMask(base: Int, reply: String): Long? {
         val prefix = "41%02X".format(base)
-        val masks = replyLines(reply)
+        val masks = ObdReply.lines(reply)
             .filter { it.startsWith(prefix) }
             .mapNotNull { line ->
                 val data = line.drop(prefix.length)

@@ -70,7 +70,7 @@ class ObdLiveAnalyticsTest {
 
     @Test
     fun `every command the live adapter sends passes ACR-O1's policy`() {
-        for (command in ObdLiveVehicleAdapter.SETUP) ObdCommandPolicy.requireAllowed(command)
+        for (command in ObdCommandPolicy.SETUP) ObdCommandPolicy.requireAllowed(command)
         for (pid in ObdLiveVehicleAdapter.PIDS) ObdCommandPolicy.requireAllowed("01%02X".format(pid.pid))
         for (base in listOf(0x00, 0x20, 0x40)) ObdCommandPolicy.requireAllowed("01%02X".format(base))
     }

@@ -38,6 +38,10 @@ sourceSets {
 
 dependencies {
     api(project(":domain"))
+    // ACR-P1 (ADR-116): the ELM327 command policy and reply cleaner — ONE copy, in :domain-analytics
+    // (pure Kotlin, itself :domain-only, so no cycle). ModuleBoundaryTest pins both the edge and the
+    // import scope: only com.aurocopilot.domain.analytics.Obd* may be used from here.
+    implementation(project(":domain-analytics"))
     // Test-only: Sprint 3's JVM tests drive the CarPropertyManager path through a test
     // double that SUBCLASSES the stub CarPropertyManager, so the stub classes must be on
     // the test compile AND runtime classpath. Still build-time-only — nothing outside

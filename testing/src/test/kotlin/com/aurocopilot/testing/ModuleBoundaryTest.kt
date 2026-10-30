@@ -618,6 +618,35 @@ class ModuleBoundaryTest {
     }
 
     /**
+     * ACR-P1 (ADR-116, accepted by the owner 2026-10-30): `:vehicle-integration` (L8) may depend on
+     * `:domain-analytics` for ONE purpose — the ELM327 command policy and reply cleaner, ACR-O1's hard
+     * line written once. Two halves, because either alone is passable:
+     *  - the production project edges are exactly { :domain, :domain-analytics } (a sideways edge to
+     *    :tooling, :agent or an analytics engine fails here);
+     *  - the only `com.aurocopilot.domain.analytics` names its sources import are `Obd*` — the
+     *    adapter must not start reading analytics models, trips or repositories through this edge.
+     */
+    @Test
+    fun `vehicle-integration reaches domain-analytics for the OBD policy only (ACR-P1)`() {
+        val problems = mutableListOf<String>()
+        val edges = declaredDependencyRefs("vehicle-integration")
+            .filter { (scope, _) -> !scope.startsWith("test") }
+            .mapNotNull { (_, ref) -> Regex("""project\(\"(:[\w-]+)\"\)""").find(ref)?.groupValues?.get(1) }
+            .toSet()
+        if (edges != setOf(":domain", ":domain-analytics")) {
+            problems += "vehicle-integration: production project edges are $edges, expected exactly [:domain, :domain-analytics]"
+        }
+        val analyticsImport = Regex("""^\s*import\s+com\.aurocopilot\.domain\.analytics\.(?!Obd)""")
+        problems += offending(mainSources("vehicle-integration"), analyticsImport)
+            .map { "vehicle-integration imports a non-OBD analytics name: $it" }
+        if (problems.isNotEmpty()) fail(
+            "ACR-P1 allows :vehicle-integration -> :domain-analytics for the ELM327 policy only " +
+                "(ObdCommandPolicy, ObdReply, ObdTransport...). Anything wider is a new decision:\n" +
+                problems.joinToString("\n"),
+        )
+    }
+
+    /**
      * The analytics core modules are pure Kotlin (no Android/androidx, no LangGraph) and no
      * analytics module's PRODUCTION sources may import `:vehicle-integration`'s adapter
      * package (`com.aurocopilot.vehicleintegration`, excluding

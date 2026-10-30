@@ -127,7 +127,7 @@ class ObdLiveVehicleAdapterTest {
         obd.connect()
         repeat(3) { obd.poll() }
         assertTrue(
-            elm.sent.all { it in ObdLiveVehicleAdapter.SETUP || ObdLiveVehicleAdapter.MODE_01.matches(it) },
+            elm.sent.all { it in com.aurocopilot.domain.analytics.ObdCommandPolicy.SETUP || ObdLiveVehicleAdapter.MODE_01.matches(it) },
             "sent: ${elm.sent}",
         )
     }
