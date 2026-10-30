@@ -168,6 +168,10 @@ class VoiceSessionBargeInCutTest {
             val played = AtomicInteger()
             override suspend fun play(chunk: AudioChunk) {
                 played.incrementAndGet()
+                // CI run 40683683022: a sink that returned at once could finish the whole first
+                // reply before the second utterance arrived — no speech left to barge into, so the
+                // result was Speaking. Playback takes real time, as a real sink's does (cancellable).
+                kotlinx.coroutines.delay(PLAIN_CHUNK_MS)
             }
         }
         val h = Harness()
@@ -189,5 +193,9 @@ class VoiceSessionBargeInCutTest {
             session.awaitSpeechEnd().ttsFailed,
             "a sink without a cut is not a TTS failure",
         )
+    }
+
+    private companion object {
+        const val PLAIN_CHUNK_MS = 50L
     }
 }
