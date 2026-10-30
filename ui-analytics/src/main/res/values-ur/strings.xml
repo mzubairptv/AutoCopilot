@@ -442,15 +442,27 @@
     <string name="analytics_driving_data_title">ڈرائیونگ ڈیٹا</string>
     <string name="analytics_driving_data_explain">جب تک آپ آن نہ کریں بند رہتا ہے۔ آن ہونے پر گاڑی کی ریڈنگز اسی ڈیوائس پر خفیہ (encrypted) رکھی جاتی ہیں اور آپ کی چنی ہوئی مدت کے بعد مٹا دی جاتی ہیں۔ آپ انہیں CSV فائل میں نکال سکتے ہیں۔</string>
     <string name="analytics_driving_data_off">بند</string>
-    <string name="analytics_driving_data_kept">محفوظ: %1$d منٹ کی ڈرائیونگ (%2$s)۔</string>
     <string name="analytics_driving_data_none">کچھ محفوظ نہیں۔</string>
     <string name="analytics_driving_data_capped">جگہ کی حد پوری ہو گئی: سب سے پرانے %1$d منٹ ہٹا دیے گئے۔</string>
     <string name="analytics_driving_data_write_failed">ڈرائیونگ ڈیٹا محفوظ نہیں ہو سکا (%1$s)۔ کچھ بھی غیر خفیہ محفوظ نہیں ہوا۔</string>
     <string name="analytics_driving_data_export_day">آخری 24 گھنٹے نکالیں (CSV)</string>
     <string name="analytics_driving_data_export_all">سب محفوظ ڈیٹا نکالیں (CSV)</string>
     <string name="analytics_driving_data_erase">ڈرائیونگ ڈیٹا مٹائیں</string>
-    <string name="analytics_driving_data_erased">ڈرائیونگ ڈیٹا مٹا دیا گیا: %1$d منٹ۔</string>
     <string name="analytics_driving_data_exported">%1$d ریڈنگز نکال دی گئیں۔</string>
     <string name="analytics_driving_data_exported_partial">%1$d ریڈنگز نکال دی گئیں؛ %2$d منٹ پڑھے نہیں جا سکے اور شامل نہیں کیے گئے۔</string>
     <string name="analytics_driving_data_export_failed">فائل نہیں لکھی جا سکی (%1$s)۔</string>
+    <plurals name="analytics_driving_data_kept">
+        <item quantity="one">محفوظ: %1$d منٹ کی ڈرائیونگ (%2$s)۔</item>
+        <item quantity="other">محفوظ: %1$d منٹ کی ڈرائیونگ (%2$s)۔</item>
+    </plurals>
+    <plurals name="analytics_driving_data_erased">
+        <item quantity="one">ڈرائیونگ ڈیٹا مٹا دیا گیا: %1$d منٹ۔</item>
+        <item quantity="other">ڈرائیونگ ڈیٹا مٹا دیا گیا: %1$d منٹ۔</item>
+    </plurals>
+    <string name="analytics_driving_data_off_kept">بند: اب کچھ نیا محفوظ نہیں ہوگا۔ جو پہلے محفوظ ہوا وہ مٹانے تک اسی ڈیوائس پر رہے گا۔</string>
+    <plurals name="analytics_driving_data_set_aside">
+        <item quantity="one">%1$d منٹ پڑھا نہیں جا سکا اور الگ رکھا گیا (باقی کے ساتھ مٹ جائے گا)۔</item>
+        <item quantity="other">%1$d منٹ پڑھے نہیں جا سکے اور الگ رکھے گئے (باقی کے ساتھ مٹ جائیں گے)۔</item>
+    </plurals>
+    <string name="analytics_data_last_sweep_driving">آخری صفائی میں ہٹایا گیا: سفر %1$d، سرگرمی %2$d، گفتگو کے حصے %3$d، ڈرائیونگ ڈیٹا کے منٹ %4$d۔</string>
 </resources>

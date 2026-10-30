@@ -60,8 +60,9 @@ class InMemoryVehicleRepository(
     private val analyticsEngine: AnalyticsEngine? = null,
     private val tripHistoryStore: TripHistoryStore? = null,
     /**
-     * ACR-D1 (ADR-118): every SUCCESSFUL observation, for the opt-in driving-data archive. Errors are
-     * never passed on. A sink that throws loses its own sample, never the repository's state.
+     * ACR-D1 (ADR-118): every SUCCESSFUL raw observation of a snapshot, for the opt-in driving-data
+     * archive — called after the repository lock is released. Errors and derived figures are never
+     * passed on. A sink that throws loses its own sample, never the repository's state.
      */
     private val sampleSink: ((metricId: String, value: com.aurocopilot.domain.Value, at: Instant) -> Unit)? = null,
 ) : VehicleRepository {
@@ -95,7 +96,22 @@ class InMemoryVehicleRepository(
         }
     }
 
-    override fun recordSnapshot(snapshot: TelemetrySnapshot): Unit = synchronized(state) {
+    override fun recordSnapshot(snapshot: TelemetrySnapshot) {
+        recordSnapshotLocked(snapshot)
+        // ACR-D1 guardian G6: the archive sees the snapshot AFTER the repository lock is released, so
+        // its sealing, disk I/O or a first Keystore open never stalls readers of the live state.
+        // G4: only the vehicle's RAW readings — a derived figure is not something the vehicle reported.
+        val sink = sampleSink ?: return
+        snapshot.metrics.forEach { (metricId, reading) ->
+            try {
+                sink(metricId, reading.value, reading.timestamp)
+            } catch (_: Exception) {
+                // ACR-D1: the archive's failure is the archive's (stated on its own surface).
+            }
+        }
+    }
+
+    private fun recordSnapshotLocked(snapshot: TelemetrySnapshot): Unit = synchronized(state) {
         // 1. Record raw readings first, so trip finalization and derived computation see the
         //    sample that just arrived.
         snapshot.metrics.forEach { (metricId, reading) ->
@@ -127,13 +143,6 @@ class InMemoryVehicleRepository(
         list.add(0, HistoryEntry(timestamp, reading))
         trim(list) { it.timestamp }
         publish(metricId, reading)
-        sampleSink?.let { sink ->
-            try {
-                sink(metricId, reading.value, timestamp)
-            } catch (_: Exception) {
-                // ACR-D1: the archive's failure is the archive's (stated on its own surface).
-            }
-        }
     }
 
     private fun recordError(metricId: String, error: MetricValue.Error) {

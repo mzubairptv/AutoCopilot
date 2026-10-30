@@ -108,3 +108,27 @@ also strengthened: no plaintext file is written, and the vehicle build's sealed 
 JVM and host-rendered. **Not emulator-verified yet.** The Keystore custody case runs in the next full
 CI run (`KeystoreCustodyDeviceTest` is in the full-1408x792 job). The export picker
 (`CreateDocument`) has no device test.
+
+## Guardian audit (2026-10-30): CLEAR TO PROCEED. Follow-ups applied
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| G1 | A set-aside chunk was invisible to status, retention and Erase; a second failure overwrote the first; a key failure could set a good chunk aside | Set-aside chunks get unique names (`.unreadable`, `.unreadable.1`, …). They are counted in `ArchiveStatus.setAside` and stated on the card, swept by retention and erased. Erase is offered whenever anything is on disk. The key is opened BEFORE the existing chunk is decoded, so a key failure fails the write (`lastWriteFailure`) and never sets a good chunk aside | `SealedChunkSampleArchiveTest` G1 ×2 |
+| G2 | The trip migration could throw out of `load()`, so the graph failed to build on every launch; an un-migrated plaintext dropped out of view | Every failure in `migratePlaintext` becomes a disclosed problem, and the trips are still shown. A plaintext file still present beside the sealed one is disclosed on every load | `TripFileSealingTest` G2 ×2 |
+| G3 | Turning the archive off could still write the minute being collected, and even create a key | `SampleArchive.discardPending()` runs when Off is chosen. With data still kept while off, the card says it stays until erased | `SealedChunkSampleArchiveTest` G3 |
+| G4 | Derived figures were archived as vehicle observations | The sink receives the snapshot's RAW readings only | `ArchiveSinkTest` |
+| G6 | The sink's sealing and disk I/O ran under the repository lock; export held the archive lock while writing to the document | The sink runs after the repository lock is released. Export takes the file list under the lock, decrypts each chunk under it, and writes outside it | `ArchiveSinkTest` (it fails if the sink is put back under the lock, which was checked) |
+| G7 | Units were read once and frozen empty if discovery failed | They are cached only after discovery answers, and re-read for an unlisted metric | (covered by `DrivingDataOptInTest` units) |
+| minor | "1 minutes"; the sweep line left out driving data; the KDoc size estimate | Plurals for kept, erased and set-aside; a sweep line with driving-data minutes; the KDoc says ≈ 100 KB/h | `ProfileSurfacesHostTest` |
+
+**Recorded, not changed:**
+- **G5.** Trip custody can flip between the Keystore and the file key if Keystore availability changes
+  between boots. That fails closed (the file is UNREADABLE and kept aside), but the weaker custody is
+  not yet stated on a surface.
+- **G8.** The device custody case and the `CreateDocument` path are proven only when the next full CI
+  run passes.
+- **D3 confirmed as decided.** While off, kept data is not aged out; it stays until the driver erases
+  it, and the card now says exactly that.
+
+Full JVM suite after the follow-ups: 2,079 tests, 0 failures, 3 skipped.
+

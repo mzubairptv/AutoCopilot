@@ -641,9 +641,19 @@ class AuroCopilotGraph(
             )
         }
 
-    /** ACR-D1: each metric's own unit (ADR-109), read once from the discovered descriptors. */
-    private val archiveUnits: Map<String, String?> by lazy {
-        runCatching { vehicleDataProvider?.getAvailableMetrics().orEmpty().associate { it.id to it.unit } }.getOrDefault(emptyMap())
+    /**
+     * ACR-D1: each metric's own unit (ADR-109) from the discovered descriptors. Guardian G7: cached
+     * only once discovery has answered, and re-read for a metric it did not list — a failed or partial
+     * discovery is never frozen into "no unit" for the whole session.
+     */
+    @Volatile private var archiveUnitCache: Map<String, String?> = emptyMap()
+
+    private fun archiveUnitOf(metricId: String): String? {
+        if (metricId !in archiveUnitCache) {
+            runCatching { vehicleDataProvider?.getAvailableMetrics().orEmpty().associate { it.id to it.unit } }
+                .getOrNull()?.takeIf { it.isNotEmpty() }?.let { archiveUnitCache = it }
+        }
+        return archiveUnitCache[metricId]
     }
 
     /**
@@ -670,7 +680,7 @@ class AuroCopilotGraph(
                 com.aurocopilot.domain.analytics.ArchivedSample(
                     metricId = metricId,
                     value = number,
-                    unit = archiveUnits[metricId],
+                    unit = archiveUnitOf(metricId),
                     timestamp = at,
                     source = dataOrigin?.name ?: "UNDECLARED",
                 ),

@@ -130,4 +130,37 @@ class TripFileSealingTest {
         RetentionSweeper(book, trips = null, activity = null, conversation = null, clock = { now }, drivingData = target).sweep()
         assertTrue(cutoffs.isEmpty(), "off: the archive is not swept (it is erased by the driver, not aged)")
     }
+
+    // ---- guardian follow-ups (ADR-118) ----
+
+    @Test
+    fun `G2 - a seal failure during migration never escapes load and the plaintext is kept and disclosed`() {
+        val dir = Files.createTempDirectory("trips")
+        val file = dir.resolve("analytics_trips.json")
+        JsonTripHistoryStore(file).save(listOf(trip(1)))
+        val broken = object : StoreCipher {
+            override fun seal(plaintext: ByteArray): ByteArray = throw IllegalStateException("disk full")
+            override fun open(sealed: ByteArray): ByteArray = throw IllegalStateException("never sealed")
+        }
+        val result = JsonTripHistoryStore(file, cipher = broken).load() // must not throw
+        assertNotNull(result.problem)
+        assertEquals(listOf(trip(1)), result.trips, "the trips are still shown")
+        assertTrue(Files.exists(file), "the plaintext is kept")
+        assertFalse(Files.exists(dir.resolve("analytics_trips.json.sealed")))
+    }
+
+    @Test
+    fun `G2 - an un-migrated plaintext beside a sealed file stays disclosed`() {
+        val dir = Files.createTempDirectory("trips")
+        val file = dir.resolve("analytics_trips.json")
+        Files.writeString(file, """{"formatVersion": 1, "trips": [ {"tripId": "not-a-uuid"} ]}""")
+        val cipher = GcmCipher()
+        val store = JsonTripHistoryStore(file, cipher = cipher)
+        assertNotNull(store.load().problem) // partly unreadable: not migrated
+        store.save(listOf(trip(2))) // a new trip is sealed
+        val later = JsonTripHistoryStore(file, cipher = cipher).load()
+        assertEquals(listOf(trip(2)), later.trips)
+        assertNotNull(later.problem, "the older plaintext file is still disclosed")
+        assertTrue(Files.exists(file))
+    }
 }

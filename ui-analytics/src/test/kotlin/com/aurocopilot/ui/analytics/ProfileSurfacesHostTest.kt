@@ -277,6 +277,7 @@ class ProfileSurfacesHostTest {
         var erasedCalls = 0
         override fun append(samples: List<com.aurocopilot.domain.analytics.ArchivedSample>) = Unit
         override fun flush() = Unit
+        override fun discardPending() = Unit
         override fun read(from: Instant, to: Instant, metricIds: Set<String>?) = com.aurocopilot.domain.analytics.ArchiveReadResult(emptyList())
         override fun erase(): Int { erasedCalls++; return chunks.also { chunks = 0 } }
         override fun exportCsv(from: Instant, to: Instant, out: java.io.Writer) = com.aurocopilot.domain.analytics.ArchiveExportResult(0)
@@ -304,7 +305,8 @@ class ProfileSurfacesHostTest {
         compose.onNodeWithTag("driving-data-30").performClick()
         compose.waitForIdle()
         assertEquals(RetentionPeriod.DAYS_30, store.saved?.drivingData, "opted in")
-        compose.onNodeWithText(str(R.string.analytics_driving_data_kept, 90, "144 KB")).assertExists()
+        val res = RuntimeEnvironment.getApplication().resources
+        compose.onNodeWithText(res.getQuantityString(R.plurals.analytics_driving_data_kept, 90, 90, "144 KB")).assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/data_privacy_driving_data.png")
 
         compose.onNodeWithTag("driving-data-export-day").performClick()
@@ -316,7 +318,7 @@ class ProfileSurfacesHostTest {
         compose.onNodeWithTag("driving-data-erase").performClick()
         compose.waitForIdle()
         assertEquals(1, archive.erasedCalls)
-        compose.onNodeWithText(str(R.string.analytics_driving_data_erased, 90)).assertExists()
+        compose.onNodeWithText(res.getQuantityString(R.plurals.analytics_driving_data_erased, 90, 90)).assertExists()
     }
 
     @Test

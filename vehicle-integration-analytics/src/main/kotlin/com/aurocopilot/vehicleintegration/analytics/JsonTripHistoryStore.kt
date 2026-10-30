@@ -71,13 +71,22 @@ class JsonTripHistoryStore(
     private fun loadInner(): TripHistoryLoadResult {
         if (cipher != null && !Files.exists(activeFile) && Files.exists(file)) return migratePlaintext()
         if (!Files.exists(activeFile)) return TripHistoryLoadResult(trips = emptyList(), problem = null)
-        return try {
+        val loaded = try {
             parse(readActive())
         } catch (e: Exception) {
             // Class name only: an exception message can carry a path (Phase 0.5 §22).
             val what = if (cipher != null) "could not be opened (sealed at rest)" else "could not be read"
             problem("trip history file $what (${e.javaClass.simpleName})", TripHistoryProblem.UNREADABLE)
         }
+        // Guardian G2: an older plaintext file that could not be migrated is still on the device. It
+        // stays disclosed on every load until it is resolved — never silently out of view.
+        if (cipher != null && Files.exists(file) && loaded.problem == null) {
+            return loaded.copy(
+                problem = "an older trip history file could not be moved into encrypted storage and is kept unchanged",
+                kind = TripHistoryProblem.ENTRIES_SKIPPED,
+            )
+        }
+        return loaded
     }
 
     private fun readActive(): String =
@@ -96,14 +105,27 @@ class JsonTripHistoryStore(
             return problem("trip history file could not be read (${e.javaClass.simpleName})", TripHistoryProblem.UNREADABLE)
         }
         if (plain.problem != null) return plain // not read whole: left in place, disclosed, never deleted
-        save(plain.trips)
-        val verified = runCatching { parse(readActive()) }.getOrNull()
-        if (verified == null || verified.problem != null || verified.trips != plain.trips) {
-            Files.deleteIfExists(activeFile)
-            return problem("trip history could not be sealed; the original file was kept", TripHistoryProblem.UNREADABLE)
+        // Guardian G2: no failure here may escape load() — a seal or disk failure must not stop the
+        // app from starting. The plaintext stays until a verified sealed copy exists.
+        val verified = try {
+            save(plain.trips)
+            parse(readActive())
+        } catch (e: Exception) {
+            null
         }
-        Files.delete(file)
-        return verified
+        if (verified == null || verified.problem != null || verified.trips != plain.trips) {
+            runCatching { Files.deleteIfExists(activeFile) }
+            return plain.copy(
+                problem = "trip history could not be moved into encrypted storage; the original file was kept",
+                kind = TripHistoryProblem.ENTRIES_SKIPPED,
+            )
+        }
+        return try {
+            Files.delete(file)
+            verified
+        } catch (e: Exception) {
+            verified.copy(problem = "an older trip history file could not be removed after encryption", kind = TripHistoryProblem.ENTRIES_SKIPPED)
+        }
     }
 
     private fun parse(text: String): TripHistoryLoadResult {

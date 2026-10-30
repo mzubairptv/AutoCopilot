@@ -42,7 +42,12 @@ data class ArchiveStatus(
     val evictedForCap: Int,
     /** The last write that failed (class name only), or null — stated, never silently lost. */
     val lastWriteFailure: String? = null,
-)
+    /** Chunks that could not be opened and were set aside (kept, swept by retention, erased with the rest). */
+    val setAside: Int = 0,
+) {
+    /** Whether anything at all is on disk — the condition for offering Erase. */
+    val anythingKept: Boolean get() = chunks > 0 || setAside > 0
+}
 
 /**
  * ACR-D1: the opt-in, encrypted, downsampled store of the vehicle's time series. Every member is
@@ -59,6 +64,9 @@ interface SampleArchive : RetentionTarget {
 
     /** Writes anything buffered to disk now (the app is going to the background). */
     fun flush()
+
+    /** Guardian G3: drops what is buffered and not yet written (the driver turned driving data off). */
+    fun discardPending()
 
     /** Samples with `from <= timestamp < to`, optionally only for [metricIds]. */
     fun read(from: Instant, to: Instant, metricIds: Set<String>? = null): ArchiveReadResult

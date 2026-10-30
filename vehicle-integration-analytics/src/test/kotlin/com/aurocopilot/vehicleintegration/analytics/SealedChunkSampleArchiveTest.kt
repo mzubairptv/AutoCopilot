@@ -188,4 +188,49 @@ class SealedChunkSampleArchiveTest {
         val files = Files.walk(root).use { s -> s.filter { Files.isRegularFile(it) }.toList() }
         assertTrue(files.all { it.toString().endsWith(".chunk") }, "no temp or plaintext file: $files")
     }
+
+    // ---- guardian follow-ups (ADR-118) ----
+
+    @Test
+    fun `G1 - set-aside chunks never overwrite each other, are counted, swept and erased`() {
+        val root = Files.createTempDirectory("archive")
+        archive(root).apply { append(listOf(s("VEHICLE_SPEED", 1.0, 0))); flush() }
+        archive(root).apply { append(listOf(s("VEHICLE_SPEED", 2.0, 10_000))); flush() } // other key: set aside #1
+        val third = archive(root)
+        third.apply { append(listOf(s("VEHICLE_SPEED", 3.0, 20_000))); flush() } // other key again: set aside #2
+        val status = third.status()
+        assertEquals(2, status.setAside, "two distinct set-aside files: $status")
+        assertTrue(status.anythingKept)
+        assertEquals(3, third.removeBefore(t0.plusSeconds(3_600)), "the chunk and both set-aside minutes: retention reaches them too")
+        assertFalse(third.status().anythingKept)
+    }
+
+    @Test
+    fun `G1 - a key failure fails the write and never sets a good chunk aside`() {
+        val root = Files.createTempDirectory("archive")
+        val cipher = GcmCipher()
+        archive(root, cipher).apply { append(listOf(s("VEHICLE_SPEED", 1.0, 0))); flush() }
+        var refuse = true
+        val flaky = SealedChunkSampleArchive(root, "v", cipherFactory = {
+            if (refuse) throw IllegalStateException("Keystore refused") else cipher
+        })
+        flaky.append(listOf(s("VEHICLE_SPEED", 2.0, 10_000)))
+        runCatching { flaky.flush() }
+        assertEquals("IllegalStateException", flaky.status().lastWriteFailure)
+        assertEquals(0, flaky.status().setAside, "the good chunk was not mistaken for a bad one")
+        refuse = false
+        assertEquals(listOf(1.0), archive(root, cipher).read(t0, t0.plusSeconds(60)).samples.map { it.value })
+    }
+
+    @Test
+    fun `G3 - turning off drops the minute being collected and writes nothing`() {
+        val root = Files.createTempDirectory("archive")
+        var keys = 0
+        val a = SealedChunkSampleArchive(root.resolve("dd"), "v", cipherFactory = { keys++; GcmCipher() })
+        a.append(listOf(s("VEHICLE_SPEED", 1.0, 0)))
+        a.discardPending()
+        a.flush()
+        assertFalse(Files.exists(root.resolve("dd")), "nothing written after opt-out")
+        assertEquals(0, keys, "not even a key")
+    }
 }

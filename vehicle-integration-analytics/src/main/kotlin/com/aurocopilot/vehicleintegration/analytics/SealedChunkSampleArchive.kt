@@ -62,6 +62,7 @@ class SealedChunkSampleArchive(
     private val lastChangeOnly = HashMap<String, Double>()
     private var evictedForCap = 0
     private var lastWriteFailure: String? = null
+    private var setAside = 0
 
     private data class SeriesKey(val metricId: String, val unit: String?, val source: String)
 
@@ -100,6 +101,12 @@ class SealedChunkSampleArchive(
 
     override fun flush() = synchronized(lock) { flushLocked() }
 
+    override fun discardPending(): Unit = synchronized(lock) {
+        buffer.clear()
+        bufferMinute = null
+        lastChangeOnly.clear()
+    }
+
     private fun flushLocked() {
         val minute = bufferMinute ?: return
         if (buffer.values.all { it.isEmpty() }) {
@@ -125,10 +132,18 @@ class SealedChunkSampleArchive(
         val path = chunkPath(minute)
         // A chunk for this minute may already exist (the app restarted inside the minute, or the
         // clock went back): merge, never overwrite what was kept.
+        // Guardian G1: open the key FIRST. A key failure (a Keystore refusal) then fails the write as a
+        // whole and is stated — it is never mistaken for a bad chunk and never sets a good chunk aside.
+        cipher()
         val existing = if (Files.exists(path)) {
             decodeChunk(path).getOrElse {
-                // Fail closed: an existing chunk that cannot be opened is set aside, never overwritten.
-                Files.move(path, path.resolveSibling(path.fileName.toString() + UNREADABLE_SUFFIX), StandardCopyOption.REPLACE_EXISTING)
+                // Fail closed: an existing chunk that cannot be opened is set aside under a name of its
+                // own (never overwritten, even by a second failure), counted, swept and erased.
+                var n = 1
+                var aside = path.resolveSibling("${path.fileName}$UNREADABLE_SUFFIX")
+                while (Files.exists(aside)) aside = path.resolveSibling("${path.fileName}$UNREADABLE_SUFFIX.${n++}")
+                Files.move(path, aside)
+                setAside++
                 emptyList()
             }
         } else {
@@ -181,14 +196,19 @@ class SealedChunkSampleArchive(
         ArchiveReadResult(samples.sortedBy { it.timestamp }, problems)
     }
 
-    override fun exportCsv(from: Instant, to: Instant, out: Writer): ArchiveExportResult = synchronized(lock) {
-        flushLocked()
+    override fun exportCsv(from: Instant, to: Instant, out: Writer): ArchiveExportResult {
+        // Guardian G6: the file list is taken under the lock; each chunk is then decrypted under the
+        // lock but WRITTEN to the (possibly slow) document outside it, so recording never waits on it.
+        val files = synchronized(lock) {
+            flushLocked()
+            chunkFilesBetween(from, to)
+        }
         out.write("timestamp_utc,metric_id,value,unit,source\n")
         var rows = 0
         val problems = mutableListOf<String>()
-        for (file in chunkFilesBetween(from, to)) {
+        for (file in files) {
             // One chunk decrypted at a time, straight into the writer: no plaintext file is staged.
-            decodeChunk(file).fold(
+            synchronized(lock) { decodeChunk(file) }.fold(
                 onSuccess = { chunk ->
                     for (s in chunk) {
                         if (s.timestamp.isBefore(from) || !s.timestamp.isBefore(to)) continue
@@ -209,15 +229,16 @@ class SealedChunkSampleArchive(
             )
         }
         out.flush()
-        ArchiveExportResult(rows, problems)
+        return ArchiveExportResult(rows, problems)
     }
 
     override fun removeBefore(cutoff: Instant): Int = synchronized(lock) {
         flushLocked()
         var removed = 0
-        for (file in chunkFiles()) {
+        for (file in chunkFiles() + setAsideFiles()) {
             val minute = minuteOfPath(file) ?: continue
-            // A whole chunk goes only when its LAST instant is before the cutoff.
+            // A whole chunk goes only when its LAST instant is before the cutoff (set-aside ones too:
+            // retention is bounded for everything kept).
             if (Instant.ofEpochMilli((minute + 1) * MINUTE_MS).isAfter(cutoff)) continue
             Files.deleteIfExists(file)
             removed++
@@ -241,12 +262,14 @@ class SealedChunkSampleArchive(
 
     override fun status(): ArchiveStatus = synchronized(lock) {
         val files = chunkFiles()
+        val aside = setAsideFiles()
         ArchiveStatus(
-            sizeBytes = files.sumOf { Files.size(it) },
+            sizeBytes = (files + aside).sumOf { Files.size(it) },
             chunks = files.size,
             oldest = files.firstOrNull()?.let(::minuteOfPath)?.let { Instant.ofEpochMilli(it * MINUTE_MS) },
             evictedForCap = evictedForCap,
             lastWriteFailure = lastWriteFailure,
+            setAside = aside.size,
         )
     }
 
@@ -257,6 +280,14 @@ class SealedChunkSampleArchive(
         if (!Files.isDirectory(samplesDir)) return emptyList()
         return Files.walk(samplesDir).use { stream ->
             stream.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(CHUNK_SUFFIX) }.toList()
+        }.sortedBy { root.relativize(it).toString().replace('\\', '/') }
+    }
+
+    /** Guardian G1: chunks set aside because they could not be opened (kept, never overwritten). */
+    private fun setAsideFiles(): List<Path> {
+        if (!Files.isDirectory(samplesDir)) return emptyList()
+        return Files.walk(samplesDir).use { stream ->
+            stream.filter { Files.isRegularFile(it) && UNREADABLE_SUFFIX in it.fileName.toString() }.toList()
         }.sortedBy { root.relativize(it).toString().replace('\\', '/') }
     }
 
@@ -272,7 +303,7 @@ class SealedChunkSampleArchive(
     }
 
     private fun minuteOfPath(file: Path): Long? = runCatching {
-        val relative = samplesDir.relativize(file).toString().replace('\\', '/').removeSuffix(CHUNK_SUFFIX)
+        val relative = samplesDir.relativize(file).toString().replace('\\', '/').substringBefore(CHUNK_SUFFIX)
         val (y, m, d, hm) = relative.split('/')
         java.time.LocalDateTime.of(y.toInt(), m.toInt(), d.toInt(), hm.take(2).toInt(), hm.drop(2).toInt())
             .toInstant(ZoneOffset.UTC).toEpochMilli() / MINUTE_MS
@@ -400,7 +431,7 @@ class SealedChunkSampleArchive(
     private fun minuteOf(t: Instant): Long = Math.floorDiv(t.toEpochMilli(), MINUTE_MS)
 
     companion object {
-        /** ACR-D1: the hard cap (≈ 700 hours of driving at ≈ 92 KB/h). */
+        /** ACR-D1: the hard cap (≈ 650 hours of driving at ≈ 100 KB/h, ADR-118). */
         const val DEFAULT_MAX_BYTES: Long = 64L * 1024 * 1024
         const val FORMAT_VERSION: Int = 1
         const val CHUNK_SUFFIX: String = ".chunk"

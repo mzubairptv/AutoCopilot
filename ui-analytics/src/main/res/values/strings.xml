@@ -449,15 +449,27 @@
     <string name="analytics_driving_data_title">Driving data</string>
     <string name="analytics_driving_data_explain">Off unless you turn it on. When on, the car\'s readings are kept on this device, encrypted, and deleted after the period you choose. You can export them as a CSV file.</string>
     <string name="analytics_driving_data_off">Off</string>
-    <string name="analytics_driving_data_kept">Kept: %1$d minutes of driving (%2$s).</string>
     <string name="analytics_driving_data_none">Nothing kept.</string>
     <string name="analytics_driving_data_capped">The storage limit was reached: the oldest %1$d minutes were removed.</string>
     <string name="analytics_driving_data_write_failed">Driving data could not be saved (%1$s). Nothing was saved unencrypted.</string>
     <string name="analytics_driving_data_export_day">Export last 24 hours (CSV)</string>
     <string name="analytics_driving_data_export_all">Export everything kept (CSV)</string>
     <string name="analytics_driving_data_erase">Erase driving data</string>
-    <string name="analytics_driving_data_erased">Driving data erased: %1$d minutes.</string>
     <string name="analytics_driving_data_exported">Exported %1$d readings.</string>
     <string name="analytics_driving_data_exported_partial">Exported %1$d readings; %2$d minutes could not be read and were left out.</string>
     <string name="analytics_driving_data_export_failed">The export could not be written (%1$s).</string>
+    <plurals name="analytics_driving_data_kept">
+        <item quantity="one">Kept: %1$d minute of driving (%2$s).</item>
+        <item quantity="other">Kept: %1$d minutes of driving (%2$s).</item>
+    </plurals>
+    <plurals name="analytics_driving_data_erased">
+        <item quantity="one">Driving data erased: %1$d minute.</item>
+        <item quantity="other">Driving data erased: %1$d minutes.</item>
+    </plurals>
+    <string name="analytics_driving_data_off_kept">Off: nothing new is kept. What was kept stays on this device until you erase it.</string>
+    <plurals name="analytics_driving_data_set_aside">
+        <item quantity="one">%1$d minute could not be read and was set aside (it is removed with the rest).</item>
+        <item quantity="other">%1$d minutes could not be read and were set aside (they are removed with the rest).</item>
+    </plurals>
+    <string name="analytics_data_last_sweep_driving">Last cleanup removed: trips %1$d, activity %2$d, conversation turns %3$d, driving-data minutes %4$d.</string>
 </resources>

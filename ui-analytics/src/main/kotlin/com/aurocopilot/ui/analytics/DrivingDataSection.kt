@@ -82,7 +82,15 @@ internal fun DrivingDataSection(
         FilterChip(
             selected = policy.drivingData == null,
             enabled = controlsAllowed,
-            onClick = { scope.launch(io) { if (retention.set(policy.copy(drivingData = null))) refresh++ } },
+            // Guardian G3: off drops the minute being collected — nothing more is written after opt-out.
+            onClick = {
+                scope.launch(io) {
+                    if (retention.set(policy.copy(drivingData = null))) {
+                        archive.discardPending()
+                        refresh++
+                    }
+                }
+            },
             label = { Text(stringResource(R.string.analytics_driving_data_off)) },
             modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driving-data-off"),
         )
@@ -106,10 +114,14 @@ internal fun DrivingDataSection(
     status?.let { s ->
         if (s.chunks > 0) {
             Line(
-                stringResource(R.string.analytics_driving_data_kept, s.chunks, sizeText(s.sizeBytes)),
+                pluralStringResource(R.plurals.analytics_driving_data_kept, s.chunks, s.chunks, sizeText(s.sizeBytes)),
                 muted = true,
                 modifier = Modifier.testTag("driving-data-kept"),
             )
+            // Guardian G3: turned off with data still kept — say it stays until erased.
+            if (policy.drivingData == null) {
+                Line(stringResource(R.string.analytics_driving_data_off_kept), modifier = Modifier.testTag("driving-data-off-kept"))
+            }
         } else {
             Line(stringResource(R.string.analytics_driving_data_none), muted = true, modifier = Modifier.testTag("driving-data-kept"))
         }
@@ -117,11 +129,14 @@ internal fun DrivingDataSection(
             ProblemLine(stringResource(R.string.analytics_driving_data_capped, s.evictedForCap), "driving-data-capped")
         }
         s.lastWriteFailure?.let { ProblemLine(stringResource(R.string.analytics_driving_data_write_failed, it), "driving-data-write-failed") }
+        if (s.setAside > 0) {
+            ProblemLine(pluralStringResource(R.plurals.analytics_driving_data_set_aside, s.setAside, s.setAside), "driving-data-set-aside")
+        }
     }
-    if (controlsAllowed && (status?.chunks ?: 0) > 0) {
+    if (controlsAllowed && status?.anythingKept == true) {
         Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
             Row(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
-                export?.let { e ->
+                export?.takeIf { (status?.chunks ?: 0) > 0 }?.let { e ->
                     OutlinedButton(
                         onClick = { val now = clock(); e.start(now.minus(Duration.ofDays(1)), now.plusSeconds(1)) },
                         modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driving-data-export-day"),
@@ -145,7 +160,7 @@ internal fun DrivingDataSection(
             ) { Text(stringResource(R.string.analytics_driving_data_erase)) }
         }
     }
-    erased?.let { Line(stringResource(R.string.analytics_driving_data_erased, it), modifier = Modifier.testTag("driving-data-erased")) }
+    erased?.let { Line(pluralStringResource(R.plurals.analytics_driving_data_erased, it, it), modifier = Modifier.testTag("driving-data-erased")) }
     exported?.let { o ->
         val text = when {
             o.failure != null -> stringResource(R.string.analytics_driving_data_export_failed, o.failure)

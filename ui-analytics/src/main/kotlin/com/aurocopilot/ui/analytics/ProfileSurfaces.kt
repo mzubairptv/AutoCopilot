@@ -382,7 +382,13 @@ fun DataPrivacyCard(
         PeriodRow(R.string.analytics_data_keep_activity, policy.activity, controlsAllowed, "activity") { choose(policy.copy(activity = it)) }
         PeriodRow(R.string.analytics_data_keep_conversation, policy.conversation, controlsAllowed, "conversation") { choose(policy.copy(conversation = it)) }
         Line(
-            report?.let { stringResource(R.string.analytics_data_last_sweep, it.tripsRemoved, it.activityRemoved, it.conversationTurnsRemoved) }
+            report?.let {
+                if (it.drivingDataChunksRemoved > 0) {
+                    stringResource(R.string.analytics_data_last_sweep_driving, it.tripsRemoved, it.activityRemoved, it.conversationTurnsRemoved, it.drivingDataChunksRemoved)
+                } else {
+                    stringResource(R.string.analytics_data_last_sweep, it.tripsRemoved, it.activityRemoved, it.conversationTurnsRemoved)
+                }
+            }
                 ?: stringResource(R.string.analytics_data_last_sweep_none),
             muted = true,
             modifier = Modifier.testTag("retention-last-sweep"),
