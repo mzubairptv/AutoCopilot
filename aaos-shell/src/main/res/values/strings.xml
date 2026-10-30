@@ -342,7 +342,6 @@
     <string name="shell_mic_stop">Stop</string>
     <string name="shell_a11y_mic_conversation">Start a voice conversation</string>
     <string name="shell_a11y_mic_stop">Stop the voice conversation</string>
-    <string name="shell_conversation_mode_title">Conversation</string>
     <string name="shell_conversation_mode_voice">Voice mode: one tap of the mic starts a hands-free conversation. Typing still works.</string>
     <string name="shell_conversation_mode_text">Text mode: the mic takes one request per tap. Typing still works.</string>
     <string name="shell_conversation_mode_use_text">Use text mode</string>

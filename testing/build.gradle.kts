@@ -22,3 +22,16 @@ dependencies {
     implementation(libs.kotlin.test)
     testImplementation(libs.kotlin.test)
 }
+
+// The guards in this module (ModuleBoundaryTest, OfflineGuaranteeTest, ShellStringResourceGuardTest,
+// ...) READ other modules' sources and build scripts at run time. Declared here as task inputs, or
+// Gradle reports the task up to date from a run that predates the change it should judge — which hid
+// a dead string resource (shell_conversation_mode_title, ADR-105) until 2026-10-30.
+tasks.test {
+    inputs.files(
+        fileTree(rootDir) {
+            include("*/src/**", "*/build.gradle.kts", "settings.gradle.kts", "gradle/libs.versions.toml", ".github/**")
+            exclude("**/build/**")
+        },
+    ).withPropertyName("guardedSources").withPathSensitivity(PathSensitivity.RELATIVE)
+}
