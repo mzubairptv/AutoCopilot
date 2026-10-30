@@ -108,3 +108,26 @@ four accepted reads. No module edge is added, no tool is added, and nothing is e
 JVM and host-rendered against scripted ELM327 replies. **Not proven on a real adapter or car.** Real
 clone adapters' timing under 8 requests per second, and real ECUs' mode 07 and 09 answers, are
 HARDWARE DEPENDENT. ACR-D5 (the ELM327 emulator CI job) is the planned proof.
+
+## Guardian audit (2026-10-30): CLEAR TO PROCEED. Follow-ups applied
+
+- **F1, applied.** The D3 claim "unchanged when everything fits" did not hold for sample age: ROTATING
+  signals were always given 30 s.
+  - Now a ROTATING signal keeps the configured 10 s limit whenever the last cycle did not need to
+    rotate. Only a car whose supported signals exceed one cycle's budget (for example, all 8 original
+    PIDs plus ATRV) earns the 30 s limit.
+  - The request ORDER did change (FAST first), and that is stated here.
+  - Test: `ObdMoreDataTest` F1.
+  - **For the owner to confirm:** 30 s (ROTATING, when rotation is active) and 150 s (MINUTE counters).
+- **F2, applied.** The ATRV probe no longer swallows a policy refusal. In the diagnostics source,
+  `readExtra` already re-throws `ObdCommandRefusedException`, and the borrowed link checks the same
+  policy first.
+- **F3, applied.** `DiagnosticsReading.Codes.toString()` masks the VIN, so a logged reading never
+  carries it. Test added.
+- **F5, applied.** `MA3…` is an Indian (Maruti Suzuki) VIN, not Pakistani; the wording is corrected.
+- **Recorded, not changed:**
+  - F4: the check digit is enforced for North America only. The other regions are accepted without
+    one, because there is no verified rule per region.
+  - The VIN is read on each refresh, not once per connection.
+  - F6: `AnalyticsModels.kt` had a line-ending rewrite.
+

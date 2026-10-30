@@ -70,7 +70,11 @@ sealed interface DiagnosticsReading {
         val pendingCodes: List<TroubleCode>? = null,
         /** ACR-D2: the validated VIN (mode 09 PID 02), or null when the car did not give a valid one. */
         val vin: String? = null,
-    ) : DiagnosticsReading
+    ) : DiagnosticsReading {
+        /** Guardian F3: a reading that reaches a log or an error message never carries the full VIN. */
+        override fun toString(): String =
+            "Codes(codes=$codes, origin=$origin, timestamp=$timestamp, pendingCodes=$pendingCodes, vin=${vin?.let(Vin::masked)})"
+    }
 
     /** The source cannot report codes at all; the reason is stated, never a clean bill of health. */
     data class NotAvailable(val reason: DiagnosticsUnavailableReason) : DiagnosticsReading

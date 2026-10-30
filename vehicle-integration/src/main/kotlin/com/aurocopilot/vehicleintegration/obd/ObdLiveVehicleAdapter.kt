@@ -144,6 +144,7 @@ class ObdLiveVehicleAdapter(
     private var link: ObdLink? = null // guarded by ioLock
     private var supported: List<ObdPid> = emptyList()
     private var rotation = 0 // stateLock: the next ROTATING index
+    private var rotating = false // stateLock: whether the last cycle had to take ROTATING signals in turn
     private val minuteDue = HashMap<String, Instant>() // stateLock: when each MINUTE pid is next due
     private val samples = HashMap<String, Pair<Value, Instant>>()
     private val failing = HashSet<String>()
@@ -180,7 +181,16 @@ class ObdLiveVehicleAdapter(
             }
             val found = discoverSupported(opened)
             // ACR-D2: the adapter's own voltage reading, offered only when it answers one.
-            val voltage = runCatching { parseAtrv(send(opened, ObdCommandPolicy.READ_ADAPTER_VOLTAGE)) }.getOrNull() != null
+            // Guardian F2: an adapter that cannot answer is "no voltage"; a POLICY refusal stays loud.
+            val voltage = try {
+                parseAtrv(send(opened, ObdCommandPolicy.READ_ADAPTER_VOLTAGE)) != null
+            } catch (e: IllegalArgumentException) {
+                throw e
+            } catch (e: ObdCommandNotAllowedException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
             link = opened
             synchronized(stateLock) {
                 supported = PIDS.filter { it.pid in found } + (if (voltage) listOf(ADAPTER_VOLTAGE) else emptyList())
@@ -421,8 +431,16 @@ class ObdLiveVehicleAdapter(
         return age.isNegative || age > limit
     }
 
-    /** The configured limit for FAST signals; a slower tier's readings may be as old as its own cadence. */
-    private fun ageLimitOf(pid: ObdPid): Duration = if (pid.tier == PollTier.FAST) maxSampleAge else maxOf(maxSampleAge, pid.tier.maxSampleAge)
+    /**
+     * The configured limit for FAST signals. A slower tier's readings may be as old as its own cadence —
+     * but a ROTATING signal keeps the configured limit whenever every supported signal fits one cycle
+     * (guardian F1: an ordinary car's coolant or fuel level is not served older than before ACR-D2).
+     */
+    private fun ageLimitOf(pid: ObdPid): Duration = when {
+        pid.tier == PollTier.FAST -> maxSampleAge
+        pid.tier == PollTier.ROTATING && !synchronized(stateLock) { rotating } -> maxSampleAge
+        else -> maxOf(maxSampleAge, pid.tier.maxSampleAge)
+    }
 
     private fun ageLimit(id: String): Duration = synchronized(stateLock) { supported.firstOrNull { it.capabilityId == id } }
         ?.let(::ageLimitOf) ?: maxSampleAge
@@ -445,6 +463,8 @@ class ObdLiveVehicleAdapter(
         val chosen = (fast + minute).take(MAX_REQUESTS_PER_CYCLE).toMutableList()
         for (pid in minute) if (pid in chosen) minuteDue[pid.capabilityId] = now.plusSeconds(60)
         val slots = MAX_REQUESTS_PER_CYCLE - chosen.size
+        // Guardian F1: only a cycle that really rotates earns the longer ROTATING age limit.
+        this.rotating = rotating.size > slots
         if (rotating.size <= slots) {
             chosen += rotating
         } else if (slots > 0) {
@@ -453,8 +473,6 @@ class ObdLiveVehicleAdapter(
         }
         return chosen
     }
-
-    private fun tierOf(id: String): PollTier = supported.firstOrNull { it.capabilityId == id }?.tier ?: PollTier.FAST
 
     private fun closeLink() {
         runCatching { link?.close() }

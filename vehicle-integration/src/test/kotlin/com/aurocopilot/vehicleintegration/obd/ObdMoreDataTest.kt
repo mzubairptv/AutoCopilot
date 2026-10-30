@@ -137,4 +137,22 @@ class ObdMoreDataTest {
         now = now.plus(PollTier.ROTATING.maxSampleAge)
         assertTrue(runCatching { obd.getProperty("ADAPTER_SUPPLY_VOLTAGE") }.isFailure)
     }
+
+    @Test
+    fun `F1 - on a car whose signals fit one cycle a slower signal keeps the configured age limit`() {
+        val obd = adapter(car(listOf(0x0C, 0x0D, 0x05, 0x2F), voltage = null)) // 4 signals: no rotation needed
+        obd.connect()
+        obd.poll()
+        now = now.plus(ObdLiveVehicleAdapter.DEFAULT_MAX_SAMPLE_AGE).plusSeconds(1)
+        assertTrue(runCatching { obd.getProperty("COOLANT_TEMP") }.isFailure, "coolant is as old as before ACR-D2 allowed: refused")
+    }
+
+    @Test
+    fun `VIN never appears in full in a reading's text`() {
+        val reading = com.aurocopilot.domain.analytics.DiagnosticsReading.Codes(
+            emptyList(), com.aurocopilot.domain.analytics.VehicleDataOrigin.OBD_ADAPTER, now, vin = "1HGCM82633A004352",
+        )
+        assertFalse("1HGCM82633A004352" in reading.toString())
+        assertTrue("1HG**********4352" in reading.toString())
+    }
 }

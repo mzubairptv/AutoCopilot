@@ -70,7 +70,7 @@ class PendingCodesAndVinTest {
         val broken = can(payload(vin)).lines().filterIndexed { i, _ -> i != 2 }.joinToString("\r")
         assertNull(VinDecoder.decode(broken))
         assertEquals("1HG**********4352", Vin.masked(vin))
-        // A non-North-American VIN has no mandatory check digit (Pakistan: WMI region M).
+        // A non-North-American VIN has no mandatory check digit (WMI MA3: Maruti Suzuki, India).
         assertEquals("MA3FB31S1KC123456", Vin.validated("MA3FB31S1KC123456"))
     }
 
