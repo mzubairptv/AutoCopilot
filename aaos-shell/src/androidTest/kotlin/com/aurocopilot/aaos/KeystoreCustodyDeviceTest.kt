@@ -227,7 +227,7 @@ class KeystoreCustodyDeviceTest {
         )
         archive.flush()
         assertTrue("the wrapped key lives in the archive's custody", Files.exists(directory.resolve("custody").resolve(AndroidKeystoreKeySource.WRAPPED_KEY_FILE_NAME)))
-        val chunk = Files.walk(directory).use { s -> s.filter { it.toString().endsWith(".chunk") }.toList() }.first()
+        val chunk = Files.walk(directory).use { s -> s.filter { it.toString().endsWith(".chunk") }.collect(java.util.stream.Collectors.toList()) }.first()
         assertFalse("sealed, not plaintext", String(chunk.readBytes(), Charsets.ISO_8859_1).contains("VEHICLE_SPEED"))
         val read = archive.read(Instant.EPOCH, now.plusSeconds(1))
         assertTrue(read.problems.toString(), read.problems.isEmpty())

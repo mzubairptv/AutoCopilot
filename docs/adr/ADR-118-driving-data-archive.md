@@ -132,3 +132,12 @@ CI run (`KeystoreCustodyDeviceTest` is in the full-1408x792 job). The export pic
 
 Full JVM suite after the follow-ups: 2,079 tests, 0 failures, 3 skipped.
 
+## CI finding (run 41086692991): an API-34 call on the API-31 head unit, fixed
+
+The CI platform-API level check found `java.util.stream.Stream#toList()` (API 34) in
+`SealedChunkSampleArchive`. On an Android 12 or 13 head unit the archive would have crashed the first
+time it listed its files. The JVM tests cannot see this (the JDK has the method). It now uses
+`Collectors.toList()`, the pattern `OkfMarkdownBundle` already uses, as does the device custody case.
+The same check, run locally on the rebuilt head-unit APK and on its instrumentation APK, reports no
+API above minSdk 31.
+

@@ -279,7 +279,7 @@ class SealedChunkSampleArchive(
     private fun chunkFiles(): List<Path> {
         if (!Files.isDirectory(samplesDir)) return emptyList()
         return Files.walk(samplesDir).use { stream ->
-            stream.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(CHUNK_SUFFIX) }.toList()
+            stream.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(CHUNK_SUFFIX) }.collect(java.util.stream.Collectors.toList())
         }.sortedBy { root.relativize(it).toString().replace('\\', '/') }
     }
 
@@ -287,7 +287,7 @@ class SealedChunkSampleArchive(
     private fun setAsideFiles(): List<Path> {
         if (!Files.isDirectory(samplesDir)) return emptyList()
         return Files.walk(samplesDir).use { stream ->
-            stream.filter { Files.isRegularFile(it) && UNREADABLE_SUFFIX in it.fileName.toString() }.toList()
+            stream.filter { Files.isRegularFile(it) && UNREADABLE_SUFFIX in it.fileName.toString() }.collect(java.util.stream.Collectors.toList())
         }.sortedBy { root.relativize(it).toString().replace('\\', '/') }
     }
 
@@ -311,7 +311,7 @@ class SealedChunkSampleArchive(
 
     private fun pruneEmptyDirectories() {
         if (!Files.isDirectory(samplesDir)) return
-        Files.walk(samplesDir).use { stream -> stream.sorted(Comparator.reverseOrder()).toList() }
+        Files.walk(samplesDir).use { stream -> stream.sorted(Comparator.reverseOrder()).collect(java.util.stream.Collectors.toList()) }
             .filter { it != samplesDir && Files.isDirectory(it) }
             .forEach { dir -> Files.list(dir).use { if (!it.findAny().isPresent) Files.deleteIfExists(dir) } }
     }
