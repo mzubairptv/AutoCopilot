@@ -97,3 +97,19 @@ CONFIDENCE_SCORES has never been observed on a device.
 
 Every spoken climate, fan or volume change is now two turns. ACR-S1's calibrated waiver is the way to
 shorten that, once a recognizer has been measured.
+
+## Guardian audit (2026-10-28): CLEAR TO PROCEED. Recorded follow-ups
+
+- **The knob is applied per channel.** Phase 0.5 §6's "user-configurable to true" knob is applied by
+  the platform per input channel (voice), not chosen by the user. The override set is a superset of
+  the configured one, so it can only add confirmations. Relaxing it (ACR-S1's calibrated waiver)
+  would be a real policy-input change.
+- **The §30 ASR-confidence gate is now live.** With CONFIDENCE_SCORES carried, a recognizer score
+  below `DEFAULT_MIN_ASR_CONFIDENCE` (0.5, uncalibrated) gets a repeat request, a spoken "yes"
+  included. Before, every transcript carried 1.0. This is fail-closed, but the device behaviour is
+  AAOS DEPENDENT, and 0.5 needs the calibration ACR-S1 describes.
+- **The eval cannot see mishearings as wrong actions any more.** After this ADR a misheard spoken
+  write shows up as `pass = false`, not as a wrong action. A separate "asked for the wrong value"
+  counter is the next eval change, so ACR-S1's calibration has a baseline.
+- **The prompt omits the zone.** It states the value (the first required parameter), not an
+  optional `zone`.

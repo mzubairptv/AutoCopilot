@@ -65,3 +65,13 @@ JVM only.
 - **U2:** `:aaos-shell` has no host render. The extra line and chip grow the card. The card renders
   inside the scrolling conversation slot, not the fixed input row (ADR-050), but the layout floors
   are unverified until the next device run (`LayoutRegressionDeviceTest`, `ScreenTourDeviceTest`).
+
+## Guardian audit (2026-10-28): CLEAR TO PROCEED. One fix applied
+
+- **Fixed.** `stopSpeaking` could race the reply's natural end (SPEAKING → IDLE on the playback
+  coroutine), after which `transitionTo(INTERRUPTING)` threw, and `stopReply` had no exception
+  boundary. The transition is now guarded: the race is a stated no-op. `stopReply` never throws
+  across the seam. Test: "Stop after the reply ended naturally is a no-op".
+- **Recorded.** A Stop press emits the barge-in event types (USER_INTERRUPT / TTS_CANCELLED) and
+  ends in IDLE, not NEW_ASR_SESSION. Consumers of barge-in events cannot tell a button press from a
+  spoken interruption.

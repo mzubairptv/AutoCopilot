@@ -80,3 +80,15 @@ record.
 
 JVM and resource-level. The Urdu text is not native-reviewed (the standing caveat of `values-ur`).
 The rendered badge is not emulator-verified in this rung.
+
+## Guardian audit (2026-10-28): CLEAR TO PROCEED. Corrections recorded
+
+- **Shared failure resource.** PENDING, OBSERVING and UNKNOWN share `shell_verify_failed` ("Not
+  confirmed by the car"), which claims nothing. Before, the raw state name told them apart. MISMATCH,
+  TIMEOUT and STALE each have their own resource. The "each state its own resource" wording above
+  holds only for those three.
+- **Units.** Verified replies and the badge take units from the `CapabilityWording` table (°C for
+  the VHAL HVAC set-point). Only read-outs take the capability's own unit (ADR-109). If a source ever
+  reports a different unit for a written capability, `verifiedBody` must take `sourceUnit` too.
+- **String keys.** `CONFIRMATION_PROMPTS` is keyed by tool-name strings, not `MvpToolCatalog`
+  constants. A rename would drift silently; that is a candidate cleanup.

@@ -258,7 +258,14 @@ class VoiceSession(
     suspend fun stopSpeaking(): SpeechEnd? {
         if (state != VoiceSessionState.SPEAKING) return null
         val interrupted = activeSpeech ?: return null
-        transitionTo(VoiceSessionState.INTERRUPTING)
+        // Guardian (ADR-114 follow-up): the reply can end naturally between the check above and this
+        // transition (finishPlayback moves SPEAKING → IDLE on the playback coroutine). Then there is
+        // nothing left to stop: a stated no-op, never an exception out of a button press.
+        try {
+            transitionTo(VoiceSessionState.INTERRUPTING)
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
         emitBarge(BargeInType.USER_INTERRUPT, interrupted.turnId)
         val end = cancelActivePlayback()
         emitBarge(BargeInType.TTS_CANCELLED, interrupted.turnId)

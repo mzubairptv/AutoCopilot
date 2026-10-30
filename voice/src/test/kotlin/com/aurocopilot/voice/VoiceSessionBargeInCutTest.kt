@@ -170,6 +170,18 @@ class VoiceSessionBargeInCutTest {
         assertNull(h.session.stopSpeaking())
     }
 
+    /** Guardian (ADR-114 follow-up): Stop after the reply ended on its own is a no-op, not a throw. */
+    @Test
+    fun `Stop after the reply ended naturally is a no-op`() = runBlocking {
+        val h = Harness()
+        h.session.interaction(listOf(silenceChunk(), textChunk("set the temperature to 22")))
+        assertTrue(h.speaker.parkedMidWrite.await(5, TimeUnit.SECONDS))
+        h.speaker.cancelActive() // release the gate: the reply plays out
+        h.session.awaitSpeechEnd()
+        assertEquals(VoiceSessionState.IDLE, h.session.currentState)
+        assertNull(h.session.stopSpeaking())
+    }
+
     @Test
     fun `the interrupted turn is marked interrupted and the new turn completes normally`() = runBlocking {
         val h = Harness()

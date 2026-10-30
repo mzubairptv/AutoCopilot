@@ -42,7 +42,13 @@ object PushToTalkControllerFactory {
 
         // ADR-114 (V6): Stop during SPEAKING cuts the reply through the barge-in cut.
         override fun stopReply() {
-            kotlinx.coroutines.runBlocking { session.stopSpeaking() }
+            // A Stop press never throws across the seam (like press()): the loop's own Stop flag
+            // still ends the conversation even if the cut could not run.
+            try {
+                kotlinx.coroutines.runBlocking { session.stopSpeaking() }
+            } catch (_: RuntimeException) {
+                // nothing playing, or the reply ended in the same instant
+            }
         }
     }
 
