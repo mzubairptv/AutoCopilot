@@ -200,4 +200,41 @@ class KeystoreCustodyDeviceTest {
         // wrapped key material does not.
         assertTrue(graph(directory).conversationStore.recentTurns(10).isEmpty())
     }
+
+    /**
+     * ACR-D1 (ADR-118): the driving-data archive's key is wrapped by the AndroidKeyStore in the
+     * archive's OWN custody directory. A sealed chunk is written and read back through it, the chunk
+     * bytes carry no plaintext, and erase deletes chunks and wrapped key together.
+     */
+    @Test
+    fun `the driving-data archive seals under its own Keystore-wrapped key and erase removes both`() {
+        val directory = newDirectory().resolve("driving-data")
+        var now = Instant.parse("2026-10-30T08:00:00Z")
+        // Through the composition root, exactly as the shell binds it (its port type: SampleArchive).
+        val archive = checkNotNull(
+            AuroCopilotGraph(
+                modelScript = DemoSlmScripts.standard(),
+                clock = { now },
+                drivingDataDirectory = directory,
+                drivingDataKeySource = { custody -> AndroidKeystoreKeySource(custody) },
+            ).drivingDataArchive,
+        )
+        archive.append(
+            (0 until 90).map {
+                now = now.plusSeconds(1)
+                com.aurocopilot.domain.analytics.ArchivedSample("VEHICLE_SPEED", it / 3.0, "m/s", now, "PLATFORM")
+            },
+        )
+        archive.flush()
+        assertTrue("the wrapped key lives in the archive's custody", Files.exists(directory.resolve("custody").resolve(AndroidKeystoreKeySource.WRAPPED_KEY_FILE_NAME)))
+        val chunk = Files.walk(directory).use { s -> s.filter { it.toString().endsWith(".chunk") }.toList() }.first()
+        assertFalse("sealed, not plaintext", String(chunk.readBytes(), Charsets.ISO_8859_1).contains("VEHICLE_SPEED"))
+        val read = archive.read(Instant.EPOCH, now.plusSeconds(1))
+        assertTrue(read.problems.toString(), read.problems.isEmpty())
+        assertTrue(read.samples.isNotEmpty())
+        android.util.Log.i("AAOS_KEYSTORE", "DEVICE_PROOF|DRIVING_DATA|chunks=${archive.status().chunks}|samples=${read.samples.size}")
+
+        assertTrue(archive.erase() > 0)
+        assertFalse("chunks and the wrapped key are gone", Files.exists(directory))
+    }
 }

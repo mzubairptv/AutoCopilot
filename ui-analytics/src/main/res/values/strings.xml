@@ -445,4 +445,19 @@
     <string name="analytics_graphs_trend_rising">%1$s rose by %2$s over %3$s</string>
     <string name="analytics_graphs_trend_falling">%1$s fell by %2$s over %3$s</string>
     <string name="analytics_graphs_trend_steady">%1$s held steady around %2$s over %3$s</string>
+    <!-- ACR-D1 (ADR-118): the opt-in driving-data archive. -->
+    <string name="analytics_driving_data_title">Driving data</string>
+    <string name="analytics_driving_data_explain">Off unless you turn it on. When on, the car\'s readings are kept on this device, encrypted, and deleted after the period you choose. You can export them as a CSV file.</string>
+    <string name="analytics_driving_data_off">Off</string>
+    <string name="analytics_driving_data_kept">Kept: %1$d minutes of driving (%2$s).</string>
+    <string name="analytics_driving_data_none">Nothing kept.</string>
+    <string name="analytics_driving_data_capped">The storage limit was reached: the oldest %1$d minutes were removed.</string>
+    <string name="analytics_driving_data_write_failed">Driving data could not be saved (%1$s). Nothing was saved unencrypted.</string>
+    <string name="analytics_driving_data_export_day">Export last 24 hours (CSV)</string>
+    <string name="analytics_driving_data_export_all">Export everything kept (CSV)</string>
+    <string name="analytics_driving_data_erase">Erase driving data</string>
+    <string name="analytics_driving_data_erased">Driving data erased: %1$d minutes.</string>
+    <string name="analytics_driving_data_exported">Exported %1$d readings.</string>
+    <string name="analytics_driving_data_exported_partial">Exported %1$d readings; %2$d minutes could not be read and were left out.</string>
+    <string name="analytics_driving_data_export_failed">The export could not be written (%1$s).</string>
 </resources>

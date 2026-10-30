@@ -1,5 +1,8 @@
 package com.aurocopilot.ui.analytics
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -266,5 +269,68 @@ class ProfileSurfacesHostTest {
         render { DataPrivacyCard(book, sweeper = null, onEraseTrips = { 1 }, activity = null, drivingMode = UxMode.DRIVING) }
         compose.onNodeWithTag("retention-trips-7").assertIsNotEnabled()
         compose.onNodeWithTag("erase-trips").assertDoesNotExist()
+    }
+
+    // ---- ACR-D1 (ADR-118): the driving-data section ----
+
+    private class FakeArchive(var chunks: Int = 0) : com.aurocopilot.domain.analytics.SampleArchive {
+        var erasedCalls = 0
+        override fun append(samples: List<com.aurocopilot.domain.analytics.ArchivedSample>) = Unit
+        override fun flush() = Unit
+        override fun read(from: Instant, to: Instant, metricIds: Set<String>?) = com.aurocopilot.domain.analytics.ArchiveReadResult(emptyList())
+        override fun erase(): Int { erasedCalls++; return chunks.also { chunks = 0 } }
+        override fun exportCsv(from: Instant, to: Instant, out: java.io.Writer) = com.aurocopilot.domain.analytics.ArchiveExportResult(0)
+        override fun status() = com.aurocopilot.domain.analytics.ArchiveStatus(sizeBytes = chunks * 1_600L, chunks = chunks, oldest = null, evictedForCap = 0)
+        override fun removeBefore(cutoff: Instant): Int = 0
+    }
+
+    @Test
+    fun `driving data is off by default, the driver opts in, exports and erases`() {
+        val store = Retention()
+        val book = RetentionBook(store)
+        val archive = FakeArchive(chunks = 90)
+        val ranges = mutableListOf<Pair<Instant, Instant>>()
+        val outcome = kotlinx.coroutines.flow.MutableStateFlow<DrivingDataExportOutcome?>(null)
+        val export = DrivingDataExport(start = { from, to -> ranges += from to to; outcome.value = DrivingDataExportOutcome(1_200, 0) }, outcome = outcome)
+        render {
+            DataPrivacyCard(
+                book, sweeper = null, onEraseTrips = null, activity = null, drivingMode = UxMode.PARKED,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                drivingData = archive, drivingDataExport = export,
+            )
+        }
+        compose.onNodeWithText(str(R.string.analytics_driving_data_explain)).assertExists()
+        compose.onNodeWithTag("driving-data-off").assertIsSelected()
+        compose.onNodeWithTag("driving-data-30").performClick()
+        compose.waitForIdle()
+        assertEquals(RetentionPeriod.DAYS_30, store.saved?.drivingData, "opted in")
+        compose.onNodeWithText(str(R.string.analytics_driving_data_kept, 90, "144 KB")).assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/data_privacy_driving_data.png")
+
+        compose.onNodeWithTag("driving-data-export-day").performClick()
+        compose.waitForIdle()
+        val (from, to) = ranges.single()
+        assertTrue(java.time.Duration.between(from, to) in java.time.Duration.ofHours(24)..java.time.Duration.ofHours(24).plusSeconds(2), "$from..$to")
+        compose.onNodeWithText(str(R.string.analytics_driving_data_exported, 1_200)).assertExists()
+
+        compose.onNodeWithTag("driving-data-erase").performClick()
+        compose.waitForIdle()
+        assertEquals(1, archive.erasedCalls)
+        compose.onNodeWithText(str(R.string.analytics_driving_data_erased, 90)).assertExists()
+    }
+
+    @Test
+    fun `while driving the driving-data choice cannot change and nothing can be exported or erased`() {
+        val book = RetentionBook(Retention())
+        render {
+            DataPrivacyCard(
+                book, sweeper = null, onEraseTrips = null, activity = null, drivingMode = UxMode.DRIVING,
+                drivingData = FakeArchive(chunks = 5),
+                drivingDataExport = DrivingDataExport({ _, _ -> error("no export while driving") }, kotlinx.coroutines.flow.MutableStateFlow(null)),
+            )
+        }
+        compose.onNodeWithTag("driving-data-30").assertIsNotEnabled()
+        compose.onNodeWithTag("driving-data-erase").assertDoesNotExist()
+        compose.onNodeWithTag("driving-data-export-all").assertDoesNotExist()
     }
 }

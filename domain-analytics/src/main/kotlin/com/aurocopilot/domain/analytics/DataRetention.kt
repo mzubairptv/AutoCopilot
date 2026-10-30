@@ -19,7 +19,15 @@ data class RetentionPolicy(
     val activity: RetentionPeriod = RetentionPeriod.DAYS_30,
     /** Saved conversation turns (only when the driver keeps them — the §20 consent gate). */
     val conversation: RetentionPeriod = RetentionPeriod.DAYS_30,
+    /**
+     * ACR-D1 (ADR-118): the driving-data archive. NULL = OFF, the default — the archive is opt-in and
+     * nothing is written until the driver chooses a period ([DRIVING_DATA_CHOICES]).
+     */
+    val drivingData: RetentionPeriod? = null,
 )
+
+/** ACR-D1: the periods the driver may keep driving data for (no year: raw time series is the heaviest store). */
+val DRIVING_DATA_CHOICES: List<RetentionPeriod> = listOf(RetentionPeriod.DAYS_7, RetentionPeriod.DAYS_30, RetentionPeriod.DAYS_90)
 
 /** The closed choices. There is no "forever": everything recorded ages out. */
 enum class RetentionPeriod(val days: Long) {
@@ -50,8 +58,10 @@ data class RetentionSweepReport(
     val conversationTurnsRemoved: Int,
     /** Stores the sweep could not prune (class names only); the rest were still pruned. */
     val failures: List<String> = emptyList(),
+    /** ACR-D1: driving-data chunks (one minute each) past the driver's period. */
+    val drivingDataChunksRemoved: Int = 0,
 ) {
-    val removedAnything: Boolean get() = tripsRemoved + activityRemoved + conversationTurnsRemoved > 0
+    val removedAnything: Boolean get() = tripsRemoved + activityRemoved + conversationTurnsRemoved + drivingDataChunksRemoved > 0
 }
 
 /** A load that may have recovered only part of the file — the store convention. */

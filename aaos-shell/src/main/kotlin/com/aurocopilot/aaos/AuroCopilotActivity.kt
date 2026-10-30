@@ -275,6 +275,37 @@ class AuroCopilotActivity : ComponentActivity() {
         refreshObdState()
     }
 
+    /** ACR-D1 (ADR-118): the export range waiting for the driver to pick a destination. */
+    private var pendingDrivingDataExport: Pair<java.time.Instant, java.time.Instant>? = null
+
+    /** ACR-D1: the last export's outcome, shown on the Data and privacy card. */
+    private val drivingDataExportOutcome =
+        kotlinx.coroutines.flow.MutableStateFlow<com.aurocopilot.ui.analytics.DrivingDataExportOutcome?>(null)
+
+    /**
+     * ACR-D1: the driver picks where the CSV goes (the system's save dialog — the app holds no storage
+     * permission). The export streams chunk by chunk from the archive into that document, off the
+     * main thread; nothing is staged in plaintext on disk, and nothing is sent anywhere.
+     */
+    private val drivingDataExportRequest = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri ->
+        val range = pendingDrivingDataExport
+        pendingDrivingDataExport = null
+        val archive = graph?.drivingDataArchive
+        if (uri == null || range == null || archive == null) return@registerForActivityResult
+        uiScope.launch(com.aurocopilot.ui.analytics.StoreDispatcher) {
+            drivingDataExportOutcome.value = try {
+                val result = contentResolver.openOutputStream(uri)?.use { stream ->
+                    java.io.OutputStreamWriter(stream, Charsets.UTF_8).let { w -> archive.exportCsv(range.first, range.second, w) }
+                } ?: throw java.io.IOException("no output stream")
+                com.aurocopilot.ui.analytics.DrivingDataExportOutcome(result.rows, result.problems.size)
+            } catch (e: Exception) {
+                com.aurocopilot.ui.analytics.DrivingDataExportOutcome(0, 0, failure = e.javaClass.simpleName)
+            }
+        }
+    }
+
     /** ACR-O1 (guardian): asked, denied, and no rationale ⇒ the platform will show no dialog again. */
     private fun bluetoothBlocked(): Boolean =
         shell.bluetoothRequested && !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)
@@ -1019,6 +1050,16 @@ class AuroCopilotActivity : ComponentActivity() {
             // An erase is not a sweep, so it refreshes the trip list itself (StateFlows are thread-safe).
             eraseTrips = repository?.let { r -> { r.removeAllTrips().also { if (it > 0) session.analyticsUiState?.refreshTrips() } } },
             activityCustodyUnavailable = session.activityCustodyUnavailable,
+            drivingData = g.drivingDataArchive,
+            drivingDataExport = g.drivingDataArchive?.let {
+                com.aurocopilot.ui.analytics.DrivingDataExport(
+                    start = { from, to ->
+                        pendingDrivingDataExport = from to to
+                        drivingDataExportRequest.launch("aurocopilot-driving-data.csv")
+                    },
+                    outcome = drivingDataExportOutcome,
+                )
+            },
         )
         val sweeper = g.retentionSweeper ?: return
         val scope = CoroutineScope(uiScope.coroutineContext + job)
@@ -1320,6 +1361,10 @@ class AuroCopilotActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (handsFreePhase != null && !isChangingConfigurations) stopHandsFreeConversation()
+        // ACR-D1: the minute being collected is written before the app leaves the foreground.
+        graph?.drivingDataArchive?.let { archive ->
+            uiScope.launch(com.aurocopilot.ui.analytics.StoreDispatcher) { runCatching { archive.flush() } }
+        }
     }
 
     /** One spoken turn's outcome into the visible conversation and the §13.2 prompt (shared by both modes). */
@@ -1703,6 +1748,14 @@ class AuroCopilotActivity : ComponentActivity() {
                 driverRosterFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "drivers.json"),
                 activityLogFile = activityKey?.let { java.nio.file.Paths.get(app.filesDir.absolutePath, "activity.json") },
                 activityKeySource = activityKey,
+                // ACR-D1 (ADR-118): the trips are sealed under the activity log's Keystore custody. A
+                // Keystore refusal leaves the pure-JVM file key beside the trips (stated in ADR-118),
+                // never a plaintext file.
+                tripKeySource = activityKey,
+                // ACR-D1: the opt-in driving-data archive; its key is Keystore-wrapped in its OWN
+                // custody directory inside the archive, so erasing the archive erases the key.
+                drivingDataDirectory = java.nio.file.Paths.get(app.filesDir.absolutePath, DRIVING_DATA_DIRECTORY),
+                drivingDataKeySource = { custody -> AndroidKeystoreKeySource(custody) },
                 retentionPolicyFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "retention.json"),
                 // ACR-O1 (ADR-091): a PLATFORM build may read stored codes through the paired adapter the
                 // driver chose; a SIMULATED build keeps its labelled demo codes. Null from the factory = none chosen.
@@ -1759,6 +1812,9 @@ class AuroCopilotActivity : ComponentActivity() {
          * collide with the durable memory's wrapped key (same blob name) in [MEMORY_DIRECTORY_NAME].
          */
         const val ACTIVITY_CUSTODY_DIRECTORY = "activity-custody"
+
+        /** ACR-D1 (ADR-118): the driving-data archive (chunks + its own key custody). */
+        const val DRIVING_DATA_DIRECTORY = "driving-data"
 
         /**
          * A3 startup-crash closure: the bounded CarService-handshake retry window. The

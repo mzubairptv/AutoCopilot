@@ -64,6 +64,9 @@ internal data class ProfileBooks(
     val eraseTrips: (() -> Int)?,
     /** ADR-092: no activity log because its key has no secure custody — stated, never plaintext. */
     val activityCustodyUnavailable: Boolean = false,
+    /** ACR-D1 (ADR-118): the opt-in driving-data archive and its user-initiated export. */
+    val drivingData: com.aurocopilot.domain.analytics.SampleArchive? = null,
+    val drivingDataExport: com.aurocopilot.ui.analytics.DrivingDataExport? = null,
 )
 
 /** Whether the vehicle side is bound — the System surface's first line. */
@@ -292,6 +295,8 @@ internal fun CockpitScreen(
                                     onEraseTrips = profiles.eraseTrips,
                                     activity = profiles.activity,
                                     drivingMode = drivingMode,
+                                    drivingData = profiles.drivingData,
+                                    drivingDataExport = profiles.drivingDataExport,
                                 )
                             }
                         }

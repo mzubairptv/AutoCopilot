@@ -59,6 +59,11 @@ class InMemoryVehicleRepository(
     private val clock: () -> Instant = { Instant.now() },
     private val analyticsEngine: AnalyticsEngine? = null,
     private val tripHistoryStore: TripHistoryStore? = null,
+    /**
+     * ACR-D1 (ADR-118): every SUCCESSFUL observation, for the opt-in driving-data archive. Errors are
+     * never passed on. A sink that throws loses its own sample, never the repository's state.
+     */
+    private val sampleSink: ((metricId: String, value: com.aurocopilot.domain.Value, at: Instant) -> Unit)? = null,
 ) : VehicleRepository {
 
     /** The monitor for [history], [errorHistory], [latestReadings] updates and the open-trip state. */
@@ -122,6 +127,13 @@ class InMemoryVehicleRepository(
         list.add(0, HistoryEntry(timestamp, reading))
         trim(list) { it.timestamp }
         publish(metricId, reading)
+        sampleSink?.let { sink ->
+            try {
+                sink(metricId, reading.value, timestamp)
+            } catch (_: Exception) {
+                // ACR-D1: the archive's failure is the archive's (stated on its own surface).
+            }
+        }
     }
 
     private fun recordError(metricId: String, error: MetricValue.Error) {

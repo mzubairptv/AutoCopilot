@@ -207,6 +207,8 @@ class RetentionSweeper(
     private val activity: ActivityBook?,
     private val conversation: RetentionTarget?,
     private val clock: () -> Instant = { Instant.now() },
+    /** ACR-D1 (ADR-118): the driving-data archive; pruned only while the driver keeps it on. */
+    private val drivingData: RetentionTarget? = null,
 ) {
     private val _lastReport = MutableStateFlow<RetentionSweepReport?>(null)
 
@@ -229,6 +231,7 @@ class RetentionSweeper(
             tripsRemoved = prune(trips, chosen.trips),
             activityRemoved = prune(activity?.let { book -> RetentionTarget(book::removeBefore) }, chosen.activity),
             conversationTurnsRemoved = prune(conversation, chosen.conversation),
+            drivingDataChunksRemoved = chosen.drivingData?.let { prune(drivingData, it) } ?: 0,
             failures = failures,
         )
         if (report.removedAnything) {

@@ -102,8 +102,11 @@ class SimulatedVehicleWiringTest {
         }
         val demoTrips = assertNotNull(demo.vehicleRepository).getTrips(Instant.EPOCH, now.plusSeconds(1)).filter { !it.isInProgress }
         assertEquals(1, demoTrips.size, "the demo build must have written a finished trip for this test to mean anything")
-        assertTrue(Files.exists(dir.resolve("analytics_trips.simulated.json")), "simulated trips go to their own file")
+        // ACR-D1 (ADR-118): the trip file is sealed at rest, so it is the `.sealed` sibling that exists.
+        assertTrue(Files.exists(dir.resolve("analytics_trips.simulated.json.sealed")), "simulated trips go to their own file")
+        assertFalse(Files.exists(dir.resolve("analytics_trips.simulated.json")), "never written in plaintext")
         assertFalse(Files.exists(shared), "the vehicle build's file is never written by a simulated graph")
+        assertFalse(Files.exists(dir.resolve("analytics_trips.json.sealed")), "nor its sealed form")
 
         val vehicle = AuroCopilotGraph(
             modelScript = DemoSlmScripts.standard(), clock = { now }, enableAnalytics = true,

@@ -2,6 +2,7 @@ package com.aurocopilot.vehicleintegration.analytics
 
 import com.aurocopilot.domain.analytics.DrivingScore
 import com.aurocopilot.domain.analytics.DrivingScoreComponent
+import com.aurocopilot.domain.analytics.StoreCipher
 import com.aurocopilot.domain.analytics.TripHistoryLoadResult
 import com.aurocopilot.domain.analytics.TripHistoryProblem
 import com.aurocopilot.domain.analytics.TripHistoryStore
@@ -47,20 +48,67 @@ import kotlin.io.path.writeText
 class JsonTripHistoryStore(
     private val file: Path,
     private val maxTrips: Int = 200,
+    /**
+     * ACR-D1 (ADR-118): with a cipher the trips are sealed at rest in `<file>.sealed`. A plaintext
+     * [file] left by an earlier version is migrated ONCE: read, sealed, the sealed file read back and
+     * compared, and only then the plaintext deleted. A plaintext file that cannot be read whole is
+     * never deleted (its problem is disclosed and it stays where it is).
+     */
+    private val cipher: StoreCipher? = null,
 ) : TripHistoryStore {
+
+    /** The file the trips live in: the sealed sibling when a cipher is bound. */
+    val activeFile: Path = if (cipher != null) file.resolveSibling("${file.fileName}.sealed") else file
 
     /** True when the last load could not read the whole file; the next save keeps the original aside. */
     private var lastLoadLostData = false
 
     /** Where an unreadable or partly unreadable trip file is preserved before it is replaced. */
-    val backupFile: Path get() = file.resolveSibling("${file.fileName}.unreadable-backup")
+    val backupFile: Path get() = activeFile.resolveSibling("${activeFile.fileName}.unreadable-backup")
 
-    override fun load(): TripHistoryLoadResult = loadInner().also { lastLoadLostData = it.problem != null && Files.exists(file) }
+    override fun load(): TripHistoryLoadResult = loadInner().also { lastLoadLostData = it.problem != null && Files.exists(activeFile) }
 
     private fun loadInner(): TripHistoryLoadResult {
-        if (!Files.exists(file)) return TripHistoryLoadResult(trips = emptyList(), problem = null)
+        if (cipher != null && !Files.exists(activeFile) && Files.exists(file)) return migratePlaintext()
+        if (!Files.exists(activeFile)) return TripHistoryLoadResult(trips = emptyList(), problem = null)
         return try {
-            val root = Json.parseToJsonElement(readUtf8Strict(file)).jsonObject
+            parse(readActive())
+        } catch (e: Exception) {
+            // Class name only: an exception message can carry a path (Phase 0.5 §22).
+            val what = if (cipher != null) "could not be opened (sealed at rest)" else "could not be read"
+            problem("trip history file $what (${e.javaClass.simpleName})", TripHistoryProblem.UNREADABLE)
+        }
+    }
+
+    private fun readActive(): String =
+        if (cipher == null) {
+            readUtf8Strict(activeFile)
+        } else {
+            java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                .decode(java.nio.ByteBuffer.wrap(cipher.open(Files.readAllBytes(activeFile)))).toString()
+        }
+
+    /** ACR-D1: the one-time plaintext → sealed migration, verified before the plaintext goes. */
+    private fun migratePlaintext(): TripHistoryLoadResult {
+        val plain = try {
+            parse(readUtf8Strict(file))
+        } catch (e: Exception) {
+            return problem("trip history file could not be read (${e.javaClass.simpleName})", TripHistoryProblem.UNREADABLE)
+        }
+        if (plain.problem != null) return plain // not read whole: left in place, disclosed, never deleted
+        save(plain.trips)
+        val verified = runCatching { parse(readActive()) }.getOrNull()
+        if (verified == null || verified.problem != null || verified.trips != plain.trips) {
+            Files.deleteIfExists(activeFile)
+            return problem("trip history could not be sealed; the original file was kept", TripHistoryProblem.UNREADABLE)
+        }
+        Files.delete(file)
+        return verified
+    }
+
+    private fun parse(text: String): TripHistoryLoadResult {
+        run {
+            val root = Json.parseToJsonElement(text).jsonObject
             val formatVersion = root["formatVersion"]?.jsonPrimitive?.intOrNull
                 ?: return problem("trip history file is missing its formatVersion marker", TripHistoryProblem.UNREADABLE)
             if (formatVersion != FORMAT_VERSION) {
@@ -84,19 +132,16 @@ class JsonTripHistoryStore(
             } else {
                 null
             }
-            TripHistoryLoadResult(
+            return TripHistoryLoadResult(
                 trips = decoded.sortedBy { it.startTime },
                 problem = problem,
                 kind = if (skipped > 0) TripHistoryProblem.ENTRIES_SKIPPED else null,
             )
-        } catch (e: Exception) {
-            // Class name only: an exception message can carry a path (Phase 0.5 §22).
-            problem("trip history file could not be read (${e.javaClass.simpleName})", TripHistoryProblem.UNREADABLE)
         }
     }
 
     override fun save(trips: List<TripSummary>) {
-        if (lastLoadLostData && Files.exists(file) && !Files.exists(backupFile)) Files.copy(file, backupFile)
+        if (lastLoadLostData && Files.exists(activeFile) && !Files.exists(backupFile)) Files.copy(activeFile, backupFile)
         lastLoadLostData = false
         val root = buildJsonObject {
             put("formatVersion", JsonPrimitive(FORMAT_VERSION))
@@ -107,13 +152,17 @@ class JsonTripHistoryStore(
                 },
             )
         }
-        file.toAbsolutePath().parent?.let { Files.createDirectories(it) }
-        val temp = file.resolveSibling(file.fileName.toString() + ".tmp")
-        temp.writeText(root.toString(), Charsets.UTF_8)
+        activeFile.toAbsolutePath().parent?.let { Files.createDirectories(it) }
+        val temp = activeFile.resolveSibling(activeFile.fileName.toString() + ".tmp")
+        if (cipher == null) {
+            temp.writeText(root.toString(), Charsets.UTF_8)
+        } else {
+            Files.write(temp, cipher.seal(root.toString().toByteArray(Charsets.UTF_8)))
+        }
         try {
-            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            Files.move(temp, activeFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } catch (e: AtomicMoveNotSupportedException) {
-            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING)
+            Files.move(temp, activeFile, StandardCopyOption.REPLACE_EXISTING)
         }
     }
 

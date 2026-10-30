@@ -462,6 +462,20 @@ class AuroCopilotGraph(
     /** ADR-089: the driver's retention choices (null = no retention sweep). */
     retentionPolicyFile: java.nio.file.Path? = null,
     /**
+     * ACR-D1 (ADR-118): where the opt-in driving-data archive lives (null = no archive). Written only
+     * while the driver keeps driving data on (`RetentionPolicy.drivingData`); a SIMULATED graph keeps
+     * its own `.simulated` directory. The key's custody is `<dir>/custody`, so erasing the directory
+     * erases the key.
+     */
+    drivingDataDirectory: java.nio.file.Path? = null,
+    /** ACR-D1: custody for the archive's key, given its custody directory. Null = [FileKeySource] there. */
+    drivingDataKeySource: ((java.nio.file.Path) -> AtRestKeySource)? = null,
+    /**
+     * ACR-D1: custody of the trip history's at-rest key. The trip file is ALWAYS sealed when one is
+     * configured; null keeps the pure-JVM [FileKeySource] beside it (`<trips>.key`).
+     */
+    tripKeySource: AtRestKeySource? = null,
+    /**
      * ACR-O1 (ADR-091): opens the OBD-II adapter the driver chose (null from the factory = none
      * chosen). Supplied by the shell, which owns Bluetooth; a JVM rung passes nothing. Only a
      * PLATFORM graph uses it: a SIMULATED build keeps its labelled demo codes.
@@ -608,6 +622,62 @@ class AuroCopilotGraph(
     val vehicleDataProvider: com.aurocopilot.domain.analytics.VehicleDataProvider? =
         if (enableAnalytics) AdapterVehicleDataProvider(adapter = adapter, clock = clock) else null
 
+    /**
+     * ACR-D1 (ADR-118): the opt-in driving-data archive (null when no directory is configured). Its key
+     * is opened on the first write, never at construction — a graph with the archive off touches no key.
+     */
+    val drivingDataArchive: com.aurocopilot.domain.analytics.SampleArchive? =
+        drivingDataDirectory?.let { requested ->
+            val dir = if (dataOrigin == VehicleDataOrigin.SIMULATED) simulatedSibling(requested) else requested
+            com.aurocopilot.vehicleintegration.analytics.SealedChunkSampleArchive(
+                root = dir,
+                vehicleScope = VEHICLE_MEMORY_SCOPE,
+                cipherFactory = {
+                    val custody = dir.resolve("custody")
+                    com.aurocopilot.app.engine.SafetyBackedStoreCipher(
+                        AesGcmEncryptionProvider(drivingDataKeySource?.invoke(custody) ?: FileKeySource(custody.resolve("key"))),
+                    )
+                },
+            )
+        }
+
+    /** ACR-D1: each metric's own unit (ADR-109), read once from the discovered descriptors. */
+    private val archiveUnits: Map<String, String?> by lazy {
+        runCatching { vehicleDataProvider?.getAvailableMetrics().orEmpty().associate { it.id to it.unit } }.getOrDefault(emptyMap())
+    }
+
+    /**
+     * ACR-D1: one observation into the archive — ONLY while the driver keeps driving data on. No
+     * readable policy (no retention file, or one that could not be read) means OFF: opt-in, fail closed.
+     */
+    private fun archiveSample(
+        archive: com.aurocopilot.domain.analytics.SampleArchive,
+        metricId: String,
+        value: com.aurocopilot.domain.Value,
+        at: java.time.Instant,
+    ) {
+        val book = retentionPolicy ?: return
+        if (!book.prunable || book.policy.value.drivingData == null) return
+        val number = when (value) {
+            is com.aurocopilot.domain.Value.NumberValue -> value.v
+            // A warning flag is kept as 1 / 0 in the data (the export's unit column is empty).
+            is com.aurocopilot.domain.Value.BooleanValue -> if (value.v) 1.0 else 0.0
+            else -> return
+        }
+        if (number.isNaN() || number.isInfinite()) return
+        archive.append(
+            listOf(
+                com.aurocopilot.domain.analytics.ArchivedSample(
+                    metricId = metricId,
+                    value = number,
+                    unit = archiveUnits[metricId],
+                    timestamp = at,
+                    source = dataOrigin?.name ?: "UNDECLARED",
+                ),
+            ),
+        )
+    }
+
     /** Bounded time-series, movement-defined trips, derived-metric materialization. */
     val vehicleRepository: com.aurocopilot.domain.analytics.VehicleRepository? =
         if (analyticsEngine != null && vehicleDataProvider != null) {
@@ -615,7 +685,16 @@ class AuroCopilotGraph(
                 config = VehicleRepositoryConfig(),
                 clock = clock,
                 analyticsEngine = analyticsEngine,
-                tripHistoryStore = tripHistoryFile?.let { JsonTripHistoryStore(it) },
+                // ACR-D1 (ADR-118): the trip file is sealed at rest; a plaintext file is migrated once.
+                tripHistoryStore = tripHistoryFile?.let { path ->
+                    JsonTripHistoryStore(
+                        path,
+                        cipher = com.aurocopilot.app.engine.SafetyBackedStoreCipher(
+                            AesGcmEncryptionProvider(tripKeySource ?: FileKeySource(activityKeyFile(path))),
+                        ),
+                    )
+                },
+                sampleSink = drivingDataArchive?.let { archive -> { id, value, at -> archiveSample(archive, id, value, at) } },
             )
         } else null
 
@@ -1253,6 +1332,7 @@ class AuroCopilotGraph(
                 if (durableAndRevoked) 0 else conversationStore.purgeOlderThan(cutoff)
             },
             clock = clock,
+            drivingData = drivingDataArchive,
         )
     }
 

@@ -177,6 +177,8 @@ class JsonRetentionPolicyStore(file: Path) : RetentionPolicyStore {
                     trips = requiredEnum<RetentionPeriod>(read.root, "trips"),
                     activity = requiredEnum<RetentionPeriod>(read.root, "activity"),
                     conversation = requiredEnum<RetentionPeriod>(read.root, "conversation"),
+                    // ACR-D1: absent (every file written before ADR-118) or null = off.
+                    drivingData = optionalEnum<RetentionPeriod>(read.root, "drivingData"),
                 ),
                 problem = null,
             )
@@ -193,6 +195,7 @@ class JsonRetentionPolicyStore(file: Path) : RetentionPolicyStore {
                     "trips" to JsonPrimitive(policy.trips.name),
                     "activity" to JsonPrimitive(policy.activity.name),
                     "conversation" to JsonPrimitive(policy.conversation.name),
+                    "drivingData" to (policy.drivingData?.let { JsonPrimitive(it.name) } ?: JsonNull),
                 ),
             ),
         )

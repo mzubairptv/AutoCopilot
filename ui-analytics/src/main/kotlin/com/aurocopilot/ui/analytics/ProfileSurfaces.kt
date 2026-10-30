@@ -135,7 +135,7 @@ private fun bookIssueText(issue: BookIssue, loadRes: Int, saveRes: Int): String 
 }
 
 @Composable
-private fun ProblemLine(text: String, tag: String) {
+internal fun ProblemLine(text: String, tag: String) {
     Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag(tag))
 }
 
@@ -354,6 +354,9 @@ fun DataPrivacyCard(
     activity: ActivityBook?,
     drivingMode: UxMode?,
     modifier: Modifier = Modifier,
+    /** ACR-D1 (ADR-118): the opt-in driving-data archive (null = this build keeps none). */
+    drivingData: com.aurocopilot.domain.analytics.SampleArchive? = null,
+    drivingDataExport: DrivingDataExport? = null,
 ) {
     val policy by retention.policy.collectAsState()
     val issue by retention.issue.collectAsState()
@@ -410,6 +413,9 @@ fun DataPrivacyCard(
             }
         }
         erased?.let { Line(stringResource(R.string.analytics_data_erased, it), modifier = Modifier.testTag("erased-count")) }
+        drivingData?.let { archive ->
+            DrivingDataSection(retention, sweeper, archive, drivingDataExport, activity, controlsAllowed)
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 # ACR-D1 — Data foundation: opt-in, encrypted, downsampled time-series with retention; encrypted trip file; user-initiated CSV export
 
-**Status:** DRAFT, waiting for the owner's decision. Not implemented.
+**Status:** ACCEPTED by the owner 2026-10-30; implemented in ADR-118 (deviations recorded there).
 **Owner decisions applied:** opt-in; encrypted with the same Keystore custody as the activity log;
 downsampled raw time-series storage with retention; trip file encryption; user-initiated CSV export.
 

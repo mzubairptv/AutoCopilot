@@ -438,4 +438,19 @@
     <string name="analytics_graphs_trend_rising">%1$s میں %3$s کے دوران %2$s کا اضافہ</string>
     <string name="analytics_graphs_trend_falling">%1$s میں %3$s کے دوران %2$s کی کمی</string>
     <string name="analytics_graphs_trend_steady">%1$s: %3$s کے دوران تقریباً %2$s پر مستحکم</string>
+    <!-- ACR-D1 (ADR-118) -->
+    <string name="analytics_driving_data_title">ڈرائیونگ ڈیٹا</string>
+    <string name="analytics_driving_data_explain">جب تک آپ آن نہ کریں بند رہتا ہے۔ آن ہونے پر گاڑی کی ریڈنگز اسی ڈیوائس پر خفیہ (encrypted) رکھی جاتی ہیں اور آپ کی چنی ہوئی مدت کے بعد مٹا دی جاتی ہیں۔ آپ انہیں CSV فائل میں نکال سکتے ہیں۔</string>
+    <string name="analytics_driving_data_off">بند</string>
+    <string name="analytics_driving_data_kept">محفوظ: %1$d منٹ کی ڈرائیونگ (%2$s)۔</string>
+    <string name="analytics_driving_data_none">کچھ محفوظ نہیں۔</string>
+    <string name="analytics_driving_data_capped">جگہ کی حد پوری ہو گئی: سب سے پرانے %1$d منٹ ہٹا دیے گئے۔</string>
+    <string name="analytics_driving_data_write_failed">ڈرائیونگ ڈیٹا محفوظ نہیں ہو سکا (%1$s)۔ کچھ بھی غیر خفیہ محفوظ نہیں ہوا۔</string>
+    <string name="analytics_driving_data_export_day">آخری 24 گھنٹے نکالیں (CSV)</string>
+    <string name="analytics_driving_data_export_all">سب محفوظ ڈیٹا نکالیں (CSV)</string>
+    <string name="analytics_driving_data_erase">ڈرائیونگ ڈیٹا مٹائیں</string>
+    <string name="analytics_driving_data_erased">ڈرائیونگ ڈیٹا مٹا دیا گیا: %1$d منٹ۔</string>
+    <string name="analytics_driving_data_exported">%1$d ریڈنگز نکال دی گئیں۔</string>
+    <string name="analytics_driving_data_exported_partial">%1$d ریڈنگز نکال دی گئیں؛ %2$d منٹ پڑھے نہیں جا سکے اور شامل نہیں کیے گئے۔</string>
+    <string name="analytics_driving_data_export_failed">فائل نہیں لکھی جا سکی (%1$s)۔</string>
 </resources>
