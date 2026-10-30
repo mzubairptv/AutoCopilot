@@ -19,7 +19,7 @@ Nothing in Phase 1 was run on a local emulator; this host cannot run one.
 | Full JVM suite at b3092b9's code | **2,048 tests, 0 failed, 3 skipped** (the `ui-analytics` showcase renders, skipped by default), across 16 modules including `ModuleBoundaryTest` and `OfflineGuaranteeTest` |
 | Architecture guardian on `2c4d196..b3092b9` | **CLEAR TO PROCEED**, no blockers. One defect it found (a race in Stop) is fixed in b3092b9; the other findings are recorded in ADR-112/113/114 |
 | CI run 40683683022 (2c4d196, the Step 0 baseline) | 4/4 emulator jobs passed; JVM job and AI eval failed (details below) |
-| CI run 41043201985 (b3092b9, Phase 1 head) | **queued at the time of writing — result pending** (see "CI run on the Phase 1 head" at the end) |
+| CI run 41043201985 (b3092b9, Phase 1 head) | 5/6 jobs passed (all 4 emulator jobs and JVM). The AI eval failed only on the audio gate (A2, the large-model timeout), as predicted |
 
 ---
 
@@ -242,4 +242,28 @@ it touches, the tests it adds or changes, and the risks.
 
 ## CI run on the Phase 1 head
 
-Run **41043201985** on b3092b9, suite=full: *pending at the time of writing.*
+Run **41043201985** on b3092b9 (suite=full), completed 2026-10-30:
+
+| Job | Result |
+|---|---|
+| JVM tests, lint, deterministic demo | **success** — 2044/2047, 0 failed, 3 skipped (the barge-in race fixed in 0be2c61 held) |
+| Emulator (full-1408x792) | **success** — includes `PlatformAsrAudioDeviceTest` and the ADR-112/113/114 wording and confirmation changes |
+| Emulator (responsive-1024x768) | **success** |
+| Emulator (real-slm-on-emulator) | **success** |
+| Emulator (headunit-obd-android13-1024x600) | **success** |
+| AI eval on the real model | **failure**, the spoken-corpus gate only. Same cause as before: large-v3-turbo, 38/38 requests aborted at the 60 s timeout, A1 = 0, A2 = 0/19. The AI gate and the chat gate PASS |
+
+This run predates ADR-115, which switched CI to the smaller whisper model.
+
+## After Phase 1 (owner decisions, 2026-10-30)
+
+| ADR | What | Evidence |
+|---|---|---|
+| ADR-115 | CI audio gate uses whisper.cpp **small-q5_1** (the owner's choice) | written; first measured by run 41086692991 |
+| ADR-116 | **ACR-P1 accepted**: `:vehicle-integration` uses the one OBD policy; mirrors deleted; import scope pinned | JVM; guardian CLEAR |
+| — (9e1b924) | A dead string since ADR-105, hidden by `:testing:test` not declaring its inputs — fixed, and inputs declared | JVM |
+| ADR-117 | **ACR-S1 accepted**: `Transcription.confidence: Float?`, plus a calibrated write gate (the table ships empty); no schemaVersion bump, with the reason given | JVM; guardian CLEAR |
+| ADR-118 | **ACR-D1 accepted**: opt-in encrypted driving-data archive, sealed trip file, driver-started CSV export; guardian follow-ups G1-G7 applied | JVM + host render; device custody case queued in CI |
+| ADR-119 | **ACR-D2 accepted**: 13 more PIDs in polling tiers, pending codes, masked VIN, ATRV; allowlist widened by exactly 07/0900/0902/ATRV | JVM + host render; guardian audit running |
+
+Run **41086692991** on 8af5562 (suite=full) covers all of the above. *In progress at the time of writing.*
