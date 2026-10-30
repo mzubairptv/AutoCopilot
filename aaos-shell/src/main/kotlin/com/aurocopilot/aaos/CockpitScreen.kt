@@ -197,6 +197,8 @@ internal fun CockpitScreen(
     contextProbe: ((String) -> com.aurocopilot.app.ContextGraphTrace?)? = null,
     copilot: @Composable () -> Unit,
     systemControls: @Composable () -> Unit,
+    /** ACR-D3 (ADR-120): the motion-and-speed card on the System surface (null = no motion source). */
+    motionCard: (@Composable () -> Unit)? = null,
 ) {
     val shown = effectiveDestination(destination, drivingMode, needsAttention)
     // ADR-102: the frame's own motion switch (the dashboards set theirs in DrivingModeLayout).
@@ -288,6 +290,7 @@ internal fun CockpitScreen(
                         SystemSurface(systemStatus, drivingMode) {
                             AgentGraphCard(contextProbe)
                             systemControls()
+                            motionCard?.invoke()
                             profiles?.retention?.let { retention ->
                                 com.aurocopilot.ui.analytics.DataPrivacyCard(
                                     retention = retention,

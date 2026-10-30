@@ -484,4 +484,33 @@
     <string name="analytics_dtc_pending_none">کوئی زیرِ التوا کوڈ نہیں</string>
     <string name="analytics_dtc_pending_unread">زیرِ التوا کوڈز پڑھے نہیں جا سکے</string>
     <string name="analytics_vin">گاڑی کی شناخت (VIN): %1$s</string>
+    <!-- ACR-D3 (ADR-120) -->
+    <string name="analytics_motion_title">حرکت اور رفتار</string>
+    <string name="analytics_motion_explain">اس ڈیوائس کے موشن سینسر، اور صرف آپ کی اجازت سے اس کی GPS رفتار استعمال ہوتی ہے۔ آپ کی جگہ کبھی پڑھی یا محفوظ نہیں کی جاتی، اور کچھ کہیں نہیں بھیجا جاتا۔</string>
+    <string name="analytics_motion_settings_unreadable">حرکت کی ترتیبات پڑھی نہیں جا سکیں: GPS رفتار بند ہے اور کوئی حدِ رفتار مقرر نہیں۔</string>
+    <string name="analytics_motion_no_sensor">اس ڈیوائس میں موشن سینسر نہیں ہے۔</string>
+    <string name="analytics_motion_calibrating_park">کیلیبریشن: ذرا دیر کھڑی کریں تاکہ ڈیوائس نیچے کی سمت پہچان لے۔</string>
+    <string name="analytics_motion_calibrating_drive">کیلیبریشن: ذرا دیر سیدھا چلائیں اور رفتار بڑھائیں۔</string>
+    <string name="analytics_motion_calibrated">ڈیوائس کے لگنے کے انداز کے مطابق کیلیبریٹ ہو گیا۔</string>
+    <string name="analytics_motion_harsh">اس سفر میں: سخت بریک %1$d، تیز موڑ %2$d۔</string>
+    <string name="analytics_motion_harsh_note">اس ڈیوائس کے سینسر سے ناپا گیا؛ ابھی ڈرائیونگ اسکور میں شامل نہیں۔</string>
+    <string name="analytics_motion_road_unknown">سڑک کی سطح: ابھی ناپی نہیں گئی۔</string>
+    <string name="analytics_motion_road_smooth">سڑک کی سطح: ہموار۔</string>
+    <string name="analytics_motion_road_moderate">سڑک کی سطح: کچھ ناہموار۔</string>
+    <string name="analytics_motion_road_rough">سڑک کی سطح: ناہموار۔</string>
+    <string name="analytics_motion_no_limit">کوئی حدِ رفتار مقرر نہیں: تیز رفتاری نہیں ناپی جا رہی۔</string>
+    <string name="analytics_motion_no_speed">ابھی قابلِ استعمال رفتار نہیں: تیز رفتاری نہیں ناپی جا رہی۔</string>
+    <plurals name="analytics_motion_speeding">
+        <item quantity="one">اس سفر میں آپ کی حد سے زیادہ: %1$d سیکنڈ (%2$s)۔</item>
+        <item quantity="other">اس سفر میں آپ کی حد سے زیادہ: %1$d سیکنڈ (%2$s)۔</item>
+    </plurals>
+    <string name="analytics_motion_source_vehicle">گاڑی کی رفتار</string>
+    <string name="analytics_motion_source_gps">GPS رفتار</string>
+    <string name="analytics_motion_limit">آپ کی حدِ رفتار</string>
+    <string name="analytics_motion_limit_off">بند</string>
+    <string name="analytics_motion_limit_kph">%1$d کلومیٹر فی گھنٹہ</string>
+    <string name="analytics_motion_gps">جب گاڑی رفتار نہ دے تو اس ڈیوائس کی GPS رفتار استعمال کریں</string>
+    <string name="analytics_motion_gps_denied">درست مقام کی اجازت نہیں ملی: GPS رفتار بند رہے گی (تخمینی مقام سے قابلِ استعمال رفتار نہیں ملتی)۔</string>
+    <string name="analytics_motion_gps_inaccurate">GPS رفتار ابھی کافی درست نہیں (10 میٹر یا بہتر درکار)۔</string>
+    <string name="analytics_component_speeding">حدِ رفتار</string>
 </resources>

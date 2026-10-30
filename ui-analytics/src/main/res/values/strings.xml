@@ -491,4 +491,33 @@
     <string name="analytics_dtc_pending_none">No pending codes</string>
     <string name="analytics_dtc_pending_unread">Pending codes could not be read</string>
     <string name="analytics_vin">Vehicle identification (VIN): %1$s</string>
+    <!-- ACR-D3 (ADR-120): the device's motion and the driver's speeding measure. -->
+    <string name="analytics_motion_title">Motion and speed</string>
+    <string name="analytics_motion_explain">Uses this device\'s motion sensors and, only if you allow it, its GPS speed. Your position is never read or kept, and nothing is sent anywhere.</string>
+    <string name="analytics_motion_settings_unreadable">Motion settings could not be read: GPS speed is off and no speed limit is set.</string>
+    <string name="analytics_motion_no_sensor">This device has no motion sensor.</string>
+    <string name="analytics_motion_calibrating_park">Calibrating: park for a moment so the device can tell which way is down.</string>
+    <string name="analytics_motion_calibrating_drive">Calibrating: drive straight and speed up for a moment.</string>
+    <string name="analytics_motion_calibrated">Calibrated to how this device is mounted.</string>
+    <string name="analytics_motion_harsh">This drive: harsh braking %1$d, harsh cornering %2$d.</string>
+    <string name="analytics_motion_harsh_note">Measured by this device\'s sensors; not part of the driving score yet.</string>
+    <string name="analytics_motion_road_unknown">Road surface: not measured yet.</string>
+    <string name="analytics_motion_road_smooth">Road surface: smooth.</string>
+    <string name="analytics_motion_road_moderate">Road surface: moderately rough.</string>
+    <string name="analytics_motion_road_rough">Road surface: rough.</string>
+    <string name="analytics_motion_no_limit">No speed limit set: speeding is not measured.</string>
+    <string name="analytics_motion_no_speed">No usable speed yet: speeding is not measured.</string>
+    <plurals name="analytics_motion_speeding">
+        <item quantity="one">Above your limit this drive: %1$d second (%2$s).</item>
+        <item quantity="other">Above your limit this drive: %1$d seconds (%2$s).</item>
+    </plurals>
+    <string name="analytics_motion_source_vehicle">the car\'s speed</string>
+    <string name="analytics_motion_source_gps">GPS speed</string>
+    <string name="analytics_motion_limit">Your speed limit</string>
+    <string name="analytics_motion_limit_off">Off</string>
+    <string name="analytics_motion_limit_kph">%1$d km/h</string>
+    <string name="analytics_motion_gps">Use this device\'s GPS for speed when the car gives none</string>
+    <string name="analytics_motion_gps_denied">Precise location was not allowed: GPS speed stays off (approximate location gives no usable speed).</string>
+    <string name="analytics_motion_gps_inaccurate">GPS speed is not accurate enough yet (needs 10 m or better).</string>
+    <string name="analytics_component_speeding">Speed limit</string>
 </resources>

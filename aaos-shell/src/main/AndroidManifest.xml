@@ -58,6 +58,18 @@
          Diagnostics card. No BLUETOOTH_SCAN (the app never discovers devices), no legacy BLUETOOTH /
          BLUETOOTH_ADMIN, and still no INTERNET permission - the offline guarantee is unchanged. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!--
+      ACR-D3 (ADR-120): GPS SPEED for the driver's speeding measure, requested at run time ONLY when
+      the driver turns on "Use this device's GPS for speed" (off by default). The position is never
+      read. Motion sensors need no permission; HIGH_SAMPLING_RATE_SENSORS is not requested.
+      Android 12+ requires COARSE beside FINE (the driver may grant only approximate); approximate
+      location gives no usable speed, so GPS speed turns on ONLY with precise location granted.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
     <queries>

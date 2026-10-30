@@ -468,6 +468,13 @@ class AuroCopilotGraph(
      * erases the key.
      */
     drivingDataDirectory: java.nio.file.Path? = null,
+    /**
+     * ACR-D3 (ADR-120): the device's motion sensors and GPS speed (the shell's Android source; null = none,
+     * e.g. on the JVM). Context only.
+     */
+    motionSource: com.aurocopilot.domain.analytics.MotionSensorSource? = null,
+    /** ACR-D3: the driver's motion choices (GPS for speed, their own speed limit). Null = none kept. */
+    motionSettingsFile: java.nio.file.Path? = null,
     /** ACR-D1: custody for the archive's key, given its custody directory. Null = [FileKeySource] there. */
     drivingDataKeySource: ((java.nio.file.Path) -> AtRestKeySource)? = null,
     /**
@@ -609,7 +616,11 @@ class AuroCopilotGraph(
     val analyticsEngine: com.aurocopilot.domain.analytics.AnalyticsEngine? =
         if (enableAnalytics) {
             DeterministicAnalyticsEngine(
-                config = AnalyticsEngineConfig(vehicleType = vehicleType),
+                config = AnalyticsEngineConfig(
+                    vehicleType = vehicleType,
+                    // ACR-D3: the driver's own limit, read when a trip is finalized (null = not measured).
+                    speedLimitMps = { motionSettings?.settings?.value?.speedLimitKph?.let { it / 3.6 } },
+                ),
             )
         } else null
 
@@ -688,6 +699,12 @@ class AuroCopilotGraph(
         )
     }
 
+    /** ACR-D3 (ADR-120): the driver's motion choices; a SIMULATED graph keeps its own file. */
+    val motionSettings: com.aurocopilot.domain.analytics.MotionSettingsBook? = motionSettingsFile?.let { requested ->
+        val path = if (dataOrigin == VehicleDataOrigin.SIMULATED) simulatedSibling(requested) else requested
+        com.aurocopilot.domain.analytics.MotionSettingsBook(com.aurocopilot.vehicleintegration.analytics.JsonMotionSettingsStore(path))
+    }
+
     /** Bounded time-series, movement-defined trips, derived-metric materialization. */
     val vehicleRepository: com.aurocopilot.domain.analytics.VehicleRepository? =
         if (analyticsEngine != null && vehicleDataProvider != null) {
@@ -707,6 +724,19 @@ class AuroCopilotGraph(
                 sampleSink = drivingDataArchive?.let { archive -> { id, value, at -> archiveSample(archive, id, value, at) } },
             )
         } else null
+
+    /**
+     * ACR-D3 (ADR-120): the device's motion report (harsh braking and cornering after calibration, road
+     * roughness, time above the driver's limit). Null when the shell supplies no motion source.
+     */
+    val motion: com.aurocopilot.domain.analytics.MotionReporter? = motionSource?.let { source ->
+        GraphMotionReporter(
+            source = source,
+            settings = { motionSettings?.settings?.value ?: com.aurocopilot.domain.analytics.MotionSettings() },
+            repository = vehicleRepository,
+            clock = clock,
+        )
+    }
 
     /**
      * OBD-UI plan P4: diagnostics follow the DECLARED origin. The platform binding states that
@@ -811,6 +841,8 @@ class AuroCopilotGraph(
      */
     fun close() {
         stopAnalytics()
+        // ACR-D3: the device's sensor and GPS listeners stop with the graph.
+        motion?.let { runCatching { it.stop() } }
         (adapter as? AutoCloseable)?.let { runCatching { it.close() } }
         inProcessEngine?.let { runCatching { it.close() } }
     }

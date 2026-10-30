@@ -317,6 +317,8 @@ data class TripSummary(
     val hardAccelerationEvents: Int? = null,
     val hardBrakingEvents: Int? = null,
     val speedConsistency: Double? = null,
+    /** ACR-D3 (ADR-120): seconds above the driver's own limit, from the vehicle's speed; null = not measured. */
+    val speedingSeconds: Long? = null,
     val fuelConsumptionLPer100Km: Double? = null,
     val energyConsumptionWhPerKm: Double? = null,
     val drivingScore: DrivingScore? = null,

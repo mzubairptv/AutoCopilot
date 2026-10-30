@@ -1,6 +1,6 @@
 # ACR-D3 — Device sensors as context-only metrics: GPS speed (speeding component), accelerometer and gyroscope (harsh braking, cornering, road roughness)
 
-**Status:** DRAFT, waiting for the owner's decision. Not implemented.
+**Status:** ACCEPTED by the owner 2026-10-30; implemented in ADR-120 (deviations recorded there: COARSE declared beside FINE as Android 12+ requires; precise location still required).
 **Owner decisions applied:** GPS (speed, for a speeding component); accelerometer and gyroscope
 (harsh braking and cornering, road roughness); context-only metrics.
 

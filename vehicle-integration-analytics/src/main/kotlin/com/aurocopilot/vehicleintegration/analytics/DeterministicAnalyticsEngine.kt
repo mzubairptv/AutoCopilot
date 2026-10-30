@@ -207,6 +207,7 @@ class DeterministicAnalyticsEngine(
             hardAccelerationEvents = events.first,
             hardBrakingEvents = events.second,
             speedConsistency = speedConsistency(samples),
+            speedingSeconds = config.speedLimitMps()?.let { limit -> speedingSeconds(samples, limit) },
             fuelConsumptionLPer100Km = fuelConsumptionLPer100Km(history, trip.startTime, endTime, distanceKm),
             energyConsumptionWhPerKm = energyConsumptionWhPerKm(history, trip.startTime, endTime, distanceKm),
         )
@@ -257,15 +258,20 @@ class DeterministicAnalyticsEngine(
 
         val available = components.filter { it.available }
         val coverage = available.sumOf { it.weight }
+        // ACR-D3 (ADR-120): the speeding component exists only when the trip has a speeding measure; it
+        // is ADDITIVE (weight outside the partition), so without it the score is exactly as before.
+        val speeding = speedingComponent(trip, scorable)
         val overall = if (available.isEmpty()) {
             null
+        } else if (speeding?.available == true) {
+            (available.sumOf { it.score!! * it.weight } + speeding.score!! * speeding.weight) / (coverage + speeding.weight)
         } else {
             available.sumOf { it.score!! * it.weight } / coverage
         }
         return DrivingScore(
             schemaVersion = CURRENT_SCHEMA_VERSION,
             overall = overall,
-            components = components,
+            components = components + listOfNotNull(speeding),
             coverage = coverage,
             unavailableReason = if (overall == null) {
                 "no scoreable component had data — " +
@@ -453,6 +459,40 @@ class DeterministicAnalyticsEngine(
      * 4 events/hour → 0. Trips shorter than the scoring floor yield UNAVAILABLE rather than
      * an extreme rate extrapolated from a minute of driving.
      */
+    /**
+     * ACR-D3 (ADR-120): seconds above [limitMps], holding each speed sample until the next one; a gap
+     * longer than the sample-gap limit counts nothing (never an assumed speed).
+     */
+    private fun speedingSeconds(samples: List<SpeedSample>, limitMps: Double): Long {
+        var ms = 0L
+        for ((a, b) in samples.zipWithNext()) {
+            val step = Duration.between(a.timestamp, b.timestamp)
+            if (step.isNegative || step > config.maxSampleGap) continue
+            if (a.value > limitMps) ms += step.toMillis()
+        }
+        return ms / 1000
+    }
+
+    /** ACR-D3: 100 − 400 × the share of moving time above the limit (25 % or more scores 0). */
+    private fun speedingComponent(trip: TripSummary, scorable: Boolean): DrivingScoreComponent? {
+        val seconds = trip.speedingSeconds ?: return null
+        val formula = "100 − 400 × (seconds above your limit ÷ moving seconds), clamped to [0, 100]"
+        val moving = (trip.durationSeconds ?: 0L) - (trip.idleSeconds ?: 0L)
+        if (!scorable || moving <= 0) {
+            return DrivingScoreComponent(
+                id = ScoreComponentIds.SPEEDING, label = "Speed limit", weight = config.speedingWeight,
+                score = null, available = false, unavailableReason = UnavailableReasons.TRIP_TOO_SHORT,
+                formula = formula, detail = null,
+            )
+        }
+        val share = seconds.toDouble() / moving
+        return DrivingScoreComponent(
+            id = ScoreComponentIds.SPEEDING, label = "Speed limit", weight = config.speedingWeight,
+            score = (100.0 - 400.0 * share).coerceIn(0.0, 100.0), available = true, unavailableReason = null,
+            formula = formula, detail = "$seconds s above your limit in $moving s moving",
+        )
+    }
+
     private fun eventRateComponent(
         id: String,
         label: String,

@@ -86,6 +86,9 @@ object ScoreComponentIds {
     const val SPEED_CONSISTENCY: String = "speed_consistency"
     const val IDLE_TIME: String = "idle_time"
     const val EFFICIENCY: String = "efficiency"
+
+    /** ACR-D3 (ADR-120): time above the driver's own speed limit — present only when one is set. */
+    const val SPEEDING: String = "speeding"
 }
 
 /**
@@ -114,6 +117,16 @@ data class AnalyticsEngineConfig(
     val minEfficiencySamples: Int = 5,
     /** Score component weights. */
     val scoreWeights: ScoreWeights = ScoreWeights(),
+    /**
+     * ACR-D3 (ADR-120): the driver's own speed limit (m/s), read when a trip is finalized; null = no
+     * speeding measure, and the score is then exactly what it was before ACR-D3.
+     */
+    val speedLimitMps: () -> Double? = { null },
+    /**
+     * ACR-D3: the speeding component's weight, ADDITIVE to the five-way partition above (which still
+     * sums to 1.0 and still defines coverage): a score without a speeding measure is unchanged.
+     */
+    val speedingWeight: Double = 0.10,
     /** ICE efficiency reference (L/100km) — the value the efficiency component scores 100 at. */
     val referenceFuelConsumptionLPer100Km: Double? = null,
     /** BEV efficiency reference (Wh/km) — the value the efficiency component scores 100 at. */

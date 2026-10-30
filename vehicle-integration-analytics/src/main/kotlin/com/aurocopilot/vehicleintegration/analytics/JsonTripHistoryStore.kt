@@ -201,6 +201,7 @@ class JsonTripHistoryStore(
         putInt("hardAccelerationEvents", trip.hardAccelerationEvents)
         putInt("hardBrakingEvents", trip.hardBrakingEvents)
         putDouble("speedConsistency", trip.speedConsistency)
+        putLong("speedingSeconds", trip.speedingSeconds)
         putDouble("fuelConsumptionLPer100Km", trip.fuelConsumptionLPer100Km)
         putDouble("energyConsumptionWhPerKm", trip.energyConsumptionWhPerKm)
         trip.drivingScore?.let { put("drivingScore", encodeScore(it)) }
@@ -248,6 +249,8 @@ class JsonTripHistoryStore(
             hardAccelerationEvents = obj.int("hardAccelerationEvents"),
             hardBrakingEvents = obj.int("hardBrakingEvents"),
             speedConsistency = obj.double("speedConsistency"),
+            // ACR-D3: absent in every trip written before ADR-120 — "not measured".
+            speedingSeconds = obj.long("speedingSeconds"),
             fuelConsumptionLPer100Km = obj.double("fuelConsumptionLPer100Km"),
             energyConsumptionWhPerKm = obj.double("energyConsumptionWhPerKm"),
             drivingScore = obj["drivingScore"]?.let { decodeScore(it.jsonObject) },

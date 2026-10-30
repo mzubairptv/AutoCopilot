@@ -73,6 +73,7 @@ fun componentLabelRes(componentId: String): Int? = when (componentId) {
     ScoreComponentIds.BRAKING_BEHAVIOR -> R.string.analytics_component_braking_behavior
     ScoreComponentIds.SPEED_CONSISTENCY -> R.string.analytics_component_speed_consistency
     ScoreComponentIds.IDLE_TIME -> R.string.analytics_component_idle_time
+    ScoreComponentIds.SPEEDING -> R.string.analytics_component_speeding
     ScoreComponentIds.EFFICIENCY -> R.string.analytics_component_efficiency
     else -> null
 }

@@ -306,6 +306,38 @@ class AuroCopilotActivity : ComponentActivity() {
         }
     }
 
+    /** ACR-D3 (ADR-120): the location permission was refused; GPS speed stays off and the card says so. */
+    private var gpsPermissionDenied by androidx.compose.runtime.mutableStateOf(false)
+
+    /**
+     * ACR-D3: the location permission, asked ONLY when the driver turns on GPS for speed. On a grant the
+     * setting is saved; on a refusal it stays off and the card states why.
+     */
+    private val locationPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        // Approximate location alone gives no usable speed: GPS speed needs PRECISE location.
+        val precise = results[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        gpsPermissionDenied = !precise
+        if (precise) setGpsForSpeed(true)
+    }
+
+    /** ACR-D3: the card's GPS switch. Turning it ON asks for the permission first when it is not held. */
+    internal fun onGpsChoice(on: Boolean) {
+        if (on && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            // Android 12+: FINE is asked together with COARSE (the driver may choose approximate).
+            locationPermissionRequest.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            return
+        }
+        gpsPermissionDenied = false
+        setGpsForSpeed(on)
+    }
+
+    private fun setGpsForSpeed(on: Boolean) {
+        val book = graph?.motionSettings ?: return
+        uiScope.launch(com.aurocopilot.ui.analytics.StoreDispatcher) { book.set(book.settings.value.copy(gpsForSpeed = on)) }
+    }
+
     /** ACR-O1 (guardian): asked, denied, and no rationale ⇒ the platform will show no dialog again. */
     private fun bluetoothBlocked(): Boolean =
         shell.bluetoothRequested && !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)
@@ -823,6 +855,24 @@ class AuroCopilotActivity : ComponentActivity() {
                         // ADR-102: the System surface's agent-graph explorer (read-only; null graph = stated).
                         contextProbe = { utterance -> graph?.traceContextGraph(utterance) },
                         systemControls = { SystemControls() },
+                        // ACR-D3 (ADR-120): the device's motion and the driver's speeding measure.
+                        motionCard = graph?.let { g ->
+                            val motion = g.motion
+                            val settings = g.motionSettings
+                            if (motion != null && settings != null) {
+                                {
+                                    com.aurocopilot.ui.analytics.MotionCard(
+                                        report = motion.report,
+                                        settings = settings,
+                                        drivingMode = drivingMode,
+                                        onGpsChoice = { onGpsChoice(it) },
+                                        gpsPermissionDenied = gpsPermissionDenied,
+                                    )
+                                }
+                            } else {
+                                null
+                            }
+                        },
                         copilot = { AuroCopilotScreen(
                         state = screenState,
                         drivingMode = drivingMode,
@@ -1037,6 +1087,8 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     private fun initializeProfiles() {
         val g = graph ?: return
+        // ACR-D3 (ADR-120): the device's motion listeners run while a graph is bound.
+        g.motion?.start()
         profilesJob?.cancel()
         val job = SupervisorJob(uiScope.coroutineContext[Job])
         profilesJob = job
@@ -1693,6 +1745,10 @@ class AuroCopilotActivity : ComponentActivity() {
                 null
             }
             session.activityCustodyUnavailable = activityKey == null
+            // ACR-D3 (ADR-120): the device's motion sensors; GPS only while the driver's setting says so.
+            // The holder (not the Activity) carries the settings: the source lives as long as the graph.
+            val motionSettingsRef = java.util.concurrent.atomic.AtomicReference<com.aurocopilot.domain.analytics.MotionSettingsBook?>(null)
+            val motionSource = AndroidMotionSensorSource(app) { motionSettingsRef.get()?.settings?.value?.gpsForSpeed == true }
             fun build(durable: Boolean) = AuroCopilotGraph(
                 adapter = adapter,
                 permissions = permissions,
@@ -1756,6 +1812,8 @@ class AuroCopilotActivity : ComponentActivity() {
                 // custody directory inside the archive, so erasing the archive erases the key.
                 drivingDataDirectory = java.nio.file.Paths.get(app.filesDir.absolutePath, DRIVING_DATA_DIRECTORY),
                 drivingDataKeySource = { custody -> AndroidKeystoreKeySource(custody) },
+                motionSource = motionSource,
+                motionSettingsFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "motion_settings.json"),
                 retentionPolicyFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "retention.json"),
                 // ACR-O1 (ADR-091): a PLATFORM build may read stored codes through the paired adapter the
                 // driver chose; a SIMULATED build keeps its labelled demo codes. Null from the factory = none chosen.
@@ -1769,13 +1827,13 @@ class AuroCopilotActivity : ComponentActivity() {
             )
             var memoryError: UiMemoryError? = null
             val graph = try {
-                build(durable = true)
+                build(durable = true).also { motionSettingsRef.set(it.motionSettings) }
             } catch (e: Exception) {
                 // A3: the memory fallback shares the adapter; a fallback that fails too DEGRADES
                 // (null graph, stated failure, RECONNECT offered) instead of killing the process.
                 memoryError = UiMemoryError(cause = e.javaClass.simpleName, recoverable = true)
                 try {
-                    build(durable = false)
+                    build(durable = false).also { motionSettingsRef.set(it.motionSettings) }
                 } catch (e: Exception) {
                     memoryError = UiMemoryError(cause = VEHICLE_BIND_FAILURE_CAUSE, recoverable = true)
                     null
