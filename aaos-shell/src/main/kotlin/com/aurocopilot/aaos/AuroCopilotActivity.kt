@@ -1410,9 +1410,18 @@ class AuroCopilotActivity : ComponentActivity() {
     }
 
     /** ADR-105: leaving the foreground ends a conversation: no microphone runs behind another app. */
+    override fun onStart() {
+        super.onStart()
+        // ACR-D3: resumes the motion listeners stopped in onStop (a no-op before the first bind).
+        graph?.motion?.start()
+    }
+
     override fun onStop() {
         super.onStop()
         if (handsFreePhase != null && !isChangingConfigurations) stopHandsFreeConversation()
+        // ACR-D3 (guardian): the device's motion and GPS listeners stop while the app is not in front
+        // (data minimisation — the ADR-105 microphone precedent); they start again on the next start.
+        if (!isChangingConfigurations) graph?.motion?.stop()
         // ACR-D1: the minute being collected is written before the app leaves the foreground.
         graph?.drivingDataArchive?.let { archive ->
             uiScope.launch(com.aurocopilot.ui.analytics.StoreDispatcher) { runCatching { archive.flush() } }

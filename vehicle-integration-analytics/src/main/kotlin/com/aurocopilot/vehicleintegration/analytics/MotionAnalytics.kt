@@ -33,6 +33,8 @@ data class MotionConfig(
     val parkedHold: Duration = Duration.ofSeconds(2),
     val gpsMaxAccuracyM: Double = 10.0,
     val gpsMinFixesIn5s: Int = 4,
+    /** Guardian B1: a GPS speed is used only while its fix is at most this old (fixes arrive at 1 Hz). */
+    val gpsFixFresh: Duration = Duration.ofMillis(1_500),
     /** A drive ends after the car has been parked this long; the counters then start over. */
     val newDriveAfterParked: Duration = Duration.ofMinutes(3),
     /** A gap between speed readings longer than this does not count toward speeding time. */
@@ -67,6 +69,8 @@ class MotionAnalytics(private val config: MotionConfig = MotionConfig()) {
 
     private val gpsFixes = ArrayDeque<Pair<Instant, Double>>()
     private var gpsUsable = false
+    /** Guardian B1: the last REAL fix (its arrival time and speed); a reading without a fix carries none. */
+    private var lastFix: Pair<Instant, Double>? = null
 
     private var speedingMs = 0L
     private var speedingSource: MotionSpeedSource? = null
@@ -82,8 +86,14 @@ class MotionAnalytics(private val config: MotionConfig = MotionConfig()) {
     fun accept(reading: RawMotionReading, vehicleSpeedMps: Double?, settings: MotionSettings) {
         val at = reading.timestamp
         updateGps(reading, settings)
+        // Guardian B1: the GPS speed is the last real fix's, and only while that fix is fresh — a lost
+        // fix stops counting within 1.5 s and fails the 4-in-5 s gate within 5 s.
+        val gpsSpeed = lastFix?.takeIf { (fixAt, _) ->
+            val age = Duration.between(fixAt, at)
+            !age.isNegative && age <= config.gpsFixFresh
+        }?.second
         val speed = vehicleSpeedMps?.let { MotionSpeedSource.VEHICLE to it }
-            ?: if (settings.gpsForSpeed && gpsUsable) reading.gpsSpeedMps?.let { MotionSpeedSource.GPS to it } else null
+            ?: if (settings.gpsForSpeed && gpsUsable) gpsSpeed?.let { MotionSpeedSource.GPS to it } else null
         speed?.let { (_, v) -> trackDrive(at, v) }
         speed?.let { (source, v) -> trackSpeeding(at, source, v, settings) }
 
@@ -194,11 +204,19 @@ class MotionAnalytics(private val config: MotionConfig = MotionConfig()) {
         if (!settings.gpsForSpeed) {
             gpsFixes.clear()
             gpsUsable = false
+            lastFix = null
             return
         }
         val accuracy = reading.gpsAccuracyM
-        if (reading.gpsSpeedMps != null && accuracy != null) gpsFixes.addLast(at to accuracy)
-        while (gpsFixes.isNotEmpty() && Duration.between(gpsFixes.first().first, at) > Duration.ofSeconds(5)) gpsFixes.removeFirst()
+        val fixSpeed = reading.gpsSpeedMps
+        if (fixSpeed != null && accuracy != null) {
+            gpsFixes.addLast(at to accuracy)
+            lastFix = at to fixSpeed
+        }
+        // Older than 5 s, OR in the future after the wall clock jumped back: neither counts.
+        while (gpsFixes.isNotEmpty() && Duration.between(gpsFixes.first().first, at).let { it > Duration.ofSeconds(5) || it.isNegative }) {
+            gpsFixes.removeFirst()
+        }
         val latestAccuracy = gpsFixes.lastOrNull()?.second
         gpsUsable = latestAccuracy != null && latestAccuracy <= config.gpsMaxAccuracyM && gpsFixes.size >= config.gpsMinFixesIn5s
     }

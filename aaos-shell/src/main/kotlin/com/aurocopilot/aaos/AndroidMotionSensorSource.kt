@@ -89,14 +89,21 @@ internal class AndroidMotionSensorSource(
         val tick = object : Runnable {
             override fun run() {
                 refreshGps()
+                // Guardian B1 (ADR-120): a GPS fix is emitted ONCE, on the tick after it arrived, then
+                // cleared — never re-emitted at 10 Hz. A held fix would pass the "4 fixes in 5 s"
+                // gate within 0.4 s, and a lost fix (a tunnel) would read as live speed forever.
+                val speed = latest.gpsSpeed.takeIf { gpsOn }
+                val accuracy = latest.gpsAccuracy.takeIf { gpsOn }
+                latest.gpsSpeed = null
+                latest.gpsAccuracy = null
                 onReading(
                     RawMotionReading(
                         timestamp = Instant.now(),
                         linearAcceleration = latest.linear,
                         gravity = latest.gravity,
                         rotationRate = latest.gyro,
-                        gpsSpeedMps = latest.gpsSpeed.takeIf { gpsOn },
-                        gpsAccuracyM = latest.gpsAccuracy.takeIf { gpsOn },
+                        gpsSpeedMps = speed,
+                        gpsAccuracyM = accuracy,
                     ),
                 )
                 handler.postDelayed(this, TICK_MS)
@@ -107,7 +114,9 @@ internal class AndroidMotionSensorSource(
         return AutoCloseable {
             handler.removeCallbacksAndMessages(null)
             manager.unregisterListener(listener)
-            if (gpsOn) runCatching { location?.removeUpdates(gpsListener) }
+            // Guardian (close race): removed UNCONDITIONALLY — a tick racing this close could have just
+            // registered GPS; removeUpdates of an unregistered listener is a no-op.
+            runCatching { location?.removeUpdates(gpsListener) }
             thread.quitSafely()
         }
     }

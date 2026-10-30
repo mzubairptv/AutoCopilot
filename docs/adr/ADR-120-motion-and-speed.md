@@ -79,20 +79,48 @@ No module edge is added. Nothing here is a tool, a policy input or a command inp
 - **Raw device-frame vectors cross the port.** The draft's `MotionSample` with already-aligned axes
   could not be produced before calibration, so the pure pipeline does the alignment.
 - **The narrator does not read the motion report yet.** The cockpit card does, and nothing reaches a
-  tool or policy. The narrator is a separate change, if wanted.
+  tool or policy. The narrator is a separate change, if wanted. The narrator does see the `speeding`
+  score component (through `DrivingScore.components`, derived from vehicle speed), named "time above
+  your speed limit", never the raw id.
+- **The sensors run while the app is in front, not "only during an active trip".** They start with
+  the bind and on `onStart`, and stop on `onStop` (the ADR-105 microphone precedent) and on
+  `graph.close()`. Calibration needs the parked period, so they also run while parked.
+
+## Guardian follow-ups (audit of 239c172)
+
+- **B1 (blocker), fixed.**
+  - The source held the latest GPS fix and re-emitted it on every 100 ms tick. One real fix
+    therefore passed "4 fixes in 5 s" within 0.4 s, and a lost fix (a tunnel) read as live speed
+    forever.
+  - Now the source emits each fix ONCE and clears it.
+  - The pipeline keeps the last real fix with its arrival time and uses its speed only while it is
+    ≤ 1.5 s old (`MotionConfig.gpsFixFresh`). Fixes dated in the future after a backward clock jump
+    are evicted from the gate.
+  - Pinned by a new `MotionAnalyticsTest` case that replays the 10 Hz pattern with a lost-fix tail.
+- **Close race:** `removeUpdates` is now unconditional on close.
+- **Foreground only:** motion and GPS listeners stop on `onStop` and resume on `onStart`.
+- **Narrator:** `speeding` has a spoken label.
+- **KDoc:** `eventRateComponent`'s KDoc is back above its function.
+- **Left as recorded clarifications:**
+  - the position guard's regex does not catch member access without a dot or `Location.toString()`
+    (the code is clean today);
+  - a precise-location downgrade in system settings shows "not accurate enough" instead of "precise
+    not allowed";
+  - a malformed (non-integer) settings field falls back to off without stating why;
+  - a mid-trip limit change applies to the whole trip.
 
 ## Tests
 
 | Test | Cases | Covers |
 |---|---|---|
-| `MotionAnalyticsTest` | 7 | calibration at 0/25/60/90° mountings; never without a rising speed or while turning; harsh braking held, debounced, a pothole rejected, a 50 ms blip ignored, cornering; roughness bands; speeding with vehicle speed, GPS only when chosen + accurate + vehicle-less, never inaccurate GPS, null without a limit; a new drive resets; no sensor |
+| `MotionAnalyticsTest` | 8 | calibration at 0/25/60/90° mountings; never without a rising speed or while turning; harsh braking held, debounced, a pothole rejected, a 50 ms blip ignored, cornering; roughness bands; speeding with vehicle speed, GPS only when chosen + accurate + vehicle-less, never inaccurate GPS, null without a limit; a new drive resets; no sensor; the source's 10 Hz pattern (one fix never passes the gate, a lost fix stops counting within the freshness window) |
 | `SpeedingScoreTest` | 5 | no limit gives the identical score and no component; with a limit, 570 s measured, the component scores 0, coverage is unchanged and the overall goes down; under the limit scores 100; the trip store round-trip, and older trips read as not measured; settings round-trip, and out-of-set or unreadable falls back to off |
 | `NoPositionGuardTest` (`:testing`) | 3 | no main source reads latitude, longitude, altitude, bearing, last-known location, or the fused or network provider, or asks for background location (a planted `l.latitude` failed it); the manifest asks for foreground location only and no high-rate sensors; `RawMotionReading` has no position field |
 | `MotionCardHostTest` | 3 | nothing shown as a number before calibration or without a limit; counts, road and speeding with its source, a limit chip saves, the GPS switch defers to the shell; driving-locked, with a refusal stated. Render: `motion_card.png` |
 
 ## Results
 
-- Full JVM suite green (`:vehicle-integration-analytics` 168, `:testing` 40, `:ui-analytics` 152,
+- Full JVM suite green (`:vehicle-integration-analytics` 169, `:testing` 40, `:ui-analytics` 152,
   `:aaos-shell` 149; every other module unchanged).
 - `lintDebug` passes for `:aaos-shell` and `:ui-analytics`.
 - The API-31 platform check passes on a freshly built head-unit APK and on its instrumentation APK.

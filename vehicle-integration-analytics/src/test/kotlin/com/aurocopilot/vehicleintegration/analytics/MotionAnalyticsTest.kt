@@ -158,6 +158,27 @@ class MotionAnalyticsTest {
     }
 
     @Test
+    fun `the source's 10 Hz pattern - one fix never passes the gate, and a lost fix stops counting`() {
+        // Guardian B1: the source emits each 1 Hz fix ONCE among 10 Hz readings. Replay exactly that.
+        val m = mountAt(0.0)
+        val gpsOn = MotionSettings(gpsForSpeed = true, speedLimitKph = 80)
+        val a = MotionAnalytics()
+        // One fix, then a second of fix-less ticks: 1 fix in 5 s is not 4.
+        a.accept(reading(m, gps = 25.0, acc = 5.0), null, gpsOn); tick()
+        repeat(9) { a.accept(reading(m), null, gpsOn); tick() }
+        assertFalse(a.report.value.gpsSpeedUsable, "a single fix never passes the 4-in-5 s gate")
+        // 10 s of real 1 Hz fixes: usable, and speeding counts.
+        repeat(100) { i -> a.accept(if (i % 10 == 0) reading(m, gps = 25.0, acc = 5.0) else reading(m), null, gpsOn); tick() }
+        assertTrue(a.report.value.gpsSpeedUsable)
+        val atLoss = a.report.value.speedingSeconds!!
+        assertTrue(atLoss >= 5, "speeding counted while fixes arrived: $atLoss")
+        // The fix is lost (a tunnel): 20 s of fix-less ticks. At most the 1.5 s freshness window counts.
+        repeat(200) { a.accept(reading(m), null, gpsOn); tick() }
+        assertTrue(a.report.value.speedingSeconds!! - atLoss <= 2, "a lost fix is not live speed: ${a.report.value.speedingSeconds} after $atLoss")
+        assertFalse(a.report.value.gpsSpeedUsable, "no fixes for 5 s fails the gate")
+    }
+
+    @Test
     fun `a new drive after three minutes parked starts the counters over`() {
         val a = MotionAnalytics()
         val m = mountAt(0.0)

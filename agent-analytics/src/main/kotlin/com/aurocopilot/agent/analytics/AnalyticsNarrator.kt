@@ -818,6 +818,8 @@ class AnalyticsNarrator(
         ScoreComponentIds.SPEED_CONSISTENCY -> "speed consistency"
         ScoreComponentIds.IDLE_TIME -> "idle time"
         ScoreComponentIds.EFFICIENCY -> "efficiency"
+        // ACR-D3 (ADR-120, guardian): never the raw id "speeding" in a reply.
+        ScoreComponentIds.SPEEDING -> "time above your speed limit"
         else -> id
     }
 

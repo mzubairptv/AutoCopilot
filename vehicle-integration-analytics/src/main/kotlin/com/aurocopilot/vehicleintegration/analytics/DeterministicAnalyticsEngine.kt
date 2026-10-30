@@ -455,11 +455,6 @@ class DeterministicAnalyticsEngine(
     // ------------------------------------------------------------------ score components
 
     /**
-     * Event-rate component: 100 − 25 × (events/hour), clamped to [0, 100]. 0 events → 100;
-     * 4 events/hour → 0. Trips shorter than the scoring floor yield UNAVAILABLE rather than
-     * an extreme rate extrapolated from a minute of driving.
-     */
-    /**
      * ACR-D3 (ADR-120): seconds above [limitMps], holding each speed sample until the next one; a gap
      * longer than the sample-gap limit counts nothing (never an assumed speed).
      */
@@ -493,6 +488,11 @@ class DeterministicAnalyticsEngine(
         )
     }
 
+    /**
+     * Event-rate component: 100 − 25 × (events/hour), clamped to [0, 100]. 0 events → 100;
+     * 4 events/hour → 0. Trips shorter than the scoring floor yield UNAVAILABLE rather than
+     * an extreme rate extrapolated from a minute of driving.
+     */
     private fun eventRateComponent(
         id: String,
         label: String,
