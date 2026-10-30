@@ -195,7 +195,8 @@ fun main(args: Array<String>) {
     var reportsDir: Path = Paths.get("build", "eval")
     var bundle: Path = Paths.get("aaos-shell", "src", "main", "assets", "okf", "knowledge.okf.json")
     var snr: Double? = null
-    var asrModel = "ggml-large-v3-turbo-q5_0"
+    // ADR-115: the CI reference recognizer (whisper-server.sh); a label in the report, not a setting.
+    var asrModel = "ggml-small-q5_1"
     var oracle = false
     for (arg in args) {
         when {

@@ -187,7 +187,7 @@ commands, knowledge questions and small talk. Three instruments use it:
   20 and 10 dB SNR, ends its capture after the speech and never inside it, as one utterance.
 - `PlatformAsrAudioDeviceTest` (every emulator job): every clip through the car's own on-device
   recognizer in the driver's language — a transcript or a stated unavailability per clip.
-- `VoiceAudioEvalMain` + `audio_gate.py` (ai-eval job): whisper.cpp large-v3-turbo-q5_0 (told the
+- `VoiceAudioEvalMain` + `audio_gate.py` (ai-eval job): whisper.cpp small-q5_1 (ADR-115; told the
   driver's language) and the real SLM, clean and at 15 dB SNR, scored from what happened.
 
 | Gate | Threshold |

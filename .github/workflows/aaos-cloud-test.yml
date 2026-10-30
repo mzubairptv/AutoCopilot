@@ -321,7 +321,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/aaos-asr
-          key: whisper-v1.9.2-large-v3-turbo-q5_0-39422170
+          key: whisper-v1.9.2-small-q5_1-ae85e4a9
       - name: Start whisper-server (127.0.0.1:8084)
         if: success() || failure()
         run: .github/scripts/whisper-server.sh 8084
@@ -330,7 +330,7 @@ jobs:
         run: |
           set -o pipefail
           java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.VoiceAudioEvalMainKt \
-            --asr-url=http://127.0.0.1:8084 --slm-url=http://127.0.0.1:8082 --corpus=eval/audio \
+            --asr-url=http://127.0.0.1:8084 --asr-model=ggml-small-q5_1 --slm-url=http://127.0.0.1:8082 --corpus=eval/audio \
             --noise-snr-db=15 --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/audio-eval.log
       - name: Spoken-corpus gate (docs/qa/TEST_PLAN.md section 6.3)
         if: success() || failure()

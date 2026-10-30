@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # ADR-107: starts the reference speech recognizer on the GitHub runner for the audio eval: whisper.cpp's
-# whisper-server v1.9.2 (CPU build) serving ggml-large-v3-turbo-q5_0, the multilingual model the
-# English / Urdu / Urdu-English corpus is measured with. Both artifacts are integrity-checked before
+# whisper-server v1.9.2 (CPU build) serving ggml-small-q5_1, the multilingual model the
+# English / Urdu / Urdu-English corpus is measured with. ADR-115: small, not large-v3-turbo — on the
+# runner's 2 CPU threads large-v3-turbo could not encode one clip inside the app's 60 s read timeout
+# (CI 40561240221 / 40683683022: 38/38 requests aborted, A2 = 0/19). Both artifacts are integrity-checked before
 # use (the server tarball against the digest GitHub publishes for the release asset, the model against
 # the sha256 recorded when it was first fetched). It answers the OpenAI-compatible path the app's
 # LOCAL_SERVER binding calls. Nothing is started on a developer machine.
@@ -13,8 +15,9 @@ PORT="${1:?port}"
 WHISPER_TAG=v1.9.2
 WHISPER_ASSET="whisper-bin-ubuntu-x64.tar.gz"
 WHISPER_SHA256=46811a3ecf584307480a220b9ef5ff81b7b22dc41577cbc274ce3afc61f753b1
-MODEL_NAME=ggml-large-v3-turbo-q5_0.bin
-MODEL_SHA256=394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2
+MODEL_NAME=ggml-small-q5_1.bin
+# The sha256 Hugging Face's LFS pointer records for this file (190,085,487 bytes), 2026-10-30.
+MODEL_SHA256=ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb
 DIR="$HOME/aaos-asr"
 LOG="${WHISPER_LOG:-$PWD/ci-artifacts/whisper-server.log}"
 mkdir -p "$DIR" "$(dirname "$LOG")"
