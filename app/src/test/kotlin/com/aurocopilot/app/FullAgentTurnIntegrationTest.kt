@@ -163,7 +163,8 @@ class FullAgentTurnIntegrationTest {
         assertIs<CommandResult.Verified>(cmdResult)
         assertEquals(VerificationState.MATCHED, cmdResult.record.state)
         assertTrue(text.startsWith("Done —"), "Expected success prefix, got: $text")
-        assertTrue(text.contains("22.0"), "Expected the observed value in the response, got: $text")
+        // ADR-113: the value as said — "22 °C", not "22.0".
+        assertTrue(text.contains("22 °C"), "Expected the observed value in the response, got: $text")
     }
 
     @Test
@@ -270,6 +271,7 @@ class FullAgentTurnIntegrationTest {
         assertIs<CommandResult.Verified>(cmdResult)
         // MIXED language resolves to ROMAN_UR register
         assertTrue(text.startsWith("Ho gaya —"), "Expected Roman-Urdu for MIXED, got: $text")
-        assertTrue(text.contains("22.0"), "Expected the value in the response, got: $text")
+        // ADR-113: the value as said — "22 °C", not "22.0".
+        assertTrue(text.contains("22 °C"), "Expected the value in the response, got: $text")
     }
 }

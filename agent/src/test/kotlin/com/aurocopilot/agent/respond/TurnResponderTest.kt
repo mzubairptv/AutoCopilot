@@ -169,7 +169,8 @@ class TurnResponderTest {
         val response = responder.commandVerified(verifiedResult(VerificationState.MATCHED), Language.EN)
 
         assertEquals(ResponseMode.CONFIRM_RESULT, response.mode)
-        assertEquals("Done — hvac temperature control set to 24.0", response.text)
+        // ADR-113 (U1): was "Done — hvac temperature control set to 24.0" — the raw id and ".0".
+        assertEquals("Done — the temperature is set to 24 °C", response.text)
     }
 
     @Test
@@ -187,7 +188,8 @@ class TurnResponderTest {
     fun `close match is worded as a caveat never as unqualified success`() {
         val response = responder.commandVerified(verifiedResult(VerificationState.CLOSE_MATCH), Language.EN)
 
-        assertTrue(response.text.contains("close to your requested 24.0"))
+        // ADR-113: the caveat states the requested value as said ("24 °C"), not "24.0".
+        assertTrue(response.text.contains("close to your requested 24 °C"), response.text)
         // §15.5: the caveat is present even though the record licenses the claim.
         assertTrue(response.text.startsWith("Done — "))
     }

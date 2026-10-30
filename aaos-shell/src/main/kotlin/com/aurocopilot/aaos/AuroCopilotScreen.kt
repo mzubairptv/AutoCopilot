@@ -1300,16 +1300,26 @@ internal fun drivingModeStateDescription(mode: UxMode): LabelSpec = when (mode) 
 internal fun verificationBadgeLabel(outcome: UiCommandOutcome?): LabelSpec = when (outcome) {
     null -> LabelSpec(R.string.shell_verify_none)
     is UiCommandOutcome.VerifiedOutcome -> when (outcome.state) {
-        // ADR-017 / spec §8: only MATCHED licenses unqualified success wording.
-        VerificationState.MATCHED -> outcome.observed?.let {
-            LabelSpec(R.string.shell_verify_matched_observed, listOf(outcome.target, it))
-        } ?: LabelSpec(R.string.shell_verify_matched, listOf(outcome.target))
+        // ADR-017 / spec §8: only MATCHED licenses unqualified success wording. ADR-113: MATCHED means
+        // the car reported exactly what was asked, so ONE value states both — "Confirmed by the
+        // car: 22 °C" — and an on/off capability is worded by the chrome language, never true/false.
+        VerificationState.MATCHED -> when (outcome.switchedOn) {
+            true -> LabelSpec(R.string.shell_verify_matched_on)
+            false -> LabelSpec(R.string.shell_verify_matched_off)
+            null -> LabelSpec(R.string.shell_verify_matched, listOf(outcome.observed ?: outcome.target))
+        }
         // Phase 0.3 §15.5: CLOSE_MATCH licenses a claim but MUST be worded as a caveat.
         // The badge is the label the driver actually reads, so the caveat lives here too.
         VerificationState.CLOSE_MATCH -> outcome.observed?.let {
             LabelSpec(R.string.shell_verify_close_observed, listOf(outcome.target, it))
         } ?: LabelSpec(R.string.shell_verify_close, listOf(outcome.target))
-        else -> LabelSpec(R.string.shell_verify_failed, listOf(outcome.state.name))
+        // ADR-113: each non-licensing state has its own resource (distinct, never paraphrased into
+        // one), instead of the raw enum name in the chrome.
+        VerificationState.MISMATCH -> LabelSpec(R.string.shell_verify_failed_mismatch)
+        VerificationState.TIMEOUT -> LabelSpec(R.string.shell_verify_failed_timeout)
+        VerificationState.STALE -> LabelSpec(R.string.shell_verify_failed_stale)
+        VerificationState.PENDING, VerificationState.OBSERVING, VerificationState.UNKNOWN ->
+            LabelSpec(R.string.shell_verify_failed)
     }
     UiCommandOutcome.UnverifiedOutcome -> LabelSpec(R.string.shell_verify_unverified)
     // ADR-067: four resources, not one — the three taxonomy members plus the generic refusal.
@@ -1329,7 +1339,11 @@ internal fun verificationBadgeLabel(outcome: UiCommandOutcome?): LabelSpec = whe
     }
     UiCommandOutcome.ConfirmationOutcome -> LabelSpec(R.string.shell_verify_confirmation)
     UiCommandOutcome.RefusedOutcome -> LabelSpec(R.string.shell_verify_refused)
-    is UiCommandOutcome.ReadOutcome -> LabelSpec(R.string.shell_verify_read, listOf(outcome.observed))
+    is UiCommandOutcome.ReadOutcome -> when (outcome.switchedOn) {
+        true -> LabelSpec(R.string.shell_verify_read_on)
+        false -> LabelSpec(R.string.shell_verify_read_off)
+        null -> LabelSpec(R.string.shell_verify_read, listOf(outcome.observed))
+    }
 }
 
 /**

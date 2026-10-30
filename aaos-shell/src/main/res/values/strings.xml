@@ -50,11 +50,17 @@
       and must be translatable as a unit.
     -->
     <string name="shell_verify_none">no command yet</string>
-    <string name="shell_verify_matched">VERIFIED — target %1$s</string>
-    <string name="shell_verify_matched_observed">VERIFIED — target %1$s · observed %2$s</string>
-    <string name="shell_verify_close">CLOSE MATCH — requested %1$s (close, not exact)</string>
-    <string name="shell_verify_close_observed">CLOSE MATCH — requested %1$s · observed %2$s (close, not exact)</string>
-    <string name="shell_verify_failed">MISMATCH/FAILED — %1$s</string>
+    <string name="shell_verify_matched">Confirmed by the car: %1$s</string>
+    <string name="shell_verify_close">Close, not exact — you asked for %1$s</string>
+    <string name="shell_verify_close_observed">Close, not exact — the car reports %2$s, you asked for %1$s</string>
+    <string name="shell_verify_failed">Not confirmed by the car</string>
+    <string name="shell_verify_matched_on">Confirmed by the car: on</string>
+    <string name="shell_verify_matched_off">Confirmed by the car: off</string>
+    <string name="shell_verify_failed_mismatch">The car reports a different value</string>
+    <string name="shell_verify_failed_timeout">The car did not confirm in time</string>
+    <string name="shell_verify_failed_stale">The car\'s reading is out of date</string>
+    <string name="shell_verify_read_on">Read — on</string>
+    <string name="shell_verify_read_off">Read — off</string>
     <string name="shell_verify_unverified">UNVERIFIED</string>
     <string name="shell_verify_denied">DENIED</string>
     <!--

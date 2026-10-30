@@ -177,7 +177,8 @@ class TurnResponderCommandOutcomeTest {
     @Test
     fun `close match verified still worded as a caveat through the router`() {
         val response = responder.respondToCommand(verified(VerificationState.CLOSE_MATCH), Language.EN)
-        assertTrue(response.text.contains("close to your requested 24.0"))
+        // ADR-113: the caveat states the requested value as said ("24 °C"), not "24.0".
+        assertTrue(response.text.contains("close to your requested 24 °C"), response.text)
         assertTrue(response.text.startsWith("Done — "))
     }
 

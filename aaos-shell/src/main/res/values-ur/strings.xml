@@ -38,11 +38,17 @@
     <!-- "مطلوب" (requested) is the ONE term for the requested value: the earlier "ہدف"
          (target) drift meant the matched and close-match badges named the same concept
          two different ways on the surface the driver reads first. -->
-    <string name="shell_verify_matched">تصدیق شدہ — مطلوب %1$s</string>
-    <string name="shell_verify_matched_observed">تصدیق شدہ — مطلوب %1$s · مشاہدہ %2$s</string>
-    <string name="shell_verify_close">قریبی مماثلت — مطلوب %1$s (قریب، عین مطابق نہیں)</string>
-    <string name="shell_verify_close_observed">قریبی مماثلت — مطلوب %1$s · مشاہدہ %2$s (قریب، عین مطابق نہیں)</string>
-    <string name="shell_verify_failed">مطابقت نہیں یا ناکام — %1$s</string>
+    <string name="shell_verify_matched">گاڑی نے تصدیق کی: %1$s</string>
+    <string name="shell_verify_close">قریب، عین مطابق نہیں — آپ نے %1$s کہا تھا</string>
+    <string name="shell_verify_close_observed">قریب، عین مطابق نہیں — گاڑی %2$s بتاتی ہے، آپ نے %1$s کہا تھا</string>
+    <string name="shell_verify_failed">گاڑی نے تصدیق نہیں کی</string>
+    <string name="shell_verify_matched_on">گاڑی نے تصدیق کی: آن</string>
+    <string name="shell_verify_matched_off">گاڑی نے تصدیق کی: بند</string>
+    <string name="shell_verify_failed_mismatch">گاڑی کچھ اور قدر بتا رہی ہے</string>
+    <string name="shell_verify_failed_timeout">گاڑی نے وقت پر تصدیق نہیں کی</string>
+    <string name="shell_verify_failed_stale">گاڑی کی ریڈنگ پرانی ہے</string>
+    <string name="shell_verify_read_on">پڑھا گیا — آن</string>
+    <string name="shell_verify_read_off">پڑھا گیا — بند</string>
     <string name="shell_verify_unverified">غیر تصدیق شدہ</string>
     <string name="shell_verify_denied">مسترد</string>
     <!-- ADR-067: one string per denial reason, mirroring values/strings.xml. Not native-reviewed

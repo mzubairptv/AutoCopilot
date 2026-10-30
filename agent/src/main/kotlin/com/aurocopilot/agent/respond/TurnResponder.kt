@@ -232,10 +232,16 @@ class TurnResponder(
      * maps), and an empty read list renders as the bare prefix — "no data", never a
      * fabricated value.
      */
-    fun groupReadOut(entries: List<Pair<String, Value>>, requestLanguage: Language? = null): TurnResponse {
+    fun groupReadOut(
+        entries: List<Pair<String, Value>>,
+        requestLanguage: Language? = null,
+        /** ADR-109/113: each capability's own unit (FUEL_LEVEL is mL on AAOS, % over OBD). */
+        units: Map<String, String?> = emptyMap(),
+    ): TurnResponse {
         val register = registerOf(requestLanguage)
+        // ADR-113 (U1): names, units and on/off words from the closed table, in the register.
         val body = entries.joinToString(", ") { (id, value) ->
-            "${id.lowercase().replace('_', ' ')} ${display(value)}"
+            CapabilityWording.readItem(id, value, register, units[id])
         }
         return TurnResponse(
             text = READ_PREFIXES.getValue(register) + body,
@@ -286,12 +292,14 @@ class TurnResponder(
         }
         val register = registerOf(requestLanguage)
         val prefix = VERIFIED_PREFIXES.getValue(register)
-        val property = result.command.capability.lowercase().replace('_', ' ')
+        // ADR-113 (U1): said with the capability's name, unit and on/off words in the register —
+        // "Done — climate is on", never "hvac power control set to true".
+        val capability = result.command.capability
         val observed = record.observedValue ?: record.targetValue
-        val base = "$prefix$property set to ${display(observed)}"
+        val base = prefix + CapabilityWording.verifiedBody(capability, observed, register)
         val text = if (record.state == VerificationState.CLOSE_MATCH) {
             // §15.5: on but not exactly — the caveat is part of the wording, not an afterthought.
-            "$base — close to your requested ${display(record.targetValue)}"
+            base + CapabilityWording.closeCaveat(capability, record.targetValue, register)
         } else {
             base
         }

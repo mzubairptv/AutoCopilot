@@ -196,8 +196,13 @@ sealed interface UiCommandOutcome {
     data class VerifiedOutcome(
         val state: VerificationState,
         val claimed: Boolean,
+        /** ADR-113: the value as the badge shows it — digits and the unit ("22 °C"), never an id. */
         val target: String,
         val observed: String?,
+        /** ADR-113: the verified capability, so the surface can name it (null on legacy fixtures). */
+        val capability: String? = null,
+        /** ADR-113: for an on/off capability, the state the car reports; the badge words it per chrome language. */
+        val switchedOn: Boolean? = null,
     ) : UiCommandOutcome {
         override val verified: Boolean get() = claimed
     }
@@ -237,6 +242,8 @@ sealed interface UiCommandOutcome {
     data class ReadOutcome(
         val propertyId: String,
         val observed: String,
+        /** ADR-113: an on/off reading, worded per chrome language rather than "true"/"false". */
+        val switchedOn: Boolean? = null,
     ) : UiCommandOutcome {
         override val verified: Boolean = false
     }
@@ -296,11 +303,14 @@ class UiStateMapper {
     private fun toUiOutcome(result: CommandResult): UiCommandOutcome = when (result) {
         is CommandResult.Verified -> {
             val record = result.record
+            val capability = result.command.capability
             UiCommandOutcome.VerifiedOutcome(
                 state = record.state,
                 claimed = licensesSuccessClaim(record),
-                target = display(record.targetValue),
-                observed = record.observedValue?.let(::display),
+                target = display(record.targetValue, capability),
+                observed = record.observedValue?.let { display(it, capability) },
+                capability = capability,
+                switchedOn = ((record.observedValue ?: record.targetValue) as? Value.BooleanValue)?.v,
             )
         }
 
@@ -311,16 +321,20 @@ class UiStateMapper {
         is CommandResult.ReadResult -> UiCommandOutcome.ReadOutcome(
             propertyId = "vehicle-state",
             observed = display(result.observed),
+            switchedOn = (result.observed as? Value.BooleanValue)?.v,
         )
     }
 
-    /** Display rendering of a [Value] — fixture-grade, mirroring TurnResponder's display. */
-    private fun display(value: Value): String = when (value) {
-        is Value.StringValue -> value.v
-        is Value.NumberValue -> value.v.toString()
-        is Value.BooleanValue -> value.v.toString()
-        is Value.NullValue -> "null"
-    }
+    /**
+     * ADR-113: a [Value] as the badge shows it — whole numbers without ".0", the capability's unit,
+     * and (only as a fallback; the badge words booleans itself from [switchedOn]) "on"/"off".
+     */
+    private fun display(value: Value, capability: String? = null): String =
+        com.aurocopilot.agent.respond.CapabilityWording.neutralValue(capability, value)
+            ?: when (value) {
+                is Value.BooleanValue -> if (value.v) "on" else "off"
+                else -> "—"
+            }
 }
 
 /**

@@ -152,7 +152,8 @@ class ConfirmationPressDeviceTest {
 
         /** The rendered wording, duplicated from the composable on purpose (rung-22 convention). */
         const val BADGE_CONFIRMATION = "CONFIRMATION REQUIRED"
-        const val BADGE_VERIFIED_PREFIX = "VERIFIED —"
+        // ADR-113 (U1): was "VERIFIED —"; the MATCHED badge now reads "Confirmed by the car: 24 °C".
+        const val BADGE_VERIFIED_PREFIX = "Confirmed by the car:"
         const val BADGE_NO_COMMAND = "no command yet"
         const val YES = "yes"
         const val NO = "no"

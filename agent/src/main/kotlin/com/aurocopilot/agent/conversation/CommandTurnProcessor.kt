@@ -757,7 +757,8 @@ class CommandTurnProcessor(
                     )
                 }
                 val read = entries.filter { it.observed != null }.map { it.capabilityId to it.observed!! }
-                val response = responder.groupReadOut(read, language)
+                val units = read.associate { (id, _) -> id to groupRead.unitOf(id) }
+                val response = responder.groupReadOut(read, language, units)
                 conversationManager.completeTurn(turnId)
                 CommandTurnOutcome(turnId = turnId, response = response, result = null, groupRead = entries)
             }

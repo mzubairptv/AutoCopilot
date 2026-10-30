@@ -562,7 +562,8 @@ class CommandTurnProcessorTest {
 
         assertNull(outcome.analytics)
         assertNotNull(outcome.groupRead, "the frozen read path still runs")
-        assertTrue(outcome.response.text.contains("hvac temperature control"), outcome.response.text)
+        // ADR-113 (U1): the read names the capability as a driver says it, not by its id.
+        assertTrue(outcome.response.text.contains("the temperature 22 °C"), outcome.response.text)
     }
 
     @Test
@@ -733,7 +734,8 @@ class CommandTurnProcessorTest {
         val h = harness(script, analytics = null)
         val outcome = h.processor.process(h.processor.openSession(), "what is the hvac state", Language.EN)
         assertNull(outcome.analytics)
-        assertTrue(outcome.response.text.contains("hvac temperature control"), outcome.response.text)
+        // ADR-113 (U1): the read names the capability as a driver says it, not by its id.
+        assertTrue(outcome.response.text.contains("the temperature 22 °C"), outcome.response.text)
     }
 }
 

@@ -108,8 +108,11 @@ class UiStateMapperTest {
         assertTrue(outcome.claimed)
         assertTrue(outcome.verified)
         assertEquals(VerificationState.MATCHED, outcome.state)
-        assertEquals("24.0", outcome.target)
-        assertEquals("24.0", outcome.observed)
+        // ADR-113: the badge value is digits without ".0" (this fixture's lower-case capability id is
+        // not in the closed wording table, so no unit is added — the table never guesses one).
+        assertEquals("24", outcome.target)
+        assertEquals("24", outcome.observed)
+        assertEquals("hvac_temperature_control", outcome.capability)
     }
 
     @Test
@@ -198,7 +201,8 @@ class UiStateMapperTest {
         val state = mapper.map(emptyList(), CommandResult.ReadResult(UUID.randomUUID(), Value.NumberValue(22.0)))
 
         val outcome = assertIs<UiCommandOutcome.ReadOutcome>(state.lastOutcome)
-        assertEquals("22.0", outcome.observed)
+        // ADR-113: a read's value without ".0" (a group-level read carries no single unit).
+        assertEquals("22", outcome.observed)
         assertFalse(outcome.verified)
     }
 

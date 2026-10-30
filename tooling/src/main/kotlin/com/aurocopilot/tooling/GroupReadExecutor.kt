@@ -48,6 +48,9 @@ class GroupReadExecutor(
     private val clock: () -> Instant = { Instant.now() },
 ) {
 
+    /** ADR-109/113: a member's own unit as the registry discovered it (null when it names none). */
+    fun unitOf(capabilityId: String): String? = capabilityRegistry.find(capabilityId)?.unit
+
     /**
      * Reads every readable, supported member of [groupSpecifier] (`"*"` = whole registry;
      * otherwise an exact `VehicleCapability.category`). The [toolName] is carried onto each

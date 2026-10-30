@@ -36,13 +36,16 @@ class VerificationBadgeLabelTest {
 
     private fun verified(
         state: VerificationState,
-        target: String = "22.0",
-        observed: String? = "22.0",
+        target: String = "22 °C",
+        observed: String? = "22 °C",
+        switchedOn: Boolean? = null,
     ) = UiCommandOutcome.VerifiedOutcome(
         state = state,
         claimed = state == VerificationState.MATCHED || state == VerificationState.CLOSE_MATCH,
         target = target,
         observed = observed,
+        capability = if (switchedOn != null) "HVAC_POWER_CONTROL" else "HVAC_TEMPERATURE_CONTROL",
+        switchedOn = switchedOn,
     )
 
     @Test
@@ -53,51 +56,64 @@ class VerificationBadgeLabelTest {
     @Test
     fun `matched is the only state that may claim unqualified success`() {
         val spec = verificationBadgeLabel(verified(VerificationState.MATCHED))
-        assertEquals(R.string.shell_verify_matched_observed, spec.id)
-        // The driver must be able to see BOTH the requested and the actual value.
-        assertEquals(listOf("22.0", "22.0"), spec.args)
+        // ADR-113 (U1): "Confirmed by the car: 22 °C". MATCHED means the car reported exactly what
+        // was asked, so one value — the car's own — states both (was "VERIFIED — target 22.0 ·
+        // observed 22.0"). A CLOSE_MATCH still shows both, below.
+        assertEquals(R.string.shell_verify_matched, spec.id)
+        assertEquals(listOf("22 °C"), spec.args)
+    }
+
+    @Test
+    fun `an on-off capability is confirmed in words, never true or false`() {
+        assertEquals(LabelSpec(R.string.shell_verify_matched_on), verificationBadgeLabel(verified(VerificationState.MATCHED, "on", "on", switchedOn = true)))
+        assertEquals(LabelSpec(R.string.shell_verify_matched_off), verificationBadgeLabel(verified(VerificationState.MATCHED, "off", "off", switchedOn = false)))
+        assertEquals(LabelSpec(R.string.shell_verify_read_on), verificationBadgeLabel(UiCommandOutcome.ReadOutcome("vehicle-state", "on", switchedOn = true)))
     }
 
     @Test
     fun `a match with no observed value uses the single-argument form`() {
         val spec = verificationBadgeLabel(verified(VerificationState.MATCHED, observed = null))
         assertEquals(R.string.shell_verify_matched, spec.id)
-        // One argument, not two-with-an-empty-second: the two-argument resource is only ever
-        // reached when there really are two values, so no surface can render a dangling "· observed".
-        assertEquals(listOf("22.0"), spec.args)
+        assertEquals(listOf("22 °C"), spec.args)
     }
 
     @Test
     fun `close match is a caveat and never an unqualified success claim`() {
         val spec = verificationBadgeLabel(
-            verified(VerificationState.CLOSE_MATCH, target = "22.0", observed = "21.5"),
+            verified(VerificationState.CLOSE_MATCH, target = "22 °C", observed = "21.5 °C"),
         )
         assertNotEquals(
             R.string.shell_verify_matched,
             spec.id,
             "CLOSE_MATCH must not resolve from the MATCHED resource (ADR-017 / spec §8)",
         )
-        assertNotEquals(
-            R.string.shell_verify_matched_observed,
-            spec.id,
-            "CLOSE_MATCH must not resolve from the MATCHED resource (ADR-017 / spec §8)",
-        )
         assertEquals(R.string.shell_verify_close_observed, spec.id)
-        assertEquals(listOf("22.0", "21.5"), spec.args)
+        assertEquals(listOf("22 °C", "21.5 °C"), spec.args)
     }
 
     @Test
     fun `a close match with no observed value is still a caveat`() {
         val spec = verificationBadgeLabel(verified(VerificationState.CLOSE_MATCH, observed = null))
         assertEquals(R.string.shell_verify_close, spec.id)
-        assertEquals(listOf("22.0"), spec.args)
+        assertEquals(listOf("22 °C"), spec.args)
     }
 
     @Test
     fun `a non-matching verification names its state and claims nothing`() {
-        val spec = verificationBadgeLabel(verified(VerificationState.MISMATCH, observed = "19.0"))
-        assertEquals(R.string.shell_verify_failed, spec.id)
-        assertEquals(listOf("MISMATCH"), spec.args, "the state is named verbatim, never paraphrased")
+        // ADR-113: was the raw enum name as an argument ("MISMATCH/FAILED — MISMATCH"), which put an
+        // English id into the Urdu chrome. Each state now has its OWN resource — still named, never
+        // folded into one — and none takes the raw name.
+        val ids = listOf(VerificationState.MISMATCH, VerificationState.TIMEOUT, VerificationState.STALE, VerificationState.UNKNOWN)
+            .map { verificationBadgeLabel(verified(it, observed = "19 °C")) }
+        assertEquals(
+            listOf(
+                LabelSpec(R.string.shell_verify_failed_mismatch),
+                LabelSpec(R.string.shell_verify_failed_timeout),
+                LabelSpec(R.string.shell_verify_failed_stale),
+                LabelSpec(R.string.shell_verify_failed),
+            ),
+            ids,
+        )
     }
 
     @Test
