@@ -188,7 +188,11 @@ class VoiceTurnProcessorDelegationTest {
         val h = harness(script)
         val session = h.voice.newSession()
 
-        val outcome = h.voice.process(session, "set the temperature to 22", 0.98f, Language.EN)
+        // ADR-112 (S1): a spoken write asks first, naming the heard value; "yes" runs the chain.
+        val asked = h.voice.process(session, "set the temperature to 22", 0.98f, Language.EN)
+        assertIs<CommandResult.ConfirmationRequired>(asked.result)
+        assertEquals("Set the temperature to 22? Say yes or no.", asked.response.text)
+        val outcome = h.voice.processConfirmation(session, "yes", 0.98f, asked.pendingConfirmation!!, Language.EN)
 
         val verified = assertIs<CommandResult.Verified>(outcome.result)
         assertTrue(licensesSuccessClaim(verified.record), "success wording requires a licensing record")
@@ -204,7 +208,11 @@ class VoiceTurnProcessorDelegationTest {
         val h = harness(script)
         val session = h.voice.newSession()
 
-        val outcome = h.voice.process(session, "temperature 22 pe set kar do", 0.95f, Language.ROMAN_UR)
+        // ADR-112 (S1): the question is in Roman Urdu too, and "haan" confirms.
+        val asked = h.voice.process(session, "temperature 22 pe set kar do", 0.95f, Language.ROMAN_UR)
+        assertEquals("Temperature 22 kar doon? Haan ya nahi kahiye.", asked.response.text)
+        assertEquals(Language.ROMAN_UR, asked.response.language)
+        val outcome = h.voice.processConfirmation(session, "haan", 0.95f, asked.pendingConfirmation!!, Language.ROMAN_UR)
 
         assertIs<CommandResult.Verified>(outcome.result)
         assertEquals(Language.ROMAN_UR, outcome.response.language)

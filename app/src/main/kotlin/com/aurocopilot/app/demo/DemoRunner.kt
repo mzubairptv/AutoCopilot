@@ -247,38 +247,43 @@ class DemoRunner(
     private suspend fun scenario10TtsInterruption(): String {
         val gate = GatedSpeaker()
         val graph = graphFactory(freshMock(), GrantAllPermissions, gate)
-        // Turn 1: push-to-talk — the gated speaker holds the session in SPEAKING. Sprint 13:
-        // the voice turn DELEGATES to the production orchestrator, so this is a VERIFIED SET
-        // through the full chain — success wording ONLY from the licensing record.
+        val before = graph.adapter.getProperty("HVAC_TEMPERATURE_CONTROL")
+        // Turn 1: push-to-talk. ADR-112 (S1): a SPOKEN write asks first and states the value it
+        // heard; the gated speaker holds the session in SPEAKING on that question. Nothing executes.
         val first = graph.voiceSession.interaction(listOf(textAudio(DemoUtterances.EN_SET_TEMP_22)))
         val speaking = first as? InteractionResult.Speaking
             ?: return "FAIL: expected Speaking, got $first"
-        if (!speaking.reply.text.startsWith("Done — ")) {
-            return "FAIL: expected a verified SET reply, got: ${speaking.reply.text}"
+        if (speaking.reply.text != "Set the temperature to 22? Say yes or no.") {
+            return "FAIL: expected the value-stating confirmation, got: ${speaking.reply.text}"
         }
-        // The script echo must match the vehicle state the verification observed.
-        if (graph.adapter.getProperty("HVAC_TEMPERATURE_CONTROL") != Value.NumberValue(22.0)) {
-            return "FAIL: the voice turn did not land on the commanded value"
+        if (graph.adapter.getProperty("HVAC_TEMPERATURE_CONTROL") != before) {
+            return "FAIL: a spoken write executed before it was confirmed"
         }
-        // The outcome must also carry the typed executor verdict (ADR-026: the additive
-        // VoiceTurnOutcome.result), licensing the spoken success wording.
         if (speaking.turnId == null) {
             return "FAIL: the delegated voice turn opened no conversation turn"
         }
-        // The first reply must really be playing (parked at the gate) before the barge-in; see
+        // The question must really be playing (parked at the gate) before the barge-in; see
         // GatedSpeaker.holding for the race this closes.
         withTimeoutOrNull(GATE_ENGAGE_TIMEOUT_MS) { gate.holding.await() }
             ?: return "FAIL: the first reply never started playing"
-        // Turn 2: VAD-confirmed speech while SPEAKING -> barge-in (§22).
-        val barge = graph.voiceSession.interaction(listOf(textAudio(DemoUtterances.RU_SET_TEMP_22)))
+        // Turn 2: the driver says "yes" over the question -> barge-in (§22), and the spoken answer
+        // confirms (ADR-105): the full chain re-runs and the success wording comes ONLY from the
+        // licensing verification record (ADR-026 delegation).
+        val barge = graph.voiceSession.interaction(listOf(textAudio("yes")))
         val bargeIn = barge as? InteractionResult.BargeIn
             ?: return "FAIL: expected BargeIn, got $barge"
         val eventTypes = bargeIn.events.map { it.type }
         val next = bargeIn.next as? InteractionResult.Speaking
             ?: return "FAIL: expected the interrupting turn to speak, got ${bargeIn.next?.javaClass?.simpleName}"
+        if (!next.reply.text.startsWith("Done — ")) {
+            return "FAIL: expected a verified SET reply after yes, got: ${next.reply.text}"
+        }
+        if (graph.adapter.getProperty("HVAC_TEMPERATURE_CONTROL") != Value.NumberValue(22.0)) {
+            return "FAIL: the confirmed voice turn did not land on the commanded value"
+        }
         graph.voiceSession.awaitSpeechEnd()
         return check(
-            "PASS: voice-executed verified SET (landed 22.0); barge-in events=$eventTypes; " +
+            "PASS: spoken SET asked first, then verified on yes (landed 22.0); barge-in events=$eventTypes; " +
                 "next=${next.reply.text}",
             eventTypes == listOf(BargeInType.USER_INTERRUPT, BargeInType.TTS_CANCELLED),
         )

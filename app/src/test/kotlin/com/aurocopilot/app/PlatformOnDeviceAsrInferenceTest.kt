@@ -165,4 +165,36 @@ class PlatformOnDeviceAsrInferenceTest {
         silent.endSession(quiet)
         assertTrue(kotlinx.coroutines.runBlocking { silent.transcriptions(quiet).toList() }.isEmpty())
     }
+
+    /**
+     * ADR-112: the recognizer's own CONFIDENCE_SCORES reach the transcription when it reports one;
+     * a missing, zero, negative, NaN or > 1 score is NO confidence (null) — never a guess — and the
+     * provider then carries its named placeholder, which no write decision trusts.
+     */
+    @Test
+    fun `the recognizer's confidence reaches the transcription, and an unreported score is none`() {
+        val scored = PlatformOnDeviceAsrInference(
+            factory(ScriptedEngine(respond = { it.onScoredResult("set the temperature to 20", 0.42f) })),
+            languageTag = { "en-US" },
+        )
+        assertEquals(com.aurocopilot.voice.ScoredTranscript("set the temperature to 20", 0.42f), scored.transcribeScored(listOf(pcm(1, 2))))
+
+        val provider = OnDeviceAsrProvider(scored)
+        val handle = provider.startSession()
+        provider.pushAudio(handle, pcm(1, 2))
+        provider.endSession(handle)
+        assertEquals(0.42f, kotlinx.coroutines.runBlocking { provider.transcriptions(handle).toList() }.single().confidence)
+
+        for (unusable in listOf(null, 0.0f, -1.0f, Float.NaN, 1.5f)) {
+            assertNull(PlatformOnDeviceAsrInference.usableConfidence(unusable), "$unusable")
+            val unscored = PlatformOnDeviceAsrInference(
+                factory(ScriptedEngine(respond = { it.onScoredResult("hello", unusable) })),
+                languageTag = { "en-US" },
+            )
+            assertNull(unscored.transcribeScored(listOf(pcm(1))).confidence, "$unusable")
+        }
+        // An engine that only knows the one-argument callback reports no confidence either.
+        val legacy = PlatformOnDeviceAsrInference(factory(ScriptedEngine(respond = { it.onResult("hello") })), { "en-US" })
+        assertNull(legacy.transcribeScored(listOf(pcm(1))).confidence)
+    }
 }

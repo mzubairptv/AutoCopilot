@@ -110,6 +110,14 @@ class CommandExecutor(
         action: CommandAction,
         targetValue: Value?,
         requestLanguage: Language? = null,
+        /**
+         * ADR-112 (S1): the request was SPOKEN. A spoken write is evaluated by the same policy
+         * engine with COMFORT / INFOTAINMENT / CONVENIENCE confirmation switched on — the Phase
+         * 0.5 §6 "user-configurable to true" knob — because a misheard number ("20" for "22")
+         * would otherwise execute unasked. No recognizer confidence is calibrated yet, so none
+         * can waive it (ACR-S1). Reads are unaffected; text and button input are unchanged.
+         */
+        spoken: Boolean = false,
     ): CommandResult =
         // Single-flight (Sprint 11, ADR-023 D3; closes ADR-022's concurrency risk note):
         // one command's lifecycle transitions must never interleave with another's. The
@@ -118,7 +126,7 @@ class CommandExecutor(
         // race between register/advance and the terminal transition. Reentrant for the
         // same thread (§13.2's confirm path re-enters through executeConfirmed).
         synchronized(executionLock) {
-            executeLocked(toolCall, action, targetValue, requestLanguage)
+            executeLocked(toolCall, action, targetValue, requestLanguage, spoken = spoken)
         }
 
     /**
@@ -165,6 +173,7 @@ class CommandExecutor(
         targetValue: Value?,
         requestLanguage: Language? = null,
         confirmationSatisfied: Boolean = false,
+        spoken: Boolean = false,
     ): CommandResult {
         require(action != CommandAction.GET || targetValue == null) { "GET requests carry no verification target" }
         if (action == CommandAction.GET) {
@@ -172,7 +181,7 @@ class CommandExecutor(
         }
         require(targetValue != null) { "SET/EXECUTE requests require a targetValue to verify against (Phase 0.5 §4)" }
 
-        val decision = policyDecision(toolCall, action, confirmationSatisfied)
+        val decision = policyDecision(toolCall, action, confirmationSatisfied, spoken)
         return when (decision.outcome) {
             PolicyOutcome.DENY -> {
                 auditDenial(decision, toolCall)
@@ -481,8 +490,9 @@ class CommandExecutor(
         toolCall: ToolCall,
         action: CommandAction,
         confirmationSatisfied: Boolean = false,
+        spoken: Boolean = false,
     ): PolicyDecision =
-        policy.evaluate(
+        (if (spoken) spokenPolicy else policy).evaluate(
             toolCallId = toolCall.toolCallId,
             capabilityId = toolCall.requiredCapability,
             action = action,
@@ -565,9 +575,30 @@ class CommandExecutor(
         PolicyEngine(capabilityRegistry, policyConfiguration, idGenerator = idGenerator, clock = clock)
     }
 
+    /**
+     * ADR-112: the SAME engine rules with every user-configurable class confirmable — the
+     * configuration a driver could choose, applied to spoken writes. READ_ONLY never confirms and
+     * SAFETY_RESTRICTED always does (structural, unchanged); SAFETY_CRITICAL has no tool (ADR-008).
+     */
+    private val spokenPolicy: PolicyEngine by lazy {
+        PolicyEngine(
+            capabilityRegistry,
+            PolicyConfiguration(policyConfiguration.confirmationRequiredOverrides + SPOKEN_CONFIRMED),
+            idGenerator = idGenerator,
+            clock = clock,
+        )
+    }
+
     companion object {
         /** MVP command deadline (ms); a constant seam, tuned in the app/AAOS phase. */
         const val DEFAULT_TIMEOUT_MILLIS: Int = 10_000
+
+        /** ADR-112: the classes a spoken write confirms (Phase 0.5 §6's user-configurable set). */
+        val SPOKEN_CONFIRMED: Set<SafetyClassification> = setOf(
+            SafetyClassification.COMFORT,
+            SafetyClassification.INFOTAINMENT,
+            SafetyClassification.CONVENIENCE,
+        )
     }
 }
 

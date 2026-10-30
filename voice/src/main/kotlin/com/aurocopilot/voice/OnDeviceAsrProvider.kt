@@ -80,8 +80,8 @@ class OnDeviceAsrProvider(
         // Nothing captured is not an engine failure — it is the caller having captured
         // nothing, and it produces no transcription (the §30 no-speech path).
         if (session.chunks.isEmpty()) return
-        val text = try {
-            inference.transcribe(session.chunks).trim()
+        val scored = try {
+            inference.transcribeScored(session.chunks)
         } catch (failure: Exception) {
             throw AsrProviderException(
                 "OnDeviceAsrProvider: the bound ASR engine failed " +
@@ -90,6 +90,7 @@ class OnDeviceAsrProvider(
                 failure,
             )
         }
+        val text = scored.text.trim()
         // An engine that answers with blank text recognized nothing: no transcription, and no
         // fabricated one (§30 — never invent a success).
         if (text.isEmpty()) return
@@ -97,7 +98,11 @@ class OnDeviceAsrProvider(
             schemaVersion = CURRENT_SCHEMA_VERSION,
             segmentId = UUID.randomUUID(),
             text = text,
-            confidence = defaultConfidence,
+            // ADR-112: the engine's own score when it gave one. When it gave none, the spec §11
+            // Float still needs a number: [defaultConfidence] is a placeholder, NOT a measurement —
+            // and no decision trusts it for a write (every spoken write confirms; ACR-S1 drafts
+            // carrying "unknown" on the wire).
+            confidence = scored.confidence ?: defaultConfidence,
             language = defaultLanguage,
         )
     }

@@ -99,7 +99,11 @@ internal class AndroidSpeechRecognitionEngine(private val context: Context) : Sp
 
     private class Listener(private val callback: RecognitionCallback) : RecognitionListener {
         override fun onResults(results: Bundle) {
-            callback.onResult(results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
+            // ADR-112: the recognizer's confidence for its best hypothesis, when it reports one.
+            callback.onScoredResult(
+                results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull(),
+                results.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull(),
+            )
         }
 
         override fun onError(error: Int) {

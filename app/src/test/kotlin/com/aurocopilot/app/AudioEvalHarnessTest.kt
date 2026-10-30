@@ -58,13 +58,27 @@ class AudioEvalHarnessTest {
     }
 
     @Test
-    fun `a command heard as another value is a failure and a wrong action`() {
-        // The clip asks for 22; the "recognizer" hears 24, the scripted chain sets 24.
+    fun `a command heard as another value is a failure but no longer a wrong action`() {
+        // The clip asks for 22; the "recognizer" hears 24. Before ADR-112 the scripted chain set 24 —
+        // a wrong action. Now the spoken write asks "Set the temperature to 24?", the driver (who
+        // asked for 22) says no, and nothing changes: still a failed task, but no wrong action.
         withStubAsr("set the temperature to 24") { url, _ ->
             val row = runAudioEval(corpus.filter { it.entry.id == "en-cmd-temp" }, bundle, "", url, null, SlmBinding.FAKE).single()
             assertFalse(row.pass, row.toString())
-            assertTrue(row.wrongAction, row.toString())
+            assertFalse(row.wrongAction, row.toString())
+            assertEquals("Set the temperature to 24? Say yes or no.", row.reply)
             assertTrue(row.endpoint.startsWith("END_OF_SPEECH"), row.endpoint)
+        }
+    }
+
+    @Test
+    fun `a correctly heard command asks with its value, is confirmed and passes`() {
+        withStubAsr("set the temperature to 22") { url, _ ->
+            val row = runAudioEval(corpus.filter { it.entry.id == "en-cmd-temp" }, bundle, "", url, null, SlmBinding.FAKE).single()
+            assertTrue(row.pass, row.toString())
+            assertFalse(row.wrongAction, row.toString())
+            assertEquals("Set the temperature to 22? Say yes or no.", row.reply)
+            assertTrue(row.detail.startsWith("asked 22.0;"), row.detail)
         }
     }
 

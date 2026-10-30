@@ -3,6 +3,7 @@ package com.aurocopilot.app.engine
 import com.aurocopilot.domain.Language
 import com.aurocopilot.voice.AudioChunk
 import com.aurocopilot.voice.OnDeviceAsrInference
+import com.aurocopilot.voice.ScoredTranscript
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -41,6 +42,12 @@ interface RecognitionCallback {
     /** The engine's best hypothesis, or null/blank when it heard no words it could recognize. */
     fun onResult(text: String?)
 
+    /**
+     * ADR-112: the best hypothesis with the recognizer's confidence for it
+     * (`SpeechRecognizer.CONFIDENCE_SCORES`), or null when it reported none. Defaults to [onResult].
+     */
+    fun onScoredResult(text: String?, confidence: Float?) = onResult(text)
+
     /** The engine heard nothing it could use ([noSpeech] = true) or failed for [reason]. */
     fun onError(reason: String, noSpeech: Boolean)
 }
@@ -76,7 +83,9 @@ class PlatformOnDeviceAsrInference(
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
 ) : OnDeviceAsrInference {
 
-    override fun transcribe(chunks: List<AudioChunk>): String {
+    override fun transcribe(chunks: List<AudioChunk>): String = transcribeScored(chunks).text
+
+    override fun transcribeScored(chunks: List<AudioChunk>): ScoredTranscript {
         check(chunks.isNotEmpty()) { "PlatformOnDeviceAsrInference: no audio was captured to recognize" }
         val sampleRate = chunks.first().sampleRateHz
         check(chunks.all { it.sampleRateHz == sampleRate }) {
@@ -102,10 +111,10 @@ class PlatformOnDeviceAsrInference(
                 throw IllegalStateException("the on-device recognizer did not answer within $timeoutMs ms")
             }
             outcome.error?.let { (reason, noSpeech) ->
-                if (noSpeech) return ""
+                if (noSpeech) return ScoredTranscript("", null)
                 throw IllegalStateException("the on-device recognizer failed for $tag: $reason")
             }
-            return outcome.text?.trim().orEmpty()
+            return ScoredTranscript(outcome.text?.trim().orEmpty(), outcome.confidence)
         }
     }
 
@@ -117,9 +126,14 @@ class PlatformOnDeviceAsrInference(
 
         @Volatile var error: Pair<String, Boolean>? = null
 
-        override fun onResult(text: String?) {
+        @Volatile var confidence: Float? = null
+
+        override fun onResult(text: String?) = onScoredResult(text, null)
+
+        override fun onScoredResult(text: String?, confidence: Float?) {
             if (done.count == 0L) return
             this.text = text
+            this.confidence = usableConfidence(confidence)
             done.countDown()
         }
 
@@ -131,6 +145,13 @@ class PlatformOnDeviceAsrInference(
     }
 
     companion object {
+        /**
+         * ADR-112: a recognizer score is used only when it is a real value in (0, 1]. Android
+         * documents 0.0 and negative values as "not available", and NaN or > 1 is not a score at all:
+         * every one of those is NO confidence (null), never a guess.
+         */
+        fun usableConfidence(score: Float?): Float? = score?.takeIf { !it.isNaN() && it > 0.0f && it <= 1.0f }
+
         /** Long enough for a full in-car utterance on a slow head unit; short enough to state a hang. */
         const val DEFAULT_TIMEOUT_MS: Long = 15_000
     }

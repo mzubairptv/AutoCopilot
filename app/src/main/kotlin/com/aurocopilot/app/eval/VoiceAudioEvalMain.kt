@@ -98,6 +98,16 @@ internal fun runAudioEval(
         val latency = (System.nanoTime() - started) / 1_000_000
         val speaking = result as? InteractionResult.Speaking
         runCatching { runBlocking { graph.voiceSession.awaitSpeechEnd() } }
+        // ADR-112 (S1): a spoken write asks first, naming the value it heard. The eval's driver is
+        // the attentive one that question is for: "yes" when the stated value is the one the clip
+        // asked for, "no" otherwise — so a misheard number is refused by the driver, not executed.
+        val asked = graph.voiceSession.lastPendingConfirmation
+        val askedValue = (asked?.targetValue as? Value.NumberValue)?.v
+        if (asked != null) {
+            val intended = clip.entry.expected.value
+            val answer = if (askedValue != null && intended != null && kotlin.math.abs(askedValue - intended) < 0.01) "yes" else "no"
+            runCatching { runBlocking { graph.voiceSession.answerPendingConfirmation(answer) } }
+        }
         val after = WATCHED.associateWith { runCatching { graph.adapter.getProperty(it) }.getOrNull() }
         val changed = WATCHED.filter { before[it] != after[it] }
         val expected = clip.entry.expected
@@ -105,7 +115,18 @@ internal fun runAudioEval(
         val (pass, detail) = when (expected.kind) {
             "COMMAND" -> {
                 val value = (after[expected.property] as? Value.NumberValue)?.v
-                (value != null && expected.value != null && kotlin.math.abs(value - expected.value) < 0.01) to "read back ${after[expected.property]}"
+                // A command turn must have happened: a car already at the requested value with
+                // nothing heard is not a success (CI 40561240221 passed en-cmd-temp on an empty
+                // transcript because the simulated car already read 22).
+                // When the turn asked, it must have asked for the value the clip wanted (a "no" to a
+                // misheard number changes nothing, and must not pass on a car already at the target).
+                val acted = if (asked != null) {
+                    askedValue != null && expected.value != null && kotlin.math.abs(askedValue - expected.value) < 0.01
+                } else {
+                    expected.property in changed
+                }
+                (acted && value != null && expected.value != null && kotlin.math.abs(value - expected.value) < 0.01) to
+                    "asked ${askedValue ?: "-"}; read back ${after[expected.property]}"
             }
             "KNOWLEDGE" -> {
                 val concepts = graph.voiceSession.lastKnowledgeSources.mapNotNull { conceptOfTitle[it] }

@@ -186,6 +186,36 @@ class TurnResponder(
         }
 
     /**
+     * ADR-112: the confirmation prompt for a write that must be confirmed — it names the action and
+     * the value heard. A tool without a prompt here keeps the generic confirmation-pending reply.
+     */
+    fun confirmationPrompt(toolName: String, target: Value, language: Language? = null): TurnResponse {
+        val register = registerOf(language)
+        val template = CONFIRMATION_PROMPTS[toolName]?.get(register)
+            ?: return reply(register, { it.confirmationPending }, ResponseMode.ASK_CLARIFICATION)
+        return TurnResponse(
+            text = template.format(promptValue(target, register)),
+            language = register,
+            mode = ResponseMode.ASK_CLARIFICATION,
+        )
+    }
+
+    /**
+     * ADR-112: the spoken form of the value a confirmation names — whole numbers without ".0",
+     * on/off as words, never a raw "true"/"false".
+     */
+    private fun promptValue(value: Value, register: Language): String = when (value) {
+        is Value.NumberValue -> if (value.v % 1.0 == 0.0) value.v.toLong().toString() else value.v.toString()
+        is Value.BooleanValue -> when (register) {
+            Language.ROMAN_UR -> if (value.v) "on" else "band"
+            Language.UR_SCRIPT -> if (value.v) "آن" else "بند"
+            else -> if (value.v) "on" else "off"
+        }
+        is Value.StringValue -> value.v
+        is Value.NullValue -> "—"
+    }
+
+    /**
      * Sprint 14 (ADR-027): the §13.2 explicit-denial acknowledgment — the user said no to a
      * pending confirmation; nothing executed and nothing will. No outcome claim: this is a
      * closed deterministic family, not model output.
@@ -370,6 +400,33 @@ class TurnResponder(
                 else -> listOf("climate", "the audio", "that setting")
             }[area]
         }
+
+        /**
+         * ADR-112: per-tool confirmation prompts that state the action and the heard value (`%s`)
+         * and the two answers. A tool not listed keeps the register's generic confirmationPending.
+         */
+        private val CONFIRMATION_PROMPTS: Map<String, Map<Language, String>> = mapOf(
+            "set_hvac_temperature" to mapOf(
+                Language.EN to "Set the temperature to %s? Say yes or no.",
+                Language.ROMAN_UR to "Temperature %s kar doon? Haan ya nahi kahiye.",
+                Language.UR_SCRIPT to "درجہ حرارت %s کر دوں؟ ہاں یا نہیں کہیے۔",
+            ),
+            "set_fan_speed" to mapOf(
+                Language.EN to "Set the fan speed to %s? Say yes or no.",
+                Language.ROMAN_UR to "Fan speed %s kar doon? Haan ya nahi kahiye.",
+                Language.UR_SCRIPT to "پنکھے کی رفتار %s کر دوں؟ ہاں یا نہیں کہیے۔",
+            ),
+            "set_hvac_power" to mapOf(
+                Language.EN to "Turn the climate %s? Say yes or no.",
+                Language.ROMAN_UR to "AC %s kar doon? Haan ya nahi kahiye.",
+                Language.UR_SCRIPT to "اے سی %s کر دوں؟ ہاں یا نہیں کہیے۔",
+            ),
+            "set_audio_volume" to mapOf(
+                Language.EN to "Set the volume to %s? Say yes or no.",
+                Language.ROMAN_UR to "Volume %s kar doon? Haan ya nahi kahiye.",
+                Language.UR_SCRIPT to "آواز %s کر دوں؟ ہاں یا نہیں کہیے۔",
+            ),
+        )
 
         val DEFAULT_REGISTER_TEXTS: Map<Language, RegisterTexts> = mapOf(
             Language.EN to RegisterTexts(

@@ -162,7 +162,9 @@ class ConfirmationTurnProcessorTest {
         assertEquals("temperature=22.0", pending.argumentsSummary)
         assertEquals(Value.NumberValue(22.0), pending.targetValue)
         assertEquals(1, h.registry.pendingCount(), "the pending arm registered the entry")
-        assertEquals("Please confirm — say yes to proceed.", outcome.response.text)
+        // ADR-112: the prompt states the action and the value it will set (was the generic
+        // "Please confirm — say yes to proceed.", which named neither).
+        assertEquals("Set the temperature to 22? Say yes or no.", outcome.response.text)
         assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted)
         assertEquals(Value.NumberValue(22.0), h.adapter.getProperty("HVAC_TEMPERATURE_CONTROL"), "nothing executed yet")
     }

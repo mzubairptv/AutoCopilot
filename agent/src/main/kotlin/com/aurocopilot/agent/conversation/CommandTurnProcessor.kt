@@ -199,7 +199,7 @@ class CommandTurnProcessor(
     ): CommandTurnOutcome {
         require(utterance.isNotBlank()) { "process: utterance must not be blank" }
 
-        val outcome = processInternal(sessionId, utterance, language)
+        val outcome = processInternal(sessionId, utterance, language, spoken = channel == TurnChannel.VOICE)
         // Sprint 21 (ADR-037): record only a COMPLETED turn. A pipeline that threw records
         // nothing — there is no reply to pair with the utterance (ConversationRecorder).
         recorder?.recordTurn(sessionId, utterance, outcome)
@@ -222,10 +222,11 @@ class CommandTurnProcessor(
         sessionId: UUID,
         utterance: String,
         language: Language?,
+        spoken: Boolean,
     ): CommandTurnOutcome {
         val normalized = normalizer.normalize(utterance).text
         val turn = conversationManager.startTurn(sessionId, normalized, language)
-        return runTurn(sessionId, turn, normalized, language)
+        return runTurn(sessionId, turn, normalized, language, spoken)
     }
 
     /**
@@ -260,7 +261,7 @@ class CommandTurnProcessor(
     ): CommandTurnOutcome {
         // The fail-closed binding check runs inside the internal function, so a caller with
         // no §13.2 authority still throws BEFORE anything is recorded (ADR-037).
-        val outcome = processConfirmationInternal(sessionId, utterance, pending, language)
+        val outcome = processConfirmationInternal(sessionId, utterance, pending, language, channel)
         recorder?.recordTurn(sessionId, utterance, outcome)
         observe(outcome, channel)
         return outcome
@@ -272,6 +273,7 @@ class CommandTurnProcessor(
         utterance: String,
         pending: PendingConfirmation,
         language: Language?,
+        channel: TurnChannel,
     ): CommandTurnOutcome {
         val confirmationExecutor = requireNotNull(confirmations) {
             "CommandTurnProcessor: processConfirmation with no confirmation binding — a " +
@@ -303,7 +305,7 @@ class CommandTurnProcessor(
             ConfirmationVerdict.NOT_A_CONFIRMATION ->
                 // An ordinary utterance while a confirmation happens to be pending: full
                 // pipeline treatment; the registry keeps the entry until consumed/expired.
-                runTurn(sessionId, turn, normalized, language)
+                runTurn(sessionId, turn, normalized, language, spoken = channel == TurnChannel.VOICE)
         }
     }
 
@@ -393,6 +395,7 @@ class CommandTurnProcessor(
         turn: ConversationTurn,
         normalized: String,
         language: Language?,
+        spoken: Boolean = false,
     ): CommandTurnOutcome {
         // ADR-104: a conversational nicety ("hello", "thanks", "who are you") is answered from the
         // leg's closed tables before the model — an exact-match table, so a command never matches
@@ -492,7 +495,7 @@ class CommandTurnProcessor(
                     intent.state != IntentState.INVALID &&
                     intent.state != IntentState.UNPARSED
             }
-            route(intent, replyLanguage, turn.turnId, normalized)
+            route(intent, replyLanguage, turn.turnId, normalized, spoken)
         } catch (e: SlmProviderException) {
             // §23 MODEL_FAILURE (ADR-021 D2): the provider's closed error type is the
             // event's errorType; the turn completes so the lifecycle never leaks an open
@@ -583,6 +586,7 @@ class CommandTurnProcessor(
         language: Language?,
         turnId: UUID,
         normalized: String,
+        spoken: Boolean = false,
     ): CommandTurnOutcome {
         val validation = parser.validate(intent)
         if (validation is IntentValidationResult.Rejected) {
@@ -643,8 +647,14 @@ class CommandTurnProcessor(
         val requiredParameter = tool.schema.parameters.entries.firstOrNull { it.value.required }?.key
         val targetValue = requiredParameter?.let { accepted.toolCall.boundArguments[it] }
 
-        val result = executor.execute(accepted.toolCall, action, targetValue)
-        val response = responder.respondToCommand(result, language, capability = tool.capability)
+        val result = executor.execute(accepted.toolCall, action, targetValue, spoken = spoken)
+        // ADR-112: a confirmation names what it will do and the value it heard, so a misheard
+        // number is caught by the driver ("Set the temperature to 20? Say yes or no.").
+        val response = if (result is CommandResult.ConfirmationRequired && targetValue != null) {
+            responder.confirmationPrompt(accepted.toolCall.toolName, targetValue, language)
+        } else {
+            responder.respondToCommand(result, language, capability = tool.capability)
+        }
         // Sprint 14 (ADR-027): a NEEDS_CONFIRMATION outcome is REGISTERED with the §13.2
         // registry (fail-closed without a binding — never an untracked pending state) and
         // its correlation rides the turn outcome so a later "yes"/"no" turn can re-drive
