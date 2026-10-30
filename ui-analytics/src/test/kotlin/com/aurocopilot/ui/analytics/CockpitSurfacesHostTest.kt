@@ -329,6 +329,39 @@ class CockpitSurfacesHostTest {
     }
 
     @Test
+    fun `diagnostics - ACR-D2 pending codes are their own list and the VIN is shown masked`() {
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(fuel),
+            readings = mapOf(fuel.id to n(55.0)),
+            origin = VehicleDataOrigin.OBD_ADAPTER,
+            diagnostics = DiagnosticsReading.Codes(
+                listOf(TroubleCode("P0133")), VehicleDataOrigin.OBD_ADAPTER, now,
+                pendingCodes = listOf(TroubleCode("P0301")),
+                vin = "1HGCM82633A004352",
+            ),
+        )
+        render(state) { DiagnosticsSurface(it) }
+        compose.onNodeWithText(str(R.string.analytics_dtc_pending_title)).assertExists()
+        compose.onNodeWithTag("dtc-pending-P0301").assertExists()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_vin, "1HG**********4352")).assertExists()
+        compose.onAllNodesWithText("1HGCM82633A004352", substring = true).assertCountEquals(0) // never the full VIN
+        capture("cockpit_diagnostics_pending_vin")
+    }
+
+    @Test
+    fun `diagnostics - pending codes that could not be read are never shown as none pending`() {
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(fuel),
+            readings = mapOf(fuel.id to n(55.0)),
+            origin = VehicleDataOrigin.OBD_ADAPTER,
+            diagnostics = DiagnosticsReading.Codes(emptyList(), VehicleDataOrigin.OBD_ADAPTER, now, pendingCodes = null),
+        )
+        render(state) { DiagnosticsSurface(it) }
+        compose.onNodeWithText(str(R.string.analytics_dtc_pending_unread)).assertExists()
+        compose.onAllNodesWithText(str(R.string.analytics_dtc_pending_none)).assertCountEquals(0)
+    }
+
+    @Test
     fun `diagnostics - a car that offers no warning signal says so, never 'no warnings'`() {
         val state = FakeAnalyticsUiState(
             metrics = listOf(fuel),

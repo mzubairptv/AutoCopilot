@@ -37,6 +37,21 @@ fun metricLabelRes(metricId: String): Int? = when (metricId) {
     MetricIds.EV_CHARGE_PORT_CONNECTED -> R.string.analytics_metric_ev_charge_port_connected
     MetricIds.EV_BATTERY_CAPACITY -> R.string.analytics_metric_ev_battery_capacity
     MetricIds.EV_INSTANTANEOUS_CHARGE_RATE -> R.string.analytics_metric_ev_charge_rate
+    // ACR-D2 (ADR-119)
+    MetricIds.SHORT_FUEL_TRIM_B1 -> R.string.analytics_metric_short_fuel_trim_b1
+    MetricIds.LONG_FUEL_TRIM_B1 -> R.string.analytics_metric_long_fuel_trim_b1
+    MetricIds.SHORT_FUEL_TRIM_B2 -> R.string.analytics_metric_short_fuel_trim_b2
+    MetricIds.LONG_FUEL_TRIM_B2 -> R.string.analytics_metric_long_fuel_trim_b2
+    MetricIds.INTAKE_MANIFOLD_PRESSURE -> R.string.analytics_metric_intake_manifold_pressure
+    MetricIds.TIMING_ADVANCE -> R.string.analytics_metric_timing_advance
+    MetricIds.INTAKE_AIR_TEMP -> R.string.analytics_metric_intake_air_temp
+    MetricIds.MAF_AIR_FLOW -> R.string.analytics_metric_maf_air_flow
+    MetricIds.RUN_TIME_SINCE_START -> R.string.analytics_metric_run_time_since_start
+    MetricIds.DISTANCE_WITH_MIL_ON -> R.string.analytics_metric_distance_with_mil_on
+    MetricIds.BAROMETRIC_PRESSURE -> R.string.analytics_metric_barometric_pressure
+    MetricIds.CONTROL_MODULE_VOLTAGE -> R.string.analytics_metric_control_module_voltage
+    MetricIds.ENGINE_OIL_TEMP -> R.string.analytics_metric_engine_oil_temp
+    MetricIds.ADAPTER_SUPPLY_VOLTAGE -> R.string.analytics_metric_adapter_supply_voltage
     else -> null
 }
 

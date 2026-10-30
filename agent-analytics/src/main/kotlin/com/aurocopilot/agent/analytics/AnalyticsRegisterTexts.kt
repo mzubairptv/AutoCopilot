@@ -251,6 +251,22 @@ object MetricLabels {
     const val EV_BATTERY_CAPACITY = "battery capacity"
     const val EV_INSTANTANEOUS_CHARGE_RATE = "charge rate"
 
+    // ACR-D2 (ADR-119): the OBD-II signals added with mode-01 PIDs and ATRV — named the day they join.
+    const val SHORT_FUEL_TRIM_B1 = "short-term fuel trim (bank 1)"
+    const val LONG_FUEL_TRIM_B1 = "long-term fuel trim (bank 1)"
+    const val SHORT_FUEL_TRIM_B2 = "short-term fuel trim (bank 2)"
+    const val LONG_FUEL_TRIM_B2 = "long-term fuel trim (bank 2)"
+    const val INTAKE_MANIFOLD_PRESSURE = "intake manifold pressure"
+    const val TIMING_ADVANCE = "timing advance"
+    const val INTAKE_AIR_TEMP = "intake air temperature"
+    const val MAF_AIR_FLOW = "mass air flow"
+    const val RUN_TIME_SINCE_START = "run time since the engine started"
+    const val DISTANCE_WITH_MIL_ON = "distance driven with the check-engine light on"
+    const val BAROMETRIC_PRESSURE = "barometric pressure"
+    const val CONTROL_MODULE_VOLTAGE = "control module voltage"
+    const val ENGINE_OIL_TEMP = "engine oil temperature"
+    const val ADAPTER_SUPPLY_VOLTAGE = "battery voltage at the OBD port (measured by the adapter)"
+
     /** The reply name for a vehicle metric id; null for an id this table does not know. */
     fun forMetric(id: String): String? = when (id) {
         MetricIds.VEHICLE_SPEED -> VEHICLE_SPEED
@@ -275,6 +291,20 @@ object MetricLabels {
         MetricIds.EV_CHARGE_PORT_CONNECTED -> EV_CHARGE_PORT_CONNECTED
         MetricIds.EV_BATTERY_CAPACITY -> EV_BATTERY_CAPACITY
         MetricIds.EV_INSTANTANEOUS_CHARGE_RATE -> EV_INSTANTANEOUS_CHARGE_RATE
+        MetricIds.SHORT_FUEL_TRIM_B1 -> SHORT_FUEL_TRIM_B1
+        MetricIds.LONG_FUEL_TRIM_B1 -> LONG_FUEL_TRIM_B1
+        MetricIds.SHORT_FUEL_TRIM_B2 -> SHORT_FUEL_TRIM_B2
+        MetricIds.LONG_FUEL_TRIM_B2 -> LONG_FUEL_TRIM_B2
+        MetricIds.INTAKE_MANIFOLD_PRESSURE -> INTAKE_MANIFOLD_PRESSURE
+        MetricIds.TIMING_ADVANCE -> TIMING_ADVANCE
+        MetricIds.INTAKE_AIR_TEMP -> INTAKE_AIR_TEMP
+        MetricIds.MAF_AIR_FLOW -> MAF_AIR_FLOW
+        MetricIds.RUN_TIME_SINCE_START -> RUN_TIME_SINCE_START
+        MetricIds.DISTANCE_WITH_MIL_ON -> DISTANCE_WITH_MIL_ON
+        MetricIds.BAROMETRIC_PRESSURE -> BAROMETRIC_PRESSURE
+        MetricIds.CONTROL_MODULE_VOLTAGE -> CONTROL_MODULE_VOLTAGE
+        MetricIds.ENGINE_OIL_TEMP -> ENGINE_OIL_TEMP
+        MetricIds.ADAPTER_SUPPLY_VOLTAGE -> ADAPTER_SUPPLY_VOLTAGE
         else -> null
     }
 }

@@ -63,6 +63,13 @@ sealed interface DiagnosticsReading {
         val codes: List<TroubleCode>,
         val origin: VehicleDataOrigin,
         val timestamp: Instant,
+        /**
+         * ACR-D2 (ADR-119): PENDING codes (mode 07) — detected once, not yet confirmed by the car.
+         * Null = not read or unreadable (never "none"); empty = the car answered with none pending.
+         */
+        val pendingCodes: List<TroubleCode>? = null,
+        /** ACR-D2: the validated VIN (mode 09 PID 02), or null when the car did not give a valid one. */
+        val vin: String? = null,
     ) : DiagnosticsReading
 
     /** The source cannot report codes at all; the reason is stated, never a clean bill of health. */

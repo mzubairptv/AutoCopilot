@@ -52,12 +52,33 @@ object MetricIds {
 
     /** Instantaneous fuel use (L/h). No standard AAOS property: only a source that publishes it fills it. */
     const val ENGINE_FUEL_RATE: String = "ENGINE_FUEL_RATE"
-    // EV telemetry metrics — per ACR-E (ADR-070); sourced from the vehicle layer
+
+    // ACR-D2 (ADR-119): mode-01 PIDs decoded only when the car reports them supported, and the
+    // adapter's own supply-voltage reading (ATRV) — context-only telemetry, never a tool target.
+    const val SHORT_FUEL_TRIM_B1: String = "SHORT_FUEL_TRIM_B1"
+    const val LONG_FUEL_TRIM_B1: String = "LONG_FUEL_TRIM_B1"
+    const val SHORT_FUEL_TRIM_B2: String = "SHORT_FUEL_TRIM_B2"
+    const val LONG_FUEL_TRIM_B2: String = "LONG_FUEL_TRIM_B2"
+    const val INTAKE_MANIFOLD_PRESSURE: String = "INTAKE_MANIFOLD_PRESSURE"
+    const val TIMING_ADVANCE: String = "TIMING_ADVANCE"
+    const val INTAKE_AIR_TEMP: String = "INTAKE_AIR_TEMP"
+    const val MAF_AIR_FLOW: String = "MAF_AIR_FLOW"
+    const val RUN_TIME_SINCE_START: String = "RUN_TIME_SINCE_START"
+    const val DISTANCE_WITH_MIL_ON: String = "DISTANCE_WITH_MIL_ON"
+    const val BAROMETRIC_PRESSURE: String = "BAROMETRIC_PRESSURE"
+    const val CONTROL_MODULE_VOLTAGE: String = "CONTROL_MODULE_VOLTAGE"
+    const val ENGINE_OIL_TEMP: String = "ENGINE_OIL_TEMP"
+
+    /** Measured by the ELM327 at its own OBD pin 16 — the adapter's reading, not the car's. */
+    const val ADAPTER_SUPPLY_VOLTAGE: String = "ADAPTER_SUPPLY_VOLTAGE"
+
+    // EV telemetry metrics — per ACR-E (ADR-070); sourced from the vehicle layer
     const val EV_BATTERY_LEVEL: String = "EV_BATTERY_LEVEL"
     const val EV_CHARGE_PORT_CONNECTED: String = "EV_CHARGE_PORT_CONNECTED"
     const val EV_BATTERY_CAPACITY: String = "EV_BATTERY_CAPACITY"
     const val EV_INSTANTANEOUS_CHARGE_RATE: String = "EV_INSTANTANEOUS_CHARGE_RATE"
-    // Derived metrics — computed by [AnalyticsEngine], never read from the vehicle.
+
+    // Derived metrics — computed by [AnalyticsEngine], never read from the vehicle.
     const val DERIVED_TRIP_DISTANCE: String = "DERIVED_TRIP_DISTANCE"
     const val DERIVED_TRIP_DURATION: String = "DERIVED_TRIP_DURATION"
     const val DERIVED_TRIP_AVG_SPEED: String = "DERIVED_TRIP_AVG_SPEED"

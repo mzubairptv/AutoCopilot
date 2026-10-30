@@ -1,6 +1,6 @@
 # ACR-D2 — More OBD-II data: mode-01 PIDs, VIN (mode 09), pending codes (mode 07), adapter battery voltage (ATRV)
 
-**Status:** DRAFT, waiting for the owner's decision. Not implemented.
+**Status:** ACCEPTED by the owner 2026-10-30; implemented in ADR-119 (the VIN is shown masked and not stored until ACR-D4).
 **Owner decisions applied:** mode-01 PIDs 06–09, 0B, 0E, 0F, 10, 1F, 21, 33, 42, 5C, decoded only when
 the car reports them supported; mode 09 VIN; mode 07 pending DTCs; ATRV battery voltage. Mode 04 stays
 refused.

@@ -49,9 +49,15 @@ class Obd2DiagnosticsSourceTest {
     // ------------------------------------------------------------------ the command policy
 
     @Test
-    fun `only AT setup and read-only modes 01 to 03 may ever be sent`() {
-        listOf("ATZ", "ATE0", "ATSP0", "03", "0100", "010D", "0200").forEach { assertTrue(ObdCommandPolicy.isAllowed(it), it) }
-        listOf("04", "0400", "05", "07", "08", "09", "0A", "ATMA", "ATPP", "AT Z", "atz", "03\r04", "").forEach {
+    fun `only AT setup, read-only modes 01 to 03 and exactly the ACR-D2 reads may ever be sent`() {
+        // ADR-119 (ACR-D2): the owner accepted exactly four more reads — mode 07 (no data bytes), mode 09
+        // PIDs 00 and 02, and ATRV. Was: "07" refused. Every other command stays refused, mode 04 first.
+        listOf("ATZ", "ATE0", "ATSP0", "03", "0100", "010D", "0200", "07", "0900", "0902", "ATRV")
+            .forEach { assertTrue(ObdCommandPolicy.isAllowed(it), it) }
+        listOf(
+            "04", "0400", "05", "0701", "08", "09", "0901", "0903", "0904", "090A", "0A", "ATMA", "ATPP", "ATRV1", "AT RV",
+            "AT Z", "atz", "atrv", "03\r04", "07\r04", "",
+        ).forEach {
             assertFalse(ObdCommandPolicy.isAllowed(it), "'$it' must be refused")
         }
     }
@@ -69,7 +75,9 @@ class Obd2DiagnosticsSourceTest {
         source(adapter).refresh()
         assertTrue(adapter.sent.all { ObdCommandPolicy.isAllowed(it) }, "sent: ${adapter.sent}")
         assertTrue(adapter.sent.none { it.startsWith("04") })
-        assertEquals("03", adapter.sent.last())
+        // ADR-119 (ACR-D2): stored codes, then pending codes, then the VIN — in that order, in one
+        // session (was: "03" last).
+        assertEquals(listOf("03", "07", "0902"), adapter.sent.takeLast(3))
         assertTrue(adapter.closed)
     }
 

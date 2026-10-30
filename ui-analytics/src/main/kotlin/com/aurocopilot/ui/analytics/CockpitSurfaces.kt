@@ -256,6 +256,33 @@ fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier,
                 )
             } // a codes cast on any other member was the fail-open read the previous draft had
         })
+        // ACR-D2 (ADR-119): pending codes are their own list — detected once, not confirmed — and only
+        // from an adapter that was asked. Null is "could not be read", never "none pending".
+        if (reading is DiagnosticsReading.Codes && reading.origin == VehicleDataOrigin.OBD_ADAPTER) {
+            val pending = reading.pendingCodes
+            SectionScaffold(
+                R.string.analytics_dtc_pending_title,
+                when {
+                    pending == null -> stringResource(R.string.analytics_dtc_pending_unread)
+                    pending.isEmpty() -> stringResource(R.string.analytics_dtc_pending_none)
+                    else -> null
+                },
+                content = {
+                    pending?.forEach {
+                        DtcRow(it, reading.origin, modifier = Modifier.testTag("dtc-pending-${it.code}"), status = dtcStatus(reading.origin, reading.timestamp, now))
+                    }
+                },
+            )
+            // The VIN is shown MASKED (manufacturer code and last four only) and never stored here.
+            reading.vin?.let { vin ->
+                Text(
+                    text = stringResource(R.string.analytics_vin, com.aurocopilot.domain.analytics.Vin.masked(vin)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("obd-vin"),
+                )
+            }
+        }
         // ACR-O1 (guardian, ADR-091): an adapter reading is a SNAPSHOT the driver asked for — it says
         // when it was read and turns stale like every other reading, so a list (or "no codes") read
         // hours ago is never presented as a current fact.

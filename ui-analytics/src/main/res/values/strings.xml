@@ -472,4 +472,23 @@
         <item quantity="other">%1$d minutes could not be read and were set aside (they are removed with the rest).</item>
     </plurals>
     <string name="analytics_data_last_sweep_driving">Last cleanup removed: trips %1$d, activity %2$d, conversation turns %3$d, driving-data minutes %4$d.</string>
+    <!-- ACR-D2 (ADR-119): OBD-II signals, pending codes and the VIN. -->
+    <string name="analytics_metric_short_fuel_trim_b1">Short-term fuel trim, bank 1</string>
+    <string name="analytics_metric_long_fuel_trim_b1">Long-term fuel trim, bank 1</string>
+    <string name="analytics_metric_short_fuel_trim_b2">Short-term fuel trim, bank 2</string>
+    <string name="analytics_metric_long_fuel_trim_b2">Long-term fuel trim, bank 2</string>
+    <string name="analytics_metric_intake_manifold_pressure">Intake manifold pressure</string>
+    <string name="analytics_metric_timing_advance">Timing advance</string>
+    <string name="analytics_metric_intake_air_temp">Intake air temperature</string>
+    <string name="analytics_metric_maf_air_flow">Mass air flow</string>
+    <string name="analytics_metric_run_time_since_start">Run time since engine start</string>
+    <string name="analytics_metric_distance_with_mil_on">Distance with the check-engine light on</string>
+    <string name="analytics_metric_barometric_pressure">Barometric pressure</string>
+    <string name="analytics_metric_control_module_voltage">Control module voltage</string>
+    <string name="analytics_metric_engine_oil_temp">Engine oil temperature</string>
+    <string name="analytics_metric_adapter_supply_voltage">Battery voltage at the OBD port (adapter reading)</string>
+    <string name="analytics_dtc_pending_title">Pending codes (detected once, not yet confirmed by the car)</string>
+    <string name="analytics_dtc_pending_none">No pending codes</string>
+    <string name="analytics_dtc_pending_unread">Pending codes could not be read</string>
+    <string name="analytics_vin">Vehicle identification (VIN): %1$s</string>
 </resources>

@@ -27,7 +27,11 @@ sealed interface Mode03Result {
 object Mode03Decoder {
     private val ERRORS = listOf("?", "UNABLE TO CONNECT", "ERROR", "STOPPED", "BUFFER FULL", "BUS BUSY", "FB ERROR", "DATA ERROR")
 
-    fun decode(reply: String): Mode03Result {
+    /**
+     * [responsePrefix] is the mode's positive-response byte: `43` for stored codes (mode 03), `47` for
+     * pending codes (mode 07, ACR-D2) — the reply layout is the same, and so is every fail-closed rule.
+     */
+    fun decode(reply: String, responsePrefix: String = "43"): Mode03Result {
         val raw = ObdReply.lines(reply)
         val lines = isoTpMessage(raw)?.let { listOf(it) }
             // A single-frame CAN line may still carry a "0:" frame index — the index, not data.
@@ -39,7 +43,7 @@ object Mode03Decoder {
         }
         val codes = mutableListOf<TroubleCode>()
         for (line in lines) {
-            if (!line.startsWith("43") || line.length % 2 != 0 || line.any { it !in HEX }) {
+            if (!line.startsWith(responsePrefix) || line.length % 2 != 0 || line.any { it !in HEX }) {
                 return Mode03Result.Unreadable(DiagnosticsUnavailableReason.OBD_UNREADABLE_RESPONSE)
             }
             val bytes = line.drop(2).chunked(2)
@@ -65,7 +69,7 @@ object Mode03Decoder {
      * null when [lines] are not that shape (a missing or out-of-order frame, or too few bytes, makes
      * the caller's strict checks fail — never a partial list).
      */
-    private fun isoTpMessage(lines: List<String>): String? {
+    internal fun isoTpMessage(lines: List<String>): String? {
         if (lines.size < 2 || !BYTE_COUNT.matches(lines.first())) return null
         val frames = lines.drop(1)
         if (frames.any { !FRAME.matches(it) }) return null
@@ -136,7 +140,15 @@ class Obd2DiagnosticsSource(
                     }
                 }
                 when (val decoded = Mode03Decoder.decode(obd.send(ObdCommandPolicy.READ_STORED_CODES))) {
-                    is Mode03Result.Codes -> DiagnosticsReading.Codes(decoded.codes, VehicleDataOrigin.OBD_ADAPTER, clock())
+                    is Mode03Result.Codes -> DiagnosticsReading.Codes(
+                        decoded.codes,
+                        VehicleDataOrigin.OBD_ADAPTER,
+                        clock(),
+                        // ACR-D2 (ADR-119): read in the same session. Either failing costs only itself:
+                        // pending stays null ("not read", never "none") and the VIN stays unknown.
+                        pendingCodes = readExtra { (Mode03Decoder.decode(obd.send(ObdCommandPolicy.READ_PENDING_CODES), "47") as? Mode03Result.Codes)?.codes },
+                        vin = readExtra { VinDecoder.decode(obd.send(ObdCommandPolicy.READ_VIN)) },
+                    )
                     is Mode03Result.Unreadable -> DiagnosticsReading.NotAvailable(decoded.reason)
                 }
             }
@@ -149,5 +161,44 @@ class Obd2DiagnosticsSource(
         } catch (e: Exception) {
             DiagnosticsReading.NotAvailable(DiagnosticsUnavailableReason.OBD_ADAPTER_UNREACHABLE)
         }
+    }
+
+    /** An ACR-D2 extra read: its own failure is null, never the stored codes' failure. A policy refusal stays loud. */
+    private fun <T> readExtra(read: () -> T?): T? = try {
+        read()
+    } catch (e: com.aurocopilot.domain.analytics.ObdCommandRefusedException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+}
+
+/**
+ * ACR-D2 (ADR-119): the VIN from a mode 09 PID 02 reply, in either form an ELM327 prints with headers
+ * off — CAN ISO-TP (a byte count, then `0:` `1:` … frames of `49 02 01` + 17 ASCII bytes) or the pre-CAN
+ * five lines `49 02 <seq> <4 bytes>`. Anything else — NO DATA, a missing frame, a wrong length, a
+ * character outside the VIN alphabet or a failed check digit — is null, never a partial VIN.
+ */
+object VinDecoder {
+    fun decode(reply: String): String? {
+        val lines = ObdReply.lines(reply)
+        if (lines.isEmpty() || lines.any { it == "NODATA" || '?' in it }) return null
+        val hex = Mode03Decoder.isoTpMessage(lines)?.let(::canPayload) ?: legacyPayload(lines) ?: return null
+        if (hex.length % 2 != 0 || hex.any { it !in "0123456789ABCDEF" }) return null
+        val text = hex.chunked(2).map { it.toInt(16) }.dropWhile { it == 0 }.map { it.toChar() }.joinToString("")
+        return com.aurocopilot.domain.analytics.Vin.validated(text)
+    }
+
+    /** `4902` + number-of-items byte + the VIN bytes. */
+    private fun canPayload(message: String): String? =
+        if (message.startsWith("4902") && message.length >= 6) message.substring(6) else null
+
+    /** Five `4902 <seq> <4 bytes>` lines in sequence order 1..5. */
+    private fun legacyPayload(lines: List<String>): String? {
+        val frames = lines.map { it.substringAfter(':') }
+        if (frames.isEmpty() || frames.any { !it.startsWith("4902") || it.length != 14 }) return null
+        val bySeq = frames.associateBy { it.substring(4, 6).toInt(16) }
+        if (bySeq.keys != (1..frames.size).toSet()) return null
+        return (1..frames.size).joinToString("") { bySeq.getValue(it).substring(6) }
     }
 }

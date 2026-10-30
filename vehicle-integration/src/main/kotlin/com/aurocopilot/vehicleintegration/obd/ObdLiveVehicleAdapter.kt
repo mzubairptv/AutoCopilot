@@ -64,7 +64,25 @@ data class ObdPid(
     val unit: String,
     val dataBytes: Int,
     val decode: (IntArray) -> Double,
+    /** ACR-D2 (ADR-119): how often it is polled within the per-cycle budget. */
+    val tier: PollTier = PollTier.ROTATING,
+    /** The request; a mode-01 PID by default. ATRV is the one AT query (ACR-D2). */
+    val command: String = "01%02X".format(pid),
+    /** A non-mode-01 reply parser (ATRV); null = the mode-01 byte decoder. */
+    val parse: ((String) -> Double?)? = null,
 )
+
+/**
+ * ACR-D2 (ADR-119): the polling tiers. FAST signals every cycle; ROTATING ones share what is left of
+ * the [ObdLiveVehicleAdapter.MAX_REQUESTS_PER_CYCLE] budget in turn; MINUTE counters once a minute.
+ * Each tier's readings age out on its own clock — a value polled every few cycles is not "too old"
+ * after one, and nothing is served older than its tier allows.
+ */
+enum class PollTier(val maxSampleAge: java.time.Duration) {
+    FAST(java.time.Duration.ofSeconds(10)),
+    ROTATING(java.time.Duration.ofSeconds(30)),
+    MINUTE(java.time.Duration.ofSeconds(150)),
+}
 
 /** Where the live link stands. Closed set; the shell states each in words. */
 enum class ObdLinkState { NO_ADAPTER_CHOSEN, CONNECTED, PERMISSION_NEEDED, UNREACHABLE, UNREADABLE }
@@ -125,10 +143,12 @@ class ObdLiveVehicleAdapter(
 
     private var link: ObdLink? = null // guarded by ioLock
     private var supported: List<ObdPid> = emptyList()
+    private var rotation = 0 // stateLock: the next ROTATING index
+    private val minuteDue = HashMap<String, Instant>() // stateLock: when each MINUTE pid is next due
     private val samples = HashMap<String, Pair<Value, Instant>>()
     private val failing = HashSet<String>()
     private val flows: Map<String, MutableSharedFlow<Value>> =
-        PIDS.associate { it.capabilityId to MutableSharedFlow(replay = 0, extraBufferCapacity = 64) }
+        (PIDS + ADAPTER_VOLTAGE).associate { it.capabilityId to MutableSharedFlow(replay = 0, extraBufferCapacity = 64) }
     private val errors = MutableSharedFlow<VehicleError>(extraBufferCapacity = 64)
 
     @Volatile var linkState: ObdLinkState = ObdLinkState.NO_ADAPTER_CHOSEN
@@ -159,10 +179,14 @@ class ObdLiveVehicleAdapter(
                 }
             }
             val found = discoverSupported(opened)
+            // ACR-D2: the adapter's own voltage reading, offered only when it answers one.
+            val voltage = runCatching { parseAtrv(send(opened, ObdCommandPolicy.READ_ADAPTER_VOLTAGE)) }.getOrNull() != null
             link = opened
             synchronized(stateLock) {
-                supported = PIDS.filter { it.pid in found }
+                supported = PIDS.filter { it.pid in found } + (if (voltage) listOf(ADAPTER_VOLTAGE) else emptyList())
                 failing.clear()
+                rotation = 0
+                minuteDue.clear()
             }
             updateDrivingState(null, clock())
             linkState(ObdLinkState.CONNECTED)
@@ -194,10 +218,10 @@ class ObdLiveVehicleAdapter(
         synchronized(ioLock) {
             if (closed) return
             val open = link ?: return
-            val pids = synchronized(stateLock) { supported }
+            val pids = synchronized(stateLock) { scheduleCycle(clock()) }
             try {
                 for (pid in pids) {
-                    val value = PidDecoder.decode(pid, send(open, "01%02X".format(pid.pid)))
+                    val value = PidDecoder.decode(pid, send(open, pid.command))
                     val at = clock()
                     synchronized(stateLock) {
                         if (value != null) {
@@ -350,7 +374,7 @@ class ObdLiveVehicleAdapter(
         }
         val (value, at) = sample
             ?: throw VehicleAdapterException(newError(ErrorType.VEHICLE_ERROR, "getProperty: no reading of '$id' yet"))
-        if (olderThan(at, clock(), maxSampleAge)) {
+        if (olderThan(at, clock(), ageLimit(id))) {
             throw VehicleAdapterException(newError(ErrorType.VEHICLE_ERROR, "getProperty: last reading of '$id' is too old"))
         }
         return value
@@ -381,7 +405,7 @@ class ObdLiveVehicleAdapter(
                 verified = null,
                 consistent = true,
                 freshness = at,
-                status = if (olderThan(at, now, maxSampleAge)) StateStatus.STALE else StateStatus.FRESH,
+                status = if (olderThan(at, now, ageLimitOf(pid))) StateStatus.STALE else StateStatus.FRESH,
             )
         }.toMap()
     }
@@ -397,10 +421,40 @@ class ObdLiveVehicleAdapter(
         return age.isNegative || age > limit
     }
 
+    /** The configured limit for FAST signals; a slower tier's readings may be as old as its own cadence. */
+    private fun ageLimitOf(pid: ObdPid): Duration = if (pid.tier == PollTier.FAST) maxSampleAge else maxOf(maxSampleAge, pid.tier.maxSampleAge)
+
+    private fun ageLimit(id: String): Duration = synchronized(stateLock) { supported.firstOrNull { it.capabilityId == id } }
+        ?.let(::ageLimitOf) ?: maxSampleAge
+
     private fun linkState(state: ObdLinkState): ObdLinkState {
         linkState = state
         return state
     }
+
+    /**
+     * ACR-D2 (ADR-119): this cycle's requests, never more than [MAX_REQUESTS_PER_CYCLE]. Every FAST
+     * signal (speed, RPM, throttle, load — speed also drives the driving state), every MINUTE counter
+     * that is due, then ROTATING signals in turn with what is left. When everything supported fits
+     * (the usual car), everything is polled every cycle, exactly as before this rung.
+     */
+    private fun scheduleCycle(now: Instant): List<ObdPid> {
+        val fast = supported.filter { it.tier == PollTier.FAST }
+        val minute = supported.filter { it.tier == PollTier.MINUTE && !(minuteDue[it.capabilityId]?.isAfter(now) ?: false) }
+        val rotating = supported.filter { it.tier == PollTier.ROTATING }
+        val chosen = (fast + minute).take(MAX_REQUESTS_PER_CYCLE).toMutableList()
+        for (pid in minute) if (pid in chosen) minuteDue[pid.capabilityId] = now.plusSeconds(60)
+        val slots = MAX_REQUESTS_PER_CYCLE - chosen.size
+        if (rotating.size <= slots) {
+            chosen += rotating
+        } else if (slots > 0) {
+            repeat(slots) { i -> chosen += rotating[(rotation + i) % rotating.size] }
+            rotation = (rotation + slots) % rotating.size
+        }
+        return chosen
+    }
+
+    private fun tierOf(id: String): PollTier = supported.firstOrNull { it.capabilityId == id }?.tier ?: PollTier.FAST
 
     private fun closeLink() {
         runCatching { link?.close() }
@@ -408,8 +462,10 @@ class ObdLiveVehicleAdapter(
     }
 
     private fun send(open: ObdLink, command: String): String {
-        // The read-only allowlist, narrowed: the live poll itself sends only setup and mode-01 PIDs.
-        if (!ObdCommandPolicy.isAllowed(command) || (command !in ObdCommandPolicy.SETUP && !MODE_01.matches(command))) {
+        // The read-only allowlist, narrowed: the live poll itself sends only setup, mode-01 PIDs and
+        // (ACR-D2) the adapter's voltage query.
+        val ownCommand = command in ObdCommandPolicy.SETUP || MODE_01.matches(command) || command == ObdCommandPolicy.READ_ADAPTER_VOLTAGE
+        if (!ObdCommandPolicy.isAllowed(command) || !ownCommand) {
             throw ObdCommandNotAllowedException(command)
         }
         return open.send(command)
@@ -493,20 +549,51 @@ class ObdLiveVehicleAdapter(
 
         private fun percent(b: IntArray) = b[0] * 100.0 / 255.0
 
+        /** SAE J1979 fuel trim: `b0 × 100/128 − 100` %. */
+        private fun trim(b: IntArray) = b[0] * 100.0 / 128.0 - 100.0
+
+        /** ACR-D2: at most this many requests per poll cycle (ACR-O1's 8 per 1 s; HARDWARE DEPENDENT). */
+        const val MAX_REQUESTS_PER_CYCLE: Int = 8
+
+        /** ELM327 `ATRV`: "12.6V" (a decimal and a V); anything else is no reading. */
+        internal fun parseAtrv(reply: String): Double? =
+            Regex("""^(\d{1,2}(?:\.\d{1,2})?)V$""").find(ObdReply.lines(reply).firstOrNull().orEmpty())
+                ?.groupValues?.get(1)?.toDouble()?.takeIf { it in 0.0..30.0 }
+
+        /** ACR-D2: the adapter's reading at its own OBD pin 16 — not the car's. */
+        val ADAPTER_VOLTAGE: ObdPid = ObdPid(
+            pid = -1, capabilityId = "ADAPTER_SUPPLY_VOLTAGE", category = "ENERGY", unit = "V", dataBytes = 0,
+            decode = { 0.0 }, tier = PollTier.ROTATING, command = ObdCommandPolicy.READ_ADAPTER_VOLTAGE, parse = ::parseAtrv,
+        )
+
         /**
          * The decoded PIDs (SAE J1979 mode 01 formulas). Capability ids are the analytics metric ids,
          * so `MetricBindings.DEFAULT` binds them; units are the bindings' own.
          */
         val PIDS: List<ObdPid> = listOf(
-            ObdPid(0x04, "ENGINE_LOAD", "POWERTRAIN", "%", 1, ::percent),
-            ObdPid(0x05, "COOLANT_TEMP", "POWERTRAIN", "°C", 1) { b -> b[0] - 40.0 },
-            ObdPid(0x0C, "ENGINE_RPM", "POWERTRAIN", "rpm", 2) { b -> (b[0] * 256 + b[1]) / 4.0 },
+            ObdPid(0x04, "ENGINE_LOAD", "POWERTRAIN", "%", 1, ::percent, tier = PollTier.FAST),
+            ObdPid(0x05, "COOLANT_TEMP", "POWERTRAIN", "°C", 1, decode = { b -> b[0] - 40.0 }),
+            ObdPid(0x0C, "ENGINE_RPM", "POWERTRAIN", "rpm", 2, { b -> (b[0] * 256 + b[1]) / 4.0 }, tier = PollTier.FAST),
             // km/h on the wire; the platform's (and the binding's) unit is m/s.
-            ObdPid(0x0D, "VEHICLE_SPEED", "DRIVING", "m/s", 1) { b -> b[0] / 3.6 },
-            ObdPid(0x11, "THROTTLE_POSITION", "POWERTRAIN", "%", 1, ::percent),
+            ObdPid(0x0D, "VEHICLE_SPEED", "DRIVING", "m/s", 1, { b -> b[0] / 3.6 }, tier = PollTier.FAST),
+            ObdPid(0x11, "THROTTLE_POSITION", "POWERTRAIN", "%", 1, ::percent, tier = PollTier.FAST),
             ObdPid(0x2F, "FUEL_LEVEL", "POWERTRAIN", "%", 1, ::percent),
-            ObdPid(0x46, "AMBIENT_TEMP", "ENVIRONMENT", "°C", 1) { b -> b[0] - 40.0 },
-            ObdPid(0x5E, "ENGINE_FUEL_RATE", "POWERTRAIN", "L/h", 2) { b -> (b[0] * 256 + b[1]) / 20.0 },
+            ObdPid(0x46, "AMBIENT_TEMP", "ENVIRONMENT", "°C", 1, decode = { b -> b[0] - 40.0 }),
+            ObdPid(0x5E, "ENGINE_FUEL_RATE", "POWERTRAIN", "L/h", 2, decode = { b -> (b[0] * 256 + b[1]) / 20.0 }),
+            // ACR-D2 (ADR-119): decoded only when the car's own support masks list them.
+            ObdPid(0x06, "SHORT_FUEL_TRIM_B1", "POWERTRAIN", "%", 1, ::trim),
+            ObdPid(0x07, "LONG_FUEL_TRIM_B1", "POWERTRAIN", "%", 1, ::trim),
+            ObdPid(0x08, "SHORT_FUEL_TRIM_B2", "POWERTRAIN", "%", 1, ::trim),
+            ObdPid(0x09, "LONG_FUEL_TRIM_B2", "POWERTRAIN", "%", 1, ::trim),
+            ObdPid(0x0B, "INTAKE_MANIFOLD_PRESSURE", "POWERTRAIN", "kPa", 1, decode = { b -> b[0].toDouble() }),
+            ObdPid(0x0E, "TIMING_ADVANCE", "POWERTRAIN", "°", 1, decode = { b -> b[0] / 2.0 - 64.0 }),
+            ObdPid(0x0F, "INTAKE_AIR_TEMP", "POWERTRAIN", "°C", 1, decode = { b -> b[0] - 40.0 }),
+            ObdPid(0x10, "MAF_AIR_FLOW", "POWERTRAIN", "g/s", 2, decode = { b -> (b[0] * 256 + b[1]) / 100.0 }),
+            ObdPid(0x1F, "RUN_TIME_SINCE_START", "POWERTRAIN", "s", 2, { b -> (b[0] * 256 + b[1]).toDouble() }, tier = PollTier.MINUTE),
+            ObdPid(0x21, "DISTANCE_WITH_MIL_ON", "POWERTRAIN", "km", 2, { b -> (b[0] * 256 + b[1]).toDouble() }, tier = PollTier.MINUTE),
+            ObdPid(0x33, "BAROMETRIC_PRESSURE", "ENVIRONMENT", "kPa", 1, decode = { b -> b[0].toDouble() }),
+            ObdPid(0x42, "CONTROL_MODULE_VOLTAGE", "ENERGY", "V", 2, decode = { b -> (b[0] * 256 + b[1]) / 1000.0 }),
+            ObdPid(0x5C, "ENGINE_OIL_TEMP", "POWERTRAIN", "°C", 1, decode = { b -> b[0] - 40.0 }),
         )
     }
 }
@@ -531,8 +618,10 @@ object PidDecoder {
         return IntArray(count) { data.substring(it * 2, it * 2 + 2).toInt(16) }
     }
 
-    fun decode(pid: ObdPid, reply: String): Value? =
-        dataBytes(pid.pid, pid.dataBytes, reply)?.let { Value.NumberValue(pid.decode(it)) }
+    fun decode(pid: ObdPid, reply: String): Value? {
+        pid.parse?.let { parser -> return parser(reply)?.let(Value::NumberValue) }
+        return dataBytes(pid.pid, pid.dataBytes, reply)?.let { Value.NumberValue(pid.decode(it)) }
+    }
 
     /** The 32-bit supported-PID mask a PID-00/20/40 reply carries; ECUs answering separately are OR-ed. */
     fun supportMask(base: Int, reply: String): Long? {

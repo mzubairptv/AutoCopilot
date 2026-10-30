@@ -465,4 +465,23 @@
         <item quantity="other">%1$d منٹ پڑھے نہیں جا سکے اور الگ رکھے گئے (باقی کے ساتھ مٹ جائیں گے)۔</item>
     </plurals>
     <string name="analytics_data_last_sweep_driving">آخری صفائی میں ہٹایا گیا: سفر %1$d، سرگرمی %2$d، گفتگو کے حصے %3$d، ڈرائیونگ ڈیٹا کے منٹ %4$d۔</string>
+    <!-- ACR-D2 (ADR-119) -->
+    <string name="analytics_metric_short_fuel_trim_b1">قلیل مدتی فیول ٹرم، بینک 1</string>
+    <string name="analytics_metric_long_fuel_trim_b1">طویل مدتی فیول ٹرم، بینک 1</string>
+    <string name="analytics_metric_short_fuel_trim_b2">قلیل مدتی فیول ٹرم، بینک 2</string>
+    <string name="analytics_metric_long_fuel_trim_b2">طویل مدتی فیول ٹرم، بینک 2</string>
+    <string name="analytics_metric_intake_manifold_pressure">انٹیک مینیفولڈ پریشر</string>
+    <string name="analytics_metric_timing_advance">ٹائمنگ ایڈوانس</string>
+    <string name="analytics_metric_intake_air_temp">انٹیک ہوا کا درجہ حرارت</string>
+    <string name="analytics_metric_maf_air_flow">ہوا کا بہاؤ (MAF)</string>
+    <string name="analytics_metric_run_time_since_start">انجن اسٹارٹ ہونے کے بعد کا وقت</string>
+    <string name="analytics_metric_distance_with_mil_on">چیک انجن لائٹ کے ساتھ طے شدہ فاصلہ</string>
+    <string name="analytics_metric_barometric_pressure">ہوا کا دباؤ</string>
+    <string name="analytics_metric_control_module_voltage">کنٹرول ماڈیول وولٹیج</string>
+    <string name="analytics_metric_engine_oil_temp">انجن آئل کا درجہ حرارت</string>
+    <string name="analytics_metric_adapter_supply_voltage">OBD پورٹ پر بیٹری وولٹیج (ایڈاپٹر کی ریڈنگ)</string>
+    <string name="analytics_dtc_pending_title">زیرِ التوا کوڈز (ایک بار ملے، گاڑی نے ابھی تصدیق نہیں کی)</string>
+    <string name="analytics_dtc_pending_none">کوئی زیرِ التوا کوڈ نہیں</string>
+    <string name="analytics_dtc_pending_unread">زیرِ التوا کوڈز پڑھے نہیں جا سکے</string>
+    <string name="analytics_vin">گاڑی کی شناخت (VIN): %1$s</string>
 </resources>

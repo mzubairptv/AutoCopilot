@@ -121,13 +121,17 @@ class ObdLiveVehicleAdapterTest {
     }
 
     @Test
-    fun `only the setup list and mode-01 requests ever reach the adapter`() {
+    fun `only the setup list, mode-01 requests and the adapter voltage query ever reach the adapter`() {
+        // ADR-119 (ACR-D2): was "setup and mode 01 only"; the live poll now also sends ATRV, the one
+        // read-only AT query the owner accepted. Nothing in modes 02-0A ever goes out on the live poll.
         val elm = ScriptedElm(carReplies())
         val obd = adapter(elm)
         obd.connect()
         repeat(3) { obd.poll() }
         assertTrue(
-            elm.sent.all { it in com.aurocopilot.domain.analytics.ObdCommandPolicy.SETUP || ObdLiveVehicleAdapter.MODE_01.matches(it) },
+            elm.sent.all {
+                it in com.aurocopilot.domain.analytics.ObdCommandPolicy.SETUP || ObdLiveVehicleAdapter.MODE_01.matches(it) || it == "ATRV"
+            },
             "sent: ${elm.sent}",
         )
     }
@@ -510,9 +514,15 @@ class ObdLiveVehicleAdapterTest {
         obd.connect()
         val borrowed = assertNotNull(obd.borrowedLink())
         borrowed.send("ATZ"); borrowed.send("03")
+        // ADR-119 (ACR-D2): the borrowed link follows the ONE policy, which now allows mode 07 and the
+        // VIN query (the diagnostics read uses them); was: 0902 refused. Mode 04 and the rest of mode
+        // 09 stay refused before a byte is written.
+        borrowed.send("07"); borrowed.send("0902")
         assertFailsWith<ObdCommandNotAllowedException> { borrowed.send("04") }
-        assertFailsWith<ObdCommandNotAllowedException> { borrowed.send("0902") }
+        assertFailsWith<ObdCommandNotAllowedException> { borrowed.send("0904") }
+        assertFailsWith<ObdCommandNotAllowedException> { borrowed.send("0A") }
         assertFalse("04" in elm.sent)
+        assertFalse("0904" in elm.sent)
         borrowed.close()
         assertFalse(elm.closed)
     }
