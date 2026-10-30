@@ -644,7 +644,7 @@ class CommandTurnProcessor(
         val targetValue = requiredParameter?.let { accepted.toolCall.boundArguments[it] }
 
         val result = executor.execute(accepted.toolCall, action, targetValue)
-        val response = responder.respondToCommand(result, language)
+        val response = responder.respondToCommand(result, language, capability = tool.capability)
         // Sprint 14 (ADR-027): a NEEDS_CONFIRMATION outcome is REGISTERED with the §13.2
         // registry (fail-closed without a binding — never an untracked pending state) and
         // its correlation rides the turn outcome so a later "yes"/"no" turn can re-drive

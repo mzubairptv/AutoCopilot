@@ -59,6 +59,12 @@ data class TurnResponse(
  */
 class TurnResponder(
     private val templates: Map<Language, RegisterTexts> = DEFAULT_REGISTER_TEXTS,
+    /**
+     * ADR-111: the car connection can read but never control (the head unit's OBD-II link). A
+     * control the car does not offer is then refused in plain words — what this connection can
+     * do, what it cannot, and that nothing was changed — instead of the generic "not yet".
+     */
+    private val readOnlyConnection: Boolean = false,
 ) {
 
     /** Repeat-request reply for low-confidence / inaudible audio (§30: "request repetition"). */
@@ -123,7 +129,11 @@ class TurnResponder(
      *  - [CommandResult.ReadResult]      -> per-register read-out of the observed value
      *    (a read reports what IS; it never claims an outcome)
      */
-    fun respondToCommand(result: CommandResult, requestLanguage: Language? = null): TurnResponse {
+    fun respondToCommand(
+        result: CommandResult,
+        requestLanguage: Language? = null,
+        capability: String? = null,
+    ): TurnResponse {
         val register = registerOf(requestLanguage)
         return when (result) {
             is CommandResult.Verified ->
@@ -136,7 +146,7 @@ class TurnResponder(
             is CommandResult.ExecutedUnverified ->
                 reply(register, { it.unverifiedOutcome }, ResponseMode.CONFIRM_RESULT)
 
-            is CommandResult.Denied -> denialReply(result.decision, register)
+            is CommandResult.Denied -> denialReply(result.decision, register, capability)
 
             is CommandResult.ConfirmationRequired ->
                 reply(register, { it.confirmationPending }, ResponseMode.ASK_CLARIFICATION)
@@ -205,8 +215,16 @@ class TurnResponder(
     }
 
     /** Denial routing by the decision's denyReason (see [respondToCommand]). */
-    private fun denialReply(decision: PolicyDecision, register: Language): TurnResponse =
-        when (decision.denyReason) {
+    private fun denialReply(decision: PolicyDecision, register: Language, capability: String?): TurnResponse {
+        // ADR-111: a Denied result never executed, so "nothing was changed" is the truth.
+        if (decision.denyReason == ErrorType.CAPABILITY_ERROR && readOnlyConnection && capability != null) {
+            return TurnResponse(
+                text = READ_ONLY_CONNECTION.getValue(register).format(controlledArea(capability, register)),
+                language = register,
+                mode = ResponseMode.ASK_CLARIFICATION,
+            )
+        }
+        return when (decision.denyReason) {
             ErrorType.VALIDATION_ERROR ->
                 reply(register, { it.clarification }, ResponseMode.ASK_CLARIFICATION)
 
@@ -217,6 +235,7 @@ class TurnResponder(
 
             else -> reply(register, { it.notUnderstood }, ResponseMode.ASK_CLARIFICATION)
         }
+    }
 
     /**
      * Command-outcome success wording (ADR-022 D3 / Phase 0.5 §14): the FIRST success
@@ -331,6 +350,27 @@ class TurnResponder(
          * (EN / ROMAN_UR / UR_SCRIPT); MIXED resolves to ROMAN_UR via [requestedRegister].
          * Full translation quality is an evaluation-track concern (Phase 0.6), not a claim here.
          */
+        /** ADR-111: the read-only connection's refusal; `%s` is [controlledArea]'s noun phrase. */
+        private val READ_ONLY_CONNECTION: Map<Language, String> = mapOf(
+            Language.EN to "This car connection can read the engine but can't control %s — nothing was changed.",
+            Language.ROMAN_UR to "Ye car connection engine ki maloomat parh sakta hai, lekin %s control nahi kar sakta — kuch nahi badla.",
+            Language.UR_SCRIPT to "یہ کار کنکشن انجن کی معلومات پڑھ سکتا ہے، لیکن %s کنٹرول نہیں کر سکتا — کچھ نہیں بدلا۔",
+        )
+
+        /** The closed area a control capability belongs to, as a driver names it; anything else is "that setting". */
+        private fun controlledArea(capability: String, register: Language): String {
+            val area = when {
+                capability.startsWith("HVAC") -> 0
+                capability.startsWith("AUDIO") -> 1
+                else -> 2
+            }
+            return when (register) {
+                Language.ROMAN_UR -> listOf("AC aur temperature", "audio", "ye setting")
+                Language.UR_SCRIPT -> listOf("اے سی اور درجہ حرارت", "آڈیو", "یہ سیٹنگ")
+                else -> listOf("climate", "the audio", "that setting")
+            }[area]
+        }
+
         val DEFAULT_REGISTER_TEXTS: Map<Language, RegisterTexts> = mapOf(
             Language.EN to RegisterTexts(
                 repeatRequest = "Sorry, I didn't catch that. Could you say it again?",

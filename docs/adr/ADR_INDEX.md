@@ -145,6 +145,7 @@ Phase 0.7's fourteen").
 | [ADR-108](ADR-108-subscription-area-filter.md) | **A property subscription delivers only its binding's own area** (onChangeEvent ignored areaId, so the passenger seat's temperature updated and was published as the driver-side capability; another area's change or status is now dropped; JVM test fails without the fix) (accepted 2026-10-28; ADR) |
 | [ADR-109](ADR-109-fuel-level-unit.md) | **FUEL_LEVEL keeps one id; every consumer states the source's unit** (mL on AAOS, % over OBD; analytics was already unit-aware (ADR-094); the SLM prompt's vehicle state now names the unit; normalising in the adapter and splitting the ids weighed and rejected) (accepted 2026-10-28; ADR) |
 | [ADR-110](ADR-110-elm327-one-policy.md) | **One ELM327 setup list, one read-only allowlist, one reply cleaner** (canonical copies in :domain-analytics - ObdCommandPolicy, new ObdReply.lines; :vehicle-integration keeps one pinned mirror each since it may depend only on :domain; ObdPolicyParityTest; removing the mirrors is drafted as ACR-P1) (accepted 2026-10-28; ADR) |
+| [ADR-111](ADR-111-head-unit-read-only-refusal.md) | **On a head unit, a control the car connection cannot do is refused in plain words** (OBD_ADAPTER graph: 'This car connection can read the engine but can't control climate - nothing was changed' in EN, Roman Urdu and Urdu instead of 'not yet'; policy decision unchanged; end-to-end test through the real composition root) (accepted 2026-10-28; ADR) |
 
 ## Adding a new ADR / ACR
 

@@ -1096,7 +1096,8 @@ class AuroCopilotGraph(
     }
 
     // ---- L3 components ----
-    val responder = TurnResponder()
+    // ADR-111: the head unit's OBD-II link reads the engine and controls nothing.
+    val responder = TurnResponder(readOnlyConnection = dataOrigin == VehicleDataOrigin.OBD_ADAPTER)
     val parser = StructuredGenerationParser(toolRegistry, ids, clock)
     val executor = CommandExecutor(
         adapter = adapter,
