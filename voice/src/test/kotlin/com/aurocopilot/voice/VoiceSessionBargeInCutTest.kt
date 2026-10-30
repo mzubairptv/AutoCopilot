@@ -25,6 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -138,6 +139,35 @@ class VoiceSessionBargeInCutTest {
         // single lastEnd slot is already the interrupting turn's (ADR-042 D5).
         val end = assertNotNull(barge.interruptedEnd, "the interrupted speech's end must be carried on the result")
         assertTrue(end.interrupted, "the interrupted reply's end must record interruption")
+    }
+
+    /**
+     * ADR-114 (V6): Stop pressed while the car is speaking cuts the reply through the SAME cut a
+     * spoken barge-in uses (the sink first, then the scoped cancel + join), records the reply as
+     * interrupted, and returns the session to IDLE without opening a new turn.
+     */
+    @Test
+    fun `Stop during SPEAKING cuts the reply through the barge-in cut and opens no turn`() = runBlocking {
+        val h = Harness()
+        val first = h.session.interaction(listOf(silenceChunk(), textChunk("set the temperature to 22")))
+        assertIs<InteractionResult.Speaking>(first)
+        assertTrue(h.speaker.parkedMidWrite.await(5, TimeUnit.SECONDS), "the sink never parked mid-write")
+        assertEquals(VoiceSessionState.SPEAKING, h.session.currentState)
+        val turnsBefore = h.manager.session(h.session.conversationSessionId())?.turnIds?.size
+        val barge = CopyOnWriteArrayList<BargeInType>()
+        h.session.bargeInEventListener = { barge += it.type }
+
+        val end = assertNotNull(h.session.stopSpeaking(), "a playing reply must be stopped")
+
+        assertEquals(listOf(BargeInType.USER_INTERRUPT, BargeInType.TTS_CANCELLED), barge.toList(), "the barge-in cut's own events")
+
+        assertTrue(end.interrupted, "the stopped reply's end must record interruption")
+        assertTrue("cut" in h.speaker.events, "Stop must cut the sink, not wait the chunk out: ${h.speaker.events}")
+        assertEquals(VoiceSessionState.IDLE, h.session.currentState)
+        assertTrue(h.session.awaitSpeechEnd().interrupted)
+        assertEquals(turnsBefore, h.manager.session(h.session.conversationSessionId())?.turnIds?.size, "a button press is not a turn")
+        // Nothing is speaking now: a second Stop is a no-op.
+        assertNull(h.session.stopSpeaking())
     }
 
     @Test

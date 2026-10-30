@@ -157,6 +157,7 @@
     <string name="shell_first_run_climate">درجہ حرارت — موجودہ حالت پڑھیں، درجہ حرارت مقرر کریں، آن یا آف کریں، پنکھے کی رفتار مقرر کریں</string>
     <string name="shell_first_run_audio">آڈیو — موجودہ حالت پڑھیں، آواز کی بلندی مقرر کریں</string>
     <string name="shell_first_run_vehicle">گاڑی — صلاحیتیں اور موجودہ حالت پڑھیں</string>
+    <string name="shell_first_run_ask">گاڑی کے بارے میں پوچھیں — آئیڈل ٹائم کا حساب، وارننگ لائٹ کا مطلب، سفر میں کتنا خرچ ہوا</string>
 
     <!-- ================================================================== accessibility -->
 
@@ -222,6 +223,7 @@
     <string name="shell_suggest_2">یہ گاڑی کیا کر سکتی ہے</string>
     <string name="shell_suggest_3">گاڑی کی حالت بتاؤ</string>
     <string name="shell_suggest_4">آڈیو کی حالت بتاؤ</string>
+    <string name="shell_suggest_5">آئیڈل ٹائم کا حساب کیسے ہوتا ہے؟</string>
     <string name="shell_a11y_suggestion">پوچھیں: %1$s</string>
     <string name="shell_agent_graph_title">ایجنٹ گراف</string>
     <string name="shell_agent_graph_body">ایک محدود، LangGraph طرز کا اسٹیٹ گراف جو سیاق جمع کرتا ہے: سوال کا راستہ طے کرتا ہے، پھر گاڑی، یادداشت اور مالک کی کتاب سے پڑھتا ہے۔ جانچ چلا کر اس کا راستہ دیکھیں۔ یہ کوئی عمل نہیں کرتا — نہ ٹول کال، نہ حکم، نہ پالیسی فیصلہ۔ گاڑی سے پوچھا گیا ہر سوال اسی سے گزرتا ہے تاکہ کتاب کے وہ حصے ملیں جن سے جواب دیا جا سکے۔</string>

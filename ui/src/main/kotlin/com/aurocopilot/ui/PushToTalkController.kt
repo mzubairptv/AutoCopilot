@@ -37,6 +37,13 @@ fun interface PushToTalkController {
      * with no speaker.
      */
     fun awaitReplySpoken() {}
+
+    /**
+     * ADR-114 (V6): Stop pressed while the car is speaking — the reply is cut at once, through the
+     * same cut a spoken barge-in uses, and nothing new is heard or run. Returns at once when nothing
+     * is playing. The default is for controllers with no speaker.
+     */
+    fun stopReply() {}
 }
 
 /**

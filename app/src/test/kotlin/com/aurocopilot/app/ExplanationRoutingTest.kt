@@ -68,6 +68,20 @@ class ExplanationRoutingTest {
         assertNull(outcome.result)
     }
 
+    /**
+     * ADR-114 (U2): the welcome card's Urdu chip submits its text as a typed turn with NO language
+     * (the shell's text path), so it must be answered from the bundle, in Urdu, on that path.
+     */
+    @Test
+    fun `the welcome card's Urdu question chip is answered from the bundle in Urdu`() {
+        val g = graph { stateRead }
+        val outcome = g.textTurns.process(g.textTurns.openSession(), "آئیڈل ٹائم کا حساب کیسے ہوتا ہے؟")
+        val knowledge = outcome.knowledge
+        assertTrue(knowledge?.grounded == true, outcome.response.text)
+        assertEquals(Language.UR_SCRIPT, outcome.response.language)
+        assertNull(outcome.result)
+    }
+
     @Test
     fun `a command still reaches the model and executes`() {
         val g = graph { prompt -> if ("set the temperature" in prompt) temperature else stateRead }

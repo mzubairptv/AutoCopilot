@@ -39,6 +39,11 @@ object PushToTalkControllerFactory {
                 // nothing has been spoken in this session
             }
         }
+
+        // ADR-114 (V6): Stop during SPEAKING cuts the reply through the barge-in cut.
+        override fun stopReply() {
+            kotlinx.coroutines.runBlocking { session.stopSpeaking() }
+        }
     }
 
     private fun press(session: VoiceSession): UiPushToTalkOutcome =

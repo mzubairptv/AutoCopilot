@@ -206,6 +206,8 @@
     <string name="shell_first_run_climate">Climate — read the setting, set temperature, turn it on or off, set fan speed</string>
     <string name="shell_first_run_audio">Audio — read the setting, set volume</string>
     <string name="shell_first_run_vehicle">Vehicle — read capabilities and current state</string>
+    <!-- ADR-114 (U2): the card teaches QUESTIONS too — the grounded chat answers them from the manual. -->
+    <string name="shell_first_run_ask">Ask about the car — how idle time is calculated, what a warning light means, what your trip used</string>
 
     <!-- ================================================================== accessibility -->
 
@@ -290,6 +292,8 @@
     <string name="shell_suggest_2">turn on the AC</string>
     <string name="shell_suggest_3">what can you control</string>
     <string name="shell_suggest_4">how is idle time calculated</string>
+    <!-- ADR-114 (U2): an Urdu question on the English card too — the driver sees Urdu is understood. -->
+    <string name="shell_suggest_5">آئیڈل ٹائم کا حساب کیسے ہوتا ہے؟</string>
     <string name="shell_a11y_suggestion">Ask: %1$s</string>
     <string name="shell_agent_graph_title">Agent graph</string>
     <string name="shell_agent_graph_body">A bounded, LangGraph-style state graph that gathers context: it routes a question, then reads the car, memory and the owner\'s manual. Run a probe to see the path it takes. It acts on nothing — no tool calls, commands or policy decisions. Every question the car is asked goes through it to find the manual sections an answer may use.</string>

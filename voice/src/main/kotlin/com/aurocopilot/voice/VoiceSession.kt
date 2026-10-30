@@ -248,6 +248,24 @@ class VoiceSession(
         )
     }
 
+    /**
+     * ADR-114 (V6): the driver pressed Stop while the car is speaking. The reply is cut through the
+     * SAME path a spoken barge-in takes — SPEAKING → INTERRUPTING, USER_INTERRUPT, the sink cut and
+     * the scoped TTS cancel + join ([cancelActivePlayback]), TTS_CANCELLED — and the session returns
+     * to IDLE without opening a new turn: a button press is not an utterance. Returns how the reply
+     * ended (interrupted), or null when nothing was speaking (Stop is then a no-op here).
+     */
+    suspend fun stopSpeaking(): SpeechEnd? {
+        if (state != VoiceSessionState.SPEAKING) return null
+        val interrupted = activeSpeech ?: return null
+        transitionTo(VoiceSessionState.INTERRUPTING)
+        emitBarge(BargeInType.USER_INTERRUPT, interrupted.turnId)
+        val end = cancelActivePlayback()
+        emitBarge(BargeInType.TTS_CANCELLED, interrupted.turnId)
+        transitionTo(VoiceSessionState.IDLE)
+        return end
+    }
+
     /** Test/observability seam: the conversation session this voice session drives. */
     fun conversationSessionId(): UUID = conversationSessionId
 

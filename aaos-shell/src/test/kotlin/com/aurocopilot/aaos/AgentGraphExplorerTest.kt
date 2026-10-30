@@ -69,8 +69,9 @@ class AgentGraphExplorerTest {
     }
 
     @Test
-    fun `four suggestions, each its own resource and tag`() {
-        assertEquals(4, SUGGESTIONS.toSet().size)
-        assertEquals(4, SUGGESTIONS.indices.map(::suggestionTestTag).toSet().size)
+    fun `five suggestions, each its own resource and tag`() {
+        // ADR-114 (U2): a fifth chip, an Urdu question (was four).
+        assertEquals(5, SUGGESTIONS.toSet().size)
+        assertEquals(5, SUGGESTIONS.indices.map(::suggestionTestTag).toSet().size)
     }
 }

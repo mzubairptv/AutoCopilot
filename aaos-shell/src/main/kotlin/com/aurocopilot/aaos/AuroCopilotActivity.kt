@@ -1311,6 +1311,9 @@ class AuroCopilotActivity : ComponentActivity() {
     internal fun stopHandsFreeConversation() {
         handsFreeStopRequested = true
         pushToTalkPressHeld = false
+        // ADR-114 (V6): a reply that is playing is cut now (the barge-in cut), not played out.
+        val g = graph ?: return
+        uiScope.launch { withContext(Dispatchers.Default) { g.pushToTalkController().stopReply() } }
     }
 
     /** ADR-105: leaving the foreground ends a conversation: no microphone runs behind another app. */

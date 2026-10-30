@@ -1440,6 +1440,8 @@ private fun FirstRunCard(onSuggest: ((String) -> Unit)?) {
                 R.string.shell_first_run_climate,
                 R.string.shell_first_run_audio,
                 R.string.shell_first_run_vehicle,
+                // ADR-114 (U2): the car answers questions, not only commands.
+                R.string.shell_first_run_ask,
             ).forEach { id ->
                 Text(
                     labelText(LabelSpec(id)),
@@ -1474,6 +1476,8 @@ internal val SUGGESTIONS: List<Int> = listOf(
     R.string.shell_suggest_2,
     R.string.shell_suggest_3,
     R.string.shell_suggest_4,
+    // ADR-114 (U2): an Urdu question, on both cards.
+    R.string.shell_suggest_5,
 )
 
 internal fun suggestionTestTag(index: Int): String = "suggestion-$index"
