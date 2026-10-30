@@ -54,3 +54,9 @@ JVM: `:testing` 36, `:vehicle-integration` 214, `:vehicle-integration-analytics`
 ## Evidence level
 
 JVM.
+
+## Guardian audit (2026-10-30): CLEAR TO PROCEED. Follow-up applied
+
+The ACR-P1 guard scanned only `import` lines, so a fully qualified non-`Obd` reference would have
+bypassed it. It now also scans code lines (comments skipped). The `Obd*` prefix still admits any
+future `Obd`-named type in `:domain-analytics`, which is the scope that was accepted.

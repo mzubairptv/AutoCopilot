@@ -88,3 +88,19 @@ Full JVM suite: 2,054 tests, 0 failures, 3 skipped (the `ui-analytics` showcase)
 JVM. On a device the platform recognizer's real CONFIDENCE_SCORES have never been observed; the CI
 image has no recognizer. Because no calibration is recorded, behaviour today equals ADR-112: every
 spoken write confirms. The difference is that a missing score is now honestly null.
+
+## Guardian audit (2026-10-30): CLEAR TO PROCEED. Follow-ups applied
+
+- **Source guard.** `ModuleBoundaryTest` "only the named code sets the spoken-write waiver inputs
+  (ACR-S1)" checks two inputs:
+  - `calibratedWriteGate =` may be set only in `OnDeviceAsrProvider` and `VoiceSession`;
+  - `confirmSpokenWrites =` may be set only in `VoiceTurnProcessor`.
+  - A planted `process(…, confirmSpokenWrites = false)` in `CommandTurnProcessor` failed it, and was
+    removed again.
+- **A zero gate is refused.** `AsrCalibration.writeGate` must be in (0, 1]; a gate of 0 would waive
+  every reported score. The contract test covers it.
+- **The spec explains itself.** The spec §11 comment now gives the no-bump reason (in-process L2→L3,
+  never serialized; a per-type version is needed before it is ever persisted).
+- **Recorded, not changed.** An unscored spoken "yes" can confirm a pending write, exactly as before,
+  when null became 1.0. The prompt echoes the value. Whether to keep this is for the in-car
+  measurement (`askedWrongValue` baseline).

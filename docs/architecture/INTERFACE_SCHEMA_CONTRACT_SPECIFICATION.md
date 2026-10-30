@@ -489,7 +489,9 @@ Transcription { schemaVersion: Int, segmentId: UUID, text: String, confidence: F
                 calibratedWriteGate: Float? }
                 // ACR-S1 (accepted 2026-10-30, ADR-117): confidence null = the recognizer reported none
                 // (never 1.0); calibratedWriteGate = the recognizer's MEASURED spoken-write gate for
-                // this language, null = uncalibrated. Both null or in [0, 1].
+                // this language, null = uncalibrated. Both null or in [0, 1]. Made at schemaVersion 1:
+                // Transcription is an in-process L2→L3 value, never serialized; a per-type version is
+                // the prerequisite before it is ever persisted (ADR-117).
 SpeechOutput  { schemaVersion: Int, turnId: UUID, text: String, targetLanguage: Language }
 
 enum Language { EN, UR_SCRIPT, ROMAN_UR, MIXED }

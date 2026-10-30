@@ -53,6 +53,10 @@ class TranscriptionConfidenceContractTest {
         assertFailsWith<IllegalArgumentException> {
             AsrCalibration("r", "en-US", writeGate = 0.9f, corpus = "c", evidence = " ")
         }
+        // A zero gate would waive every reported score: refused.
+        assertFailsWith<IllegalArgumentException> {
+            AsrCalibration("r", "en-US", writeGate = 0.0f, corpus = "c", evidence = "run 1")
+        }
     }
 
     @Test

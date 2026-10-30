@@ -60,7 +60,8 @@ data class AsrCalibration(
     val evidence: String,
 ) {
     init {
-        require(writeGate in 0.0f..1.0f) { "AsrCalibration.writeGate must be in [0, 1], was: $writeGate" }
+        // Guardian (ADR-117 follow-up): a gate of 0 would waive every reported score — never a measurement.
+        require(writeGate > 0.0f && writeGate <= 1.0f) { "AsrCalibration.writeGate must be in (0, 1], was: $writeGate" }
         require(evidence.isNotBlank()) { "AsrCalibration needs the run that measured it" }
     }
 }

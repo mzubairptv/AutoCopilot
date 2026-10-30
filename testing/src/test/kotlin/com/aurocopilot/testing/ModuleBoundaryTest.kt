@@ -639,10 +639,56 @@ class ModuleBoundaryTest {
         val analyticsImport = Regex("""^\s*import\s+com\.aurocopilot\.domain\.analytics\.(?!Obd)""")
         problems += offending(mainSources("vehicle-integration"), analyticsImport)
             .map { "vehicle-integration imports a non-OBD analytics name: $it" }
+        // Guardian (ADR-116 follow-up): a fully-qualified reference needs no import — scan code lines too
+        // (comments are skipped; the KDoc names the canonical copies by their full path).
+        val qualifiedUse = Regex("""com\.aurocopilot\.domain\.analytics\.(?!Obd)[A-Za-z]""")
+        val commentLine = Regex("""^\s*(//|\*|/\*)""")
+        problems += mainSources("vehicle-integration").flatMap { file ->
+            Files.readAllLines(repoRoot.resolve(file)).mapIndexedNotNull { index, line ->
+                if (!commentLine.containsMatchIn(line) && !line.trimStart().startsWith("import ") && qualifiedUse.containsMatchIn(line)) {
+                    "vehicle-integration names a non-OBD analytics type: $file:${index + 1}: ${line.trim()}"
+                } else {
+                    null
+                }
+            }
+        }
         if (problems.isNotEmpty()) fail(
             "ACR-P1 allows :vehicle-integration -> :domain-analytics for the ELM327 policy only " +
                 "(ObdCommandPolicy, ObdReply, ObdTransport...). Anything wider is a new decision:\n" +
                 problems.joinToString("\n"),
+        )
+    }
+
+    /**
+     * ACR-S1 (ADR-117, guardian follow-up): the spoken-write waiver has exactly two inputs, and only
+     * the code the ACR names may set them. `calibratedWriteGate` is produced only by
+     * `OnDeviceAsrProvider` (from the recorded `AsrCalibrations` table) and forwarded only by
+     * `VoiceSession`; `confirmSpokenWrites` is passed only by `VoiceTurnProcessor`, after the
+     * calibrated-gate comparison. A new production setter elsewhere is a new way to skip a
+     * confirmation — a decision, so it fails here.
+     */
+    @Test
+    fun `only the named code sets the spoken-write waiver inputs (ACR-S1)`() {
+        val allowed = mapOf(
+            // `=` but not `==`: an assignment or named argument, never a comparison.
+            Regex("""calibratedWriteGate\s*=(?!=)""") to setOf("OnDeviceAsrProvider.kt", "VoiceSession.kt"),
+            Regex("""confirmSpokenWrites\s*=(?!=)""") to setOf("VoiceTurnProcessor.kt"),
+        )
+        val modules = listOf(
+            "domain", "tooling", "agent", "memory", "rag", "voice", "safety", "ui", "app", "aaos-shell",
+            "vehicle-integration", "domain-analytics", "agent-analytics", "ui-analytics", "vehicle-integration-analytics",
+        )
+        val declaration = Regex("""^\s*(val|var)\s|^\s*(//|\*|/\*)|confirmSpokenWrites: Boolean|calibratedWriteGate: Float""")
+        val offenses = modules.flatMap { module -> mainSources(module) }.flatMap { file ->
+            Files.readAllLines(repoRoot.resolve(file)).mapIndexedNotNull { index, line ->
+                if (declaration.containsMatchIn(line)) return@mapIndexedNotNull null
+                allowed.entries.firstOrNull { (pattern, files) ->
+                    pattern.containsMatchIn(line) && file.fileName.toString() !in files
+                }?.let { "$file:${index + 1}: ${line.trim()}" }
+            }
+        }
+        if (offenses.isNotEmpty()) fail(
+            "A spoken-write waiver input is set outside the code ACR-S1 names (ADR-117):\n" + offenses.joinToString("\n"),
         )
     }
 
