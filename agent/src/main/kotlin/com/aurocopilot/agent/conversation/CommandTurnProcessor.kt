@@ -196,10 +196,15 @@ class CommandTurnProcessor(
         utterance: String,
         language: Language? = null,
         channel: TurnChannel = TurnChannel.TEXT,
+        /**
+         * ADR-112: a spoken write is confirmed first. ACR-S1 (ADR-117): the voice processor passes
+         * false ONLY when a calibrated confidence cleared its measured gate. Text never confirms here.
+         */
+        confirmSpokenWrites: Boolean = channel == TurnChannel.VOICE,
     ): CommandTurnOutcome {
         require(utterance.isNotBlank()) { "process: utterance must not be blank" }
 
-        val outcome = processInternal(sessionId, utterance, language, spoken = channel == TurnChannel.VOICE)
+        val outcome = processInternal(sessionId, utterance, language, spoken = channel == TurnChannel.VOICE && confirmSpokenWrites)
         // Sprint 21 (ADR-037): record only a COMPLETED turn. A pipeline that threw records
         // nothing — there is no reply to pair with the utterance (ConversationRecorder).
         recorder?.recordTurn(sessionId, utterance, outcome)

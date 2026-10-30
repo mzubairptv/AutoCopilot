@@ -76,6 +76,48 @@ class SpokenWriteConfirmationTest {
         assertEquals("درجہ حرارت 22 کر دوں؟ ہاں یا نہیں کہیے۔", urdu.response.text)
     }
 
+    // ---- ACR-S1 (ADR-117): only a CALIBRATED confidence at or above its measured gate waives ----
+
+    @Test
+    fun `an uncalibrated 0_99 still asks`() {
+        val g = graph()
+        val asked = g.voiceTurns.process(g.voiceTurns.openSession(), "set the temperature to 20", confidence = 0.99f, language = Language.EN)
+        assertIs<CommandResult.ConfirmationRequired>(asked.result)
+    }
+
+    @Test
+    fun `a calibrated confidence at or above its gate executes directly`() {
+        val g = graph()
+        val direct = g.voiceTurns.process(
+            g.voiceTurns.openSession(), "set the temperature to 20",
+            confidence = 0.97f, language = Language.EN, calibratedWriteGate = 0.95f,
+        )
+        assertIs<CommandResult.Verified>(direct.result, direct.response.text)
+        assertNull(direct.pendingConfirmation)
+        assertEquals(Value.NumberValue(20.0), temperature(g))
+    }
+
+    @Test
+    fun `a calibrated confidence below its gate asks`() {
+        val g = graph()
+        val before = temperature(g)
+        val asked = g.voiceTurns.process(
+            g.voiceTurns.openSession(), "set the temperature to 20",
+            confidence = 0.90f, language = Language.EN, calibratedWriteGate = 0.95f,
+        )
+        assertIs<CommandResult.ConfirmationRequired>(asked.result)
+        assertEquals(before, temperature(g))
+    }
+
+    @Test
+    fun `no reported confidence asks, and is not a repeat request`() {
+        val g = graph()
+        val asked = g.voiceTurns.process(g.voiceTurns.openSession(), "set the temperature to 20", confidence = null, language = Language.EN)
+        // Heard (not "say that again"), so the turn runs — and a write still confirms.
+        assertIs<CommandResult.ConfirmationRequired>(asked.result, asked.response.text)
+        assertEquals("Set the temperature to 20? Say yes or no.", asked.response.text)
+    }
+
     @Test
     fun `a typed command still executes directly`() {
         val g = graph()

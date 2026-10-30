@@ -111,10 +111,10 @@ class PlatformOnDeviceAsrInference(
                 throw IllegalStateException("the on-device recognizer did not answer within $timeoutMs ms")
             }
             outcome.error?.let { (reason, noSpeech) ->
-                if (noSpeech) return ScoredTranscript("", null)
+                if (noSpeech) return ScoredTranscript("", null, RECOGNIZER_ID, tag)
                 throw IllegalStateException("the on-device recognizer failed for $tag: $reason")
             }
-            return ScoredTranscript(outcome.text?.trim().orEmpty(), outcome.confidence)
+            return ScoredTranscript(outcome.text?.trim().orEmpty(), outcome.confidence, RECOGNIZER_ID, tag)
         }
     }
 
@@ -145,6 +145,9 @@ class PlatformOnDeviceAsrInference(
     }
 
     companion object {
+        /** ACR-S1: the id a calibration of the platform's on-device recognizer is recorded under. */
+        const val RECOGNIZER_ID: String = "android.speech.on-device"
+
         /**
          * ADR-112: a recognizer score is used only when it is a real value in (0, 1]. Android
          * documents 0.0 and negative values as "not available", and NaN or > 1 is not a score at all:

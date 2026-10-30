@@ -177,7 +177,11 @@ class PlatformOnDeviceAsrInferenceTest {
             factory(ScriptedEngine(respond = { it.onScoredResult("set the temperature to 20", 0.42f) })),
             languageTag = { "en-US" },
         )
-        assertEquals(com.aurocopilot.voice.ScoredTranscript("set the temperature to 20", 0.42f), scored.transcribeScored(listOf(pcm(1, 2))))
+        // ACR-S1: the result also names the recognizer and language a calibration is recorded under.
+        assertEquals(
+            com.aurocopilot.voice.ScoredTranscript("set the temperature to 20", 0.42f, PlatformOnDeviceAsrInference.RECOGNIZER_ID, "en-US"),
+            scored.transcribeScored(listOf(pcm(1, 2))),
+        )
 
         val provider = OnDeviceAsrProvider(scored)
         val handle = provider.startSession()
@@ -193,6 +197,33 @@ class PlatformOnDeviceAsrInferenceTest {
             )
             assertNull(unscored.transcribeScored(listOf(pcm(1))).confidence, "$unusable")
         }
+        // ACR-S1 (ADR-117): an unscored result reaches the Transcription as null — not 1.0.
+        val unscoredProvider = OnDeviceAsrProvider(
+            PlatformOnDeviceAsrInference(factory(ScriptedEngine(respond = { it.onScoredResult("hello", null) })), { "en-US" }),
+        )
+        val h2 = unscoredProvider.startSession()
+        unscoredProvider.pushAudio(h2, pcm(1, 2))
+        unscoredProvider.endSession(h2)
+        val unscoredTranscription = kotlinx.coroutines.runBlocking { unscoredProvider.transcriptions(h2).toList() }.single()
+        assertNull(unscoredTranscription.confidence)
+        assertNull(unscoredTranscription.calibratedWriteGate, "the shipped calibration table is empty")
+
+        // A recorded calibration for THIS recognizer and language reaches the Transcription as its gate.
+        val calibrated = OnDeviceAsrProvider(
+            scored,
+            calibrations = listOf(
+                com.aurocopilot.voice.AsrCalibration(
+                    PlatformOnDeviceAsrInference.RECOGNIZER_ID, "en-US", writeGate = 0.4f, corpus = "test", evidence = "unit test",
+                ),
+            ),
+        )
+        val h3 = calibrated.startSession()
+        calibrated.pushAudio(h3, pcm(1, 2))
+        calibrated.endSession(h3)
+        val calibratedTranscription = kotlinx.coroutines.runBlocking { calibrated.transcriptions(h3).toList() }.single()
+        assertEquals(0.4f, calibratedTranscription.calibratedWriteGate)
+        assertTrue(calibratedTranscription.clearsCalibratedWriteGate)
+
         // An engine that only knows the one-argument callback reports no confidence either.
         val legacy = PlatformOnDeviceAsrInference(factory(ScriptedEngine(respond = { it.onResult("hello") })), { "en-US" })
         assertNull(legacy.transcribeScored(listOf(pcm(1))).confidence)

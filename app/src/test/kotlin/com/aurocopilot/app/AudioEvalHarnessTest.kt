@@ -67,6 +67,8 @@ class AudioEvalHarnessTest {
             assertFalse(row.pass, row.toString())
             assertFalse(row.wrongAction, row.toString())
             assertEquals("Set the temperature to 24? Say yes or no.", row.reply)
+            assertTrue(row.askedWrongValue, "ADR-117: the caught mishearing is counted")
+            assertEquals(null, row.transcriptConfidence, "the loopback transport reports no confidence")
             assertTrue(row.endpoint.startsWith("END_OF_SPEECH"), row.endpoint)
         }
     }
@@ -79,6 +81,7 @@ class AudioEvalHarnessTest {
             assertFalse(row.wrongAction, row.toString())
             assertEquals("Set the temperature to 22? Say yes or no.", row.reply)
             assertTrue(row.detail.startsWith("asked 22.0;"), row.detail)
+            assertFalse(row.askedWrongValue, row.toString())
         }
     }
 

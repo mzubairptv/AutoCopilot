@@ -1,6 +1,6 @@
 # ACR-S1 — `Transcription.confidence` can say "unknown", and a calibrated confidence can waive a spoken-write confirmation
 
-**Status:** DRAFT, waiting for the owner's decision. Not implemented.
+**Status:** ACCEPTED by the owner 2026-10-30; implemented in ADR-117 (deviations recorded there: no schemaVersion bump; the calibration report awaits a scored recognizer).
 **Raised by:** Phase 1 step 2 (ADR-112).
 
 ## Change

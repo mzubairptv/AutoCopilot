@@ -30,18 +30,18 @@ import kotlinx.coroutines.flow.flow
  * substitute the fixture or emit an empty transcript: a broken engine must not present as a
  * driver who said nothing, and it must not silently fall back to a script that would.
  *
- * ## Confidence is NOT measured on this rung
+ * ## Confidence (ADR-112, ACR-S1 / ADR-117)
  *
- * The HTTP protocol this transport speaks carries no calibrated confidence, so a finalized
- * transcription carries [DEFAULT_CONFIDENCE]. Consequence, stated rather than hidden: the
- * §30 ASR-confidence gate cannot filter misrecognitions on the real rung yet — that needs an
- * engine that reports a confidence, which is part of the benchmark track (ADR-058), not of
- * this wiring rung.
+ * A finalized transcription carries the engine's OWN score when it reports one (the platform
+ * recognizer's CONFIDENCE_SCORES), and null when it does not — the loopback HTTP transport never
+ * does. Null is "not measured": it is not a repeat request and it never waives a confirmation.
+ * [calibrations] supplies a recognizer's measured spoken-write gate; the shipped table is empty.
  */
 class OnDeviceAsrProvider(
     private val inference: OnDeviceAsrInference,
     private val defaultLanguage: Language = Language.EN,
-    private val defaultConfidence: Float = DEFAULT_CONFIDENCE,
+    /** ACR-S1 (ADR-117): the recorded calibrations; empty by default ([AsrCalibrations.RECORDED]). */
+    private val calibrations: List<AsrCalibration> = AsrCalibrations.RECORDED,
 ) : StreamingAsrProvider {
 
     private class Session : AsrSessionHandle {
@@ -98,12 +98,10 @@ class OnDeviceAsrProvider(
             schemaVersion = CURRENT_SCHEMA_VERSION,
             segmentId = UUID.randomUUID(),
             text = text,
-            // ADR-112: the engine's own score when it gave one. When it gave none, the spec §11
-            // Float still needs a number: [defaultConfidence] is a placeholder, NOT a measurement —
-            // and no decision trusts it for a write (every spoken write confirms; ACR-S1 drafts
-            // carrying "unknown" on the wire).
-            confidence = scored.confidence ?: defaultConfidence,
+            // ACR-S1 (ADR-117): the engine's own score, or null — "not reported", never 1.0.
+            confidence = scored.confidence,
             language = defaultLanguage,
+            calibratedWriteGate = AsrCalibrations.find(calibrations, scored.recognizerId, scored.languageTag)?.writeGate,
         )
     }
 
@@ -112,15 +110,6 @@ class OnDeviceAsrProvider(
             "OnDeviceAsrProvider: unknown ASR session handle",
         )
 
-    companion object {
-        /**
-         * The confidence a finalized transcription carries when the engine reports none.
-         * Deliberately the fixture's own default so the deterministic and real rungs differ in
-         * ENGINE, not in the number that crosses the port — and named, so the ADR can point at
-         * one constant when it records that this is not a measured confidence.
-         */
-        const val DEFAULT_CONFIDENCE: Float = 1.0f
-    }
 }
 
 /**

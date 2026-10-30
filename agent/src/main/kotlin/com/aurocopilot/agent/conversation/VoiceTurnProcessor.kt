@@ -100,16 +100,18 @@ class VoiceTurnProcessor(
     fun processConfirmation(
         sessionId: UUID,
         text: String,
-        confidence: Float,
+        confidence: Float?,
         pending: com.aurocopilot.agent.conversation.PendingConfirmation,
         language: Language? = null,
     ): VoiceTurnOutcome {
-        require(confidence in 0.0f..1.0f) { "processConfirmation: confidence must be in [0.0, 1.0], was: $confidence" }
+        require(confidence == null || confidence in 0.0f..1.0f) { "processConfirmation: confidence must be null or in [0.0, 1.0], was: $confidence" }
         val productionDelegate = requireNotNull(delegate) {
             "VoiceTurnProcessor: processConfirmation with no delegate — confirmations are a " +
                 "production-orchestrator capability (fail closed)"
         }
-        if (confidence < minAsrConfidence) {
+        // ACR-S1: a reported score below the gate asks for a repeat; NO score is "not measured" — the
+        // driver was heard, so it is not a repeat request (it just can never waive anything).
+        if (confidence != null && confidence < minAsrConfidence) {
             return VoiceTurnOutcome(turnId = null, response = responder.repeatRequest(language))
         }
         val outcome = productionDelegate.processConfirmation(sessionId, text, pending, language, TurnChannel.VOICE)
@@ -128,12 +130,17 @@ class VoiceTurnProcessor(
     fun process(
         sessionId: UUID,
         text: String,
-        confidence: Float,
+        confidence: Float?,
         language: Language?,
+        /**
+         * ACR-S1 (ADR-117): the recognizer's measured spoken-write gate for this language, or null
+         * (uncalibrated). Only `confidence >= calibratedWriteGate` waives the ADR-112 confirmation.
+         */
+        calibratedWriteGate: Float? = null,
     ): VoiceTurnOutcome {
-        require(confidence in 0.0f..1.0f) { "process: confidence must be in [0.0, 1.0], was: $confidence" }
+        require(confidence == null || confidence in 0.0f..1.0f) { "process: confidence must be null or in [0.0, 1.0], was: $confidence" }
 
-        if (confidence < minAsrConfidence) {
+        if (confidence != null && confidence < minAsrConfidence) {
             // §30 "low ASR confidence → request repetition"; Part 14: thresholds tuned
             // conservatively (favor asking over guessing). No turn — nothing was understood.
             return VoiceTurnOutcome(turnId = null, response = responder.repeatRequest(language))
@@ -145,7 +152,16 @@ class VoiceTurnProcessor(
         // owns normalization (idempotent), the turn lifecycle, and the outcome.
         val productionDelegate = delegate
         if (productionDelegate != null) {
-            val outcome = productionDelegate.process(sessionId, text, language, TurnChannel.VOICE)
+            // ACR-S1: a spoken write confirms (ADR-112) unless a CALIBRATED confidence clears its
+            // measured gate; an unreported or uncalibrated score never waives it.
+            val waived = calibratedWriteGate != null && confidence != null && confidence >= calibratedWriteGate
+            val outcome = productionDelegate.process(
+                sessionId,
+                text,
+                language,
+                TurnChannel.VOICE,
+                confirmSpokenWrites = !waived,
+            )
             return VoiceTurnOutcome(
                 turnId = outcome.turnId,
                 response = outcome.response,

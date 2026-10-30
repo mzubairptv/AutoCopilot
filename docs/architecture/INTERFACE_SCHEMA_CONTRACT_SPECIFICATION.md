@@ -485,7 +485,11 @@ Pins Phase 0.2 Part 3 "Voice domain" + Phase 0.3 §22 barge-in model.
 
 ```text
 VoiceInput   { schemaVersion: Int, segmentId: UUID, audioRef: String, capturedAt: Instant }
-Transcription { schemaVersion: Int, segmentId: UUID, text: String, confidence: Float, language: Language }
+Transcription { schemaVersion: Int, segmentId: UUID, text: String, confidence: Float?, language: Language,
+                calibratedWriteGate: Float? }
+                // ACR-S1 (accepted 2026-10-30, ADR-117): confidence null = the recognizer reported none
+                // (never 1.0); calibratedWriteGate = the recognizer's MEASURED spoken-write gate for
+                // this language, null = uncalibrated. Both null or in [0, 1].
 SpeechOutput  { schemaVersion: Int, turnId: UUID, text: String, targetLanguage: Language }
 
 enum Language { EN, UR_SCRIPT, ROMAN_UR, MIXED }

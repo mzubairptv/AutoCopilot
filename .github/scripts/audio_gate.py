@@ -51,7 +51,8 @@ def main():
     for label, s in (("clean", clean), (f"road noise {rep.get('noiseSnrDb')} dB SNR", noisy)):
         if s:
             lines.append(f"- {label}: task success {s['passed']}/{s['clips']}, by register {json.dumps(s['byRegister'])}, "
-                         f"mean CER {s['meanCer']}")
+                         f"mean CER {s['meanCer']}, asked to confirm a misheard value {s.get('askedWrongValue', '?')} "
+                         f"(ADR-117: caught by the confirmation, the calibration baseline)")
     lines += ["", "| Clip | Condition | Result | Endpoint | Heard | Reply |", "|---|---|---|---|---|---|"]
     for r in rep["rows"]:
         heard = r["transcript"].replace("|", "/")[:60]

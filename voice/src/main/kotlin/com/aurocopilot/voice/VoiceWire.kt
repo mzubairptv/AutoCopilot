@@ -34,16 +34,36 @@ data class Transcription(
     val schemaVersion: Int,
     val segmentId: UUID,
     val text: String,
-    val confidence: Float,
+    /**
+     * ACR-S1 (ADR-117): the recognizer's OWN confidence in [0, 1], or null when it reported none.
+     * Null is "not measured" — never 1.0, and never a reason to trust the transcript more.
+     */
+    val confidence: Float?,
     val language: Language,
+    /**
+     * ACR-S1: the spoken-write gate MEASURED for this recognizer and language (`AsrCalibrations`),
+     * or null when it has no recorded calibration. Only a calibrated confidence at or above it may
+     * waive the ADR-112 spoken-write confirmation.
+     */
+    val calibratedWriteGate: Float? = null,
 ) {
+    /** ACR-S1: whether [confidence] is on a calibrated scale for this recognizer and language. */
+    val confidenceCalibrated: Boolean get() = calibratedWriteGate != null
+
     init {
         requireSchemaVersion(schemaVersion)
-        require(confidence in 0.0f..1.0f) {
-            "Transcription.confidence must be in [0.0, 1.0], was: $confidence"
+        require(confidence == null || confidence in 0.0f..1.0f) {
+            "Transcription.confidence must be null or in [0.0, 1.0], was: $confidence"
+        }
+        require(calibratedWriteGate == null || calibratedWriteGate in 0.0f..1.0f) {
+            "Transcription.calibratedWriteGate must be null or in [0.0, 1.0], was: $calibratedWriteGate"
         }
         require(text.isNotBlank()) { "Transcription.text must not be blank" }
     }
+
+    /** ACR-S1: a calibrated confidence at or above its measured gate — the only waiver of D1. */
+    val clearsCalibratedWriteGate: Boolean
+        get() = calibratedWriteGate != null && confidence != null && confidence >= calibratedWriteGate
 }
 
 /** spec §11: TTS-ready text + the register it should be spoken in. */

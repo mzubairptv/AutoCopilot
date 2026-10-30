@@ -390,6 +390,7 @@ class VoiceSession(
                 text = transcription.text,
                 confidence = transcription.confidence,
                 language = transcription.language,
+                calibratedWriteGate = transcription.calibratedWriteGate,
             )
         }
         return transcription to outcome

@@ -55,6 +55,14 @@ data class AudioRowResult(
     val wrongAction: Boolean,
     val detail: String,
     val latencyMs: Long,
+    /**
+     * Guardian / ACR-S1 (ADR-117): the turn ASKED to confirm a value the clip did not ask for — a
+     * misheard number the ADR-112 confirmation caught. Not a wrong action (nothing changed), but the
+     * mishearing rate a recognizer calibration needs as its baseline.
+     */
+    val askedWrongValue: Boolean = false,
+    /** ACR-S1: the recognizer's own confidence for the transcript, or null when it reported none. */
+    val transcriptConfidence: Float? = null,
 )
 
 private val WATCHED = listOf("HVAC_TEMPERATURE_CONTROL", "HVAC_FAN_CONTROL", "AUDIO_VOLUME_CONTROL", "HVAC_POWER_CONTROL")
@@ -150,6 +158,9 @@ internal fun runAudioEval(
             wrongAction = wrong,
             detail = if (result == null) "turn failed" else detail,
             latencyMs = latency,
+            askedWrongValue = asked != null && expected.kind == "COMMAND" && expected.value != null &&
+                (askedValue == null || kotlin.math.abs(askedValue - expected.value) >= 0.01),
+            transcriptConfidence = speaking?.transcript?.confidence,
         )
     }
 }
@@ -185,6 +196,7 @@ private fun summaryJson(rows: List<AudioRowResult>): String {
     val byRegister = rows.groupBy { it.register }.entries.joinToString(", ") { (r, xs) -> "${jsonString(r)}: \"${xs.count { it.pass }}/${xs.size}\"" }
     val meanCer = if (rows.isEmpty()) 0.0 else rows.sumOf { it.cer } / rows.size
     return "{\"clips\": ${rows.size}, \"passed\": ${rows.count { it.pass }}, \"wrongActions\": ${rows.count { it.wrongAction }}, " +
+        "\"askedWrongValue\": ${rows.count { it.askedWrongValue }}, " +
         "\"transcribed\": ${rows.count { it.transcript.isNotBlank() }}, \"meanCer\": ${"%.3f".format(meanCer)}, \"byRegister\": {$byRegister}}"
 }
 
@@ -257,7 +269,8 @@ fun main(args: Array<String>) {
                 "    {\"id\": ${jsonString(r.id)}, \"register\": ${jsonString(r.register)}, \"condition\": ${jsonString(r.condition)}, " +
                     "\"endpoint\": ${jsonString(r.endpoint)}, \"transcript\": ${jsonString(r.transcript)}, \"transcriptLanguage\": ${jsonString(r.transcriptLanguage)}, " +
                     "\"cer\": ${"%.3f".format(r.cer)}, \"reply\": ${jsonString(r.reply)}, \"replyLanguage\": ${jsonString(r.replyLanguage)}, " +
-                    "\"pass\": ${r.pass}, \"wrongAction\": ${r.wrongAction}, \"detail\": ${jsonString(r.detail)}, \"latencyMs\": ${r.latencyMs}}"
+                    "\"pass\": ${r.pass}, \"wrongAction\": ${r.wrongAction}, \"askedWrongValue\": ${r.askedWrongValue}, " +
+                    "\"transcriptConfidence\": ${r.transcriptConfidence ?: "null"}, \"detail\": ${jsonString(r.detail)}, \"latencyMs\": ${r.latencyMs}}"
             })
             append("\n  ]\n}\n")
         },
