@@ -50,7 +50,7 @@ object UrduQueryBridge {
             }
         }
         for (token in RagTokenizer.tokenize(rest)) {
-            val english = WORDS[token]
+            val english = glossaryOf(token)
             when {
                 english != null -> terms += english
                 token in FUNCTION_WORDS -> Unit
@@ -67,7 +67,16 @@ object UrduQueryBridge {
     fun contentTerms(text: String): List<String> =
         RagTokenizer.tokenize(normalise(text))
             .filterNot { it in FUNCTION_WORDS || it in FillerStrippingQueryRewriter.FILLER_WORDS }
+            .map { canonical(it) }
             .distinct()
+
+    /**
+     * ADR-121: a glossary word heard with a sound-alike spelling ("حصاب") is searched as the glossary
+     * spells it ("حساب"), the spelling the Urdu sections use, so lexical retrieval and coverage meet it.
+     * Only glossary words are respelled; any other word is kept exactly as written.
+     */
+    internal fun canonical(token: String): String =
+        if (token in WORDS) token else FOLDED_SPELLING[fold(token)] ?: token
 
     /**
      * Share of the question's terms present in [tokens] (a section's normalised tokens), in whichever
@@ -123,8 +132,41 @@ object UrduQueryBridge {
                 rest = rest.replace(needle, " ")
             }
         }
-        RagTokenizer.tokenize(rest).forEach { token -> WORDS[token]?.let { glosses += it } }
+        RagTokenizer.tokenize(rest).forEach { token -> glossaryOf(token)?.let { glosses += it } }
         return glosses.distinct()
+    }
+
+    /** A glossary word's English terms: the exact spelling first, else the [fold]ed one. */
+    private fun glossaryOf(token: String): List<String>? = WORDS[token] ?: FOLDED_WORDS[fold(token)]
+
+    /**
+     * ADR-121: a recognizer spells an Urdu word the way it hears it, and some Urdu letters are heard
+     * the same (CI 41183407302: whisper wrote حصاب for حساب, آیدل for آئیڈل, تمپریچر for ٹمپریچر). For
+     * GLOSSARY LOOKUP only, letters that sound alike are folded to one:
+     * - the Urdu homophone groups: س ص ث, ز ذ ض ظ, ت ط, ہ ح;
+     * - the hamza seat ئ as ی, with a doubled ی collapsed;
+     * - the retroflex letters ٹ ڈ ڑ as ت د ر (English loanwords are heard either way).
+     * Retrieval terms only: it never changes the text the model sees, a number, or a command value
+     * (number words in TextNormalizer stay exact). `GlossaryFoldTest` pins that no two glossary words
+     * with different meanings fold to the same key.
+     */
+    internal fun fold(token: String): String {
+        val out = StringBuilder(token.length)
+        for (ch in token) {
+            val mapped = when (ch) {
+                'ص', 'ث' -> 'س'
+                'ذ', 'ض', 'ظ' -> 'ز'
+                'ط', 'ٹ' -> 'ت'
+                'ح' -> 'ہ'
+                'ئ' -> 'ی'
+                'ڈ' -> 'د'
+                'ڑ' -> 'ر'
+                else -> ch
+            }
+            if (mapped == 'ی' && out.isNotEmpty() && out.last() == 'ی') continue
+            out.append(mapped)
+        }
+        return out.toString()
     }
 
     /** Multi-word entries, matched before single words (already normalised). */
@@ -217,6 +259,17 @@ object UrduQueryBridge {
         put(listOf("temperature"), "garmi", "hararat")
         put(listOf("maintenance"), "marammat", "murammat")
     }
+
+    /** [WORDS] keyed by [fold]: the tolerant lookup. Merged per key, so no entry is lost. */
+    internal val FOLDED_WORDS: Map<String, List<String>> =
+        WORDS.entries.groupBy({ fold(it.key) }, { it.value }).mapValues { (_, lists) -> lists.flatten().distinct() }
+
+    /** Folded key → the glossary's first spelling with that key (its standard spelling). */
+    private val FOLDED_SPELLING: Map<String, String> =
+        WORDS.keys.groupBy { fold(it) }.mapValues { (_, spellings) -> spellings.first() }
+
+    /** The glossary's spellings (for the fold-collision test). */
+    internal val GLOSSARY_WORDS: Map<String, List<String>> get() = WORDS
 
     /** Urdu-script function words (normalised): interrogatives, postpositions, auxiliaries, pronouns. */
     val FUNCTION_WORDS: Set<String> = setOf(

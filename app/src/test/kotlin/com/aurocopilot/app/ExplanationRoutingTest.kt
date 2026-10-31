@@ -55,6 +55,21 @@ class ExplanationRoutingTest {
         }
     }
 
+    /**
+     * ADR-121: the recognizer spells Urdu by sound (CI 41183407302: "آیدل ٹائم کا حصاب" for
+     * "آئیڈل ٹائم کا حساب"). The glossary missed both words, the question abstained, and the model's
+     * state read answered it. With sound-alike letters folded for glossary lookup, it is answered.
+     */
+    @Test
+    fun `an explanation question spelled as a recognizer hears it is still answered from the bundle`() {
+        val g = graph { stateRead }
+        val outcome = g.textTurns.process(g.textTurns.openSession(), "آیدل ٹائم کا حصاب کیسے ہوتا ہے؟", Language.UR_SCRIPT)
+        val knowledge = outcome.knowledge
+        assertTrue(knowledge?.grounded == true, outcome.response.text)
+        assertEquals("analytics/trip-metrics", knowledge!!.sources.first().conceptId.removePrefix("ur/"))
+        assertNull(outcome.result, "an explanation executes nothing")
+    }
+
     @Test
     fun `a question mixing Urdu script with English words is answered from the bundle`() {
         // Before the mixed-question rule, retrieval searched only the Urdu sections, which spell the
