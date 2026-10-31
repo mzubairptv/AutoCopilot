@@ -283,3 +283,28 @@ never closed one. The fix (next commit):
 - the step prints the machine's free memory and the servers' sizes every minute, and is capped at 60 min.
 
 The leak is the likely cause, but this is not proven; the next run's resource lines will show it.
+
+Run **41183407302** on 701891d: JVM and all 4 emulator jobs **success**. The AI eval lost its runner
+again, at 08:55 in the spoken-corpus step, but this time the resource lines name the cause:
+
+- **The graph leak was not it.** The eval JVM stayed near 640 MB, with a heap under 160 MB.
+- **llama-server was.** It started at 5.0 GB and grew to 6.2 GB. The runner's available memory fell
+  from 1,134 MB to 66 MB, and the runner was shut down.
+
+The server ran with llama.cpp's defaults: several parallel slots at the full context, plus an in-RAM
+prompt cache. The fix (next commit) starts it with one slot and the prompt cache off, each flag passed
+only if the binary supports it. Greedy decoding is unchanged. Closing each graph (701891d) stays, as
+correct hygiene.
+
+Partial spoken-corpus results before the shutdown. They are **not gate results**: latencies were
+inflated by memory starvation, and several "didn't understand" replies took ~130 s, which looks like
+model timeouts.
+
+| Condition | Clips run | PASS | Wrong actions |
+|---|---|---|---|
+| clean | 19/19 | 13 | 0 |
+| 15 dB SNR | 1/19 | 0 | 0 |
+
+- Clean failures: ur-cmd-fan, ur-q-idle, mix-cmd-temp, mix-cmd-fan, mix-q-score, mix-cmd-volume.
+- The Urdu-English mixed register is the weakest.
+- small-q5_1 produced a transcript for every clean clip (A2-style evidence, not yet gated).

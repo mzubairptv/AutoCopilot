@@ -32,8 +32,20 @@ export LD_LIBRARY_PATH="$BIN_DIR:${LD_LIBRARY_PATH:-}"
 
 DEST="$MODEL_DIR" bash tools/eval/fetch_eval_model.sh
 
+# Memory (CI 41183407302): with the defaults this server started at 5.0 GB and grew to 6.2 GB during the
+# spoken-corpus eval until the 7.9 GB runner had 66 MB left and was shut down (twice before, with no
+# output). The evals send one request at a time, so ONE slot is enough, and the in-RAM prompt cache is
+# turned off. Neither changes what greedy decoding produces. Each flag is passed only if this build
+# knows it, so an older binary still starts.
+MEM_FLAGS=""
+HELP=$("$WORK/llama-server" --help 2>&1 || true)
+case "$HELP" in *"--parallel"*) MEM_FLAGS="$MEM_FLAGS --parallel 1" ;; esac
+case "$HELP" in *"--cache-ram"*) MEM_FLAGS="$MEM_FLAGS --cache-ram 0" ;; esac
+echo "llama-server memory flags:${MEM_FLAGS:- (none supported)}"
+
+# shellcheck disable=SC2086
 nohup "$WORK/llama-server" \
-  -m "$MODEL" --host 127.0.0.1 --port "$PORT" > "$LOG" 2>&1 &
+  -m "$MODEL" --host 127.0.0.1 --port "$PORT" $MEM_FLAGS > "$LOG" 2>&1 &
 echo $! > "$WORK/llama-server-$PORT.pid"
 
 for _ in $(seq 1 120); do
