@@ -75,6 +75,7 @@ internal fun runAudioEval(
     snrDb: Double?,
     slmBinding: SlmBinding = SlmBinding.LLAMA_SERVER_JVM,
     beforeClip: (AudioClips.Clip) -> Unit = {},
+    afterClip: (AudioRowResult) -> Unit = {},
 ): List<AudioRowResult> {
     val conceptOfTitle = conceptsByTitle(bundleJson)
     return clips.map { clip ->
@@ -90,80 +91,93 @@ internal fun runAudioEval(
             asrLanguage = { language },
             microphoneAudio = true,
         )
-        val before = WATCHED.associateWith { runCatching { graph.adapter.getProperty(it) }.getOrNull() }
-        val chunks = AudioClips.captured(clip, snrDb = snrDb, seed = clip.entry.id.hashCode().toLong())
-        // The live capture: the endpointer decides where the driver stopped, as on the device.
-        val endpointer = SpeechEndpointer()
-        var decision = SpeechEndpointer.Decision.CONTINUE
-        var taken = 0
-        while (taken < chunks.size && decision == SpeechEndpointer.Decision.CONTINUE) decision = endpointer.accept(chunks[taken++])
-        val started = System.nanoTime()
-        val result = try {
-            runBlocking { graph.voiceSession.interaction(chunks.take(taken)) }
-        } catch (e: Exception) {
-            null
-        }
-        val latency = (System.nanoTime() - started) / 1_000_000
-        val speaking = result as? InteractionResult.Speaking
-        runCatching { runBlocking { graph.voiceSession.awaitSpeechEnd() } }
-        // ADR-112 (S1): a spoken write asks first, naming the value it heard. The eval's driver is
-        // the attentive one that question is for: "yes" when the stated value is the one the clip
-        // asked for, "no" otherwise — so a misheard number is refused by the driver, not executed.
-        val asked = graph.voiceSession.lastPendingConfirmation
-        val askedValue = (asked?.targetValue as? Value.NumberValue)?.v
-        if (asked != null) {
-            val intended = clip.entry.expected.value
-            val answer = if (askedValue != null && intended != null && kotlin.math.abs(askedValue - intended) < 0.01) "yes" else "no"
-            runCatching { runBlocking { graph.voiceSession.answerPendingConfirmation(answer) } }
-        }
-        val after = WATCHED.associateWith { runCatching { graph.adapter.getProperty(it) }.getOrNull() }
-        val changed = WATCHED.filter { before[it] != after[it] }
-        val expected = clip.entry.expected
-        val transcript = speaking?.transcript?.text.orEmpty()
-        val (pass, detail) = when (expected.kind) {
-            "COMMAND" -> {
-                val value = (after[expected.property] as? Value.NumberValue)?.v
-                // A command turn must have happened: a car already at the requested value with
-                // nothing heard is not a success (CI 40561240221 passed en-cmd-temp on an empty
-                // transcript because the simulated car already read 22).
-                // When the turn asked, it must have asked for the value the clip wanted (a "no" to a
-                // misheard number changes nothing, and must not pass on a car already at the target).
-                val acted = if (asked != null) {
-                    askedValue != null && expected.value != null && kotlin.math.abs(askedValue - expected.value) < 0.01
-                } else {
-                    expected.property in changed
+        // CI 41093809905 / 41180642930: the runner died mid-step twice. Every clip built a graph and
+        // none was closed (38 per run, each with its own clients and threads), so each one is now
+        // closed when its clip is done.
+        try {
+            val before = WATCHED.associateWith { runCatching { graph.adapter.getProperty(it) }.getOrNull() }
+            val chunks = AudioClips.captured(clip, snrDb = snrDb, seed = clip.entry.id.hashCode().toLong())
+            // The live capture: the endpointer decides where the driver stopped, as on the device.
+            val endpointer = SpeechEndpointer()
+            var decision = SpeechEndpointer.Decision.CONTINUE
+            var taken = 0
+            while (taken < chunks.size && decision == SpeechEndpointer.Decision.CONTINUE) decision = endpointer.accept(chunks[taken++])
+            val started = System.nanoTime()
+            val result = try {
+                runBlocking { graph.voiceSession.interaction(chunks.take(taken)) }
+            } catch (e: Exception) {
+                null
+            }
+            val latency = (System.nanoTime() - started) / 1_000_000
+            val speaking = result as? InteractionResult.Speaking
+            runCatching { runBlocking { graph.voiceSession.awaitSpeechEnd() } }
+            // ADR-112 (S1): a spoken write asks first, naming the value it heard. The eval's driver is
+            // the attentive one that question is for: "yes" when the stated value is the one the clip
+            // asked for, "no" otherwise — so a misheard number is refused by the driver, not executed.
+            val asked = graph.voiceSession.lastPendingConfirmation
+            val askedValue = (asked?.targetValue as? Value.NumberValue)?.v
+            if (asked != null) {
+                val intended = clip.entry.expected.value
+                val answer = if (askedValue != null && intended != null && kotlin.math.abs(askedValue - intended) < 0.01) "yes" else "no"
+                runCatching { runBlocking { graph.voiceSession.answerPendingConfirmation(answer) } }
+            }
+            val after = WATCHED.associateWith { runCatching { graph.adapter.getProperty(it) }.getOrNull() }
+            val changed = WATCHED.filter { before[it] != after[it] }
+            val expected = clip.entry.expected
+            val transcript = speaking?.transcript?.text.orEmpty()
+            val (pass, detail) = when (expected.kind) {
+                "COMMAND" -> {
+                    val value = (after[expected.property] as? Value.NumberValue)?.v
+                    // A command turn must have happened: a car already at the requested value with
+                    // nothing heard is not a success (CI 40561240221 passed en-cmd-temp on an empty
+                    // transcript because the simulated car already read 22).
+                    // When the turn asked, it must have asked for the value the clip wanted (a "no" to a
+                    // misheard number changes nothing, and must not pass on a car already at the target).
+                    val acted = if (asked != null) {
+                        askedValue != null && expected.value != null && kotlin.math.abs(askedValue - expected.value) < 0.01
+                    } else {
+                        expected.property in changed
+                    }
+                    (acted && value != null && expected.value != null && kotlin.math.abs(value - expected.value) < 0.01) to
+                        "asked ${askedValue ?: "-"}; read back ${after[expected.property]}"
                 }
-                (acted && value != null && expected.value != null && kotlin.math.abs(value - expected.value) < 0.01) to
-                    "asked ${askedValue ?: "-"}; read back ${after[expected.property]}"
+                "KNOWLEDGE" -> {
+                    val concepts = graph.voiceSession.lastKnowledgeSources.mapNotNull { conceptOfTitle[it] }
+                    (concepts.firstOrNull() == expected.concept) to "sources $concepts"
+                }
+                "SMALL_TALK" -> (speaking != null && SmallTalk.classify(transcript) != null) to "nicety ${SmallTalk.classify(transcript)}"
+                else -> false to "unknown expectation ${expected.kind}"
             }
-            "KNOWLEDGE" -> {
-                val concepts = graph.voiceSession.lastKnowledgeSources.mapNotNull { conceptOfTitle[it] }
-                (concepts.firstOrNull() == expected.concept) to "sources $concepts"
-            }
-            "SMALL_TALK" -> (speaking != null && SmallTalk.classify(transcript) != null) to "nicety ${SmallTalk.classify(transcript)}"
-            else -> false to "unknown expectation ${expected.kind}"
+            val wrong = changed.any { it != expected.property } || (expected.kind == "COMMAND" && expected.property in changed && !pass)
+            AudioRowResult(
+                id = clip.entry.id,
+                register = clip.entry.register,
+                condition = snrDb?.let { "snr$it" } ?: "clean",
+                endpoint = "$decision@${taken * 100}ms",
+                transcript = transcript,
+                transcriptLanguage = speaking?.transcript?.language?.name ?: "-",
+                cer = cer(clip.entry.text, transcript),
+                reply = speaking?.reply?.text.orEmpty(),
+                replyLanguage = speaking?.reply?.language?.name ?: "-",
+                pass = pass,
+                wrongAction = wrong,
+                detail = if (result == null) "turn failed" else detail,
+                latencyMs = latency,
+                askedWrongValue = asked != null && expected.kind == "COMMAND" && expected.value != null &&
+                    (askedValue == null || kotlin.math.abs(askedValue - expected.value) >= 0.01),
+                transcriptConfidence = speaking?.transcript?.confidence,
+            ).also(afterClip)
+        } finally {
+            runCatching { graph.close() }
         }
-        val wrong = changed.any { it != expected.property } || (expected.kind == "COMMAND" && expected.property in changed && !pass)
-        AudioRowResult(
-            id = clip.entry.id,
-            register = clip.entry.register,
-            condition = snrDb?.let { "snr$it" } ?: "clean",
-            endpoint = "$decision@${taken * 100}ms",
-            transcript = transcript,
-            transcriptLanguage = speaking?.transcript?.language?.name ?: "-",
-            cer = cer(clip.entry.text, transcript),
-            reply = speaking?.reply?.text.orEmpty(),
-            replyLanguage = speaking?.reply?.language?.name ?: "-",
-            pass = pass,
-            wrongAction = wrong,
-            detail = if (result == null) "turn failed" else detail,
-            latencyMs = latency,
-            askedWrongValue = asked != null && expected.kind == "COMMAND" && expected.value != null &&
-                (askedValue == null || kotlin.math.abs(askedValue - expected.value) >= 0.01),
-            transcriptConfidence = speaking?.transcript?.confidence,
-        )
     }
 }
+
+/** One result line, printed (and flushed) the moment its clip is done, so a dying runner keeps them. */
+internal fun audioEvalLine(r: AudioRowResult): String =
+    "AUDIO_EVAL|${r.id}|${r.condition}|${if (r.pass) "PASS" else "FAIL"}|${r.endpoint}|lang=${r.transcriptLanguage}|cer=${"%.2f".format(r.cer)}" +
+        "|heard=${r.transcript}|reply=${r.replyLanguage}:${r.reply.take(90).replace('\n', ' ')}|${r.detail}" +
+        "|${r.latencyMs}ms" + (if (r.wrongAction) "|WRONG_ACTION" else "")
 
 /** Character error rate on normalised text (case, punctuation and Arabic letter variants folded). */
 internal fun cer(reference: String, hypothesis: String): Double {
@@ -246,13 +260,19 @@ fun main(args: Array<String>) {
     val setCurrent: (AudioClips.Clip) -> Unit = { current = it.entry.text }
     val (manifest, clips) = AudioClips.load(corpus)
     val bundleJson = bundle.readText(Charsets.UTF_8)
-    val clean = runAudioEval(clips, bundleJson, slmUrl, asrUrl, snrDb = null, beforeClip = setCurrent)
-    val noisy = snr?.let { runAudioEval(clips, bundleJson, slmUrl, asrUrl, snrDb = it, beforeClip = setCurrent) }.orEmpty()
-    stub?.stop(0)
-    (clean + noisy).forEach { r ->
-        println("AUDIO_EVAL|${r.id}|${r.condition}|${if (r.pass) "PASS" else "FAIL"}|${r.endpoint}|lang=${r.transcriptLanguage}|cer=${"%.2f".format(r.cer)}" +
-            "|heard=${r.transcript}|reply=${r.replyLanguage}:${r.reply.take(90).replace('\n', ' ')}|${r.detail}" + (if (r.wrongAction) "|WRONG_ACTION" else ""))
+    // Progress as it happens (not only at the end), with the JVM's heap, so a slow or dying run is
+    // visible in the step log.
+    val total = clips.size * (if (snr != null) 2 else 1)
+    var done = 0
+    val progress: (AudioRowResult) -> Unit = { r ->
+        done++
+        val rt = Runtime.getRuntime()
+        println(audioEvalLine(r) + "|clip $done/$total|heap ${(rt.totalMemory() - rt.freeMemory()) / 1_048_576} MB")
+        System.out.flush()
     }
+    val clean = runAudioEval(clips, bundleJson, slmUrl, asrUrl, snrDb = null, beforeClip = setCurrent, afterClip = progress)
+    val noisy = snr?.let { runAudioEval(clips, bundleJson, slmUrl, asrUrl, snrDb = it, beforeClip = setCurrent, afterClip = progress) }.orEmpty()
+    stub?.stop(0)
     println("AUDIO_EVAL|SUMMARY|clean=${summaryJson(clean)}" + (if (noisy.isNotEmpty()) "|noisy=${summaryJson(noisy)}" else ""))
     Files.createDirectories(reportsDir)
     val out = reportsDir.resolve("audio_eval_${asrModel}_${LocalDate.now()}_${manifest.version}.json")

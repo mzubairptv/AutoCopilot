@@ -327,8 +327,14 @@ jobs:
         run: .github/scripts/whisper-server.sh 8084
       - name: Spoken-corpus eval (VoiceAudioEvalMain, ADR-107)
         if: success() || failure()
+        # Runs 41093809905 and 41180642930 lost the runner mid-step with no output. Bounded, and the
+        # machine's memory and the two servers' sizes are printed every minute, so a repeat leaves evidence.
+        timeout-minutes: 60
         run: |
           set -o pipefail
+          ( while sleep 60; do echo "RESOURCES $(date -u +%H:%M) $(free -m | awk '/Mem:/ {print "used=" $3 "MB avail=" $7 "MB"}') $(ps -C whisper-server,llama-server,java -o comm=,rss= --no-headers | awk '{printf "%s=%dMB ", $1, $2/1024}')"; done ) &
+          WATCH=$!
+          trap 'kill $WATCH 2>/dev/null || true' EXIT
           java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.VoiceAudioEvalMainKt \
             --asr-url=http://127.0.0.1:8084 --asr-model=ggml-small-q5_1 --slm-url=http://127.0.0.1:8082 --corpus=eval/audio \
             --noise-snr-db=15 --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/audio-eval.log

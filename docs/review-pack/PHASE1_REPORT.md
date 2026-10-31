@@ -264,6 +264,22 @@ This run predates ADR-115, which switched CI to the smaller whisper model.
 | — (9e1b924) | A dead string since ADR-105, hidden by `:testing:test` not declaring its inputs — fixed, and inputs declared | JVM |
 | ADR-117 | **ACR-S1 accepted**: `Transcription.confidence: Float?`, plus a calibrated write gate (the table ships empty); no schemaVersion bump, with the reason given | JVM; guardian CLEAR |
 | ADR-118 | **ACR-D1 accepted**: opt-in encrypted driving-data archive, sealed trip file, driver-started CSV export; guardian follow-ups G1-G7 applied | JVM + host render; device custody case queued in CI |
-| ADR-119 | **ACR-D2 accepted**: 13 more PIDs in polling tiers, pending codes, masked VIN, ATRV; allowlist widened by exactly 07/0900/0902/ATRV | JVM + host render; guardian audit running |
+| ADR-119 | **ACR-D2 accepted**: 13 more PIDs in polling tiers, pending codes, masked VIN, ATRV; allowlist widened by exactly 07/0900/0902/ATRV | JVM + host render + CI (run 41180642930); guardian follow-ups applied |
+| ADR-120 | **ACR-D3 accepted**: device motion sensors and GPS speed as context-only metrics; speeding scored only with a driver limit; no position ever read. Guardian blocker B1 (a held GPS fix re-emitted at 10 Hz) fixed in 72bc446 | JVM + host render + CI JVM/emulator jobs (run 41180642930); not device- or road-verified |
 
-Run **41086692991** on 8af5562 (suite=full) covers all of the above. *In progress at the time of writing.*
+CI runs after Phase 1:
+
+| Run | Commit | Result |
+|---|---|---|
+| 41086692991 | 8af5562 | Cancelled by the next dispatch (exit 143); it measured nothing |
+| 41093809905 | 5a952ec | JVM + all 4 emulator jobs **success**. The AI eval passed the scored SLM eval and the chat gate; the runner then **lost communication** 71 min into the spoken-corpus step, so no audio-gate result was produced |
+| 41180642930 | 72bc446 (ADR-120) | JVM + all 4 emulator jobs **success**. The AI eval passed the scored SLM eval and the chat gate; the runner **received a shutdown signal** 22 min into the spoken-corpus step, again with no output |
+
+**The small-q5_1 audio gate is still unmeasured.** Both losses were in the spoken-corpus step, and that
+step printed nothing until the end. The harness built a fresh graph for each of its 38 clip runs and
+never closed one. The fix (next commit):
+- each graph is closed after its clip;
+- every result line is printed the moment its clip finishes, with the JVM heap;
+- the step prints the machine's free memory and the servers' sizes every minute, and is capped at 60 min.
+
+The leak is the likely cause, but this is not proven; the next run's resource lines will show it.
