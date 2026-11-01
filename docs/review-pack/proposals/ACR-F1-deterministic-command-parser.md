@@ -87,6 +87,14 @@ intent classifier … needs its own ACR" — this is that ACR, done with rules i
   intent-extraction stage, not the ASR stage". Its point is *against ASR-stage handling*, and this ACR
   keeps the ASR stage untouched. But it also routes some code-switched commands ("AC 22 pe kar do")
   away from the SLM, which the sentence did not anticipate.
+- **Freeze §10 (the binding text, stronger than the feasibility report):** "ASR → LangID →
+  Normalization → SLM … Code-switch semantic interpretation remains an SLM task." For the claimed
+  subset, this ACR amends that sentence: a code-switched command fully determined by closed words
+  ("AC 22 pe kar do") is read by rules. Everything else stays an SLM task.
+- **Phase 0.3 §25.1** uses that very example and says "The SLM then interprets … intent =
+  SET_HVAC_TEMPERATURE". This ACR relies on the example and changes who interprets it.
+- **Freeze §8:** the safety chain begins with "SLM proposal". After step 2, a rule proposal enters at
+  the same box. Every box after it is unchanged.
 - **What does not change, and why it stays consistent with the freeze:**
   - **Principle 1 ("the SLM is not the authority") is strengthened, not touched.** The parser is not
     an authority either. Its intent is validated, policy-checked, confirmed when spoken, executed
@@ -115,7 +123,11 @@ intent classifier … needs its own ACR" — this is that ACR, done with rules i
 - **Module graph:** no new module and no new edge. The parser lives in `:agent` and reads
   `:tooling`'s catalog and `IntentValidator` tables, which `:agent` already depends on.
   `ModuleBoundaryTest` and `SlmEngineBoundaryTest` are unaffected (no engine import).
-- **Wire contract:** none. `Intent` is built in its frozen shape, and `TurnDecider` is an `:agent`
+- **Wire contract: the shape does not change, but one field's meaning does** (corrected after the
+  guardian's ADR-124 audit). Spec §1 documents `Intent.confidence` as "model self-reported", and a rule
+  constant is not that. Step 2's ADR records the clarification. It must also fill `target`, `entities`,
+  `contextRequirements`, `state`, `turnId` and `userRequestId`, which the Change section does not list.
+  `TurnDecider` is an `:agent`
   type.
 
 ## Migration
@@ -131,7 +143,7 @@ intent classifier … needs its own ACR" — this is that ACR, done with rules i
 
 | Risk | Mitigation |
 |---|---|
-| **A wrong parse becomes a wrong action** — the one risk that matters | (1) Claim only one device + one number (or on/off) + nothing unknown. (2) The value must appear in the words, which `IntentValidator`'s ADR-093 grounding re-checks independently. (3) L5 range checks (16–30, 0–7, 0–100). (4) Every spoken write asks with the value ("Set the fan speed to 3? Say yes or no."). (5) The parser track's ship gate requires **0 wrong tool and 0 wrong value** on a near-miss set. |
+| **A wrong parse becomes a wrong action** — the one risk that matters | (1) Claim only one device + one number (or on/off) + nothing unknown. (2) The value must appear in the words, which `IntentValidator`'s ADR-093 grounding re-checks (not truly independently: it reads the same words with overlapping device tables, so a parser misreading is likely to pass it too). (3) L5 range checks (16–30, 0–7, 0–100). (4) Every SPOKEN write asks with the value ("Set the fan speed to 3? Say yes or no."); a typed command executes directly (ADR-112), so for typed input (1) is the real protection. (5) The parser track's ship gate requires **0 wrong tool and 0 wrong value** on a near-miss set. |
 | A number folded by the normalizer that the driver did not mean as a value ("ek baar", "do") | The normalizer already refuses those words (ADR-094/096, ADR-122's attested-only list). The parser adds nothing to number reading. |
 | A command the model would have zoned correctly loses its zone | Zone words make the parser decline (v1). |
 | Coverage drift: the tables grow until they are a second, untested grammar | Every table entry needs a test row. A guard test pins that every device word maps to exactly one tool, and that the tables share no word with the analytics matcher's keywords or the unsupported-domain lists. |
@@ -168,6 +180,11 @@ intent classifier … needs its own ACR" — this is that ACR, done with rules i
   - **P4:** the audio gate's A1 (wrong actions) stays 0.
 
   Failing P1, P2 or P4 leaves the parser unbound. Failing only P3 binds it, with the miss recorded.
+- **P5 — the hold-out (added 2026-11-01, before it was measured):** 0 WRONG on `eval/audio-holdout`'s
+  heard transcripts. The corpus rows cannot serve as unseen data: whisper gave identical transcripts for
+  all 38 rows in runs 41186831297 and 41288205277, and the parser's tables were written with those in
+  view. A value the recognizer changed is reported as MISHEARD, apart from WRONG. A wrong tool, or a
+  claim on a must-decline row, is WRONG. Failing P5 leaves the parser unbound.
 - **Shadow mode first:** for one CI run, the parser runs on every eval utterance and records what it
   *would* have decided, while the model still decides. The disagreement table goes into the
   implementing ADR before the parser is allowed to decide anything.
@@ -183,5 +200,5 @@ intent classifier … needs its own ACR" — this is that ACR, done with rules i
 
 ## Evidence level
 
-Draft. Nothing here is implemented or measured. The latency figures are the model's, from CI run
+Step 1 (shadow mode) is implemented in ADR-124; step 2 (deciding) is not. The latency figures are the model's, from CI run
 41186831297; the parser's own latency and accuracy are unmeasured until the parser track exists.

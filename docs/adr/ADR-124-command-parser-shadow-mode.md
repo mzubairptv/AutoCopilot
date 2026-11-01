@@ -23,7 +23,8 @@ section requires a shadow run, and a disagreement table, before the parser may d
   - devices: fan, temperature, volume, climate/AC, in three registers;
   - on/off words;
   - numbers;
-  - closed fillers ("set", "kar do", "کی", "pe", units).
+  - closed fillers: "set", "turn", "switch", "kar do" and its forms, postpositions, "speed" and "level"
+    words, and units. Some of these carry meaning, which D5 handles.
 
   **Any other word declines.** That one rule implements every decline the ACR lists: question words,
   negations, relative verbs, modals, zones, unsupported devices and unknown words. The ACR's
@@ -49,7 +50,37 @@ section requires a shadow run, and a disagreement table, before the parser may d
   - It writes `parser-shadow.md` into the `ai-eval` artifact and its header into the job summary.
   - The ship rule's P1–P3 are printed there. P4 stays the audio gate's A1.
 
+- **D5 — Guardian audit of step 1 (CLEAR TO PROCEED for shadow mode), its parser findings fixed before
+  any CI shadow run,** so that run measures the parser that would ship. Each row failed first:
+  - **3A** a question marked only by "?" / "؟" ("AC band?" read as power off) declines: `QUESTION`.
+  - **3B** a sign ("volume +10" read as 10, "fan -1" as 1) declines: `RELATIVE_SIGN`.
+  - **3C** "سیٹ" is "seat" as often as "set": it is a filler only directly before a form of "کر".
+    "سیٹ کا اے سی آن کر دو" declines; "22 پر سیٹ کر دو" still claims.
+  - **3D** "AC ki speed 3", "AC level 2", "temperature speed 3" and "AC 3" decline: `AMBIGUOUS_TARGET`.
+    AC + a bare number means temperature only inside the catalog's 16–30.
+  - **3E** numbers are ASCII digits only with `toDoubleOrNull`, because `\d` is Unicode-aware on
+    Android. The root cause was in `TextNormalizer`: rule 2 said it folded Arabic-Indic ٠-٩ and it did
+    not. It does now (**normalizer v5**).
+  - **3F** unattested device spellings are removed ("ٹمپریٹر", "ٹیمپریچر", "اےسی"). `CommandPatternParserTest` is
+    delivered. The guard in ACR-F1's Risk row, that the tables share no word with the analytics
+    keywords, cannot hold as written: the speed words overlap by design. It is replaced by what it was
+    for: no question word, modal, negation or relative word is on the tables.
+- **D6 — A hold-out, because a rerun proves nothing.** An earlier version of this record said the next
+  CI run's transcripts would be unseen data. **That was wrong.** Whisper gave identical transcripts for
+  all 38 rows in runs 41186831297 and 41288205277, and the tables were written with them in view.
+  - `eval/audio-holdout` (audio-holdout-v1, built by `tools/audio/build_holdout_corpus.py`): 37 new
+    clips, 17 commands and 20 must-decline, in all four registers, with new phrasings and two new voices.
+  - It goes through the recognizer and the parser only, clean and at 15 dB, in CI. `ParserShadowTest`
+    checks its form and never scores it.
+  - **Stated before measuring:** a wrong tool or a claim on a must-decline row is WRONG and leaves the
+    parser unbound (ACR-F1 P5). A value the recognizer changed is MISHEARD, reported apart: the parser
+    cannot do better than the words, and a spoken write states its value first.
+  - **Limits:** the clips are synthetic, and the parser's author wrote them. That makes it unseen data,
+    not a blind test. A table changed because of a hold-out row spends that row.
+
 ## Shadow result on recorded data (CI run 41186831297's artifact, read locally)
+
+Measured before D5's fixes, and on data the tables were written from. Not evidence for step 2.
 
 This uses the transcripts whisper small-q5_1 produced on 2026-10-31, re-normalized with
 `TextNormalizer` v4 (ADR-122):
@@ -78,20 +109,23 @@ other rows. That includes "speed up the fan", which is relative and has no value
 **What this does not show.**
 - The heard transcripts come from synthetic voices, and the near-miss set is hand-written.
 - `ParserShadowTest` and this table are on data the parser's tables were written with in view. The
-  next CI run's transcripts are the first data it has not seen, which is why the CI step exists.
+  hold-out (D6) is the first data it has not seen.
 
 ## Tests
 
 | Test | Covers |
 |---|---|
-| `ParserShadowTest` (`:app`, new, 6) | P1 (no WRONG), P2 (all 8 refusal and ambiguous rows declined) over set 5, the corpus scripts and the near-miss set; `ur-cmd-fan`'s script and all nine claimable near-miss twins claimed correctly; ≥ 40 near-miss rows; every readable set-5 write claimed with its value; named decline reasons |
+| `ParserShadowTest` (`:app`, new, 9) | P1 (no WRONG), P2 (all 8 refusal and ambiguous rows declined) over set 5, the corpus scripts and the near-miss set (now 63 rows, with the guardian's); `ur-cmd-fan`'s script and every claimable near-miss twin claimed correctly; every readable set-5 write claimed with its value; named decline reasons; the hold-out manifest's form only; MISHEARD only on heard rows, a wrong tool always WRONG; no refusal rows or no hold-out never reads as a pass |
+| `CommandPatternParserTest` (`:agent`, new, 5) | each tool in three registers; every decline reason has a row; the guardian's rows; table guards (no question word, modal, negation or relative word on the tables); unsupported domains decline in three registers |
+| `TextNormalizerTest` (`:agent`, 1 extended) | Arabic-Indic digits fold, as rule 2 always said |
 
 No pinned test changed. The turn spine is untouched.
 
 ## Next (ACR-F1 step 2, its own ADR)
 
-The parser is bound to decide only after a CI shadow run on unseen transcripts meets P1, P2 and P4,
-with that run's disagreement table recorded. When it is bound, it decides through
+The parser is bound to decide only after a CI shadow run meets P1, P2, P4 and P5 (the hold-out), with
+that run's disagreement table recorded, and after ACR-F1's owed items for step 2 (the `confidence`
+clarification and the full `Intent` fields). When it is bound, it decides through
 `CommandTurnProcessor` before the model, its `Intent` goes through the unchanged chain, and
 `decidedBy` provenance is added.
 

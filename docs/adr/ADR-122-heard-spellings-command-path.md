@@ -72,6 +72,20 @@ glossary, so the example is "بادل" (cloud). The assertion itself is unchange
 - `ur-cmd-fan` ("پنکھے کی رفتار تین کر دے") is a model-routing failure with a correct transcript and
   is not addressed here.
 
+## Measured (CI run 41288205277, commit `9d1b569`, 2026-11-01)
+
+Transcripts were identical to run 41186831297, so these changes come from the code. Clean task success
+went from 14/19 to 17/19, and 15 dB from 14/19 to 15/19, with A1 still 0.
+- **Now pass:** `mix-cmd-temp` clean, `mix-cmd-fan` clean (this ADR); `ur-q-idle` clean and 15 dB (ADR-121).
+- **Still fail, as predicted above:** `ur-cmd-fan` both, `mix-q-score` both, `mix-cmd-fan` 15 dB; also
+  `ur-q-offline` 15 dB.
+- **A cost this ADR did not predict.** `mix-cmd-fan` at 15 dB ("فن سپیٹ ٹین کر دو") used to end in "not
+  possible". With the fan now named, the model **invented a value**: "پنکھے کی رفتار 0 کر دوں؟" (`askedWrongValue`
+  1). The spoken confirmation states it, so nothing changed, but a driver saying "yes" would set the
+  fan to 0. ADR-093's grounding passes it because the device is named, and it deliberately does not
+  require a number ("speed up the fan"). **Open, not fixed here:** the same gap exists on the typed
+  path, which does not confirm.
+
 ## Evidence level
 
-JVM only. The spoken-corpus effect is unmeasured until the next AI-eval run.
+JVM, and the AI-eval run above (synthetic speech; the new spellings came from this corpus).

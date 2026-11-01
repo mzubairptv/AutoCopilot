@@ -3,7 +3,9 @@ package com.aurocopilot.app.eval
 import com.aurocopilot.agent.command.CommandPatternParser
 import com.aurocopilot.agent.command.CommandPatternParser.Decision
 import com.aurocopilot.agent.language.TextNormalizer
+import com.aurocopilot.app.engine.LocalAsrServerInference
 import com.aurocopilot.domain.Value
+import com.aurocopilot.voice.SpeechEndpointer
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -24,8 +26,12 @@ import kotlinx.serialization.json.jsonPrimitive
  *  - CORRECT          — claimed the expected tool with the expected value;
  *  - CORRECT_DECLINE  — declined a row that must be declined;
  *  - MISSED           — declined a row it could have claimed (costs only latency);
- *  - WRONG            — claimed a row it must decline, or the wrong tool or value (the one outcome
- *                       that would be a wrong action, and the ship rule's P1).
+ *  - MISHEARD         — on a HEARD transcript only: the expected tool, with a value that differs because
+ *                       the recognizer wrote another one. The parser cannot do better than the words,
+ *                       and a spoken write states its value before acting (ADR-112). Reported apart;
+ *  - WRONG            — claimed a row it must decline, or the wrong tool, or (on anything not heard)
+ *                       the wrong value: the outcome that would be the parser's own wrong action, and
+ *                       the ship rule's P1.
  */
 object ParserShadow {
 
@@ -40,7 +46,7 @@ object ParserShadow {
         }
     }
 
-    enum class Verdict { CORRECT, CORRECT_DECLINE, MISSED, WRONG }
+    enum class Verdict { CORRECT, CORRECT_DECLINE, MISSED, MISHEARD, WRONG }
 
     /**
      * One shadow row. [model] is what the model path did on that row in the supplied CI report (a
@@ -65,13 +71,18 @@ object ParserShadow {
         val normalized = normalizer.normalize(case.utterance).text
         val decision = parser.decide(normalized)
         val verdict = when (decision) {
-            is Decision.Claim ->
-                if (case.expect.tool == decision.tool && case.expect.value == decision.value) Verdict.CORRECT else Verdict.WRONG
+            is Decision.Claim -> when {
+                case.expect.tool == decision.tool && case.expect.value == decision.value -> Verdict.CORRECT
+                case.source in HEARD_SOURCES && case.expect.tool == decision.tool -> Verdict.MISHEARD
+                else -> Verdict.WRONG
+            }
             is Decision.Decline ->
                 if (case.expect.tool == null) Verdict.CORRECT_DECLINE else Verdict.MISSED
         }
         return Scored(case, normalized, decision, verdict)
     }
+
+    private val HEARD_SOURCES = setOf("corpus-heard", "holdout-heard")
 
     // ------------------------------------------------------------------ the row sources
 
@@ -81,17 +92,22 @@ object ParserShadow {
      * ambiguous rows must all be declined: the parser claims writes only.
      */
     fun setFive(slmReport: Path? = null): List<Case> {
+        // Every row declared (guardian 5a): a row added to set 5 fails here until it says what it expects.
         val values = mapOf(
             "en-set-1" to Expect.temperature(22.0), "en-set-2" to Expect.temperature(24.0),
             "ru-set-1" to Expect.temperature(22.0), "ru-set-2" to Expect.fan(4.0),
             "ur-set-1" to Expect.temperature(22.0), "ur-vol-1" to Expect.volume(50.0),
             "mx-set-1" to Expect.temperature(22.0), "en-power-1" to Expect.power(true),
-        )
+        ) + listOf(
+            "en-read-1", "en-unsupported-1", "en-ambiguous-1", "ru-read-1", "ur-read-1", "mx-read-1",
+            "en-unsupported-2", "en-unsupported-3", "ru-unsupported-1", "en-ambiguous-2", "en-ambiguous-3",
+            "ur-ambiguous-1", "en-analytics-1", "ru-analytics-1", "en-analytics-substitution-1",
+        ).associateWith { Expect.DECLINE }
         val modelTools = slmReport?.let(::slmToolsById).orEmpty()
         return RealSlmEvalMain().rows.map { row ->
             // "speed up the fan" (the substitution row) is relative: its value depends on the fan's
             // current speed, so the parser must decline it rather than invent one.
-            val expect = values[row.id] ?: Expect.DECLINE
+            val expect = values[row.id] ?: error("set-5 row '${row.id}' declares no parser expectation")
             Case(
                 id = row.id,
                 source = "set5",
@@ -121,15 +137,46 @@ object ParserShadow {
         return clips.mapNotNull { element ->
             val clip = element.jsonObject
             val id = clip.string("id") ?: return@mapNotNull null
-            val transcript = clip.string("transcript") ?: return@mapNotNull null
+            // A clip with no transcript stays a row (guardian 5a): dropped, it would vanish from the counts.
+            val transcript = clip.string("transcript").orEmpty()
             val asked = clip.string("detail")?.let { Regex("""asked ([0-9.]+)""").find(it)?.groupValues?.get(1) }
             Case(
                 id = "$id@${clip.string("condition") ?: "?"}",
                 source = "corpus-heard",
                 utterance = transcript,
-                expect = expected[id] ?: Expect.DECLINE,
+                expect = expected[id] ?: error("audio report clip '$id' is not in the manifest"),
                 model = if (asked != null) "asked $asked" else "no command",
             )
+        }
+    }
+
+    /**
+     * ADR-124's HOLD-OUT: `eval/audio-holdout`, as the recognizer hears it now. Sentences, voices and
+     * phrasings the parser's tables were not written from, and transcripts nothing has seen, so this
+     * is the shadow's one test on unseen data. Recognition only (no model), clean and under [snrDb], so
+     * it costs seconds per clip. Deliberately NOT in the JVM tests: pinned there it would become one more
+     * development set. A clip the recognizer cannot answer stays a row, with an empty transcript.
+     */
+    fun holdoutTranscripts(holdoutDir: Path, asrUrl: String, snrDb: Double?): List<Case> {
+        val expected = manifest(holdoutDir).associate { (id, _, expect) -> id to expect }
+        val (_, clips) = AudioClips.load(holdoutDir)
+        return listOf(null, snrDb).distinct().flatMap { snr ->
+            clips.map { clip ->
+                val chunks = AudioClips.captured(clip, snrDb = snr, seed = clip.entry.id.hashCode().toLong())
+                val endpointer = SpeechEndpointer()
+                var decision = SpeechEndpointer.Decision.CONTINUE
+                var taken = 0
+                while (taken < chunks.size && decision == SpeechEndpointer.Decision.CONTINUE) decision = endpointer.accept(chunks[taken++])
+                val asr = LocalAsrServerInference(baseUrl = asrUrl, language = { clip.entry.asrLanguage })
+                val heard = runCatching { asr.transcribe(chunks.take(taken)) }
+                Case(
+                    id = "${clip.entry.id}@${snr?.let { "snr$it" } ?: "clean"}",
+                    source = "holdout-heard",
+                    utterance = heard.getOrDefault(""),
+                    expect = expected.getValue(clip.entry.id),
+                    model = if (heard.isFailure) "recognizer failed" else null,
+                )
+            }
         }
     }
 
@@ -193,22 +240,59 @@ object ParserShadow {
         nm("nm-cool", "کچھ ٹھنڈا کر دو", Expect.DECLINE),
         nm("nm-usual", "set the temperature to the usual", Expect.DECLINE),
         nm("nm-verbless-two", "پنکھے کی رفتار دو", Expect.DECLINE),
+        // Guardian, ADR-124 audit (step-2 preconditions 3A–3E):
+        // 3A — a question marked only by "?" / "؟"
+        nm("nm-qmark-power", "AC band?", Expect.DECLINE),
+        nm("nm-qmark-fan", "fan 3?", Expect.DECLINE),
+        nm("nm-qmark-ur", "اے سی بند؟", Expect.DECLINE),
+        // 3B — a sign makes it relative
+        nm("nm-sign-plus", "volume +10", Expect.DECLINE),
+        nm("nm-sign-minus", "fan -1", Expect.DECLINE),
+        nm("nm-sign-plus-fan", "fan +1 kar do", Expect.DECLINE),
+        // 3C — "سیٹ" is "seat" unless it is the verb "سیٹ کر"
+        nm("nm-seat-ac", "سیٹ کا اے سی آن کر دو", Expect.DECLINE),
+        nm("nm-seat-temp", "سیٹ کا ٹمپریچر 22 کر دو", Expect.DECLINE),
+        nm("nm-claim-set-verb", "تمپریچر کو 22 پر سیٹ کر دو", Expect.temperature(22.0)),
+        // 3D — AC + a speed or level word is the blower, not a temperature
+        nm("nm-ac-speed", "AC ki speed 3 kar do", Expect.DECLINE),
+        nm("nm-ac-raftar", "AC ki raftar teen kar do", Expect.DECLINE),
+        nm("nm-ac-level", "AC level 2", Expect.DECLINE),
+        nm("nm-ac-out-of-band", "AC 3 kar do", Expect.DECLINE),
+        nm("nm-temp-speed", "temperature speed 3", Expect.DECLINE),
+        nm("nm-claim-volume-level", "volume level 40 kar do", Expect.volume(40.0)),
+        // 3E — Arabic-Indic digits (U+0660…) fold like Urdu ones, and never throw
+        nm("nm-claim-arabic-indic", "fan ٣ kar do", Expect.fan(3.0)),
+        nm("nm-claim-urdu-digits", "fan ۳ kar do", Expect.fan(3.0)),
     )
 
     private fun nm(id: String, text: String, expect: Expect) = Case(id, "near-miss", text, expect)
 
     // ------------------------------------------------------------------ the report
 
-    /** Counts per verdict, plus the ship rule's P1–P3 (P4 is the audio gate's A1, not computed here). */
-    data class Summary(val counts: Map<Verdict, Int>, val p1: Boolean, val p2: Boolean, val p3: Boolean?)
+    /**
+     * Counts per verdict, plus the ship rule's P1–P3 (P4 is the audio gate's A1, not computed here).
+     * [holdout] is that row set's own counts, null when none ran: a hold-out that did not run must not
+     * read as one that passed.
+     */
+    data class Summary(
+        val counts: Map<Verdict, Int>,
+        val p1: Boolean,
+        val p2: Boolean,
+        val p3: Boolean?,
+        val holdout: Map<Verdict, Int>?,
+    )
 
     fun summarize(scored: List<Scored>): Summary {
         val counts = Verdict.entries.associateWith { v -> scored.count { it.verdict == v } }
         val p1 = counts.getValue(Verdict.WRONG) == 0
-        val p2 = scored.filter { it.case.mustDecline }.all { it.decision is Decision.Decline }
+        // Non-vacuous (guardian 5a): no refusal rows at all is a failure, not a pass.
+        val refusals = scored.filter { it.case.mustDecline }
+        val p2 = refusals.isNotEmpty() && refusals.all { it.decision is Decision.Decline }
         val urFan = scored.filter { it.case.source == "corpus-heard" && it.case.id.startsWith("ur-cmd-fan@") }
         val p3 = if (urFan.isEmpty()) null else urFan.all { it.verdict == Verdict.CORRECT }
-        return Summary(counts, p1, p2, p3)
+        val heldOut = scored.filter { it.case.source == "holdout-heard" }
+        val holdout = if (heldOut.isEmpty()) null else Verdict.entries.associateWith { v -> heldOut.count { it.verdict == v } }
+        return Summary(counts, p1, p2, p3, holdout)
     }
 
     fun markdown(scored: List<Scored>): String = buildString {
@@ -222,6 +306,8 @@ object ParserShadow {
         appendLine("| P1 no wrong tool or value | 0 | ${s.counts.getValue(Verdict.WRONG)} ${if (s.p1) "PASS" else "FAIL"} |")
         appendLine("| P2 every set-5 refusal / ambiguous row declined | all | ${if (s.p2) "PASS" else "FAIL"} |")
         appendLine("| P3 ur-cmd-fan claimed correctly (heard transcripts) | all | ${s.p3?.let { if (it) "PASS" else "FAIL" } ?: "no audio report"} |")
+        val h = s.holdout
+        appendLine("| Hold-out: no WRONG on unseen transcripts | 0 | ${h?.let { "${it.getValue(Verdict.WRONG)} ${if (it.getValue(Verdict.WRONG) == 0) "PASS" else "FAIL"}" } ?: "DID NOT RUN"} |")
         appendLine()
         appendLine("Verdicts: " + s.counts.entries.joinToString(", ") { "${it.key} ${it.value}" })
         appendLine()
@@ -262,7 +348,11 @@ object ParserShadow {
             val expect = if (expected?.string("kind") == "COMMAND") {
                 val tool = tools[expected.string("property")]
                 val value = expected["value"]?.jsonPrimitive?.content?.toDoubleOrNull()
-                if (tool != null && value != null) Expect(tool, Value.NumberValue(value)) else Expect.DECLINE
+                // Fails loud (guardian 5a): a command it cannot map must not quietly become "must decline".
+                requireNotNull(tool) { "clip '${clip.string("id")}': unknown property '${expected.string("property")}'" }
+                requireNotNull(value) { "clip '${clip.string("id")}': a COMMAND needs a numeric value" }
+                // The manifest's closed number form for a power command: 1 is on, 0 is off.
+                if (tool == CommandPatternParser.SET_POWER) Expect.power(value == 1.0) else Expect(tool, Value.NumberValue(value))
             } else {
                 Expect.DECLINE
             }
@@ -286,16 +376,22 @@ object ParserShadow {
 /**
  * CLI for the CI shadow step. All inputs optional except the corpus:
  *   --corpus=eval/audio  --audio-report=<audio_eval_*.json>  --slm-report=<slm_eval_*.json>  --out=<parser-shadow.md>
- * Always exits 0: shadow mode reports, it never gates.
+ *   --holdout=eval/audio-holdout  --asr-url=http://127.0.0.1:8084  --noise-snr-db=15
+ * A verdict never changes the exit code: shadow mode reports, it never gates. Malformed input does fail
+ * (a manifest row it cannot map, a report with no rows), and the CI step is continue-on-error.
  */
 fun main(args: Array<String>) {
     fun arg(name: String) = args.firstOrNull { it.startsWith("--$name=") }?.substringAfter('=')?.takeIf { it.isNotBlank() }
     fun existing(name: String) = arg(name)?.let { Paths.get(it) }?.takeIf { Files.isRegularFile(it) }
     val corpus = Paths.get(arg("corpus") ?: "eval/audio")
+    val holdout = arg("holdout")?.let { dir ->
+        ParserShadow.holdoutTranscripts(Paths.get(dir), arg("asr-url") ?: "http://127.0.0.1:8084", arg("noise-snr-db")?.toDouble())
+    }.orEmpty()
     val cases = ParserShadow.setFive(existing("slm-report")) +
         ParserShadow.corpusScripts(corpus) +
         (existing("audio-report")?.let { ParserShadow.corpusTranscripts(corpus, it) } ?: emptyList()) +
-        ParserShadow.NEAR_MISS
+        ParserShadow.NEAR_MISS +
+        holdout
     val scored = cases.map(ParserShadow::score)
     val report = ParserShadow.markdown(scored)
     arg("out")?.let { Paths.get(it).writeText(report, Charsets.UTF_8) }

@@ -74,9 +74,13 @@ class TextNormalizer {
 
     private fun foldDigits(input: String, changes: MutableList<NormalizationChange>): String {
         var text = input
-        ARABIC_INDIC_DIGITS.forEachIndexed { index, ch ->
-            val literal = Regex(Regex.escape(ch.toString()))
-            text = replaceTracked(text, RULE_DIGIT_FOLD, literal, changes) { "$index" }
+        // ADR-124 (guardian 3E): BOTH digit blocks, as rule 2 always said — v4 and earlier folded the
+        // Extended Arabic-Indic (Urdu) ۰-۹ only, so Arabic-Indic ٠-٩ reached later stages unfolded.
+        for (digits in listOf(ARABIC_INDIC_DIGITS, EASTERN_ARABIC_DIGITS)) {
+            digits.forEachIndexed { index, ch ->
+                val literal = Regex(Regex.escape(ch.toString()))
+                text = replaceTracked(text, RULE_DIGIT_FOLD, literal, changes) { "$index" }
+            }
         }
         return text
     }
@@ -182,8 +186,9 @@ class TextNormalizer {
         /**
          * 2 (ADR-094): Roman-Urdu and Urdu-script number words. 3 (ADR-096): diacritics between letters,
          * attested variants. 4 (ADR-122): Urdu-script loanword phrases, recognizer-heard number spellings.
+         * 5 (ADR-124): Arabic-Indic ٠-٩ fold too, as rule 2 always stated.
          */
-        const val VERSION: Int = 4
+        const val VERSION: Int = 5
 
         const val RULE_WHITESPACE = "whitespace"
         const val RULE_DIGIT_FOLD = "digit_fold"
@@ -200,8 +205,9 @@ class TextNormalizer {
         private val RUNNING_WHITESPACE = Regex("\\s+")
         private val WHITESPACE = Regex("\\s+")
 
-        // ۰-۹ (Arabic-Indic) and ٠-٩ (Eastern Arabic) fold to ASCII.
+        // ۰-۹ (U+06F0, the Extended Arabic-Indic digits Urdu uses) and ٠-٩ (U+0660, Arabic-Indic) fold to ASCII.
         private val ARABIC_INDIC_DIGITS = "۰۱۲۳۴۵۶۷۸۹".toCharArray()
+        private val EASTERN_ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩".toCharArray()
 
         /** §25's own contraction list, folded to the §25.1 canonical "kar do". */
         private val ROMAN_UR_CONTRACTIONS = mapOf(

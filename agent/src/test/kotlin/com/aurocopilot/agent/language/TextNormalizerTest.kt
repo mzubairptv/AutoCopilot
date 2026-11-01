@@ -36,6 +36,9 @@ class TextNormalizerTest {
     @Test
     fun `arabic-indic digits fold to ascii`() {
         assertEquals("set temperature to 22", normalizer.normalize("set temperature to ۲۲").text)
+        // ADR-124 (guardian 3E): the U+0660 block too, as the rule always said.
+        assertEquals("set temperature to 22", normalizer.normalize("set temperature to ٢٢").text)
+        assertEquals("fan 3", normalizer.normalize("fan ٣").text)
     }
 
     @Test

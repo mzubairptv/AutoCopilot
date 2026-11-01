@@ -68,6 +68,40 @@ class ParserShadowTest {
         )
     }
 
+    /**
+     * The hold-out's FORM only: it loads and every row maps. Nothing here runs the parser on it — scored
+     * in this suite it would become one more development set (ADR-124).
+     */
+    @Test
+    fun `the hold-out manifest is well formed, and is not scored here`() {
+        val holdout = ParserShadow.corpusScripts(corpus.resolveSibling("audio-holdout"))
+        assertEquals(37, holdout.size)
+        assertEquals(17, holdout.count { it.expect.tool != null })
+        assertEquals(setOf(true, false), holdout.mapNotNull { (it.expect.value as? Value.BooleanValue)?.v }.toSet())
+        val written = ParserShadow.corpusScripts(corpus).map { it.utterance }.toSet()
+        assertTrue(holdout.none { it.utterance in written }, "a hold-out sentence is also in the corpus")
+    }
+
+    @Test
+    fun `a value the recognizer changed is MISHEARD only on heard rows, and a wrong tool is always WRONG`() {
+        val fanThree = "fan 3 kar do"
+        fun verdict(source: String, expect: ParserShadow.Expect) =
+            ParserShadow.score(ParserShadow.Case("x", source, fanThree, expect)).verdict
+        assertEquals(Verdict.MISHEARD, verdict("holdout-heard", ParserShadow.Expect.fan(2.0)))
+        assertEquals(Verdict.MISHEARD, verdict("corpus-heard", ParserShadow.Expect.fan(2.0)))
+        assertEquals(Verdict.WRONG, verdict("near-miss", ParserShadow.Expect.fan(2.0)))
+        assertEquals(Verdict.WRONG, verdict("holdout-heard", ParserShadow.Expect.volume(3.0)))
+        assertEquals(Verdict.WRONG, verdict("holdout-heard", ParserShadow.Expect.DECLINE))
+    }
+
+    @Test
+    fun `a report that holds no refusal rows, or ran no hold-out, does not read as a pass`() {
+        val summary = ParserShadow.summarize(ParserShadow.NEAR_MISS.map(ParserShadow::score))
+        assertEquals(false, summary.p2, "no refusal rows is not a pass")
+        assertEquals(null, summary.holdout, "a hold-out that did not run has no counts")
+        assertTrue("DID NOT RUN" in ParserShadow.markdown(ParserShadow.NEAR_MISS.map(ParserShadow::score)))
+    }
+
     @Test
     fun `decisions are reasoned - a decline always names why`() {
         val parser = CommandPatternParser()

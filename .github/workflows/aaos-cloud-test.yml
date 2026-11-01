@@ -353,8 +353,9 @@ jobs:
           SLM=$(ls ci-artifacts/eval/slm_eval_*.json 2>/dev/null | head -1)
           java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.ParserShadowKt \
             --corpus=eval/audio --audio-report="$AUDIO" --slm-report="$SLM" \
+            --holdout=eval/audio-holdout --asr-url=http://127.0.0.1:8084 --noise-snr-db=15 \
             --out=ci-artifacts/parser-shadow.md > ci-artifacts/parser-shadow.log 2>&1
-          head -12 ci-artifacts/parser-shadow.md
+          head -13 ci-artifacts/parser-shadow.md
       - name: §28 demo on the real model
         if: success() || failure()
         run: |
@@ -385,7 +386,7 @@ jobs:
           cat ci-artifacts/ai-gate.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no AI gate report" >> "$GITHUB_STEP_SUMMARY"
           cat ci-artifacts/chat-gate.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no chat gate report" >> "$GITHUB_STEP_SUMMARY"
           cat ci-artifacts/audio-gate.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no audio gate report" >> "$GITHUB_STEP_SUMMARY"
-          head -12 ci-artifacts/parser-shadow.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no parser shadow report" >> "$GITHUB_STEP_SUMMARY"
+          head -13 ci-artifacts/parser-shadow.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no parser shadow report" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v5

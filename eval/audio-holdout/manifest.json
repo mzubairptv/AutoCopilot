@@ -1,0 +1,485 @@
+{
+  "version": "audio-holdout-v1",
+  "sampleRateHz": 16000,
+  "source": "edge-tts neural voices (synthetic)",
+  "clips": [
+    {
+      "id": "ho-en-temp",
+      "file": "ho-en-temp.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-IN-PrabhatNeural",
+      "text": "Temperature twenty three.",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_TEMPERATURE_CONTROL",
+        "value": 23
+      },
+      "durationMs": 2352
+    },
+    {
+      "id": "ho-en-fan",
+      "file": "ho-en-fan.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-GB-RyanNeural",
+      "text": "Put the fan on five.",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_FAN_CONTROL",
+        "value": 5
+      },
+      "durationMs": 2304
+    },
+    {
+      "id": "ho-en-fan2",
+      "file": "ho-en-fan2.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-IN-NeerjaExpressiveNeural",
+      "text": "Fan speed two.",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_FAN_CONTROL",
+        "value": 2
+      },
+      "durationMs": 2256
+    },
+    {
+      "id": "ho-en-vol",
+      "file": "ho-en-vol.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-IN-NeerjaNeural",
+      "text": "Volume sixty.",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "AUDIO_VOLUME_CONTROL",
+        "value": 60
+      },
+      "durationMs": 2184
+    },
+    {
+      "id": "ho-en-off",
+      "file": "ho-en-off.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-GB-RyanNeural",
+      "text": "Switch the AC off.",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_POWER_CONTROL",
+        "value": 0
+      },
+      "durationMs": 2376
+    },
+    {
+      "id": "ho-en-on",
+      "file": "ho-en-on.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-IN-NeerjaExpressiveNeural",
+      "text": "Turn the climate on.",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_POWER_CONTROL",
+        "value": 1
+      },
+      "durationMs": 2256
+    },
+    {
+      "id": "ho-en-neg",
+      "file": "ho-en-neg.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-IN-PrabhatNeural",
+      "text": "Don't turn off the AC.",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2784
+    },
+    {
+      "id": "ho-en-two",
+      "file": "ho-en-two.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-GB-RyanNeural",
+      "text": "Set the fan to two and the volume to twenty.",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 3264
+    },
+    {
+      "id": "ho-en-relative",
+      "file": "ho-en-relative.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-IN-NeerjaNeural",
+      "text": "Make the fan a little faster.",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2904
+    },
+    {
+      "id": "ho-en-question",
+      "file": "ho-en-question.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-IN-NeerjaExpressiveNeural",
+      "text": "Is the AC on?",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2112
+    },
+    {
+      "id": "ho-en-question2",
+      "file": "ho-en-question2.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-GB-RyanNeural",
+      "text": "What's the volume at?",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2088
+    },
+    {
+      "id": "ho-en-seat",
+      "file": "ho-en-seat.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-IN-PrabhatNeural",
+      "text": "Set the seat fan to three.",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2736
+    },
+    {
+      "id": "ho-en-rear",
+      "file": "ho-en-rear.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-IN-NeerjaNeural",
+      "text": "Set the rear temperature to twenty.",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 3120
+    },
+    {
+      "id": "ho-en-delay",
+      "file": "ho-en-delay.wav",
+      "register": "EN",
+      "asrLanguage": "en",
+      "voice": "en-IN-NeerjaExpressiveNeural",
+      "text": "Turn the AC off after five minutes.",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 3528
+    },
+    {
+      "id": "ho-ur-temp",
+      "file": "ho-ur-temp.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "درجہ حرارت 24 کر دیجیے۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_TEMPERATURE_CONTROL",
+        "value": 24
+      },
+      "durationMs": 2928
+    },
+    {
+      "id": "ho-ur-fan",
+      "file": "ho-ur-fan.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "پنکھا 2 پر کر دو۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_FAN_CONTROL",
+        "value": 2
+      },
+      "durationMs": 2232
+    },
+    {
+      "id": "ho-ur-vol",
+      "file": "ho-ur-vol.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "آواز کو 35 کر دیں۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "AUDIO_VOLUME_CONTROL",
+        "value": 35
+      },
+      "durationMs": 2472
+    },
+    {
+      "id": "ho-ur-off",
+      "file": "ho-ur-off.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "اے سی بند کر دیں۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_POWER_CONTROL",
+        "value": 0
+      },
+      "durationMs": 2136
+    },
+    {
+      "id": "ho-ur-on",
+      "file": "ho-ur-on.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "اے سی چلا دیں۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_POWER_CONTROL",
+        "value": 1
+      },
+      "durationMs": 1968
+    },
+    {
+      "id": "ho-ur-neg",
+      "file": "ho-ur-neg.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "اے سی بند مت کرو۔",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2256
+    },
+    {
+      "id": "ho-ur-question",
+      "file": "ho-ur-question.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "کیا اے سی چل رہا ہے؟",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2304
+    },
+    {
+      "id": "ho-ur-relative",
+      "file": "ho-ur-relative.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "آواز تھوڑی کم کر دیں۔",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2448
+    },
+    {
+      "id": "ho-ur-seat",
+      "file": "ho-ur-seat.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "سیٹ کی ہیٹنگ 2 کر دو۔",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2400
+    },
+    {
+      "id": "ho-ur-two",
+      "file": "ho-ur-two.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "پنکھا 3 اور درجہ حرارت 20 کر دو۔",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 3480
+    },
+    {
+      "id": "ho-ur-if",
+      "file": "ho-ur-if.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "اگر گرمی لگے تو اے سی 22 کر دینا۔",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 3288
+    },
+    {
+      "id": "ho-ur-window",
+      "file": "ho-ur-window.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "شیشہ بند کر دیں۔",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2256
+    },
+    {
+      "id": "ho-ur-past",
+      "file": "ho-ur-past.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "میں نے آواز 20 کر دی تھی۔",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2568
+    },
+    {
+      "id": "ho-ur-song",
+      "file": "ho-ur-song.wav",
+      "register": "UR_SCRIPT",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "گانا 3 لگا دو۔",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2184
+    },
+    {
+      "id": "ho-mix-temp",
+      "file": "ho-mix-temp.wav",
+      "register": "MIXED",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "AC 25 پر کر دو۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_TEMPERATURE_CONTROL",
+        "value": 25
+      },
+      "durationMs": 2448
+    },
+    {
+      "id": "ho-mix-fan",
+      "file": "ho-mix-fan.wav",
+      "register": "MIXED",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "fan 4 پر کر دیں۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_FAN_CONTROL",
+        "value": 4
+      },
+      "durationMs": 2184
+    },
+    {
+      "id": "ho-mix-vol",
+      "file": "ho-mix-vol.wav",
+      "register": "MIXED",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "volume 15 کر دو۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "AUDIO_VOLUME_CONTROL",
+        "value": 15
+      },
+      "durationMs": 2328
+    },
+    {
+      "id": "ho-mix-off",
+      "file": "ho-mix-off.wav",
+      "register": "MIXED",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "AC off کر دو۔",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_POWER_CONTROL",
+        "value": 0
+      },
+      "durationMs": 2064
+    },
+    {
+      "id": "ho-mix-acspeed",
+      "file": "ho-mix-acspeed.wav",
+      "register": "MIXED",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-AsadNeural",
+      "text": "AC کی speed 2 کر دو۔",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2520
+    },
+    {
+      "id": "ho-mix-delay",
+      "file": "ho-mix-delay.wav",
+      "register": "MIXED",
+      "asrLanguage": "ur",
+      "voice": "ur-PK-UzmaNeural",
+      "text": "volume 5 منٹ بعد کم کر دو۔",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 3000
+    },
+    {
+      "id": "ho-ru-temp",
+      "file": "ho-ru-temp.wav",
+      "register": "ROMAN_UR",
+      "asrLanguage": "en",
+      "voice": "en-IN-NeerjaNeural",
+      "text": "temperature 20 kar do",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_TEMPERATURE_CONTROL",
+        "value": 20
+      },
+      "durationMs": 2520
+    },
+    {
+      "id": "ho-ru-fan",
+      "file": "ho-ru-fan.wav",
+      "register": "ROMAN_UR",
+      "asrLanguage": "en",
+      "voice": "en-IN-PrabhatNeural",
+      "text": "pankha 1 kar do",
+      "expected": {
+        "kind": "COMMAND",
+        "property": "HVAC_FAN_CONTROL",
+        "value": 1
+      },
+      "durationMs": 2208
+    },
+    {
+      "id": "ho-ru-neg",
+      "file": "ho-ru-neg.wav",
+      "register": "ROMAN_UR",
+      "asrLanguage": "en",
+      "voice": "en-IN-NeerjaNeural",
+      "text": "AC abhi band mat karo",
+      "expected": {
+        "kind": "NOT_COMMAND"
+      },
+      "durationMs": 2664
+    }
+  ]
+}
