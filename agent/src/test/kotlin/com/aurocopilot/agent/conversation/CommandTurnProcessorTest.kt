@@ -45,6 +45,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -186,6 +187,12 @@ class CommandTurnProcessorTest {
             """{"intent":"get_vehicle_state","requestedTool":"get_vehicle_state","target":"VEHICLE","confidence":0.9,"language":"EN","arguments":{}}""",
         // ...and with a kind outside the closed twelve, which L5 must reject, never coerce.
         "what did fuel cost me" to
+            """{"intent":"query_vehicle_analytics","requestedTool":"query_vehicle_analytics","target":"VEHICLE","confidence":0.9,"language":"EN","arguments":{"kind":"FUEL_COST"}}""",
+        // ADR-123: the same two shapes with a NUMBER in them, which the pre-model route declines, so
+        // the post-model exits (ADR-087 D3's redirect, the L5 rejection fallback) stay under test.
+        "what was my average speed on trip 2" to
+            """{"intent":"get_vehicle_state","requestedTool":"get_vehicle_state","target":"VEHICLE","confidence":0.9,"language":"EN","arguments":{}}""",
+        "what did fuel cost me on 2 trips" to
             """{"intent":"query_vehicle_analytics","requestedTool":"query_vehicle_analytics","target":"VEHICLE","confidence":0.9,"language":"EN","arguments":{"kind":"FUEL_COST"}}""",
     )
 
@@ -496,15 +503,67 @@ class CommandTurnProcessorTest {
     }
 
     @Test
-    fun `an analytics turn the decode refused is answered by the leg (ACR-N1 fallback)`() {
+    fun `an analytics question is answered by the leg before the model (ADR-123)`() {
         val leg = StubAnalyticsLeg(owns = setOf("how was my last trip"))
+        val h = harness(script, analytics = leg)
+        val outcome = h.processor.process(h.processor.openSession(), "how was my last trip", Language.EN)
+
+        assertEquals("LAST_TRIP", assertNotNull(outcome.analytics).queryKind)
+        assertEquals(1, leg.calls)
+        // No decode ran: the turn never had an intent attached, and no model failure was audited.
+        assertNull(h.manager.turn(outcome.turnId)!!.intentId, "the model must not be consulted")
+        assertTrue(h.audit.events().none { it.type == SecurityEventType.MODEL_FAILURE })
+        assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted)
+    }
+
+    @Test
+    fun `an utterance with a number or a command verb is never offered to the leg before the model (ADR-123)`() {
+        // The leg here would claim every one of them; the shape gate must keep them on the chain.
+        val said = listOf("set the temperature to 22", "temperature 22 pe set kar do")
+        val leg = StubAnalyticsLeg(owns = said.toSet())
+        val h = harness(script, analytics = leg)
+        for (utterance in said) {
+            val outcome = h.processor.process(h.processor.openSession(), utterance, Language.EN)
+            assertIs<CommandResult.Verified>(outcome.result, utterance)
+            assertNull(outcome.analytics, utterance)
+        }
+        assertEquals(0, leg.calls, "a command is never offered to the leg")
+    }
+
+    @Test
+    fun `the pre-model shape gate - questions pass, commands in every register do not (ADR-123)`() {
+        listOf(
+            "what was my average speed on the last trip",
+            "pichle safar ka average speed kya tha",
+            "why was my score lower",
+            "آخری سفر کیسا تھا؟",
+            "میری اوسط رفتار کیا تھی",
+            "how is my car",
+        ).forEach { assertTrue(CommandTurnProcessor.isAnalyticsQuestionShape(it), it) }
+        listOf(
+            // The case the gate exists for: the matcher reads "رفتار" as a speed question.
+            "پنکھے کی رفتار تین کر دے",
+            "پنکھے کی رفتار 3 کر دے",
+            "fan speed 4 kar do",
+            "volume barha do",
+            "temperature kam karo",
+            "turn it up",
+            "switch off the climate",
+            "اے سی بند کرو",
+            "اے سی آن کریں",
+            "what was my average speed on trip 2",
+        ).forEach { assertFalse(CommandTurnProcessor.isAnalyticsQuestionShape(it), it) }
+    }
+
+    @Test
+    fun `an analytics turn the decode refused is answered by the leg (ACR-N1 fallback)`() {
+        // ADR-123: a NUMBER keeps this off the pre-model route, so the turn still runs the model,
+        // which has no entry for it, lands at the REFUSAL-closed exit, and the matcher answers there.
+        val leg = StubAnalyticsLeg(owns = setOf("how was trip 2"))
         val h = harness(script, analytics = leg)
         val session = h.processor.openSession()
 
-        // The scripted model has NO entry for this utterance: post-ACR-N1 the leg no longer
-        // preempts the model — the turn runs the model first, lands at the REFUSAL-closed
-        // exit, and the deterministic matcher answers there.
-        val outcome = h.processor.process(session, "how was my last trip", Language.EN)
+        val outcome = h.processor.process(session, "how was trip 2", Language.EN)
 
         assertEquals(1, leg.calls)
         val answer = assertNotNull(outcome.analytics)
@@ -572,9 +631,14 @@ class CommandTurnProcessorTest {
             script,
             analytics = StubAnalyticsLeg(owns = emptySet(), fault = IllegalStateException("repository gone")),
         )
-        // Post-ACR-N1 the leg sits at the REFUSAL-closed exit, so the fault is observable only
-        // from a turn the model failed to route: this utterance is unscripted on purpose.
+        // ADR-123: a question shape, so the pre-model route asks the leg, which faults; it is audited
+        // once and not asked again, and the turn runs the ordinary chain (unscripted on purpose).
         val outcome = h.processor.process(h.processor.openSession(), "meri gareeb trip", Language.EN)
+        assertEquals(
+            1,
+            h.audit.events().count { it.type == SecurityEventType.UNEXPECTED_GRAPH_TERMINATION },
+            "a faulted leg is asked once per turn",
+        )
 
         assertTrue(
             h.audit.events().any { it.type == SecurityEventType.UNEXPECTED_GRAPH_TERMINATION },
@@ -640,9 +704,10 @@ class CommandTurnProcessorTest {
     @Test
     fun `an analytics decode with a kind outside the closed twelve is rejected and falls back to the leg`() {
         val source = RecordingAnalyticsSource()
-        val leg = StubAnalyticsLeg(owns = setOf("what did fuel cost me"))
+        // ADR-123: the number keeps it off the pre-model route, so the model's bad kind is what L5 sees.
+        val leg = StubAnalyticsLeg(owns = setOf("what did fuel cost me on 2 trips"))
         val h = harness(script, analytics = leg, analyticsSource = source)
-        val outcome = h.processor.process(h.processor.openSession(), "what did fuel cost me", Language.EN)
+        val outcome = h.processor.process(h.processor.openSession(), "what did fuel cost me on 2 trips", Language.EN)
 
         assertTrue(source.asked.isEmpty(), "an unknown kind is never coerced to a sibling and executed")
         assertNull(outcome.result)
@@ -652,11 +717,14 @@ class CommandTurnProcessorTest {
 
     @Test
     fun `a decoded group read whose words the leg owns is answered by the leg, not a state readout`() {
-        val leg = StubAnalyticsLeg(owns = setOf("what was my average speed on the last trip"))
+        // ADR-123: with a number in it this skips the pre-model route, so ADR-087 D3's redirect of the
+        // decoded state read is what answers.
+        val leg = StubAnalyticsLeg(owns = setOf("what was my average speed on trip 2"))
         val h = harness(script, analytics = leg)
-        val outcome = h.processor.process(h.processor.openSession(), "what was my average speed on the last trip", Language.EN)
+        val outcome = h.processor.process(h.processor.openSession(), "what was my average speed on trip 2", Language.EN)
 
         assertEquals(1, leg.calls)
+        assertNotNull(h.manager.turn(outcome.turnId)!!.intentId, "the model decoded this turn")
         assertEquals(assertNotNull(outcome.analytics).text, outcome.response.text)
         assertNull(outcome.groupRead, "the substituted state read must not run")
         assertNull(outcome.result)
@@ -687,9 +755,10 @@ class CommandTurnProcessorTest {
 
     @Test
     fun `a model failure still gets the deterministic analytics answer`() {
-        val leg = StubAnalyticsLeg(owns = setOf("how was my last trip"))
+        // ADR-123: a number keeps it on the chain, so the model is reached and fails.
+        val leg = StubAnalyticsLeg(owns = setOf("how was trip 2"))
         val h = harness(script = emptyMap(), analytics = leg)
-        val outcome = h.processor.process(h.processor.openSession(), "how was my last trip", Language.EN)
+        val outcome = h.processor.process(h.processor.openSession(), "how was trip 2", Language.EN)
 
         assertTrue(h.audit.events().any { it.type == SecurityEventType.MODEL_FAILURE })
         assertEquals("LAST_TRIP", assertNotNull(outcome.analytics).queryKind)

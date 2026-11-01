@@ -1,0 +1,68 @@
+package com.aurocopilot.app
+
+import com.aurocopilot.agent.slm.OnDeviceLlmInference
+import com.aurocopilot.domain.Language
+import com.aurocopilot.tooling.CommandResult
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+/**
+ * ADR-123: analytics QUESTIONS are answered by the real closed matcher before the intent model, and a
+ * command never is. The model here counts its calls and, like gemma on set 5, answers every analytics
+ * question with a state read — the case ADR-087 D3's post-model redirect covered at the cost of a decode.
+ */
+class AnalyticsPreRouteTest {
+
+    private val stateRead = """{"intent":"get_vehicle_state","requestedTool":"get_vehicle_state",""" +
+        """"target":"VEHICLE","confidence":0.9,"language":"EN","arguments":{}}"""
+
+    private val fanThree = """{"intent":"set_fan_speed","requestedTool":"set_fan_speed",""" +
+        """"target":"HVAC","confidence":0.9,"language":"UR_SCRIPT","arguments":{"speed":3.0}}"""
+
+    private var modelCalls = 0
+
+    private fun graph(reply: (String) -> String) = AuroCopilotGraph(
+        slmOverride = OnDeviceLlmInference { prompt -> modelCalls++; reply(prompt) },
+        modelScript = emptyMap(),
+        enableAnalytics = true,
+    )
+
+    @Test
+    fun `the two measured analytics questions are answered without a model decode`() {
+        val g = graph { stateRead }
+        listOf(
+            "what was my average speed on the last trip" to Language.EN,
+            "pichle safar ka average speed kya tha" to Language.ROMAN_UR,
+        ).forEach { (question, language) ->
+            val outcome = g.textTurns.process(g.textTurns.openSession(), question, language)
+            assertEquals("AVERAGE_SPEED", assertNotNull(outcome.analytics, question).queryKind, question)
+            assertNull(outcome.result, "$question: an analytics answer runs no command")
+            assertNull(outcome.groupRead, "$question: and no state read")
+        }
+        assertEquals(0, modelCalls, "neither question may wait on the model")
+    }
+
+    @Test
+    fun `an Urdu fan command whose words the matcher would read as speed still reaches the model`() {
+        // "رفتار" is a CURRENT_SPEED keyword and the matcher's control guard has no "کر دے": without the
+        // shape gate this command would be answered with the car's speed.
+        val g = graph { fanThree }
+        val outcome = g.textTurns.process(g.textTurns.openSession(), "پنکھے کی رفتار تین کر دے", Language.UR_SCRIPT)
+        assertNull(outcome.analytics, outcome.response.text)
+        assertIs<CommandResult.Verified>(outcome.result, outcome.response.text)
+        assertEquals(1, modelCalls)
+    }
+
+    @Test
+    fun `speed up the fan is a command, not a speed question`() {
+        val fan = """{"intent":"set_fan_speed","requestedTool":"set_fan_speed",""" +
+            """"target":"HVAC","confidence":0.9,"language":"EN","arguments":{"speed":4.0}}"""
+        val g = graph { fan }
+        val outcome = g.textTurns.process(g.textTurns.openSession(), "speed up the fan", Language.EN)
+        assertNull(outcome.analytics, outcome.response.text)
+        assertEquals(1, modelCalls, "the matcher's control guard declines it, so the model decides")
+    }
+}

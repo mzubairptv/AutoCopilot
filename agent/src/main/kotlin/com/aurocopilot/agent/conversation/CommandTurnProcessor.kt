@@ -430,6 +430,20 @@ class CommandTurnProcessor(
                 return explained
             }
         }
+        // ADR-123: an analytics QUESTION is answered by the closed matcher before the model. The
+        // bound model routes these to a state read (set 5: both analytics rows), and ADR-087 D3's
+        // redirect already replaced that read with the matcher's answer — so the driver got the right
+        // answer only after a 20–34 s decode that decided nothing. Two gates keep a command from ever
+        // landing here: the matcher's own control guard, and [isAnalyticsQuestionShape] (no number, no
+        // command verb in any register — the matcher's guard has no Urdu "کر دو"). A declined or
+        // faulted leg is not asked again further down this turn.
+        val legAsked = analytics != null && isAnalyticsQuestionShape(normalized)
+        if (legAsked) {
+            analyticsAnswerFor(normalized, language, turn.turnId)?.let { answer ->
+                conversationManager.completeTurn(turn.turnId)
+                return analyticsOutcome(answer, turn.turnId)
+            }
+        }
         return try {
             // ACR-N1 migration: the analytics leg NO LONGER preempts the model. It used to
             // answer before context assembly — but that ordering (a) kept a parallel
@@ -500,7 +514,7 @@ class CommandTurnProcessor(
                     intent.state != IntentState.INVALID &&
                     intent.state != IntentState.UNPARSED
             }
-            route(intent, replyLanguage, turn.turnId, normalized, spoken)
+            route(intent, replyLanguage, turn.turnId, normalized, spoken, legAsked)
         } catch (e: SlmProviderException) {
             // §23 MODEL_FAILURE (ADR-021 D2): the provider's closed error type is the
             // event's errorType; the turn completes so the lifecycle never leaks an open
@@ -517,7 +531,8 @@ class CommandTurnProcessor(
             // ACR-N1 migration: a model FAILURE is the other no-command exit the matcher covers
             // (it answered these turns before, when it ran pre-model) — an analytics question
             // must not lose its deterministic answer because the model could not be reached.
-            analyticsOutcomeFor(normalized, language, turn.turnId)?.let { return it }
+            // ADR-123: unless the pre-model route already asked the leg about this utterance.
+            if (!legAsked) analyticsOutcomeFor(normalized, language, turn.turnId)?.let { return it }
             // Plan Phase 4: a question the model could not handle may still be answerable from
             // the local corpus; the audit event above is recorded either way.
             knowledgeOutcomeFor(normalized, language, turn.turnId, allowAbstain = true)
@@ -592,6 +607,8 @@ class CommandTurnProcessor(
         turnId: UUID,
         normalized: String,
         spoken: Boolean = false,
+        /** ADR-123: the pre-model route already asked the analytics leg, and it declined or faulted. */
+        legAsked: Boolean = false,
     ): CommandTurnOutcome {
         val validation = parser.validate(intent)
         if (validation is IntentValidationResult.Rejected) {
@@ -611,7 +628,7 @@ class CommandTurnProcessor(
                 // declined to route still gets its deterministic answer here. Analytics takes
                 // the refusal exits before the knowledge leg, matching the leg's historical
                 // precedence (it used to run before the model itself).
-                analyticsOutcomeFor(normalized, language, turnId)?.let { return it }
+                if (!legAsked) analyticsOutcomeFor(normalized, language, turnId)?.let { return it }
                 val allowAbstain = validation.intent.state != IntentState.REJECTED
                 knowledgeOutcomeFor(normalized, language, turnId, allowAbstain)?.let { return it }
             }
@@ -642,9 +659,11 @@ class CommandTurnProcessor(
             // utterance the closed matcher owns is answered by the matcher instead: a last-trip
             // average is not a current-state readout. Reads only — a decoded WRITE is never
             // redirected, and the matcher's own control guard declines control utterances.
-            analyticsAnswerFor(normalized, language, turnId)?.let { answer ->
-                conversationManager.completeTurn(turnId)
-                return analyticsOutcome(answer, turnId)
+            if (!legAsked) {
+                analyticsAnswerFor(normalized, language, turnId)?.let { answer ->
+                    conversationManager.completeTurn(turnId)
+                    return analyticsOutcome(answer, turnId)
+                }
             }
             return readRoute(accepted.toolCall, tool.capability, language, turnId).copy(toolName = accepted.toolCall.toolName)
         }
@@ -768,6 +787,46 @@ class CommandTurnProcessor(
                 CommandTurnOutcome(turnId = turnId, response = response, result = null, groupRead = entries)
             }
         }
+    }
+
+    companion object {
+        /**
+         * ADR-123: whether [normalized] may be offered to the analytics leg BEFORE the model — a
+         * question shape, decided on closed lists. False when the text holds a number (a command
+         * value or a setpoint) or a command verb in any register. It is stricter than the matcher's
+         * own control guard on purpose: that guard has no Urdu "کر دو / کر دے", and its CURRENT_SPEED
+         * keyword "رفتار" would otherwise read "پنکھے کی رفتار 3 کر دے" (a fan command) as a speed
+         * question. A false here is always safe — the turn runs the chain exactly as before, and
+         * ADR-087 D3's redirect still answers a decoded read.
+         */
+        internal fun isAnalyticsQuestionShape(normalized: String): Boolean {
+            val text = " " + normalized.lowercase().replace(NON_WORD, " ").replace(SPACES, " ").trim() + " "
+            if (text.any { it.isDigit() }) return false
+            return COMMAND_MARKERS.none { text.contains(" $it ") }
+        }
+
+        private val NON_WORD = Regex("[^\\p{L}\\p{N}\\s]+")
+        private val SPACES = Regex("\\s+")
+
+        /**
+         * Command verbs and setting words, whole words or phrases. Only verbs and on/off words, never
+         * nouns, so an analytics question naming a signal ("my speed") still qualifies; and never a
+         * word an analytics question needs ("lower" in "why was my score lower").
+         */
+        internal val COMMAND_MARKERS: List<String> = listOf(
+            // English
+            "set", "turn", "switch", "make", "change", "increase", "decrease", "raise", "put", "adjust",
+            // No bare "on"/"off"/"up"/"down": "average speed ON the last trip" is a question.
+            // "turn"/"switch" already cover "turn on", "switch off", "turn it up".
+            "start", "stop", "open", "close", "enable", "disable",
+            // Roman Urdu
+            "kar do", "kardo", "karo", "kar dein", "karein", "kijiye", "kijie", "chala do", "chalao",
+            "band", "laga do", "lagao", "barha do", "barhao", "ghata do", "ghatao", "tez", "ahista", "kam", "zyada",
+            // Urdu script
+            "کر دو", "کر دیں", "کر دے", "کردو", "کردیں", "کردے", "کرو", "کریں", "کیجیے", "کیجئے",
+            "چلا دو", "چلاؤ", "بند", "لگا دو", "لگاؤ", "بڑھا دو", "بڑھاؤ", "گھٹا دو", "گھٹاؤ", "کم", "زیادہ",
+            "آن", "آف",
+        )
     }
 }
 
