@@ -852,6 +852,16 @@ class CommandTurnProcessor(
             "اے سی", "اےسی", "ہیٹر", "کلائمیٹ", "ٹھنڈا", "ٹھنڈی", "گرم", "ہوا کی رفتار",
             // Keeping a setting: "rakho / رکھیں" (guardian re-audit).
             "rakho", "rakhein", "rakhna", "رکھو", "رکھیں",
+            // Guardian third pass: the polite-request class. A modal or "please" marks a request to
+            // act ("کیا آپ ہوا کی اسپیڈ کم کر سکتے ہیں"), whatever the target is called; no analytics
+            // question needs one ("can you tell me my speed" just takes the model path).
+            "can", "could", "would", "please", "sakte", "sakti", "sakta", "zara",
+            "سکتے", "سکتی", "سکتا", "ذرا", "براہ کرم",
+            // ...and the target words that pass found unlisted ("a.c." reaches here as "a c").
+            "hava ki raftar", "hawa ki speed", "hava ki speed", "air conditioner", "a c",
+            "ہوا کی اسپیڈ", "ہوا کی سپیڈ", "ایئر کنڈیشنر", "ائیر کنڈیشنر",
+            // A comfort complaint is not an analytics question ("it is too cold today").
+            "cold", "hot", "sardi", "سردی", "گرمی",
             // English
             "set", "turn", "switch", "make", "change", "increase", "decrease", "raise", "put", "adjust",
             // No bare "on"/"off"/"up"/"down": "average speed ON the last trip" is a question.

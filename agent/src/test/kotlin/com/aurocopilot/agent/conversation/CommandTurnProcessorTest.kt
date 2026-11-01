@@ -586,6 +586,16 @@ class CommandTurnProcessorTest {
             // A question word does not reopen the gate for a command that names what it controls.
             "kya fan tez kar sakte ho",
             "what if you set the temperature",
+            // Guardian third pass: the polite request form, with the target in unlisted words. The
+            // modal ("can / سکتے / sakte") marks a request to act, whatever the target is called.
+            "کیا آپ ہوا کی اسپیڈ کم کر سکتے ہیں",
+            "kya aap hava ki raftar kam kar sakte hain",
+            "کیا ایئر کنڈیشنر کی رفتار کم ہو سکتی ہے",
+            "kya a.c. ki raftar kam ho sakti hai",
+            "could you slow the air speed please",
+            "ذرا ہوا کی اسپیڈ کیا ہے",
+            // Informational (DESIGN CLARIFICATION): a comfort complaint is not a distance question.
+            "it is too cold today",
         ).forEach { assertFalse(CommandTurnProcessor.isAnalyticsQuestionShape(it), it) }
     }
 

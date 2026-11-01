@@ -107,11 +107,23 @@ The first audit of `0de3145` found **ARCHITECTURE BLOCKER B1**, fixed in the fol
   - The original leg-fault test now uses "meri gareeb trip kaisi thi". It asserts that this exercises
     the pre-route, since the old utterance has no question word and had silently moved to a
     post-model exit.
-- **Residual risk, stated plainly.** A control command that carries a question word *and* avoids
-  every control noun and verb could still be claimed, for example a request worded "kya … halki kar
-  sakte ho" about the fan without naming it. That needs a question word, an analytics keyword from
-  the matcher, and no named target. A command with no named target is ambiguous on the model path
-  too.
+- **B1 third pass (`79c315c`) — the polite-request class, closed.** "کیا آپ ہوا کی اسپیڈ کم کر سکتے
+  ہیں", "kya aap hava ki raftar kam kar sakte hain", "کیا ایئر کنڈیشنر کی رفتار کم ہو سکتی ہے" and
+  "kya a.c. ki raftar kam ho sakti hai" have a question word and name the fan in words no list held.
+  The matcher read each as CURRENT_SPEED.
+
+  **Fix:** the modal and politeness words ("can, could, would, please, sakte, sakti, sakta, zara,
+  سکتے, سکتی, سکتا, ذرا, براہ کرم") join the second net as one class. A polite "can you …" is a request
+  to act, and no analytics question needs one. The guardian's target words and "a c" (what "a.c."
+  becomes after punctuation is stripped) were added too. The informational comfort-complaint finding
+  ("it is too cold today", claimed as DISTANCE_OVER_PERIOD) is closed with "cold, hot, sardi, سردی,
+  گرمی". Each of these is a row in the gate table, and two run through the real matcher. Both tests
+  failed before the fix.
+- **Residual risk, stated plainly.** For a command to be claimed now, it must contain a question
+  word and an analytics keyword the matcher knows, with no digit, no control noun or target word, no
+  command or setting verb, no modal and no "please". The guardian's three passes found every
+  remaining instance in a class this gate now names. Any miss is a missed command, never a wrong
+  action: nothing actuates on the analytics path, and the reply is a read-only figure.
 
 Recorded, not blocking:
 - **2 — the executor's `"*"` group precondition has no narrator counterpart.**

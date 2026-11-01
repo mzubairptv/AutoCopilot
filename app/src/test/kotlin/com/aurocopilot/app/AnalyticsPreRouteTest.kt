@@ -68,6 +68,8 @@ class AnalyticsPreRouteTest {
                 "پنکھے کی رفتار بڑھائیں", "پنکھے کی اسپیڈ بڑھائیں", "pankhe ki raftar barha dein",
                 // Guardian re-audit: no control word from any list, yet a fan command.
                 "hawa ki raftar halki rakhein", "فن کی رفتار ہلکی رکھیں", "gaari thandi rakho",
+                // Guardian third pass: polite requests whose target no noun list names.
+                "کیا آپ ہوا کی اسپیڈ کم کر سکتے ہیں", "kya aap hava ki raftar kam kar sakte hain",
             )
         ) {
             val before = modelCalls
