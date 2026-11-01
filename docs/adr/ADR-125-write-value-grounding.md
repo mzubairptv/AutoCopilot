@@ -12,9 +12,11 @@ wire type, tool or state changes, and the rule can only refuse.
   1. a digit (after `TextNormalizer`, so "تین" is already "3");
   2. a relative or qualitative word from a closed list ("up", "faster", "full"; "tez", "kam"; "بڑھا",
      "کم", "ہلکی"), where choosing the value is the model's job;
-  3. a number word the normalizer deliberately leaves unfolded ("بیس", "دو", "ایک", "نو", "اسی", "سو",
-     and Roman forms), **only when the decoded value is that word's number**. "کر دو" / "kar do" is the
-     verb, not a two, and "ek baar" / "ایک دم" are idioms, not a one;
+  3. a number word that reaches the rule as a word: the ones the normalizer deliberately leaves unfolded
+     ("بیس", "دو", "ایک", "نو", "اسی", "سو", and Roman forms) and spellings its tables lack ("pachis",
+     "بائس", "تھری"), **only when the decoded value is that word's number**. "دو" and "ایک" count only
+     when placed as a value (after a device or speed word, or before a postposition), so "کر دو", "رکھ دو",
+     "ek baar" and "ایک منٹ" do not;
   4. an off word ("off", "band", "بند", "mute"), **only when the decoded value is exactly 0**.
 
   Anything else exits through ADR-093's existing AMBIGUOUS route: the driver hears a request to be
@@ -30,6 +32,17 @@ wire type, tool or state changes, and the rule can only refuse.
   - A named device with no value now asks instead of guessing: "set the temperature", "fan speed kar
     do", "turn on the fan".
   - Vague requests that used to get a guess now get a clarifying question. This is the accepted cost.
+  - **A sentence of only symbols ("?", "...") now grounds no write at all** (guardian F1). Before, it
+    skipped every grounding check, ADR-093's included.
+  - **The real cost is larger than vague requests** (guardian F5). A command that gives a value in a form
+    the closed lists do not hold now gets a clarifying question too. The first version missed many
+    common forms; the lists were widened, and these remain or may remain:
+    - compound code-switch numbers ("ٹوئنٹی ٹو"), and any spelling not listed;
+    - the reply is generic ("please tell me more clearly"). It does not ask for a number, so **repeating
+      the same words loops**, and the driver must change words without being told to;
+    - on voice, these commands used to get a question stating the value; that safe path went too;
+    - **no gate can see this**: every COMMAND row in the spoken corpus and the hold-out, and every numeric
+      write in set 5, uses a digit or a folded word. The spellings have no native review.
   - The power tool, reads and the deterministic parser (ACR-F1, which claims only with a value) are
     untouched.
 - **Migration.** None for data. Two fixture defaults now state the number they carry (below).
@@ -38,15 +51,25 @@ wire type, tool or state changes, and the rule can only refuse.
     costs the driver one repeat.
   - A listed word can license a value it did not state ("fan high" still lets the model pick). Rule 2
     limits *whether* the model may choose, not *what* it chooses; spoken writes still state the value.
-  - Rule 1 is presence only: a digit in the sentence does not prove the decoded value is that digit. That
-    gap is unchanged by this ADR and is not claimed closed.
+  - **Rule 1 is presence only, and that is this ADR's largest remaining hole** (guardian F2). A typed "fan
+    3" decoded as 5 executes with no confirmation, which is the same failure as this ADR's Reason. A digit
+    need not be a value at all ("fan 5 minute baad"), and the normalizer folds English "one" without
+    exclusions ("that one"). The real-model rate is unmeasured. Not closed here: it is further tightening
+    the owner has not decided.
+  - **Rules 2 and 4 read neither negation nor question form** (guardian F4): "fan band mat karo", "is the
+    fan off?" with value 0, and "engine temperature is high" with any value, all pass. They passed under
+    ADR-093 too, so nothing got worse, but an off word does not always state 0. Whether the model decodes
+    these as writes is unmeasured; also open for the owner.
+  - A hyphen splits words ("high-quality music" exposes "high"), and decomposed Urdu or Arabic letter
+    forms miss the lists, which fails closed. `normalizeForGuard` turns "22.5" into "22 5": harmless while
+    rule 1 checks presence, but any future equality check must tokenize first (guardian F13).
 - **Validation.** The tests below, which failed before the rule, and the next AI-eval run.
 
 ## Tests
 
 | Test | Covers |
 |---|---|
-| `IntentValidatorTest` (+5) | named device + no value refused in three registers, including the measured sentence; digits and relative words still pass; an unfolded number word grounds only its own value, with the "کر دو" and "ek baar" traps; an off word grounds exactly 0; the power tool is untouched |
+| `IntentValidatorTest` (+8) | named device + no value refused in three registers, including the measured sentence; digits and relative words still pass; a number word grounds only its own value, with the "کر دو", "rakh do", "ek baar" and "ایک منٹ" traps; other spellings of numbers; other relative and off words; an off word grounds exactly 0; a symbols-only sentence grounds no write and reads stay ungated; the power tool is untouched |
 | `AnalyticsPreRouteTest` (+1) | through the real graph on the **typed** path: the model's invented speed is refused and the fan does not move |
 
 Three of the five validator tests and the graph test failed before the rule. The other two pin behaviour
@@ -58,6 +81,14 @@ number while carrying a value, which no real sentence does:
   argument to their default utterance. This fixed 10 tests across `:tooling` and `:vehicle-integration`.
 - "boolean slot with a non-boolean value is INVALID" passes its old utterance explicitly, because it
   sends a number to the power tool on purpose.
+
+## Guardian pass (2026-11-01): CLEAR TO PROCEED
+
+No blockers: this only adds refusals at an existing gate. Closed in the follow-up commit: F1, F3, F5's
+lists and disclosure, F6 (test and KDoc wording), F7 (`Intent.rawUtterance`'s KDoc states it holds
+normalized text and is a veto input). The spec's own line 69 still says "for audit/debug": a frozen-doc
+edit, recorded here and not made. F2 and F4 are open for the owner. `TurnResponder`'s clarification
+reply is unchanged, so F5's looping remains.
 
 ## Evidence level
 

@@ -48,7 +48,9 @@ intent classifier … needs its own ACR" — this is that ACR, done with rules i
 5. **The `Intent` it builds.**
    - The same wire shape as spec §2. `schemaVersion` is current. `requestedTool` and `intent` are the
      catalog name. `arguments` carry only the value taken from the utterance. `ambiguityState` is
-     RESOLVED. `responseMode` is CONFIRM_RESULT. `rawUtterance` is the original text. `language` is
+     RESOLVED. `responseMode` is CONFIRM_RESULT. `rawUtterance` is the **normalized** text, as on the model path (corrected after the guardian's ADR-125
+     audit: with the original text, ADR-125 would refuse "پنکھے کی رفتار تین کر دے", which has no digit until
+     it is normalized). `language` is
      the caller's register.
    - **`confidence` is `CommandPatternParser.RULE_CONFIDENCE`,** a named constant documented as "a rule
      match, not a probability". No gate reads `Intent.confidence` today (checked: no comparison in
@@ -146,7 +148,7 @@ intent classifier … needs its own ACR" — this is that ACR, done with rules i
 | **A wrong parse becomes a wrong action** — the one risk that matters | (1) Claim only one device + one number (or on/off) + nothing unknown. (2) The value must appear in the words, which `IntentValidator`'s ADR-093 grounding re-checks (not truly independently: it reads the same words with overlapping device tables, so a parser misreading is likely to pass it too). (3) L5 range checks (16–30, 0–7, 0–100). (4) Every SPOKEN write asks with the value ("Set the fan speed to 3? Say yes or no."); a typed command executes directly (ADR-112), so for typed input (1) is the real protection. (5) The parser track's ship gate requires **0 wrong tool and 0 wrong value** on a near-miss set. |
 | A number folded by the normalizer that the driver did not mean as a value ("ek baar", "do") | The normalizer already refuses those words (ADR-094/096, ADR-122's attested-only list). The parser adds nothing to number reading. |
 | A command the model would have zoned correctly loses its zone | Zone words make the parser decline (v1). |
-| Coverage drift: the tables grow until they are a second, untested grammar | Every table entry needs a test row. A guard test pins that every device word maps to exactly one tool, and that the tables share no word with the analytics matcher's keywords or the unsupported-domain lists. |
+| Coverage drift: the tables grow until they are a second, untested grammar | Every table entry needs a test row. A guard test pins that no question word, modal, negation or relative word is on the tables (ADR-124 D5: the original "no overlap with the analytics keywords" cannot hold, because the speed words overlap by design). |
 | A relative command answered as absolute ("fan thora tez") | Relative words make it decline. |
 | The parser and the model disagree, and nobody notices | The eval's oracle-transcript run records `decidedBy` per clip. A shadow mode (below) runs both on the eval corpus and reports disagreements. |
 
@@ -174,7 +176,11 @@ intent classifier … needs its own ACR" — this is that ACR, done with rules i
   The report gives claimed/declined per row and wrong-tool / wrong-value counts.
 - **Ship rule (stated before any measurement):** the parser is bound in the shipped graph only if,
   on the parser track:
-  - **P1:** 0 wrong tool and 0 wrong value across all rows;
+  - **P1:** 0 wrong tool and 0 wrong value across all rows. Amended 2026-11-01, before any measurement
+    of it: on a heard transcript, a differing value counts as MISHEARD rather than wrong only with
+    evidence (the script itself parses to the expected value, and no normalizer table produced the claimed
+    one). MISHEARD rows are reported, and the excuse relies on the spoken confirmation, so it lapses for
+    any recognizer with an ADR-117 calibrated waiver;
   - **P2:** every set-5 refusal and ambiguous row is declined;
   - **P3:** `ur-cmd-fan` (clean and noisy transcripts) is claimed correctly;
   - **P4:** the audio gate's A1 (wrong actions) stays 0.
@@ -184,7 +190,9 @@ intent classifier … needs its own ACR" — this is that ACR, done with rules i
   heard transcripts. The corpus rows cannot serve as unseen data: whisper gave identical transcripts for
   all 38 rows in runs 41186831297 and 41288205277, and the parser's tables were written with those in
   view. A value the recognizer changed is reported as MISHEARD, apart from WRONG. A wrong tool, or a
-  claim on a must-decline row, is WRONG. Failing P5 leaves the parser unbound.
+  claim on a must-decline row, is WRONG. Failing P5 leaves the parser unbound. So does a hold-out **not measured**: below 80% of its rows
+  transcribed, it reports that instead of a pass, because an empty transcript declines and a recognizer
+  that is down would otherwise score 0 WRONG.
 - **Shadow mode first:** for one CI run, the parser runs on every eval utterance and records what it
   *would* have decided, while the model still decides. The disagreement table goes into the
   implementing ADR before the parser is allowed to decide anything.

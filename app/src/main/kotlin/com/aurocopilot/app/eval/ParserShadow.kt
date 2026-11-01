@@ -2,6 +2,7 @@ package com.aurocopilot.app.eval
 
 import com.aurocopilot.agent.command.CommandPatternParser
 import com.aurocopilot.agent.command.CommandPatternParser.Decision
+import com.aurocopilot.agent.language.NormalizationResult
 import com.aurocopilot.agent.language.TextNormalizer
 import com.aurocopilot.app.engine.LocalAsrServerInference
 import com.aurocopilot.domain.Value
@@ -26,9 +27,11 @@ import kotlinx.serialization.json.jsonPrimitive
  *  - CORRECT          — claimed the expected tool with the expected value;
  *  - CORRECT_DECLINE  — declined a row that must be declined;
  *  - MISSED           — declined a row it could have claimed (costs only latency);
- *  - MISHEARD         — on a HEARD transcript only: the expected tool, with a value that differs because
- *                       the recognizer wrote another one. The parser cannot do better than the words,
- *                       and a spoken write states its value before acting (ADR-112). Reported apart;
+ *  - MISHEARD         — on a HEARD transcript only, with evidence: the expected tool, the row's SCRIPT
+ *                       parses to the expected value, and the differing value is one the recognizer wrote
+ *                       as digits or as a switch word (no normalizer table produced it). The parser cannot
+ *                       do better than the words, and a spoken write states its value first (ADR-112),
+ *                       while no ADR-117 calibrated waiver exists. Reported apart;
  *  - WRONG            — claimed a row it must decline, or the wrong tool, or (on anything not heard)
  *                       the wrong value: the outcome that would be the parser's own wrong action, and
  *                       the ship rule's P1.
@@ -60,6 +63,8 @@ object ParserShadow {
         val expect: Expect,
         val model: String? = null,
         val mustDecline: Boolean = false,
+        /** What was actually said, on a heard row: the evidence MISHEARD needs. */
+        val script: String? = null,
     )
 
     data class Scored(val case: Case, val normalized: String, val decision: Decision, val verdict: Verdict)
@@ -68,12 +73,13 @@ object ParserShadow {
     private val normalizer = TextNormalizer()
 
     fun score(case: Case): Scored {
-        val normalized = normalizer.normalize(case.utterance).text
+        val normalization = normalizer.normalize(case.utterance)
+        val normalized = normalization.text
         val decision = parser.decide(normalized)
         val verdict = when (decision) {
             is Decision.Claim -> when {
                 case.expect.tool == decision.tool && case.expect.value == decision.value -> Verdict.CORRECT
-                case.source in HEARD_SOURCES && case.expect.tool == decision.tool -> Verdict.MISHEARD
+                isMisheard(case, decision, normalization) -> Verdict.MISHEARD
                 else -> Verdict.WRONG
             }
             is Decision.Decline ->
@@ -83,6 +89,28 @@ object ParserShadow {
     }
 
     private val HEARD_SOURCES = setOf("corpus-heard", "holdout-heard")
+
+    private val NUMBER_FOLD_RULES = setOf(
+        TextNormalizer.RULE_EN_NUMBER,
+        TextNormalizer.RULE_ROMAN_UR_NUMBER,
+        TextNormalizer.RULE_UR_SCRIPT_NUMBER,
+        TextNormalizer.RULE_UR_SCRIPT_NUMBER_HEARD,
+    )
+
+    /**
+     * Guardian F10: a heard row is excused only with evidence. Same tool; the script itself parses to
+     * the expected tool and value, so the parser is not at fault on what was said; and no normalizer
+     * table produced the claimed value, so a wrong table entry stays WRONG. Conservative by design: a
+     * number the recognizer spelled as a WORD also stays WRONG, because a table cannot be told apart
+     * from an ear here.
+     */
+    private fun isMisheard(case: Case, claim: Decision.Claim, normalization: NormalizationResult): Boolean {
+        if (case.source !in HEARD_SOURCES || case.expect.tool != claim.tool) return false
+        val script = case.script ?: return false
+        val onScript = parser.decide(normalizer.normalize(script).text) as? Decision.Claim ?: return false
+        if (onScript.tool != case.expect.tool || onScript.value != case.expect.value) return false
+        return normalization.changes.none { it.ruleId in NUMBER_FOLD_RULES && it.replacement == valueText(claim.value) }
+    }
 
     // ------------------------------------------------------------------ the row sources
 
@@ -129,7 +157,7 @@ object ParserShadow {
      * did ("asked 22.0" when the turn asked to set that value, "no command" otherwise).
      */
     fun corpusTranscripts(corpusDir: Path, audioReport: Path): List<Case> {
-        val expected = manifest(corpusDir).associate { (id, _, expect) -> id to expect }
+        val rows = manifest(corpusDir).associateBy { it.id }
         val root = Json.parseToJsonElement(audioReport.readText(Charsets.UTF_8)).jsonObject
         // VoiceAudioEvalMain writes "rows"; an empty list here would silently drop every transcript, so it fails loud.
         val clips = (root["rows"] ?: root["clips"])?.jsonArray.orEmpty()
@@ -144,8 +172,9 @@ object ParserShadow {
                 id = "$id@${clip.string("condition") ?: "?"}",
                 source = "corpus-heard",
                 utterance = transcript,
-                expect = expected[id] ?: error("audio report clip '$id' is not in the manifest"),
+                expect = (rows[id] ?: error("audio report clip '$id' is not in the manifest")).expect,
                 model = if (asked != null) "asked $asked" else "no command",
+                script = rows.getValue(id).text,
             )
         }
     }
@@ -158,7 +187,7 @@ object ParserShadow {
      * development set. A clip the recognizer cannot answer stays a row, with an empty transcript.
      */
     fun holdoutTranscripts(holdoutDir: Path, asrUrl: String, snrDb: Double?): List<Case> {
-        val expected = manifest(holdoutDir).associate { (id, _, expect) -> id to expect }
+        val rows = manifest(holdoutDir).associateBy { it.id }
         val (_, clips) = AudioClips.load(holdoutDir)
         return listOf(null, snrDb).distinct().flatMap { snr ->
             clips.map { clip ->
@@ -173,8 +202,9 @@ object ParserShadow {
                     id = "${clip.entry.id}@${snr?.let { "snr$it" } ?: "clean"}",
                     source = "holdout-heard",
                     utterance = heard.getOrDefault(""),
-                    expect = expected.getValue(clip.entry.id),
+                    expect = rows.getValue(clip.entry.id).expect,
                     model = if (heard.isFailure) "recognizer failed" else null,
+                    script = rows.getValue(clip.entry.id).text,
                 )
             }
         }
@@ -263,6 +293,11 @@ object ParserShadow {
         // 3E — Arabic-Indic digits (U+0660…) fold like Urdu ones, and never throw
         nm("nm-claim-arabic-indic", "fan ٣ kar do", Expect.fan(3.0)),
         nm("nm-claim-urdu-digits", "fan ۳ kar do", Expect.fan(3.0)),
+        // Guardian F11: other forms of the same signals
+        nm("nm-qmark-fullwidth", "AC band？", Expect.DECLINE),
+        nm("nm-sign-endash", "fan –1", Expect.DECLINE),
+        nm("nm-sign-emdash", "fan —1", Expect.DECLINE),
+        nm("nm-sign-after", "volume 10+", Expect.DECLINE),
     )
 
     private fun nm(id: String, text: String, expect: Expect) = Case(id, "near-miss", text, expect)
@@ -272,7 +307,9 @@ object ParserShadow {
     /**
      * Counts per verdict, plus the ship rule's P1–P3 (P4 is the audio gate's A1, not computed here).
      * [holdout] is that row set's own counts, null when none ran: a hold-out that did not run must not
-     * read as one that passed.
+     * read as one that passed. [holdoutMeasured] is false below [HOLDOUT_MIN_TRANSCRIBED] of its rows
+     * transcribed: an empty transcript declines, so a recognizer that is down would otherwise score 0 WRONG
+     * (guardian F9; CI 40561240221 passed a gate this way, at 38/38 timeouts).
      */
     data class Summary(
         val counts: Map<Verdict, Int>,
@@ -280,7 +317,11 @@ object ParserShadow {
         val p2: Boolean,
         val p3: Boolean?,
         val holdout: Map<Verdict, Int>?,
+        val holdoutMeasured: Boolean,
     )
+
+    /** The same floor as the audio gate's A2. */
+    const val HOLDOUT_MIN_TRANSCRIBED: Double = 0.8
 
     fun summarize(scored: List<Scored>): Summary {
         val counts = Verdict.entries.associateWith { v -> scored.count { it.verdict == v } }
@@ -292,7 +333,9 @@ object ParserShadow {
         val p3 = if (urFan.isEmpty()) null else urFan.all { it.verdict == Verdict.CORRECT }
         val heldOut = scored.filter { it.case.source == "holdout-heard" }
         val holdout = if (heldOut.isEmpty()) null else Verdict.entries.associateWith { v -> heldOut.count { it.verdict == v } }
-        return Summary(counts, p1, p2, p3, holdout)
+        val transcribed = heldOut.count { it.case.utterance.isNotBlank() }
+        val measured = heldOut.isNotEmpty() && transcribed >= heldOut.size * HOLDOUT_MIN_TRANSCRIBED
+        return Summary(counts, p1, p2, p3, holdout, measured)
     }
 
     fun markdown(scored: List<Scored>): String = buildString {
@@ -307,7 +350,12 @@ object ParserShadow {
         appendLine("| P2 every set-5 refusal / ambiguous row declined | all | ${if (s.p2) "PASS" else "FAIL"} |")
         appendLine("| P3 ur-cmd-fan claimed correctly (heard transcripts) | all | ${s.p3?.let { if (it) "PASS" else "FAIL" } ?: "no audio report"} |")
         val h = s.holdout
-        appendLine("| Hold-out: no WRONG on unseen transcripts | 0 | ${h?.let { "${it.getValue(Verdict.WRONG)} ${if (it.getValue(Verdict.WRONG) == 0) "PASS" else "FAIL"}" } ?: "DID NOT RUN"} |")
+        val holdoutResult = when {
+            h == null -> "DID NOT RUN"
+            !s.holdoutMeasured -> "NOT MEASURED (too few transcripts)"
+            else -> "${h.getValue(Verdict.WRONG)} ${if (h.getValue(Verdict.WRONG) == 0) "PASS" else "FAIL"}"
+        }
+        appendLine("| Hold-out: no WRONG on unseen transcripts | 0 | $holdoutResult |")
         appendLine()
         appendLine("Verdicts: " + s.counts.entries.joinToString(", ") { "${it.key} ${it.value}" })
         appendLine()

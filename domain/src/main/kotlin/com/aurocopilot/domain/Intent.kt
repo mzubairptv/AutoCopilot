@@ -120,7 +120,8 @@ enum class IntentState {
  *   L6 does not trust this list for authorization
  * @property requestedTool null if no tool matched — see IntentState.REJECTED
  * @property confidence model self-reported, [0.0, 1.0] — advisory only, never a policy input
- * @property rawUtterance for audit/debug
+ * @property rawUtterance for audit/debug, and since ADR-093 also a fail-closed veto input to the
+ *   write-grounding gate. Despite the name it holds the NORMALIZED text on both input paths (ADR-125).
  * @property state advanced only through [transitionTo]
  */
 data class Intent(

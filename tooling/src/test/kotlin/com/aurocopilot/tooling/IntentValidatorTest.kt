@@ -439,6 +439,69 @@ class IntentValidatorTest {
         assertValueRefused("set_fan_speed", "speed", 2.0, "fan kar do")
         assertValueRefused("set_fan_speed", "speed", 1.0, "ek baar fan chala do")
         assertValueRefused("set_fan_speed", "speed", 1.0, "ایک دم پنکھا چلا دو")
+        // Guardian F3: these are open word classes, so "two" and "one" must be POSITIVELY placed as a
+        // value (beside a device or speed word, or before a postposition), not merely not excluded.
+        for (said in listOf("fan speed kr do", "fan speed ker do", "fan rakh do", "پنکھا روک دو", "پنکھا رکھ دو", "پنکھا کھول دو")) {
+            assertValueRefused("set_fan_speed", "speed", 2.0, said)
+        }
+        for (said in listOf("ek minute fan chala do", "ek dafa fan chala do", "ایک منٹ پنکھا چلا دو", "ایک دفعہ پنکھا چلا دو")) {
+            assertValueRefused("set_fan_speed", "speed", 1.0, said)
+        }
+        assertValueAccepted("set_fan_speed", "speed", 2.0, "fan speed do kar do")
+        assertValueAccepted("set_fan_speed", "speed", 2.0, "پنکھا دو پر کر دو")
+        // Guardian F6: every listed word has a row.
+        assertValueAccepted("set_audio_volume", "level", 9.0, "volume nau kar do")
+        assertValueAccepted("set_fan_speed", "speed", 1.0, "fan aik pe kar do")
+        assertValueAccepted("set_audio_volume", "level", 9.0, "آواز نو کر دیں")
+        assertValueAccepted("set_audio_volume", "level", 80.0, "آواز اسی کر دیں")
+        assertValueAccepted("set_audio_volume", "level", 100.0, "آواز سو کر دیں")
+        assertValueRefused("set_audio_volume", "level", 50.0, "آواز سو کر دیں")
+    }
+
+    @Test
+    fun `other spellings of a number ground only their own value (guardian F5)`() {
+        listOf(
+            Triple("set_hvac_temperature", "temperature", 25.0) to "temperature pachis kar do",
+            Triple("set_hvac_temperature", "temperature", 24.0) to "temperature chobis kar do",
+            Triple("set_hvac_temperature", "temperature", 19.0) to "temperature unnis kar do",
+            Triple("set_hvac_temperature", "temperature", 21.0) to "temperature ikkis kar do",
+            Triple("set_hvac_temperature", "temperature", 30.0) to "temperature tis kar do",
+            Triple("set_hvac_temperature", "temperature", 22.0) to "درجہ حرارت بائس کر دو",
+            Triple("set_fan_speed", "speed", 6.0) to "fan che pe kar do",
+            Triple("set_fan_speed", "speed", 3.0) to "فین سپیڈ تھری کر دو",
+            Triple("set_fan_speed", "speed", 4.0) to "fan speed فور کر دو",
+            Triple("set_audio_volume", "level", 100.0) to "volume sau kar do",
+            Triple("set_audio_volume", "level", 80.0) to "volume assi kar do",
+        ).forEach { (write, said) ->
+            assertValueAccepted(write.first, write.second, write.third, said)
+            assertValueRefused(write.first, write.second, write.third - 1.0, said)
+        }
+    }
+
+    @Test
+    fun `other relative and off words still license the value (guardian F5)`() {
+        for (said in listOf("volume half kar do", "والیوم فل کر دو", "والیوم اپ کر دو", "volume ziyada kar do", "volume pura kar do", "آواز آدھی کر دیں")) {
+            assertValueAccepted("set_audio_volume", "level", 50.0, said)
+        }
+        for (said in listOf("فین ہائی کر دو", "fan fastest", "fan dheere kar do", "پنکھا دھیرے کر دو", "فین میڈیم کر دو")) {
+            assertValueAccepted("set_fan_speed", "speed", 3.0, said)
+        }
+        assertValueAccepted("set_hvac_temperature", "temperature", 20.0, "temperature cool kar do")
+        assertValueAccepted("set_fan_speed", "speed", 0.0, "stop the fan")
+        assertValueAccepted("set_fan_speed", "speed", 0.0, "پنکھا روک دو")
+        assertValueAccepted("set_audio_volume", "level", 0.0, "volume khamosh kar do")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "stop the fan")
+    }
+
+    @Test
+    fun `a sentence with no letter or digit grounds no write, and reads stay ungated (guardian F1)`() {
+        for (said in listOf("?", "...", "؟")) {
+            assertValueRefused("set_fan_speed", "speed", 3.0, said)
+            val power = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(true)), rawUtterance = said))
+            assertTrue(power is IntentValidationResult.Rejected, "$said: $power")
+            val read = validator.validate(intent("get_hvac_state", rawUtterance = said))
+            assertTrue(read is IntentValidationResult.Accepted, "$said: $read")
+        }
     }
 
     @Test

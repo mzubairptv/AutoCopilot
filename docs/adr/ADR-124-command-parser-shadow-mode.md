@@ -78,6 +78,18 @@ section requires a shadow run, and a disagreement table, before the parser may d
   - **Limits:** the clips are synthetic, and the parser's author wrote them. That makes it unseen data,
     not a blind test. A table changed because of a hold-out row spends that row.
 
+- **D7 — Guardian audit of D5/D6 (with ADR-125; CLEAR TO PROCEED, three preconditions for step 2,
+  all closed here):**
+  - **F9** a hold-out the recognizer did not transcribe would have scored 0 WRONG, because an empty
+    transcript declines. Below 80% transcribed it now reports NOT MEASURED, and that is not a pass.
+  - **F10** MISHEARD now needs evidence: the row's script parses to the expected value, and no
+    normalizer table produced the claimed one. Conservative: a number the recognizer wrote as a word
+    stays WRONG, because a table cannot be told apart from an ear. P1 is amended in the ACR to say so.
+  - **F8** a parser Intent's `rawUtterance` is the normalized text, or ADR-125 would refuse its claims.
+  - **F11** the fullwidth "？", en and em dashes, and a trailing sign ("volume 10+") also decline.
+  - **Run 41306530893 predates D7.** Its report's hold-out line uses the older scorer, so it is read by
+    hand: transcripts present, and every MISHEARD row checked against the evidence rule.
+
 ## Shadow result on recorded data (CI run 41186831297's artifact, read locally)
 
 Measured before D5's fixes, and on data the tables were written from. Not evidence for step 2.
@@ -115,7 +127,7 @@ other rows. That includes "speed up the fan", which is relative and has no value
 
 | Test | Covers |
 |---|---|
-| `ParserShadowTest` (`:app`, new, 9) | P1 (no WRONG), P2 (all 8 refusal and ambiguous rows declined) over set 5, the corpus scripts and the near-miss set (now 63 rows, with the guardian's); `ur-cmd-fan`'s script and every claimable near-miss twin claimed correctly; every readable set-5 write claimed with its value; named decline reasons; the hold-out manifest's form only; MISHEARD only on heard rows, a wrong tool always WRONG; no refusal rows or no hold-out never reads as a pass |
+| `ParserShadowTest` (`:app`, new, 10) | P1 (no WRONG), P2 (all 8 refusal and ambiguous rows declined) over set 5, the corpus scripts and the near-miss set (now 67 rows, with the guardian's); `ur-cmd-fan`'s script and every claimable near-miss twin claimed correctly; every readable set-5 write claimed with its value; named decline reasons; the hold-out manifest's form only; MISHEARD only on heard rows and only with evidence, a wrong tool always WRONG; a hold-out with no transcripts reads NOT MEASURED; no refusal rows or no hold-out never reads as a pass |
 | `CommandPatternParserTest` (`:agent`, new, 5) | each tool in three registers; every decline reason has a row; the guardian's rows; table guards (no question word, modal, negation or relative word on the tables); unsupported domains decline in three registers |
 | `TextNormalizerTest` (`:agent`, 1 extended) | Arabic-Indic digits fold, as rule 2 always said |
 

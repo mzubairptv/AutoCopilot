@@ -85,13 +85,31 @@ class ParserShadowTest {
     @Test
     fun `a value the recognizer changed is MISHEARD only on heard rows, and a wrong tool is always WRONG`() {
         val fanThree = "fan 3 kar do"
-        fun verdict(source: String, expect: ParserShadow.Expect) =
-            ParserShadow.score(ParserShadow.Case("x", source, fanThree, expect)).verdict
+        fun verdict(source: String, expect: ParserShadow.Expect, script: String? = "fan 2 kar do") =
+            ParserShadow.score(ParserShadow.Case("x", source, fanThree, expect, script = script)).verdict
         assertEquals(Verdict.MISHEARD, verdict("holdout-heard", ParserShadow.Expect.fan(2.0)))
         assertEquals(Verdict.MISHEARD, verdict("corpus-heard", ParserShadow.Expect.fan(2.0)))
         assertEquals(Verdict.WRONG, verdict("near-miss", ParserShadow.Expect.fan(2.0)))
         assertEquals(Verdict.WRONG, verdict("holdout-heard", ParserShadow.Expect.volume(3.0)))
         assertEquals(Verdict.WRONG, verdict("holdout-heard", ParserShadow.Expect.DECLINE))
+        // Guardian F10: MISHEARD needs evidence. The script itself must parse to the expected value...
+        assertEquals(Verdict.WRONG, verdict("holdout-heard", ParserShadow.Expect.fan(2.0), script = "fan thora tez"))
+        assertEquals(Verdict.WRONG, verdict("holdout-heard", ParserShadow.Expect.fan(2.0), script = null))
+        // ...and a value a normalizer table produced is the table's responsibility, so it stays WRONG.
+        val folded = ParserShadow.Case("x", "holdout-heard", "fan teen kar do", ParserShadow.Expect.fan(2.0), script = "fan 2 kar do")
+        assertEquals(Verdict.WRONG, ParserShadow.score(folded).verdict)
+    }
+
+    @Test
+    fun `a hold-out the recognizer did not transcribe is not measured, whatever it declined (guardian F9)`() {
+        val deaf = ParserShadow.corpusScripts(corpus.resolveSibling("audio-holdout")).map {
+            ParserShadow.Case(it.id, "holdout-heard", "", it.expect, script = it.utterance)
+        }.map(ParserShadow::score)
+        assertEquals(0, deaf.count { it.verdict == Verdict.WRONG }, "an empty transcript claims nothing")
+        assertEquals(false, ParserShadow.summarize(deaf).holdoutMeasured)
+        val report = ParserShadow.markdown(deaf)
+        val line = report.lineSequence().first { it.startsWith("| Hold-out") }
+        assertTrue("NOT MEASURED" in line && "PASS" !in line, line)
     }
 
     @Test

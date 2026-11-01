@@ -228,7 +228,12 @@ class IntentValidator(
 
     private fun semanticRisk(intent: Intent): SemanticRisk? {
         val request = normalizeForGuard(intent.rawUtterance)
-        if (request.isBlank()) return null
+        // Guardian F1 (ADR-125): a sentence of only punctuation or symbols ("?", "...") reaches here as
+        // blank. It grounds nothing, so a decoded WRITE asks; a read moves nothing and stays ungated.
+        if (request.isBlank()) {
+            val tool = toolRegistry.lookup(intent.requestedTool ?: intent.intent)
+            return if (tool == null || tool.execution == ExecutionSemantics.GET_PROPERTY) null else SemanticRisk.AMBIGUOUS_REQUEST
+        }
 
         if (UNSUPPORTED_DOMAIN_PATTERNS.any { it.containsMatchIn(request) }) {
             return SemanticRisk.UNSUPPORTED_DOMAIN
@@ -308,11 +313,18 @@ class IntentValidator(
         if (value == 0.0 && OFF_VALUE_WORDS.any { padded.contains(" $it ") }) return true
         val words = padded.trim().split(' ')
         return words.withIndex().any { (i, word) ->
-            UNFOLDED_NUMBER_WORDS[word] == value &&
-                words.getOrNull(i - 1) !in VERB_BEFORE_DO.takeIf { word in DO_WORDS }.orEmpty() &&
-                words.getOrNull(i + 1) !in ARTICLE_IDIOMS.takeIf { word in ONE_WORDS }.orEmpty()
+            UNFOLDED_NUMBER_WORDS[word] == value && (word !in VERB_OR_ARTICLE_WORDS || placedAsValue(words, i))
         }
     }
+
+    /**
+     * Guardian F3: "do" / "دو" is usually a verb ("kar do", "rakh do", "روک دو") and "ek" / "ایک" usually
+     * an article ("ek baar", "ایک منٹ"). Both word classes are open, so these count as numbers only
+     * when positively placed as a value: right after a device or speed word, or right before a
+     * postposition ("پنکھا دو پر"). A list of exclusions would fail open on every word it missed.
+     */
+    private fun placedAsValue(words: List<String>, i: Int): Boolean =
+        words.getOrNull(i - 1) in VALUE_HOLDER_WORDS || words.getOrNull(i + 1) in VALUE_POSTPOSITIONS
 
     private fun normalizeForGuard(text: String): String =
         text.lowercase()
@@ -368,20 +380,31 @@ class IntentValidator(
             "tez", "tezz", "ahista", "aahista", "halka", "halki", "dheema", "dheemi", "kam", "zyada", "ziada",
             "barha", "barhao", "barhaein", "badha", "badhao", "badhaein", "ghata", "ghatao", "ghataein",
             "upar", "neeche", "garam", "thanda", "thandi", "poora", "poori",
+            // Guardian F5: other spellings of the same words.
+            "ziyada", "pura", "puri", "neechay", "niche", "uper", "oopar", "dheere", "halke",
+            // Superlatives and levels.
+            "half", "highest", "lowest", "fastest", "slowest", "loudest", "quietest",
+            "hot", "cold", "warm", "cool", "loud", "quiet",
             // Urdu script
             "تیز", "آہستہ", "ہلکا", "ہلکی", "دھیما", "دھیمی", "کم", "زیادہ", "بڑھا", "بڑھاؤ", "بڑھائیں",
             "گھٹا", "گھٹاؤ", "گھٹائیں", "اوپر", "نیچے", "گرم", "ٹھنڈا", "ٹھنڈی", "پورا", "پوری",
+            // Guardian F5: other spellings, and the English words a recognizer writes in Urdu script
+            // (ADR-122). Not "لو" ("low"): it is also the everyday "take".
+            "آدھا", "آدھی", "درمیانی", "ہلکے", "دھیرے", "بڑھادو", "فل", "اپ", "ہائی", "میڈیم", "سلو", "فاسٹ",
         )
 
         /** ADR-125: an off word states exactly one value, 0 ("fan off", "آواز بند", "mute"). */
         val OFF_VALUE_WORDS: List<String> = listOf(
-            "off", "mute", "silent", "shut", "band", "bandh", "bund", "آف", "بند", "خاموش",
+            "off", "mute", "silent", "shut", "stop", "band", "bandh", "bund", "khamosh", "آف", "بند", "خاموش", "میوٹ", "روک",
         )
 
         /**
-         * ADR-125: number words `TextNormalizer` deliberately does not fold, because each is also an
-         * everyday word (its KDoc, rule 7). They reach this rule as words, and each grounds only its
-         * own value. :tooling cannot see :agent's normalizer; the list is pinned by the tests here.
+         * ADR-125: number words that reach this rule as words: those `TextNormalizer` deliberately does
+         * not fold because each is also an everyday word (its KDoc, rule 7), and spellings its tables
+         * do not hold (guardian F5). Each grounds ONLY its own value, so a spelling here can confirm a
+         * number the model already chose and can never put one in the sentence, which is why these
+         * need no recognizer attestation, unlike the normalizer's folding tables. Not native-reviewed.
+         * :tooling cannot see :agent's normalizer.
          */
         val UNFOLDED_NUMBER_WORDS: Map<String, Double> = mapOf(
             "ek" to 1.0, "aik" to 1.0, "ایک" to 1.0,
@@ -390,15 +413,27 @@ class IntentValidator(
             "بیس" to 20.0,
             "اسی" to 80.0,
             "سو" to 100.0,
+            // Guardian F5: Roman spellings the normalizer's table does not hold...
+            "che" to 6.0, "cheh" to 6.0, "unnis" to 19.0, "ikkis" to 21.0, "chobis" to 24.0, "chaubis" to 24.0,
+            "pachis" to 25.0, "untis" to 29.0, "tis" to 30.0, "saath" to 60.0, "assi" to 80.0, "sau" to 100.0,
+            // ...Urdu-script ones...
+            "اٹھارا" to 18.0, "بائس" to 22.0, "ستائس" to 27.0, "اٹھائس" to 28.0,
+            // ...and English numbers a recognizer writes in Urdu script (ADR-122). Not "ٹین": it may be
+            // "teen" (3) or "ten", and it is the clip this rule exists for.
+            "ون" to 1.0, "ٹو" to 2.0, "تھری" to 3.0, "فور" to 4.0, "فائیو" to 5.0, "سکس" to 6.0, "سیون" to 7.0,
         )
 
-        /** "kar do" / "کر دو" is the verb, not a two. */
-        val DO_WORDS = setOf("do", "دو")
-        val VERB_BEFORE_DO = setOf("kar", "کر", "de", "دے", "chala", "چلا", "laga", "لگا", "barha", "بڑھا", "ghata", "گھٹا")
+        /** Numbers that are usually something else: the verb in "kar do", the article in "ek baar". */
+        val VERB_OR_ARTICLE_WORDS = setOf("do", "دو", "ek", "aik", "ایک")
 
-        /** "ek baar", "ایک دم" are idioms, not a one (the normalizer's guardian DC-1). */
-        val ONE_WORDS = setOf("ek", "aik", "ایک")
-        val ARTICLE_IDIOMS = setOf("baar", "bar", "dum", "بار", "دم")
+        /** Words a value directly follows: the devices and "speed" ("پنکھے کی رفتار دو", "fan do"). */
+        val VALUE_HOLDER_WORDS = setOf(
+            "fan", "speed", "level", "volume", "temperature", "temp", "pankha", "pankhay", "pankhe", "awaz", "awaaz",
+            "raftar", "raftaar", "پنکھا", "پنکھے", "فین", "رفتار", "سپیڈ", "اسپیڈ", "آواز", "والیوم", "ٹمپریچر", "حرارت",
+        )
+
+        /** Words a value directly precedes ("پنکھا دو پر", "fan ek pe"). */
+        val VALUE_POSTPOSITIONS = setOf("pe", "par", "پر")
 
         const val TEMPERATURE = "temperature"
         const val POWER = "power"

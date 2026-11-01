@@ -5,7 +5,7 @@ import com.aurocopilot.domain.Value
 /**
  * ACR-F1 (ADR-124): the deterministic parser for the closed set of single-value comfort commands —
  * "پنکھے کی رفتار 3 کر دے", "fan speed 4 kar do", "temperature 22 pe set kar do", "آواز 40 کر دیں",
- * "AC band kar do". It reads the NORMALIZED utterance (TextNormalizer v4: number words are digits,
+ * "AC band kar do". It reads the NORMALIZED utterance (TextNormalizer v5: number words are digits,
  * "فن سپیٹ" is "fan speed") and either CLAIMS it — one catalog write and the one value the words
  * carry — or DECLINES it, with the reason.
  *
@@ -153,10 +153,10 @@ class CommandPatternParser {
         /** ASCII digits only — `\d` is Unicode-aware on Android's regex engine (guardian 3E). */
         private val NUMBER = Regex("""[0-9]+(\.[0-9]+)?""")
 
-        private val QUESTION_MARKS = setOf('?', '؟')
+        private val QUESTION_MARKS = setOf('?', '؟', '？')
 
-        /** A sign attached to a number, or standing before one: "+10", "-1", "− 2". */
-        private val SIGNED = Regex("""[+\-−]\s*[0-9]""")
+        /** A sign attached to a number, before or after it: "+10", "-1", "− 2", "–1", "10+". */
+        private val SIGNED = Regex("""[+\-−–—]\s*[0-9]|[0-9]\s*[+\-−–—]""")
 
         /** "AC" + a bare number is a temperature only inside the catalog's cabin range. */
         private val AC_TEMPERATURE_RANGE = 16.0..30.0

@@ -80,9 +80,9 @@ class AnalyticsPreRouteTest {
     }
 
     /**
-     * ADR-125, through the real graph on BOTH input paths. CI run 41288205277, mix-cmd-fan at 15 dB: the
-     * model invented speed 0 for "فن سپیٹ ٹین کر دو". Spoken, a confirmation stated it; typed, nothing
-     * would have stopped it. The turn now asks for clarification, and the fan does not move.
+     * ADR-125, through the real graph on the TYPED path, which has no confirmation. CI run 41288205277,
+     * mix-cmd-fan at 15 dB: the model invented speed 0 for "فن سپیٹ ٹین کر دو". The turn now asks for
+     * clarification, and the fan does not move.
      */
     @Test
     fun `a model-invented fan speed is refused on the typed path and nothing changes`() {
@@ -92,6 +92,8 @@ class AnalyticsPreRouteTest {
         val before = g.adapter.getProperty("HVAC_FAN_CONTROL")
         val outcome = g.textTurns.process(g.textTurns.openSession(), "فن سپیٹ ٹین کر دو", Language.UR_SCRIPT)
         assertNull(outcome.result, outcome.response.text)
+        // The clarification itself, so a decode failure on the way could not pass this test.
+        assertEquals(com.aurocopilot.domain.ResponseMode.ASK_CLARIFICATION, outcome.response.mode, outcome.response.text)
         assertEquals(before, g.adapter.getProperty("HVAC_FAN_CONTROL"))
         assertEquals(1, modelCalls)
     }
