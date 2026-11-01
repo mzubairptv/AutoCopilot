@@ -77,12 +77,23 @@ class TurnResponder(
 
     /**
      * ADR-126: the driver named a device without a usable number. Asks for the number and shows the whole
-     * sentence to say, because the next turn is read on its own: a bare "3" names no device. A tool
-     * with no prompt falls back to the generic clarification.
+     * sentence to say, because a bare "3" leaves the device to the model. A tool with no prompt falls back
+     * to the generic clarification.
      */
     fun valueQuestion(toolName: String, language: Language? = null): TurnResponse {
         val register = registerOf(language)
         val text = VALUE_QUESTIONS[toolName]?.get(register) ?: return clarification(language)
+        return TurnResponse(text = text, language = register, mode = ResponseMode.ASK_CLARIFICATION)
+    }
+
+    /**
+     * ADR-126 (guardian F5): the sentence asked for no change (a negation, a condition, a delay, or a question
+     * with no answer). True because nothing ran, and it shows the form that does make a change, so
+     * repeating the same words is not the only way on.
+     */
+    fun nothingChanged(language: Language? = null): TurnResponse {
+        val register = registerOf(language)
+        val text = NOTHING_CHANGED[register] ?: return clarification(language)
         return TurnResponse(text = text, language = register, mode = ResponseMode.ASK_CLARIFICATION)
     }
 
@@ -452,7 +463,8 @@ class TurnResponder(
             "set_fan_speed" to mapOf(
                 Language.EN to "What number should the fan be? Say it like \"fan speed 3\".",
                 Language.ROMAN_UR to "Pankha kis number par karun? Aise kahiye: \"fan speed 3 kar do\".",
-                Language.UR_SCRIPT to "پنکھا کس نمبر پر کروں؟ ایسے کہیے: پنکھے کی رفتار 3 کر دو۔",
+                // Not "پنکھے کی رفتار 3": that is the sentence the model is measured to misread (ur-cmd-fan).
+                Language.UR_SCRIPT to "پنکھا کس نمبر پر کروں؟ ایسے کہیے: fan speed 3 کر دو۔",
             ),
             "set_hvac_temperature" to mapOf(
                 Language.EN to "What number should the temperature be? Say it like \"temperature 22\".",
@@ -464,6 +476,13 @@ class TurnResponder(
                 Language.ROMAN_UR to "Volume kis number par karun? Aise kahiye: \"volume 30 kar do\".",
                 Language.UR_SCRIPT to "آواز کس نمبر پر کروں؟ ایسے کہیے: آواز 30 کر دو۔",
             ),
+        )
+
+        /** ADR-126. Not native-reviewed. */
+        val NOTHING_CHANGED: Map<Language, String> = mapOf(
+            Language.EN to "I didn't change anything. To make a change, say it like \"fan speed 3\".",
+            Language.ROMAN_UR to "Maine kuch nahi badla. Tabdeeli ke liye aise kahiye: \"fan speed 3 kar do\".",
+            Language.UR_SCRIPT to "میں نے کچھ نہیں بدلا۔ تبدیلی کے لیے ایسے کہیے: fan speed 3 کر دو۔",
         )
 
         val DEFAULT_REGISTER_TEXTS: Map<Language, RegisterTexts> = mapOf(

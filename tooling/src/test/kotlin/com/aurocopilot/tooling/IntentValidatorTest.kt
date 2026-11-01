@@ -531,10 +531,24 @@ class IntentValidatorTest {
         assertEquals("set_fan_speed", missing("set_fan_speed", "speed", Value.NumberValue(3.0), "fan speed kar do"))
         assertEquals("set_fan_speed", missing("set_fan_speed", "speed", Value.NumberValue(5.0), "fan 3 kar do"))
         assertEquals("set_hvac_temperature", missing("set_hvac_temperature", "temperature", Value.NumberValue(22.0), "set the temperature"))
+        // "make it 5" decoded as the fan: nobody named the fan, so the reply must not (guardian F11).
+        assertEquals(null, missing("set_fan_speed", "speed", Value.NumberValue(3.0), "make it 5"))
         // A negation, a question or a device nobody named is not a missing number.
         assertEquals(null, missing("set_fan_speed", "speed", Value.NumberValue(0.0), "fan band mat karo"))
         assertEquals(null, missing("set_fan_speed", "speed", Value.NumberValue(0.0), "is the fan off?"))
         assertEquals(null, missing("set_hvac_temperature", "temperature", Value.NumberValue(20.0), "make it warmer"))
+    }
+
+    @Test
+    fun `the refusal says which kind of no-change it is`() {
+        fun form(said: String) =
+            (validator.validate(intent("set_fan_speed", mapOf("speed" to Value.NumberValue(0.0)), rawUtterance = said)) as IntentValidationResult.Rejected).noChangeAsked
+        assertEquals(NoChangeForm.QUESTION, form("is the fan off?"))
+        assertEquals(NoChangeForm.QUESTION, form("how can I turn the fan off"))
+        assertEquals(NoChangeForm.NOT_NOW, form("fan band mat karo"))
+        assertEquals(NoChangeForm.NOT_NOW, form("agar garmi ho to fan off kar do"))
+        assertEquals(NoChangeForm.NOT_NOW, form("fan off in 5 min"))
+        assertEquals(null, form("fan speed kar do"))
     }
 
     private fun assertWriteRefused(said: String) {
@@ -586,6 +600,83 @@ class IntentValidatorTest {
         }
         val power = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(false)), rawUtterance = "AC thori der baad band kar do"))
         assertTrue(power is IntentValidationResult.Rejected, "$power")
+    }
+
+    @Test
+    fun `a modal excuses only a yes-no question, never what, how or why (guardian F1)`() {
+        for (said in listOf("how can I set the fan to 3?", "why can't I set the fan to 3", "fan 3 kaise kar sakte hain")) {
+            assertValueRefused("set_fan_speed", "speed", 3.0, said)
+        }
+    }
+
+    @Test
+    fun `Roman na and Urdu nah negate before a verb and are only a tag at the end (guardian F2)`() {
+        assertWriteRefused("AC band na karo")
+        assertWriteRefused("fan off na karna")
+        assertWriteRefused("پنکھا بند نہ کرو")
+        val tagged = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(false)), rawUtterance = "اے سی بند کر دو نہ"))
+        assertTrue(tagged is IntentValidationResult.Accepted, "$tagged")
+        // A contraction reaches the guard as "... t".
+        assertWriteRefused("the fan shouldn't be off")
+        assertWriteRefused("why can't I turn the fan off")
+    }
+
+    @Test
+    fun `a condition never writes (guardian F7)`() {
+        for (said in listOf("agar garmi ho to fan 3 kar do", "if it gets hot set the fan to 3", "اگر گرمی لگے تو پنکھا 3 کر دو", "fan 3 kar do unless it rains")) {
+            assertValueRefused("set_fan_speed", "speed", 3.0, said)
+        }
+    }
+
+    @Test
+    fun `everyday openers and softeners stay commands (guardian F8)`() {
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "is fan ko 3 kar do")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "are yaar fan 3 kar do")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "ek baar fan 3 kar do")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "ایک بار پنکھا 3 کر دو")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "ek minute fan 3 kar do")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "کیا آپ پنکھا 3 کر دیں گے")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "kya aap fan 3 kar denge")
+        // "no" or "nahi" opening a sentence answers the last question ("Set the fan to 5?").
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "nahi, fan 3 kar do")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "نہیں، پنکھا 3 کر دو")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "no, fan 3")
+        // ...but a real question still opens with the same words.
+        assertValueRefused("set_fan_speed", "speed", 3.0, "is the fan at 3")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "are the fans at 3")
+    }
+
+    @Test
+    fun `a time or count needs its number, and a bare unit is not one (guardian F6, F8)`() {
+        assertValueRefused("set_fan_speed", "speed", 0.0, "turn the fan off in 5 min")
+        assertValueRefused("set_fan_speed", "speed", 0.0, "fan off in 5 mins")
+        assertValueRefused("set_fan_speed", "speed", 0.0, "fan band 10 sec mein")
+        assertValueRefused("set_audio_volume", "level", 2.0, "volume 2 baar check karo")
+        assertValueRefused("set_fan_speed", "speed", 0.0, "fan off thori der mein")
+        assertValueAccepted("set_fan_speed", "speed", 1.0, "fan min")
+    }
+
+    @Test
+    fun `more than one number, or a signed one, never licenses a value (guardian F6)`() {
+        for (said in listOf("fan 3 ya 5", "fan 3, no 4", "volume 3 fan 5")) {
+            assertValueRefused("set_fan_speed", "speed", 5.0, said)
+        }
+        assertValueRefused("set_audio_volume", "level", 10.0, "volume +10")
+        assertValueRefused("set_fan_speed", "speed", 1.0, "fan -1")
+        assertValueRefused("set_fan_speed", "speed", 1.0, "fan –1")
+        assertValueRefused("set_audio_volume", "level", 10.0, "volume 10+")
+        assertValueRefused("set_hvac_temperature", "temperature", 22.0, "temperature 22,5")
+        // A hyphen between a word and a number is spelling, not a sign.
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "fan-3")
+    }
+
+    @Test
+    fun `spoken decimals and hundreds read as one number (guardian F9)`() {
+        assertValueAccepted("set_hvac_temperature", "temperature", 22.5, "temperature 22 point 5")
+        assertValueRefused("set_hvac_temperature", "temperature", 22.0, "temperature 22 point 5")
+        assertValueAccepted("set_hvac_temperature", "temperature", 22.5, "درجہ حرارت 22 اعشاریہ 5")
+        assertValueAccepted("set_audio_volume", "level", 100.0, "volume 1 hundred")
+        assertValueRefused("set_audio_volume", "level", 1.0, "volume 1 hundred")
     }
 
     @Test

@@ -617,22 +617,27 @@ class CommandTurnProcessor(
             val response = when (validation.intent.state) {
                 IntentState.REJECTED -> responder.unsupported(language)
                 // ADR-126: the driver named the device without a usable number: ask for the number.
-                IntentState.AMBIGUOUS -> validation.missingValueOf
-                    ?.let { responder.valueQuestion(it, language) }
-                    ?: responder.clarification(language)
+                IntentState.AMBIGUOUS -> when {
+                    validation.missingValueOf != null -> responder.valueQuestion(validation.missingValueOf!!, language)
+                    validation.noChangeAsked != null -> responder.nothingChanged(language)
+                    else -> responder.clarification(language)
+                }
                 else -> responder.notUnderstood(language) // INVALID / UNPARSED, fail-closed
             }
             conversationManager.completeTurn(turnId)
             // Plan Phase 4: an ambiguous COMMAND keeps its clarification; an unsupported or
             // not-understood turn that is phrased as a question may be a knowledge question.
-            if (validation.intent.state != IntentState.AMBIGUOUS) {
+            // ADR-126 (guardian F4): a QUESTION the model decoded as a write is not an ambiguous command,
+            // so it keeps its read-only exits, grounded answers only.
+            val isQuestion = validation.noChangeAsked == com.aurocopilot.tooling.NoChangeForm.QUESTION
+            if (validation.intent.state != IntentState.AMBIGUOUS || isQuestion) {
                 // ACR-N1 migration: a decode the validator refused is exactly the REFUSAL-closed
                 // exit the matcher became the fallback for — an analytics question the model
                 // declined to route still gets its deterministic answer here. Analytics takes
                 // the refusal exits before the knowledge leg, matching the leg's historical
                 // precedence (it used to run before the model itself).
                 if (!legAsked) analyticsOutcomeFor(normalized, language, turnId)?.let { return it }
-                val allowAbstain = validation.intent.state != IntentState.REJECTED
+                val allowAbstain = validation.intent.state != IntentState.REJECTED && !isQuestion
                 knowledgeOutcomeFor(normalized, language, turnId, allowAbstain)?.let { return it }
             }
             return CommandTurnOutcome(turnId = turnId, response = response, result = null)

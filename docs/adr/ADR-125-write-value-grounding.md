@@ -88,7 +88,8 @@ number while carrying a value, which no real sentence does:
 No blockers: this only adds refusals at an existing gate. Closed in the follow-up commit: F1, F3, F5's
 lists and disclosure, F6 (test and KDoc wording), F7 (`Intent.rawUtterance`'s KDoc states it holds
 normalized text and is a veto input). The spec's own line 69 still says "for audit/debug": a frozen-doc
-edit, recorded here and not made. F2, F4 (negations and questions) and F5's reply are closed by ADR-126.
+edit, recorded here and not made. F2, F4 (negations and questions) and F5's reply for a named device and for
+a sentence asking no change are closed by ADR-126. A vague request with no device keeps the generic reply.
 
 ## Evidence level
 

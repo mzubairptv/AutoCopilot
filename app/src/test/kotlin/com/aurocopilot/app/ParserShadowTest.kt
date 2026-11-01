@@ -120,6 +120,30 @@ class ParserShadowTest {
         assertTrue("DID NOT RUN" in ParserShadow.markdown(ParserShadow.NEAR_MISS.map(ParserShadow::score)))
     }
 
+    /**
+     * Guardian F13: every command the parser claims must pass the real validator, or step 2 would claim
+     * sentences ADR-093, ADR-125 and ADR-126 then refuse. `rawUtterance` is the normalized text, as on
+     * the model path (ACR-F1).
+     */
+    @Test
+    fun `every claim the parser makes on these rows passes the real validator`() {
+        val claims = scored.filter { it.decision is Decision.Claim }
+        assertTrue(claims.size >= 30, "claims: ${claims.size}")
+        val validator = com.aurocopilot.tooling.IntentValidator(
+            toolRegistry = com.aurocopilot.tooling.ToolRegistry(),
+            idGenerator = { java.util.UUID.randomUUID() },
+            clock = { java.time.Instant.now() },
+        )
+        val slm = com.aurocopilot.tooling.mock.MockSlmOutput(idGenerator = { java.util.UUID.randomUUID() }, clock = { java.time.Instant.now() })
+        val refused = claims.mapNotNull { row ->
+            val claim = row.decision as Decision.Claim
+            val intent = slm.intent(claim.tool, mapOf(claim.argument to claim.value), target = "HVAC", rawUtterance = row.normalized)
+            (validator.validate(intent) as? com.aurocopilot.tooling.IntentValidationResult.Rejected)
+                ?.let { "${row.case.id} '${row.normalized}': ${it.internalDetail}" }
+        }
+        assertTrue(refused.isEmpty(), refused.joinToString("\n"))
+    }
+
     @Test
     fun `decisions are reasoned - a decline always names why`() {
         val parser = CommandPatternParser()

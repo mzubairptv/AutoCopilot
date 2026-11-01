@@ -95,7 +95,7 @@ class AnalyticsPreRouteTest {
         // The clarification itself, so a decode failure on the way could not pass this test.
         assertEquals(com.aurocopilot.domain.ResponseMode.ASK_CLARIFICATION, outcome.response.mode, outcome.response.text)
         // ADR-126: it asks for the number, in the driver's register, not "please be clearer".
-        assertEquals("پنکھا کس نمبر پر کروں؟ ایسے کہیے: پنکھے کی رفتار 3 کر دو۔", outcome.response.text)
+        assertEquals("پنکھا کس نمبر پر کروں؟ ایسے کہیے: fan speed 3 کر دو۔", outcome.response.text)
         assertEquals(before, g.adapter.getProperty("HVAC_FAN_CONTROL"))
         assertEquals(1, modelCalls)
     }
@@ -116,6 +116,8 @@ class AnalyticsPreRouteTest {
             assertEquals(power, g.adapter.getProperty("HVAC_POWER_CONTROL"), said)
             assertEquals(fan, g.adapter.getProperty("HVAC_FAN_CONTROL"), said)
         }
+        val negated = g.textTurns.process(g.textTurns.openSession(), "AC band mat karo", Language.EN)
+        assertEquals("I didn't change anything. To make a change, say it like \"fan speed 3\".", negated.response.text)
         val asked = g.textTurns.process(g.textTurns.openSession(), "fan 3", Language.EN)
         assertEquals("What number should the fan be? Say it like \"fan speed 3\".", asked.response.text)
     }

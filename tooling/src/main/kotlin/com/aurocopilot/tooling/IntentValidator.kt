@@ -30,14 +30,25 @@ sealed interface IntentValidationResult {
      * never silently dropped; the Response Generator terminates the turn, spec §1).
      * [internalDetail] is logged only, never shown to the user (Part 21).
      * [missingValueOf] (ADR-126) names the write tool whose device the driver named without a usable
-     * number, so the reply can ask for the number instead of asking generally. Null otherwise.
+     * number, so the reply can ask for the number instead of asking generally. [noChangeAsked] (ADR-126)
+     * says the sentence asked for no change at all. Both null otherwise.
      */
     data class Rejected(
         val intent: Intent,
         val reason: ErrorType,
         val internalDetail: String,
         val missingValueOf: String? = null,
+        val noChangeAsked: NoChangeForm? = null,
     ) : IntentValidationResult
+}
+
+/** ADR-126: why a sentence decoded as a write asked for no change. Closed. */
+enum class NoChangeForm {
+    /** A question: it may still have an answer, so the read-only exits are tried. */
+    QUESTION,
+
+    /** A negation, a condition, a delay or a count: nothing to answer. */
+    NOT_NOW,
 }
 
 /**
@@ -122,6 +133,10 @@ class IntentValidator(
                     internalDetail = "Intent ${intent.intentId}: raw request is " +
                         "underspecified; requiring clarification before any tool execution",
                 )
+
+                SemanticRisk.QUESTION_FORM -> noChangeRefusal(intent, NoChangeForm.QUESTION)
+
+                SemanticRisk.NOT_NOW -> noChangeRefusal(intent, NoChangeForm.NOT_NOW)
 
                 // ADR-126: same refusal, same route; only the question it asks differs.
                 SemanticRisk.MISSING_VALUE -> IntentValidationResult.Rejected(
@@ -243,6 +258,13 @@ class IntentValidator(
         }
     }
 
+    private fun noChangeRefusal(intent: Intent, form: NoChangeForm) = IntentValidationResult.Rejected(
+        intent = if (intent.state == IntentState.PARSED) intent.transitionTo(IntentState.AMBIGUOUS) else intent,
+        reason = ErrorType.VALIDATION_ERROR,
+        internalDetail = "Intent ${intent.intentId}: the sentence asks for no change ($form)",
+        noChangeAsked = form,
+    )
+
     private fun semanticRisk(intent: Intent): SemanticRisk? {
         val request = normalizeForGuard(intent.rawUtterance)
         // Guardian F1 (ADR-125): a sentence of only punctuation or symbols ("?", "...") reaches here as
@@ -285,7 +307,7 @@ class IntentValidator(
     private fun writeGroundingRisk(intent: Intent, padded: String): SemanticRisk? {
         val tool = toolRegistry.lookup(intent.requestedTool ?: intent.intent) ?: return null
         if (tool.execution == ExecutionSemantics.GET_PROPERTY) return null
-        if (notAPresentCommand(intent.rawUtterance, padded)) return SemanticRisk.AMBIGUOUS_REQUEST
+        noChangeRisk(intent.rawUtterance, padded)?.let { return it }
         val named = DEVICE_WORDS.filterValues { words -> words.any { padded.contains(" $it ") } }.keys
         val number = padded.any { it.isDigit() }
         fun valueOnly(vararg others: String) = number && others.none { it in named }
@@ -301,23 +323,49 @@ class IntentValidator(
             else -> false
         }
         if (!grounded) return SemanticRisk.AMBIGUOUS_REQUEST
-        return if (valueGrounded(tool, intent, padded)) null else SemanticRisk.MISSING_VALUE
+        if (valueGrounded(tool, intent, padded)) return null
+        // "What number should the fan be?" only when the driver named it: "make it 5" decoded as the
+        // fan is grounded by its number alone, and must not hear a device nobody said (guardian F11).
+        val deviceNamed = when (tool.name) {
+            MvpToolCatalog.SET_HVAC_TEMPERATURE.name -> TEMPERATURE in named || CLIMATE in named
+            MvpToolCatalog.SET_FAN_SPEED.name -> FAN in named
+            MvpToolCatalog.SET_AUDIO_VOLUME.name -> AUDIO in named
+            else -> false
+        }
+        return if (deviceNamed) SemanticRisk.MISSING_VALUE else SemanticRisk.AMBIGUOUS_REQUEST
     }
 
     /**
      * ADR-126 (the owner's decision, 2026-11-01): a sentence that does not ask for a change now moves
-     * nothing, on any write tool, whatever the model decoded. "fan band mat karo" is a negation, "is the
-     * fan off?" a question, "fan 5 minute baad band kar do" a delay and "volume 2 baar" a count. An off
-     * word or a digit in such a sentence does not state a value. A modal or "please" marks a request to
-     * act, so "kya aap fan 3 kar sakte hain" and "can you set the fan to 3?" are commands, not questions.
-     * Reads are never gated. These are closed lists, so a form they miss behaves as it did before.
+     * nothing, on any write tool, whatever the model decoded. "fan band mat karo" is a negation, "agar
+     * garmi ho to AC 22" a condition, "fan 5 minute baad" a delay, "volume 2 baar" a count and "is the fan
+     * off?" a question. An off word or a digit in such a sentence does not state a value. Reads are never
+     * gated. These are closed lists, so a form they miss behaves as it did before.
+     *
+     * Everyday Urdu makes the same words do other jobs, so position decides (guardian F2, F8):
+     *  - "na" / "نہ" negate before a verb ("band na karo") and are a tag at the end ("kar do na");
+     *  - "nahi" / "نہیں" opening a sentence answers the last question ("nahi, fan 3 kar do");
+     *  - a time or count unit needs its number ("5 minute", "2 baar"): "ek minute", "ek baar" are softeners;
+     *  - "is" and "are" open a question only with no command verb: Roman "is fan ko 3 kar do" is "this fan".
+     * A modal or "please" marks a request to act, so it excuses a yes/no question ("kya aap fan 3 kar sakte
+     * hain", "can you set the fan to 3?") but never a what, how or why (guardian F1).
      */
-    private fun notAPresentCommand(raw: String, padded: String): Boolean {
+    private fun noChangeRisk(raw: String, padded: String): SemanticRisk? {
         fun holds(words: Collection<String>) = words.any { padded.contains(" $it ") }
-        if (holds(NEGATION_WORDS) || holds(DELAY_OR_COUNT_WORDS)) return true
-        if (holds(REQUEST_WORDS)) return false
-        return raw.any { it in QUESTION_MARKS } || holds(QUESTION_WORDS) ||
-            padded.trim().substringBefore(' ') in QUESTION_OPENERS
+        val words = padded.trim().split(' ')
+        val negated = words.withIndex().any { (i, word) ->
+            word in NEGATION_WORDS ||
+                (word in TAG_OR_NEGATION_WORDS && i < words.lastIndex) ||
+                (word in ANSWER_OR_NEGATION_WORDS && i > 0)
+        }
+        val timedOrCounted = words.withIndex().any { (i, word) ->
+            word in TIME_OR_COUNT_UNITS && words.getOrNull(i - 1)?.all { it.isDigit() } == true
+        }
+        if (negated || timedOrCounted || holds(CONDITION_WORDS) || holds(DELAY_WORDS)) return SemanticRisk.NOT_NOW
+        if (holds(OPEN_QUESTION_WORDS)) return SemanticRisk.QUESTION_FORM
+        if (holds(REQUEST_WORDS)) return null
+        val opener = words.first() in QUESTION_OPENERS && !holds(COMMAND_VERBS)
+        return if (raw.any { it in QUESTION_MARKS } || holds(YES_NO_QUESTION_WORDS) || opener) SemanticRisk.QUESTION_FORM else null
     }
 
     /**
@@ -345,8 +393,11 @@ class IntentValidator(
         val value = (intent.arguments[parameter.key] as? Value.NumberValue)?.v
             // No numeric value at all: L5's own argument check gives the precise refusal.
             ?: return true
+        // A sign makes it relative ("volume +10"), and with several numbers ("fan 3 ya 5", "fan 3, no 4")
+        // nothing says which one is meant: a match on any of them would license the model's pick.
+        if (SIGNED_NUMBER.containsMatchIn(intent.rawUtterance)) return false
         val said = numbersIn(intent.rawUtterance)
-        if (said.isNotEmpty()) return said.any { abs(it - value) < VALUE_TOLERANCE }
+        if (said.isNotEmpty()) return said.size == 1 && abs(said.single() - value) < VALUE_TOLERANCE
         if (value == 0.0 && OFF_VALUE_WORDS.any { padded.contains(" $it ") }) return true
         val words = padded.trim().split(' ')
         return words.withIndex().any { (i, word) ->
@@ -356,13 +407,19 @@ class IntentValidator(
 
     /**
      * The numbers in the sentence, read BEFORE [normalizeForGuard] turns "22.5" into two tokens. A dot
-     * counts only between digits, so "to 3." is 3. Non-ASCII digits read by their numeric value.
+     * counts only between digits, so "to 3." is 3, and non-ASCII digits read by their numeric value.
+     * A spoken decimal ("22 point 5") and a spoken hundred ("1 hundred", the normalizer's form of "one
+     * hundred") are one number (guardian F9).
      */
-    private fun numbersIn(raw: String): List<Double> =
-        NUMBER_IN_TEXT.findAll(raw).mapNotNull { match ->
-            match.value.map { c -> if (c == '.') '.' else ('0' + Character.digit(c, 10)) }
-                .joinToString("").toDoubleOrNull()
-        }.toList()
+    private fun numbersIn(raw: String): List<Double> {
+        val text = raw.lowercase()
+            .replace(SPOKEN_DECIMAL, "$1.$2")
+            .replace(SPOKEN_HUNDRED) { "${(asciiDigits(it.groupValues[1]).toLongOrNull() ?: 0L) * 100}" }
+        return NUMBER_IN_TEXT.findAll(text).mapNotNull { asciiDigits(it.value).toDoubleOrNull() }.toList()
+    }
+
+    private fun asciiDigits(number: String): String =
+        number.map { c -> if (c == '.') '.' else ('0' + Character.digit(c, 10)) }.joinToString("")
 
     /**
      * Guardian F3: "do" / "دو" is usually a verb ("kar do", "rakh do", "روک دو") and "ek" / "ایک" usually
@@ -383,7 +440,7 @@ class IntentValidator(
             .replace(Regex("""\s+"""), " ")
             .trim()
 
-    private enum class SemanticRisk { UNSUPPORTED_DOMAIN, AMBIGUOUS_REQUEST, MISSING_VALUE }
+    private enum class SemanticRisk { UNSUPPORTED_DOMAIN, AMBIGUOUS_REQUEST, MISSING_VALUE, QUESTION_FORM, NOT_NOW }
 
     private companion object {
         val UNSUPPORTED_DOMAIN_PATTERNS: List<Regex> = listOf(
@@ -414,35 +471,57 @@ class IntentValidator(
         )
 
         val NUMBER_IN_TEXT = Regex("""\p{Nd}+(\.\p{Nd}+)?""")
+        val SPOKEN_DECIMAL = Regex("""(\p{Nd}+)\s+(?:point|ashariya|پوائنٹ|اعشاریہ)\s+(\p{Nd}+)""")
+        val SPOKEN_HUNDRED = Regex("""(\p{Nd}+)\s+(?:hundred|sau|سو)""")
+
+        /** A sign before a number or a "+" after one. A hyphen after a letter is spelling ("fan-3"). */
+        val SIGNED_NUMBER = Regex("""(?<![\p{L}\p{Nd}])[+\-−–—]\s*\p{Nd}|\p{Nd}\s*\+""")
         const val VALUE_TOLERANCE = 0.001
 
-        /** ADR-126. Not the Roman tag "na": "AC band kar do na" is a command. */
-        val NEGATION_WORDS: List<String> = listOf(
-            "not", "don", "dont", "never", "mat", "nahi", "nahin", "nhi", "نہ", "نہیں", "مت",
+        /** ADR-126: negations wherever they stand. "t" is what a contraction reaches the guard as. */
+        val NEGATION_WORDS: Set<String> = setOf("not", "don", "dont", "never", "t", "mat", "مت")
+
+        /** ADR-126: a negation before a verb, only a tag at the end ("band na karo" / "kar do na"). */
+        val TAG_OR_NEGATION_WORDS: Set<String> = setOf("na", "نہ")
+
+        /** ADR-126: a negation inside a sentence; opening one, it answers the last question. */
+        val ANSWER_OR_NEGATION_WORDS: Set<String> = setOf("nahi", "nahin", "nhi", "نہیں")
+
+        /** ADR-126: a condition asks for nothing yet. */
+        val CONDITION_WORDS: List<String> = listOf("if", "unless", "agar", "اگر")
+
+        /** ADR-126: a later action, which no write can do now. */
+        val DELAY_WORDS: List<String> = listOf("after", "later", "baad", "der", "بعد", "دیر")
+
+        /** ADR-126: a time or a count, but only right after its number ("5 minute", "2 baar"). */
+        val TIME_OR_COUNT_UNITS: Set<String> = setOf(
+            "minute", "minutes", "min", "mins", "second", "seconds", "sec", "secs", "hour", "hours", "hr", "hrs", "times",
+            "minat", "ghanta", "ghante", "baar", "bar", "dafa", "martaba",
+            "منٹ", "سیکنڈ", "گھنٹہ", "گھنٹے", "بار", "دفعہ", "مرتبہ",
         )
 
-        /** ADR-126: a later or repeated action, which no write can do now. */
-        val DELAY_OR_COUNT_WORDS: List<String> = listOf(
-            "minute", "minutes", "second", "seconds", "hour", "hours", "after", "later", "times",
-            "baad", "minat", "ghanta", "ghante", "baar", "dafa", "martaba",
-            "بعد", "منٹ", "سیکنڈ", "گھنٹہ", "گھنٹے", "بار", "دفعہ", "مرتبہ",
-        )
-
-        /** ADR-126: a modal or "please" marks a request to act, whatever else the sentence holds. */
+        /** ADR-126: a modal, "please" or a polite future marks a request to act. */
         val REQUEST_WORDS: List<String> = listOf(
-            "can", "could", "would", "please", "sakte", "sakti", "sakta", "سکتے", "سکتی", "سکتا", "براہ",
+            "can", "could", "would", "please", "sakte", "sakti", "sakta", "denge", "karenge",
+            "سکتے", "سکتی", "سکتا", "براہ", "گے",
         )
 
-        /** ADR-126: question words that ask wherever they stand. */
-        val QUESTION_WORDS: List<String> = listOf(
+        /** ADR-126: question words that ask wherever they stand, whatever is polite around them. */
+        val OPEN_QUESTION_WORDS: List<String> = listOf(
             "what", "whats", "how", "hows", "why", "which", "when", "where", "who",
-            "kya", "kia", "kitna", "kitni", "kitne", "kaisa", "kaisi", "kaise", "kaisay", "kyun", "kyu", "kyon",
+            "kitna", "kitni", "kitne", "kaisa", "kaisi", "kaise", "kaisay", "kyun", "kyu", "kyon",
             "kab", "kahan", "kaun", "konsa", "konsi",
-            "کیا", "کتنا", "کتنی", "کتنے", "کیسا", "کیسی", "کیسے", "کیوں", "کب", "کہاں", "کون", "کونسا", "کونسی",
+            "کتنا", "کتنی", "کتنے", "کیسا", "کیسی", "کیسے", "کیوں", "کب", "کہاں", "کون", "کونسا", "کونسی",
         )
+
+        /** ADR-126: these ask too, but open the polite request as well ("kya aap … kar sakte hain"). */
+        val YES_NO_QUESTION_WORDS: List<String> = listOf("kya", "kia", "کیا")
 
         /** ADR-126: these ask only when they open the sentence ("is the fan off", not "it is hot"). */
         val QUESTION_OPENERS: Set<String> = setOf("is", "are", "was", "were", "did", "does")
+
+        /** ADR-126: a command verb makes an opener Roman Urdu ("is fan ko 3 kar do", "are yaar …"). */
+        val COMMAND_VERBS: List<String> = listOf("kar", "karo", "kardo", "rakh", "rakho", "chala", "chalao", "laga", "lagao")
 
         val QUESTION_MARKS: Set<Char> = setOf('?', '؟', '？')
 
@@ -543,7 +622,7 @@ class IntentValidator(
                 "kholo", "start", "stop", "switch", "enable", "disable", "shut",
                 "آن", "آف", "پاور", "بند", "چلا", "چلاؤ", "چالو", "لگا", "لگاؤ",
             ),
-            FAN to listOf("fan", "blower", "pankha", "pankhay", "پنکھا", "پنکھے", "فین"),
+            FAN to listOf("fan", "blower", "pankha", "pankhay", "pankhe", "پنکھا", "پنکھے", "فین"),
             AUDIO to listOf(
                 "volume", "sound", "audio", "music", "awaaz", "awaz", "aawaz", "gaana", "gana",
                 "آواز", "والیوم", "گانا", "موسیقی",

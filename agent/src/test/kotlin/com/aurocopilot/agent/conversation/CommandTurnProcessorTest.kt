@@ -188,6 +188,11 @@ class CommandTurnProcessorTest {
         // ...and with a kind outside the closed twelve, which L5 must reject, never coerce.
         "what did fuel cost me" to
             """{"intent":"query_vehicle_analytics","requestedTool":"query_vehicle_analytics","target":"VEHICLE","confidence":0.9,"language":"EN","arguments":{"kind":"FUEL_COST"}}""",
+        // ADR-126: a question and a negation the model decoded as a write.
+        "what did fan 3 mean" to
+            """{"intent":"set_fan_speed","requestedTool":"set_fan_speed","target":"HVAC","confidence":0.9,"language":"EN","arguments":{"speed":3.0}}""",
+        "fan 3 mat karo" to
+            """{"intent":"set_fan_speed","requestedTool":"set_fan_speed","target":"HVAC","confidence":0.9,"language":"EN","arguments":{"speed":3.0}}""",
         // ADR-123: the same two shapes with a NUMBER in them, which the pre-model route declines, so
         // the post-model exits (ADR-087 D3's redirect, the L5 rejection fallback) stay under test.
         "what was my average speed on trip 2" to
@@ -795,6 +800,23 @@ class CommandTurnProcessorTest {
         assertNull(outcome.groupRead, "the substituted state read must not run")
         assertNull(outcome.result)
         assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted)
+    }
+
+    @Test
+    fun `a question decoded as a write keeps its read-only answer, and a negation does not reach the leg (ADR-126 guardian F4)`() {
+        val leg = StubAnalyticsLeg(owns = setOf("what did fan 3 mean", "fan 3 mat karo"))
+        val h = harness(script, analytics = leg)
+
+        val question = h.processor.process(h.processor.openSession(), "what did fan 3 mean", Language.EN)
+        assertEquals(assertNotNull(question.analytics).text, question.response.text)
+        assertNull(question.result)
+        assertEquals(1, leg.calls)
+
+        val negated = h.processor.process(h.processor.openSession(), "fan 3 mat karo", Language.EN)
+        assertNull(negated.analytics, "a negation asks nothing")
+        assertNull(negated.result)
+        assertEquals(1, leg.calls, "and is not offered to the leg")
+        assertTrue(negated.response.text.startsWith("I didn't change anything"), negated.response.text)
     }
 
     @Test
