@@ -197,7 +197,8 @@ object UrduQueryBridge {
         put(listOf("battery"), "بیٹری")
         put(listOf("tire"), "ٹائر", "پہیہ", "پہیے")
         put(listOf("engine"), "انجن")
-        put(listOf("speed"), "رفتار", "سپیڈ", "اسپیڈ")
+        // ADR-122: "سپیٹ" is "speed" as whisper wrote it (CI run 41186831297); ٹ/ڈ are not folded together.
+        put(listOf("speed"), "رفتار", "سپیڈ", "اسپیڈ", "سپیٹ")
         put(listOf("trip"), "سفر", "ٹرپ")
         put(listOf("distance"), "فاصلہ")
         put(listOf("average"), "اوسط")
@@ -234,7 +235,9 @@ object UrduQueryBridge {
         put(listOf("labels"), "لیبل")
         put(listOf("simulated"), "نقلی", "سمیولیٹڈ")
         put(listOf("missing"), "غائب")
-        put(listOf("calculated"), "حساب")
+        // ADR-122: the English loanword "calculate" in Urdu script — the dictionary spellings, and
+        // "کلکیالٹ" as whisper wrote it for clip mix-q-score (CI runs 41183407302 and 41186831297).
+        put(listOf("calculated"), "حساب", "کیلکولیٹ", "کیلکیولیٹ", "کلکولیٹ", "کلکیالٹ")
         put(listOf("counts"), "شمار")
         put(listOf("efficiency"), "کارکردگی")
         put(listOf("help"), "مدد")

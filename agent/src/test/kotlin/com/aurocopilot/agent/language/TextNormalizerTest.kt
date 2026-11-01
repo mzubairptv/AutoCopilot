@@ -142,7 +142,36 @@ class TextNormalizerTest {
 
     @Test
     fun `every table value is in range`() {
-        val all = TextNormalizer.UR_SCRIPT_NUMBERS.values + TextNormalizer.ROMAN_UR_NUMBERS.values
+        val all = TextNormalizer.UR_SCRIPT_NUMBERS.values + TextNormalizer.ROMAN_UR_NUMBERS.values +
+            TextNormalizer.UR_SCRIPT_HEARD_NUMBERS.values
         assertTrue(all.all { it in 0..100 })
+    }
+
+    @Test
+    fun `an English car phrase written in Urdu script becomes its English words (ADR-122)`() {
+        // CI run 41186831297, clip mix-cmd-fan: whisper wrote "fan speed 3 kar do" like this.
+        val heard = normalizer.normalize("فن سپیٹ 3 کردو")
+        assertEquals("fan speed 3 کردو", heard.text)
+        assertEquals(listOf(TextNormalizer.RULE_UR_SCRIPT_LOANWORD), heard.changes.map { it.ruleId })
+        assertEquals("fan speed 4 کر دیں", normalizer.normalize("فین اسپیڈ چار کر دیں").text)
+        // Phrases only: "فن" alone is "art", and a word that merely starts like one is not touched.
+        for (said in listOf("فن", "یہ فن ہے", "سپیٹ", "فنکار سپیٹ")) {
+            assertEquals(said, normalizer.normalize(said).text, said)
+        }
+    }
+
+    @Test
+    fun `a number word spelled as the recognizer heard it folds, from the attested list only (ADR-122)`() {
+        // CI run 41186831297, clip mix-cmd-temp (clean): "baees" written "بائیز".
+        val heard = normalizer.normalize("تمپریچر کو بائیز پر سیٹ کر دو.")
+        assertEquals("تمپریچر کو 22 پر سیٹ کر دو.", heard.text)
+        assertEquals(listOf(TextNormalizer.RULE_UR_SCRIPT_NUMBER_HEARD), heard.changes.map { it.ruleId })
+        // Whole words only, and no folding rule behind it: a word containing it stays a word.
+        assertEquals("بائیزوں", normalizer.normalize("بائیزوں").text)
+        // The heard list never repeats or shadows the reference table, and holds no everyday word.
+        for (spelling in TextNormalizer.UR_SCRIPT_HEARD_NUMBERS.keys) {
+            assertTrue(spelling !in TextNormalizer.UR_SCRIPT_NUMBERS, spelling)
+            assertTrue(spelling !in listOf("دو", "اسی", "سو", "نو", "بیس", "ایک"), spelling)
+        }
     }
 }

@@ -70,6 +70,40 @@ class ExplanationRoutingTest {
         assertNull(outcome.result, "an explanation executes nothing")
     }
 
+    /**
+     * ADR-122: the clean transcript of clip mix-q-score (CI runs 41183407302 and 41186831297) and the
+     * dictionary spelling of the same question. A REGRESSION PIN, not the proof of the change: this
+     * passes without ADR-122's glossary entries too ("ڈرائیونگ سکور" alone finds the section). The
+     * clip failed in CI on its ANSWER (the model wrote "کلک", click, for "calculate"), which is the
+     * validator gap ADR-122 leaves open. `GlossaryFoldTest` proves the new entries themselves.
+     */
+    @Test
+    fun `the recognizer-spelled driving-score question is answered from the bundle`() {
+        val g = graph { stateRead }
+        for (question in listOf("ڈرائیونگ سکور کیسے کلکیالٹ ہوتا ہے", "ڈرائیونگ اسکور کیسے کیلکولیٹ ہوتا ہے؟")) {
+            val outcome = g.textTurns.process(g.textTurns.openSession(), question, Language.UR_SCRIPT)
+            val knowledge = outcome.knowledge
+            assertTrue(knowledge?.grounded == true, "$question: ${outcome.response.text}")
+            assertEquals("analytics/trip-metrics", knowledge!!.sources.first().conceptId.removePrefix("ur/"), question)
+            assertNull(outcome.result, "$question: an explanation executes nothing")
+        }
+    }
+
+    /**
+     * ADR-122: the clean transcript of clip mix-cmd-fan. The model now reads "fan speed 3" — the English
+     * words the driver said — and the command executes; before, the Urdu-script spelling reached the
+     * model as written and was answered with a state read.
+     */
+    @Test
+    fun `fan speed written in Urdu script reaches the model as fan speed and executes`() {
+        val fan = """{"intent":"set_fan_speed","requestedTool":"set_fan_speed",""" +
+            """"target":"HVAC","confidence":0.9,"language":"EN","arguments":{"speed":3.0}}"""
+        val g = graph { prompt -> if ("fan speed 3" in prompt) fan else stateRead }
+        val outcome = g.textTurns.process(g.textTurns.openSession(), "فن سپیٹ 3 کردو", Language.MIXED)
+        assertIs<CommandResult.Verified>(outcome.result, outcome.response.text)
+        assertEquals("set_fan_speed", outcome.toolName)
+    }
+
     @Test
     fun `a question mixing Urdu script with English words is answered from the bundle`() {
         // Before the mixed-question rule, retrieval searched only the Urdu sections, which spell the

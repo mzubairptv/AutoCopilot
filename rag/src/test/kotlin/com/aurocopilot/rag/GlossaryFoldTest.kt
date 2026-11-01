@@ -33,7 +33,9 @@ class GlossaryFoldTest {
     fun `an exact spelling still wins, and words the glossary does not know stay unknown`() {
         assertEquals(listOf("fan"), UrduQueryBridge.englishTerms("پنکھا"))
         // An unknown content word is kept (uncovered) — folding never invents a gloss for it.
-        assertEquals(listOf("کلکیالٹ"), UrduQueryBridge.englishTerms("کلکیالٹ"))
+        // ADR-122: this used "کلکیالٹ", which is now a glossary spelling of "calculate"; "بادل"
+        // (cloud) is a word the glossary will never hold.
+        assertEquals(listOf("بادل"), UrduQueryBridge.englishTerms("بادل"))
     }
 
     @Test
@@ -43,6 +45,14 @@ class GlossaryFoldTest {
         if (clashes.isNotEmpty()) {
             fail("folding merges different meanings: " + clashes.entries.joinToString { (k, v) -> "$k <- " + v.joinToString { "${it.key}=${it.value}" } })
         }
+    }
+
+    @Test
+    fun `heard and dictionary spellings of calculate and speed are glossary words (ADR-122)`() {
+        for (spelling in listOf("کلکیالٹ", "کیلکولیٹ", "کیلکیولیٹ", "کلکولیٹ")) {
+            assertEquals(listOf("calculated"), UrduQueryBridge.englishTerms(spelling), spelling)
+        }
+        assertEquals(listOf("speed"), UrduQueryBridge.englishTerms("سپیٹ"))
     }
 
     @Test

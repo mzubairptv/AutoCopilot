@@ -31,6 +31,10 @@ package com.aurocopilot.agent.language
  *     value, so "ایک بار ٹھنڈا کر دو" folded to "1 بار …" would let a model-invented setpoint
  *     through — exactly the failure that gate exists to stop. Missing a number is safe (the
  *     request asks for clarification); inventing one is not.
+ *  8. Urdu-script spellings of English car PHRASES → the English words (ADR-122: "فن سپیٹ" →
+ *     "fan speed"), whole phrases only.
+ *  9. Number words as a recognizer spelled them (ADR-122), a closed list of attested spellings —
+ *     never a folding rule, for the reason rule 7 gives.
  *
  * What this deliberately does NOT do: no full Roman-Urdu orthography model, no transliteration
  * to Urdu script, no intent/semantic mapping, no single-letter "c" folding (ambiguous). Fuller
@@ -48,10 +52,12 @@ class TextNormalizer {
         text = foldDigits(text, changes)
         text = foldRomanUrduContractions(text, changes)
         text = foldAutomotiveSynonyms(text, changes)
+        text = foldUrduScriptLoanwords(text, changes)
         text = foldUnitsAfterNumber(text, changes)
         text = foldEnglishNumberWords(text, changes)
         text = foldRomanUrduNumberExamples(text, changes)
         text = foldUrduScriptNumberWords(text, changes)
+        text = foldHeardUrduNumberSpellings(text, changes)
 
         return NormalizationResult(text = text, changes = changes)
     }
@@ -115,6 +121,18 @@ class TextNormalizer {
             UR_SCRIPT_NUMBERS[match.value.replace(COMBINING_MARK, "")]?.toString()
         }
 
+    /** ADR-122: an English car phrase a recognizer wrote in Urdu script, back to its English words. */
+    private fun foldUrduScriptLoanwords(input: String, changes: MutableList<NormalizationChange>): String =
+        replaceTracked(input, RULE_UR_SCRIPT_LOANWORD, UR_SCRIPT_LOANWORD_PATTERN, changes) { match ->
+            UR_SCRIPT_LOANWORDS[match.value.replace(RUNNING_WHITESPACE, " ")]
+        }
+
+    /** ADR-122: a number word spelled the way a recognizer wrote it, from the closed attested list. */
+    private fun foldHeardUrduNumberSpellings(input: String, changes: MutableList<NormalizationChange>): String =
+        replaceTracked(input, RULE_UR_SCRIPT_NUMBER_HEARD, UR_SCRIPT_HEARD_NUMBER_PATTERN, changes) { match ->
+            UR_SCRIPT_HEARD_NUMBERS[match.value]?.toString()
+        }
+
     // ------------------------------------------------------------------ helpers
 
     /**
@@ -161,8 +179,11 @@ class TextNormalizer {
 
     companion object {
         /** Rule-set version (normalization is versioned per §27; bump on any rule change). */
-        /** 2 (ADR-094): Roman-Urdu and Urdu-script number words. 3 (ADR-096): diacritics between letters, attested variants. */
-        const val VERSION: Int = 3
+        /**
+         * 2 (ADR-094): Roman-Urdu and Urdu-script number words. 3 (ADR-096): diacritics between letters,
+         * attested variants. 4 (ADR-122): Urdu-script loanword phrases, recognizer-heard number spellings.
+         */
+        const val VERSION: Int = 4
 
         const val RULE_WHITESPACE = "whitespace"
         const val RULE_DIGIT_FOLD = "digit_fold"
@@ -172,6 +193,8 @@ class TextNormalizer {
         const val RULE_EN_NUMBER = "en_number_word"
         const val RULE_ROMAN_UR_NUMBER = "roman_ur_number_word"
         const val RULE_UR_SCRIPT_NUMBER = "ur_script_number_word"
+        const val RULE_UR_SCRIPT_LOANWORD = "ur_script_loanword"
+        const val RULE_UR_SCRIPT_NUMBER_HEARD = "ur_script_number_heard"
         private val COMBINING_MARK = Regex("\\p{M}")
 
         private val RUNNING_WHITESPACE = Regex("\\s+")
@@ -282,6 +305,46 @@ class TextNormalizer {
                 UR_SCRIPT_NUMBERS.keys.sortedByDescending { it.length }.joinToString("|") { word ->
                     word.map { Regex.escape(it.toString()) }.joinToString("\\p{M}*")
                 } +
+                ")(?![\\p{L}\\p{M}])",
+        )
+
+        /**
+         * ADR-122: English car phrases a recognizer wrote in Urdu script, as the English words they
+         * are (CI run 41186831297, clip mix-cmd-fan: "fan speed" heard as "فن سپیٹ"). PHRASES only,
+         * never a single word: "فن" alone is the Urdu word for "art", and "سپیٹ" alone is not a car
+         * word. The phrase keeps its meaning — the same two English words, in the script the model
+         * reads best — so this is spelling, not interpretation (§25.1). The ٹ/ڈ endings cover
+         * "speed" heard either way; "فین" is the dictionary spelling of "fan", "فن" the heard one.
+         */
+        internal val UR_SCRIPT_LOANWORDS: Map<String, String> = buildMap {
+            for (fan in listOf("فن", "فین")) {
+                for (speed in listOf("سپیٹ", "سپیڈ", "اسپیٹ", "اسپیڈ")) put("$fan $speed", "fan speed")
+            }
+        }
+        private val UR_SCRIPT_LOANWORD_PATTERN = Regex(
+            "(?<![\\p{L}\\p{M}])(" +
+                UR_SCRIPT_LOANWORDS.keys.sortedByDescending { it.length }.joinToString("|") { phrase ->
+                    phrase.split(' ').joinToString("\\s+") { Regex.escape(it) }
+                } +
+                ")(?![\\p{L}\\p{M}])",
+        )
+
+        /**
+         * ADR-122: number words spelled the way a recognizer WROTE them, each one attested by a
+         * measured clip — never generated by a rule. ADR-121 D3 kept number words exact because ز
+         * and س are not one sound; that still holds: there is no folding here, only a closed list of
+         * observed spellings, each checked not to be an everyday Urdu word.
+         *  - "بائیز" → 22: whisper small-q5_1 for "baees" (CI run 41186831297, clip mix-cmd-temp,
+         *    clean). The same clip under noise was written "بائیس" and passed.
+         * A spoken write still asks before it acts (ADR-112), so a misread here is a question to the
+         * driver, never an executed value.
+         */
+        internal val UR_SCRIPT_HEARD_NUMBERS: Map<String, Int> = mapOf(
+            "بائیز" to 22,
+        )
+        private val UR_SCRIPT_HEARD_NUMBER_PATTERN = Regex(
+            "(?<![\\p{L}\\p{M}])(" +
+                UR_SCRIPT_HEARD_NUMBERS.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } +
                 ")(?![\\p{L}\\p{M}])",
         )
     }
