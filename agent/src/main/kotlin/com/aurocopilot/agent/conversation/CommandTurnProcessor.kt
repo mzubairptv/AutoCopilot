@@ -860,6 +860,8 @@ class CommandTurnProcessor(
             // ...and the target words that pass found unlisted ("a.c." reaches here as "a c").
             "hava ki raftar", "hawa ki speed", "hava ki speed", "air conditioner", "a c",
             "ہوا کی اسپیڈ", "ہوا کی سپیڈ", "ایئر کنڈیشنر", "ائیر کنڈیشنر",
+            // Guardian fourth pass (optional hardening): the rarer fan synonyms.
+            "بلوئر", "بلوور", "ہوا کے بہاؤ",
             // A comfort complaint is not an analytics question ("it is too cold today").
             "cold", "hot", "sardi", "سردی", "گرمی",
             // English

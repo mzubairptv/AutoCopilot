@@ -121,9 +121,20 @@ The first audit of `0de3145` found **ARCHITECTURE BLOCKER B1**, fixed in the fol
   failed before the fix.
 - **Residual risk, stated plainly.** For a command to be claimed now, it must contain a question
   word and an analytics keyword the matcher knows, with no digit, no control noun or target word, no
-  command or setting verb, no modal and no "please". The guardian's three passes found every
-  remaining instance in a class this gate now names. Any miss is a missed command, never a wrong
-  action: nothing actuates on the analytics path, and the reply is a read-only figure.
+  command or setting verb, no modal and no "please". The guardian's fourth pass found no remaining
+  instance in a common phrasing. It found two built from rare fan synonyms in a future-tense question
+  ("کیا بلوئر کی رفتار کم ہو جائے گی", "کیا ہوا کے بہاؤ کی رفتار کم ہو جائے گی"). Those synonyms were
+  added and both are now gate-table rows, but other rare synonyms may exist. Any miss is a missed
+  command, never a wrong action: nothing actuates on the analytics path, and the reply is a
+  read-only figure.
+- **Cost of the net (guardian, informational).** Polite and modal analytics questions ("mera score
+  batao please", "zara batao meri average speed", "can you tell me my average speed") and questions
+  using "change", "start", "زیادہ", "tez", "hot" or "گرمی" now take the model path: one decode, then
+  ADR-087 D3's redirect or a fallback exit answers them, exactly as before ADR-123. Polite
+  Roman-Urdu questions are common, so part of the latency saving is given up for safety. To measure
+  once the spoken corpus has analytics clips.
+
+The guardian's fourth pass, on `d3c28b3`, returned **CLEAR TO PROCEED**.
 
 Recorded, not blocking:
 - **2 — the executor's `"*"` group precondition has no narrator counterpart.**

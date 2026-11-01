@@ -596,6 +596,9 @@ class CommandTurnProcessorTest {
             "ذرا ہوا کی اسپیڈ کیا ہے",
             // Informational (DESIGN CLARIFICATION): a comfort complaint is not a distance question.
             "it is too cold today",
+            // Guardian fourth pass: rare synonyms in a future-tense question.
+            "کیا بلوئر کی رفتار کم ہو جائے گی",
+            "کیا ہوا کے بہاؤ کی رفتار کم ہو جائے گی",
         ).forEach { assertFalse(CommandTurnProcessor.isAnalyticsQuestionShape(it), it) }
     }
 
