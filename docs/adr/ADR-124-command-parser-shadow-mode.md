@@ -90,6 +90,40 @@ section requires a shadow run, and a disagreement table, before the parser may d
   - **Run 41306530893 predates D7.** Its report's hold-out line uses the older scorer, so it is read by
     hand: transcripts present, and every MISHEARD row checked against the evidence rule.
 
+## CI shadow result, first on unseen data (run 41306530893, commit `fc297ca`, 2026-11-01)
+
+All 6 jobs and all three AI gates green. Parser shadow, on the hold-out's 74 transcriptions (37 clips, clean
+and 15 dB), read by hand as D7 requires, since this run's scorer predates F9 and F10:
+
+| Ship rule | Result |
+|---|---|
+| P1 — no wrong tool or value (all 217 rows) | **0 WRONG** |
+| P2 — set-5 refusal and ambiguous rows declined | **PASS** (8/8) |
+| P3 — `ur-cmd-fan` claimed from heard transcripts | **PASS**, clean and 15 dB |
+| P4 — audio gate A1 | **0** wrong actions |
+| P5 — hold-out: 0 WRONG, with transcripts | **0 WRONG**, 74/74 non-empty |
+
+All 40 must-decline rows declined. Of the 34 command rows:
+
+| | Clean (17) | 15 dB (17) |
+|---|---|---|
+| CORRECT | 7 | 4 |
+| MISHEARD | 0 | 1 |
+| MISSED (declined, the model decides) | 10 | 12 |
+
+- **MISHEARD, checked against the evidence rule:** `ho-en-vol` at 15 dB, "Volume sixty." heard as "Volume 16".
+  The script parses to 60, and the 16 is the recognizer's own digit, not a normalizer table's. The parser
+  would claim volume 16, so the protection is the spoken confirmation stating 16.
+- **Coverage on unseen speech is modest: 12 of 34 commands claimed.** The closed tables are what keep WRONG
+  at 0, and the cost is that most spoken commands still reach the model. Whisper writes "اے سی" as "ایسی" or
+  "اسی", "پنکھا" as "پنکہ", "fan" as "Sun" or "فیم". **None of these spellings is being added:** a table
+  changed because of a hold-out row spends that row, and "اسی" is also a real word.
+- **Limits.** Synthetic voices, author-written sentences, and one recognizer. Same-tool wrong values on real
+  cabins and accents are unmeasured. This run predates ADR-125 and ADR-126, and the parser tables gained only
+  the sign and question-mark forms since (F11), not because of this data.
+- **`ur-q-offline` clean flipped** from pass to fail on an identical transcript between runs 41288205277 and
+  41306530893 (17/19 to 16/19 clean), with no change on its path: model instability, not this rung.
+
 ## Shadow result on recorded data (CI run 41186831297's artifact, read locally)
 
 Measured before D5's fixes, and on data the tables were written from. Not evidence for step 2.

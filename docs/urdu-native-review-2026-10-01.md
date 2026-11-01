@@ -537,3 +537,21 @@ _Reference verification of the number words (ADR-096, 2026-10-22): every Urdu-sc
 | Key | Urdu | English | Native tick |
 |---|---|---|---|
 | `shell_status_vehicle_obd` | گاڑی کا ڈیٹا: OBD-II اڈاپٹر سے | Vehicle data: from the OBD-II adapter | ☐ |
+
+### Addendum (ADR-122, ADR-125, ADR-126, 2026-11-01)
+
+Replies, and the word lists that decide whether a write may run. Not native-reviewed.
+
+| Key | Urdu / Roman Urdu | English | Native tick |
+|---|---|---|---|
+| `VALUE_QUESTIONS` fan | پنکھا کس نمبر پر کروں؟ ایسے کہیے: fan speed 3 کر دو۔ / Pankha kis number par karun? Aise kahiye: "fan speed 3 kar do". | What number should the fan be? | |
+| `VALUE_QUESTIONS` temperature | درجہ حرارت کس نمبر پر کروں؟ ایسے کہیے: درجہ حرارت 22 کر دو۔ / Temperature kis number par karun? Aise kahiye: "temperature 22 kar do". | What number should the temperature be? | |
+| `VALUE_QUESTIONS` volume | آواز کس نمبر پر کروں؟ ایسے کہیے: آواز 30 کر دو۔ / Volume kis number par karun? Aise kahiye: "volume 30 kar do". | What number should the volume be? | |
+| `NOTHING_CHANGED` | میں نے کچھ نہیں بدلا۔ تبدیلی کے لیے ایسے کہیے: fan speed 3 کر دو۔ / Maine kuch nahi badla. Tabdeeli ke liye aise kahiye: "fan speed 3 kar do". | I didn't change anything. | |
+| number spellings | che, cheh, unnis, ikkis, chobis, chaubis, pachis, untis, tis, saath, assi, sau; اٹھارا, بائس, ستائس, اٹھائس; ون, ٹو, تھری, فور, فائیو, سکس, سیون | each grounds only its own value | |
+| heard number | بائیز | 22, as whisper wrote it | |
+| relative words | tez, ahista, halka, halki, halke, dheema, dheemi, dheere, kam, zyada, ziyada, barha, badha, ghata, upar, uper, oopar, neeche, neechay, niche, pura, puri; تیز, آہستہ, ہلکا, ہلکی, ہلکے, دھیما, دھیمی, دھیرے, کم, زیادہ, بڑھا, گھٹا, اوپر, نیچے, پورا, پوری, آدھا, آدھی, درمیانی, فل, اپ, ہائی, میڈیم, سلو, فاسٹ | license the model to choose | |
+| off words | band, bandh, bund, khamosh; آف, بند, خاموش, میوٹ, روک | value 0 only | |
+| negations and conditions | mat, na, nahi, nahin, nhi, agar; مت, نہ, نہیں, اگر | write nothing | |
+| delays and counts | baad, der, minat, ghanta, ghante, baar, bar, dafa, martaba; بعد, دیر, منٹ, سیکنڈ, گھنٹہ, گھنٹے, بار, دفعہ, مرتبہ | write nothing | |
+| question words | kya, kia, kitna, kaisa, kaise, kyun, kab, kahan, kaun, konsa; کیا, کتنا, کیسا, کیسے, کیوں, کب, کہاں, کون, کونسا | write nothing, unless polite | |

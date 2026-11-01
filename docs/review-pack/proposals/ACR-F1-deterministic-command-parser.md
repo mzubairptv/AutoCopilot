@@ -10,7 +10,7 @@ intent classifier … needs its own ACR" — this is that ACR, done with rules i
 
 1. **A new deterministic leg in `:agent`:** `CommandPatternParser`
    (`agent/src/main/kotlin/com/aurocopilot/agent/command/`).
-   - It takes the **normalized** utterance, after `TextNormalizer` v4, so Urdu and Roman-Urdu number
+   - It takes the **normalized** utterance, after `TextNormalizer` v5, so Urdu and Roman-Urdu number
      words are already digits and "فن سپیٹ" is already "fan speed".
    - It returns either a fully-formed `Intent`, or `null` to mean "not mine".
    - It holds no model, no vehicle access and no policy. It is a pure function over closed tables.
