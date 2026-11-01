@@ -56,6 +56,21 @@ class AnalyticsPreRouteTest {
         assertEquals(1, modelCalls)
     }
 
+    /**
+     * Guardian B1: commands that carry neither a digit nor a listed verb form. Each one, through the
+     * real matcher, used to be answered with the car's CURRENT_SPEED instead of reaching the model.
+     */
+    @Test
+    fun `fan commands without a digit or a listed verb still reach the model`() {
+        val g = graph { fanThree }
+        for (said in listOf("پنکھے کی رفتار بڑھائیں", "پنکھے کی اسپیڈ بڑھائیں", "pankhe ki raftar barha dein")) {
+            val before = modelCalls
+            val outcome = g.textTurns.process(g.textTurns.openSession(), said, Language.UR_SCRIPT)
+            assertNull(outcome.analytics, "$said: ${outcome.response.text}")
+            assertEquals(before + 1, modelCalls, "$said must reach the model")
+        }
+    }
+
     @Test
     fun `speed up the fan is a command, not a speed question`() {
         val fan = """{"intent":"set_fan_speed","requestedTool":"set_fan_speed",""" +

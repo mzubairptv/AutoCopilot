@@ -34,8 +34,11 @@ module edge, no tool, no wire type and no policy rule changes.
 - **Risk.** A command answered as analytics. This is the reason for the shape gate:
   - The matcher's own control guard has no Urdu "کر دو / کر دے", and its CURRENT_SPEED keyword
     "رفتار" matches "پنکھے کی رفتار تین کر دے", a fan command.
-  - The gate rejects any utterance with a digit (after normalization, so "تین" is already "3"), or with
-    a command verb or setting word in English, Roman Urdu or Urdu script (`COMMAND_MARKERS`).
+  - The gate rejects any utterance that has a digit (after normalization, so "تین" is already "3"),
+    names a **controllable thing** (fan, volume, cabin temperature, climate, AC, heater) or holds a
+    command verb, in English, Roman Urdu or Urdu script (`COMMAND_MARKERS`).
+  - The nouns carry the guarantee and the verbs are a second net. The first version had verbs only,
+    and the guardian showed that was not enough (B1, below).
   - It is stricter than the matcher on purpose, and a false rejection is always safe: the turn runs
     as it did before this ADR.
   - Bare English "on/off/up/down" are not markers, because "average speed on the last trip" is a
@@ -48,8 +51,8 @@ module edge, no tool, no wire type and no policy rule changes.
 
 | Test | Covers |
 |---|---|
-| `AnalyticsPreRouteTest` (`:app`, new, 3) | both measured analytics questions answered as `AVERAGE_SPEED` with **0 model calls**; "پنکھے کی رفتار تین کر دے" reaches the model and executes `set_fan_speed`, verified (**fails without the gate**); "speed up the fan" reaches the model |
-| `CommandTurnProcessorTest` (`:agent`, +3) | the leg answers before the model (no intent attached, no model failure audited); a command the leg would claim is never offered to it (0 calls); the shape gate's table: questions in three registers pass, commands in three registers and a number do not |
+| `AnalyticsPreRouteTest` (`:app`, new, 4) | both measured analytics questions answered as `AVERAGE_SPEED` with **0 model calls**; "پنکھے کی رفتار تین کر دے" reaches the model and executes `set_fan_speed`, verified (**fails without the gate**); "speed up the fan" reaches the model |
+| `CommandTurnProcessorTest` (`:agent`, +4) | the leg answers before the model (no intent attached, no model failure audited); a command the leg would claim is never offered to it (0 calls); the shape gate's table: questions in three registers pass, commands in three registers (including the fourteen B1 phrasings) and a number do not; a leg fault at a post-model exit is audited once |
 
 **Pinned tests changed deliberately** (`CommandTurnProcessorTest`). Each one kept its purpose by
 moving to an utterance with a number, which the gate declines, so it still exercises the exit it was
@@ -62,6 +65,37 @@ written for:
   average speed on trip 2" (scripted), now also asserting the model decoded it;
 - "a model failure still gets the deterministic analytics answer": → "how was trip 2";
 - "a leg fault is audited": now also asserts the fault is audited exactly once per turn.
+
+## Guardian pass (aaos-architecture-guardian, 2026-11-01)
+
+The first audit of `0de3145` found **ARCHITECTURE BLOCKER B1**, fixed in the follow-up commit:
+
+- **B1 — fan commands were still answered as a speed question.** The gate checked verbs only, and
+  Urdu and Roman Urdu inflect them freely:
+  - "پنکھے کی رفتار بڑھائیں", "… بڑھا دیں", "پنکھے کی اسپیڈ بڑھائیں";
+  - "pankhe ki raftar barha dein", "… badha do";
+  - the verbless "پنکھے کی رفتار دو", whose number word is deliberately not folded.
+
+  None had a digit or a listed verb, the matcher's guard has no "پنکھا", and "رفتار" is a
+  CURRENT_SPEED keyword. **Fix:** the control nouns join `COMMAND_MARKERS` in all three registers,
+  plus the missing polite and alternate-spelling verb forms.
+
+  Fourteen such commands are now rows of the shape-gate table. `AnalyticsPreRouteTest` "fan commands
+  without a digit or a listed verb still reach the model" runs three of them through the real matcher.
+  **Both tests failed before the fix**, checked by running them first.
+
+Recorded, not blocking:
+- **2 — the executor's `"*"` group precondition has no narrator counterpart.**
+  `CommandExecutor` denies the ninth tool when no registry member is readable, or when every member
+  is denied. The narrator checks per sensor (ADR-092), so it can still answer a trip-history kind
+  when no live member is permitted. This was already true through ADR-087 D3's redirect and the
+  fallback exits; ADR-123 makes it the common path. Sharing one gate is the follow-up.
+- **4 — fault coverage.** The leg-fault test now faults on the pre-route. A new test, "a leg fault at
+  a post-model exit is audited and the turn keeps the chain's reply", restores coverage of the
+  post-model exit.
+- **3** (ADR-087 pointer), **5** (the ADR-117 waiver caveat in ADR-122 and `TextNormalizer`) and
+  **6** (ADR-121 D3 "refined by" note) are fixed in the same follow-up commit.
+- **7 — "بائیز" rests on one synthetic clip.** DATA REQUIRED: native review; listed in ADR-122.
 
 ## Not changed
 

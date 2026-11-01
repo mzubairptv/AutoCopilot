@@ -35,6 +35,8 @@ answered with a state readout.
   - The text the model sees is unchanged.
   - Number words (`TextNormalizer`) stay exact: "بائیز", heard for "بائیس" (22), is NOT folded,
     because ز and س are not one sound and a number becomes a command value.
+    *Refined by ADR-122 (2026-11-01):* still no folding of number words, but "بائیز" is now read as 22
+    by name, from a closed list of spellings a recognizer was measured writing.
   - This changes which sections a question retrieves, and nothing else.
 
 ## Tests

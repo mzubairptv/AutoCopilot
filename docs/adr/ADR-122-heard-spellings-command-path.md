@@ -2,8 +2,9 @@
 
 **Status:** accepted 2026-11-01. **Kind:** in-bounds L3 normalization (ADR-009 / Phase 0.3 §27) and
 ADR-106's closed glossary. No frozen boundary moves, no module edge is added, no tool or policy
-changes. It refines ADR-121 D3 (number words stay exact) without reversing it: there is still no
-folding of number words, only a closed list of spellings a recognizer was measured writing.
+changes. It refines ADR-121 D3 (number words stay exact): there is still no folding of number words,
+only a closed list of spellings a recognizer was measured writing. ADR-121 D3's literal example,
+"بائیز is NOT folded", is still true of folding, but "بائیز" is now read as 22 by name (see D2).
 
 ## Context
 
@@ -31,8 +32,13 @@ gate result: A1 = 0 wrong actions, A2 = 19/19 transcribed, task success 14/19 cl
   - ADR-121 D3 kept number words exact because ز and س are not one sound and a number becomes a
     command value. That reasoning stands: there is no fold rule, only observed spellings, each
     checked against the reference table and the everyday-word list (`TextNormalizerTest`).
-  - A spoken write still asks before it acts (ADR-112), so a misread number is a question to the
-    driver ("Set the temperature to 22? Say yes or no."), never an executed value.
+  - A spoken write asks before it acts (ADR-112), so a misread number is a question to the driver
+    ("Set the temperature to 22? Say yes or no."). The exception is an ADR-117 calibrated waiver.
+    None exists today (`AsrCalibrations.RECORDED` ships empty), and a future calibration must
+    account for this list (guardian finding 5, 2026-11-01).
+  - This **refines ADR-121 D3**, whose text says "بائیز … is NOT folded". It still is not folded:
+    no letter-folding rule touches a number word. But it is now mapped by name, from a closed list.
+    ADR-121 carries a pointer to this record.
 - **D3 — "calculate" and "speed" in the glossary** (`UrduQueryBridge`): the dictionary spellings
   "کیلکولیٹ", "کیلکیولیٹ", "کلکولیٹ" plus the heard "کلکیالٹ" → `calculated`; the heard "سپیٹ" →
   `speed`. ADR-121 left "کلکیالٹ" out because one heard word is not evidence of a common spelling;

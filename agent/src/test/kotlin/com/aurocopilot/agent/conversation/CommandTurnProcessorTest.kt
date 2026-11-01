@@ -552,6 +552,22 @@ class CommandTurnProcessorTest {
             "اے سی بند کرو",
             "اے سی آن کریں",
             "what was my average speed on trip 2",
+            // Guardian B1 (ADR-123 follow-up): fan commands with no digit and a verb form no list
+            // held. A control NOUN now closes the gate, whatever the verb.
+            "پنکھے کی رفتار بڑھائیں",
+            "پنکھے کی رفتار بڑھا دیں",
+            "پنکھے کی رفتار بڑھا دے",
+            "پنکھے کی اسپیڈ بڑھائیں",
+            "پنکھے کی رفتار دو",
+            "pankhe ki raftar barha dein",
+            "pankhe ki raftar barhaein",
+            "pankhe ki raftar badha do",
+            "pankha tez karo",
+            "آواز بڑھائیں",
+            "awaz thori barhaein",
+            "ٹمپریچر کم کیجیے",
+            "درجہ حرارت بڑھائیں",
+            "heater chalaein",
         ).forEach { assertFalse(CommandTurnProcessor.isAnalyticsQuestionShape(it), it) }
     }
 
@@ -623,6 +639,23 @@ class CommandTurnProcessorTest {
         assertNotNull(outcome.groupRead, "the frozen read path still runs")
         // ADR-113 (U1): the read names the capability as a driver says it, not by its id.
         assertTrue(outcome.response.text.contains("the temperature 22 °C"), outcome.response.text)
+    }
+
+    @Test
+    fun `a leg fault at a post-model exit is audited and the turn keeps the chain's reply (ADR-123 guardian 4)`() {
+        // The number keeps this off the pre-model route. The scripted model has no entry for it and
+        // fails, which is the post-model exit where the leg is consulted, and it faults there.
+        val h = harness(
+            script,
+            analytics = StubAnalyticsLeg(owns = emptySet(), fault = IllegalStateException("repository gone")),
+        )
+        val outcome = h.processor.process(h.processor.openSession(), "meri gareeb trip 2", Language.EN)
+        assertTrue(h.audit.events().any { it.type == SecurityEventType.MODEL_FAILURE }, "the model was reached")
+        assertEquals(1, h.audit.events().count { it.type == SecurityEventType.UNEXPECTED_GRAPH_TERMINATION })
+        assertNull(outcome.analytics)
+        assertNull(outcome.result)
+        assertTrue(outcome.response.text.isNotBlank())
+        assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted)
     }
 
     @Test

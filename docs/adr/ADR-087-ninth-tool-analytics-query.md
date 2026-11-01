@@ -73,6 +73,9 @@ not a safe routing lever). It is recorded, not adopted. The model-selection cell
   utterances, and the analytics tool, when the model does select it, still runs the executor path.
   This restores, for exactly the measured failure, the behaviour the product had before the tool
   existed; retiring the leg remains its own future record (ACR-N1 Migration).
+  *Amended by ADR-123 (2026-11-01):* a question-shaped utterance (no number, no control noun, no
+  command verb) is now offered to the matcher BEFORE the model. This redirect and the two fallback
+  exits remain for every other utterance.
 - **D4 — FIXED: wording.** A tool-path analytics answer was prefixed with the read family's
   "Currently —", presenting a last-trip figure or a trend as a live value. The narrator's sentence
   is now returned as written (`TurnResponder.respondToAnalyticsRead`); denials and refusals keep

@@ -336,8 +336,10 @@ class TextNormalizer {
          * observed spellings, each checked not to be an everyday Urdu word.
          *  - "بائیز" → 22: whisper small-q5_1 for "baees" (CI run 41186831297, clip mix-cmd-temp,
          *    clean). The same clip under noise was written "بائیس" and passed.
-         * A spoken write still asks before it acts (ADR-112), so a misread here is a question to the
-         * driver, never an executed value.
+         * A spoken write asks before it acts (ADR-112) unless an ADR-117 calibrated waiver applies, and
+         * no recognizer has a recorded calibration today (`AsrCalibrations.RECORDED` ships empty), so a
+         * misread here is a question to the driver, not an executed value. A calibration added later
+         * must account for this list.
          */
         internal val UR_SCRIPT_HEARD_NUMBERS: Map<String, Int> = mapOf(
             "بائیز" to 22,
