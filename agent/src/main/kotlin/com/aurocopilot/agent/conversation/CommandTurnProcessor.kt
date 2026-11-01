@@ -792,40 +792,66 @@ class CommandTurnProcessor(
     companion object {
         /**
          * ADR-123: whether [normalized] may be offered to the analytics leg BEFORE the model — a
-         * question shape, decided on closed lists. False when the text holds a number (a command
-         * value or a setpoint), names a controllable thing, or holds a command verb, in any register
-         * ([COMMAND_MARKERS]). It is stricter than the matcher's
-         * own control guard on purpose: that guard has no Urdu "کر دو / کر دے", and its CURRENT_SPEED
-         * keyword "رفتار" would otherwise read "پنکھے کی رفتار 3 کر دے" (a fan command) as a speed
-         * question. A false here is always safe — the turn runs the chain exactly as before, and
-         * ADR-087 D3's redirect still answers a decoded read.
+         * question shape, decided on closed lists. True only when the text carries POSITIVE question
+         * evidence ([QUESTION_WORDS]: what / kya / کیا …) AND has no number (a command value or a
+         * setpoint) AND names no controllable thing and holds no command verb ([COMMAND_MARKERS]).
+         *
+         * Why the positive arm (guardian re-audit of ADR-123): a list of command words can never be
+         * complete — "hawa ki raftar halki rakhein", "فن کی رفتار ہلکی رکھیں", "gaari thandi rakho" each
+         * avoided every list, and the matcher read them as speed or status questions. A command is an
+         * imperative and carries no question word, so requiring one closes the class rather than the
+         * instances; [COMMAND_MARKERS] stays as the second net for a command phrased as a question
+         * ("kya fan tez kar sakte ho"). A false here is always safe — the turn runs the chain exactly
+         * as before, and ADR-087 D3's redirect still answers a decoded read.
          */
         internal fun isAnalyticsQuestionShape(normalized: String): Boolean {
             val text = " " + normalized.lowercase().replace(NON_WORD, " ").replace(SPACES, " ").trim() + " "
             if (text.any { it.isDigit() }) return false
+            if (QUESTION_WORDS.none { text.contains(" $it ") }) return false
             return COMMAND_MARKERS.none { text.contains(" $it ") }
         }
+
+        /**
+         * Closed question evidence, whole words. Interrogatives, the copulas an English question opens
+         * with, and the "tell / show me" requests a driver uses for a figure. Not "do": in Roman Urdu it
+         * is the verb in "kar do". Not "can"/"could": "can you set …" is a request to act.
+         */
+        internal val QUESTION_WORDS: List<String> = listOf(
+            // English
+            "what", "whats", "how", "hows", "why", "which", "when", "where", "who",
+            "is", "are", "was", "were", "did", "does", "tell", "show",
+            // Roman Urdu
+            "kya", "kia", "kitna", "kitni", "kitne", "kaisa", "kaisi", "kaise", "kaisay", "kyun", "kyu", "kyon",
+            "kab", "kahan", "kaun", "konsa", "konsi", "batao", "bataen", "bataiye", "dikhao",
+            // Urdu script
+            "کیا", "کتنا", "کتنی", "کتنے", "کیسا", "کیسی", "کیسے", "کیوں", "کب", "کہاں", "کون", "کونسا", "کونسی",
+            "بتاؤ", "بتائیں", "بتایئے", "بتا", "دکھاؤ", "دکھائیں",
+        )
 
         private val NON_WORD = Regex("[^\\p{L}\\p{N}\\s]+")
         private val SPACES = Regex("\\s+")
 
         /**
-         * Whole words or phrases that close the gate: the CONTROLLABLE things (fan, volume, cabin
-         * temperature, climate) and command verbs, in three registers. Guardian B1: verbs alone were
-         * not enough — Urdu and Roman Urdu inflect them freely ("بڑھائیں", "barha dein", "badha do"),
-         * and a verbless "پنکھے کی رفتار دو" has no verb at all — so the nouns carry the guarantee and
-         * the verbs are a second net. No analytics question needs a control noun (the matcher's own
-         * guard already refuses "fan", "volume", "temperature", "climate", "ac"). Never a word an
-         * analytics question needs: no "speed"/"رفتار", no bare "on"/"off", no "lower".
+         * The second net, whole words or phrases: the CONTROLLABLE things (fan, volume, cabin
+         * temperature, climate) and command verbs, in three registers. They close the gate even for a
+         * question-shaped utterance, so a command phrased as a question ("kya fan tez kar sakte ho")
+         * still reaches the model. No analytics question needs a control noun (the matcher's own guard
+         * already refuses "fan", "volume", "temperature", "climate", "ac"). Never a word an analytics
+         * question needs: no "speed"/"رفتار", no bare "on"/"off", no "lower", and — since the question
+         * arm now carries the guarantee — no "kam"/"کم" ("score kam kyun hua" is the most important
+         * analytics question). A marker that is also an everyday word ("فن", art) costs only latency.
          */
         internal val COMMAND_MARKERS: List<String> = listOf(
             // The controllable things (guardian B1). English first.
             "fan", "volume", "temperature", "climate", "ac", "heater", "hvac", "blower",
             // Roman Urdu
-            "pankha", "pankhe", "pankhay", "awaz", "awaaz", "garmi", "thand", "thanda", "hararat", "temprature",
-            // Urdu script; "فین" is also what ADR-122's "fan speed" phrase is spelled from.
-            "پنکھا", "پنکھے", "فین", "آواز", "والیوم", "ٹمپریچر", "تمپریچر", "ٹیمپریٹر", "تمپریٹر", "حرارت",
-            "اے سی", "ہیٹر", "کلائمیٹ", "ٹھنڈا", "گرم",
+            "pankha", "pankhe", "pankhay", "awaz", "awaaz", "garmi", "thand", "thanda", "thandi", "hararat",
+            "temprature", "hawa ki raftar",
+            // Urdu script; "فین" / "فن" are the dictionary and the heard spelling of "fan".
+            "پنکھا", "پنکھے", "فین", "فن", "آواز", "والیوم", "ٹمپریچر", "تمپریچر", "ٹیمپریٹر", "تمپریٹر", "حرارت",
+            "اے سی", "اےسی", "ہیٹر", "کلائمیٹ", "ٹھنڈا", "ٹھنڈی", "گرم", "ہوا کی رفتار",
+            // Keeping a setting: "rakho / رکھیں" (guardian re-audit).
+            "rakho", "rakhein", "rakhna", "رکھو", "رکھیں",
             // English
             "set", "turn", "switch", "make", "change", "increase", "decrease", "raise", "put", "adjust",
             // No bare "on"/"off"/"up"/"down": "average speed ON the last trip" is a question.
@@ -833,13 +859,13 @@ class CommandTurnProcessor(
             "start", "stop", "open", "close", "enable", "disable",
             // Roman Urdu
             "kar do", "kardo", "karo", "kar dein", "karein", "kijiye", "kijie", "chala do", "chalao",
-            "band", "laga do", "lagao", "barha do", "barhao", "ghata do", "ghatao", "tez", "ahista", "kam", "zyada",
+            "band", "laga do", "lagao", "barha do", "barhao", "ghata do", "ghatao", "tez", "ahista", "zyada",
             // Guardian B1: the polite and alternate-spelling forms of the same verbs.
             "barha dein", "barhaein", "barhayen", "badha do", "badhao", "badha dein", "badhaein",
             "ghata dein", "ghataein", "chala dein", "chalaein", "laga dein", "lagaein", "kijiyega",
             // Urdu script
             "کر دو", "کر دیں", "کر دے", "کردو", "کردیں", "کردے", "کرو", "کریں", "کیجیے", "کیجئے",
-            "چلا دو", "چلاؤ", "بند", "لگا دو", "لگاؤ", "بڑھا دو", "بڑھاؤ", "گھٹا دو", "گھٹاؤ", "کم", "زیادہ",
+            "چلا دو", "چلاؤ", "بند", "لگا دو", "لگاؤ", "بڑھا دو", "بڑھاؤ", "گھٹا دو", "گھٹاؤ", "زیادہ",
             "آن", "آف",
             // Guardian B1: polite and singular forms, and the speed words a command uses as verbs.
             "بڑھا دیں", "بڑھا دے", "بڑھائیں", "گھٹا دیں", "گھٹا دے", "گھٹائیں", "چلا دیں", "چلائیں",

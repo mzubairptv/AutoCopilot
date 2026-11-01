@@ -539,6 +539,10 @@ class CommandTurnProcessorTest {
             "آخری سفر کیسا تھا؟",
             "میری اوسط رفتار کیا تھی",
             "how is my car",
+            // Guardian re-audit (informational): important questions the verb list had closed.
+            "میرا اسکور کیوں کم ہوا",
+            "score kam kyun hua",
+            "show my speed trend",
         ).forEach { assertTrue(CommandTurnProcessor.isAnalyticsQuestionShape(it), it) }
         listOf(
             // The case the gate exists for: the matcher reads "رفتار" as a speed question.
@@ -568,6 +572,20 @@ class CommandTurnProcessorTest {
             "ٹمپریچر کم کیجیے",
             "درجہ حرارت بڑھائیں",
             "heater chalaein",
+            // Guardian re-audit: commands that avoided every word list. They carry no question word,
+            // and since the gate now requires one, no list has to anticipate them.
+            "hawa ki raftar halki rakhein",
+            "ہوا کی رفتار ہلکی رکھیں",
+            "ہوا کی رفتار تھوڑی اوپر",
+            "فن کی رفتار ہلکی رکھیں",
+            "اےسی کی رفتار ہلکی رکھیں",
+            "gaari thandi rakho",
+            "meri gaadi thandi rakho",
+            "aaj gaari thandi rakhna",
+            "آج گاڑی ٹھنڈی رکھو",
+            // A question word does not reopen the gate for a command that names what it controls.
+            "kya fan tez kar sakte ho",
+            "what if you set the temperature",
         ).forEach { assertFalse(CommandTurnProcessor.isAnalyticsQuestionShape(it), it) }
     }
 
@@ -664,9 +682,11 @@ class CommandTurnProcessorTest {
             script,
             analytics = StubAnalyticsLeg(owns = emptySet(), fault = IllegalStateException("repository gone")),
         )
-        // ADR-123: a question shape, so the pre-model route asks the leg, which faults; it is audited
-        // once and not asked again, and the turn runs the ordinary chain (unscripted on purpose).
-        val outcome = h.processor.process(h.processor.openSession(), "meri gareeb trip", Language.EN)
+        // ADR-123: a question shape ("kaisi"), so the pre-model route asks the leg, which faults; it is
+        // audited once and not asked again, and the turn runs the ordinary chain (unscripted on purpose).
+        val said = "meri gareeb trip kaisi thi"
+        assertTrue(CommandTurnProcessor.isAnalyticsQuestionShape(said), "this test must exercise the pre-route")
+        val outcome = h.processor.process(h.processor.openSession(), said, Language.EN)
         assertEquals(
             1,
             h.audit.events().count { it.type == SecurityEventType.UNEXPECTED_GRAPH_TERMINATION },

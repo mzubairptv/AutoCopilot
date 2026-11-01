@@ -34,11 +34,15 @@ module edge, no tool, no wire type and no policy rule changes.
 - **Risk.** A command answered as analytics. This is the reason for the shape gate:
   - The matcher's own control guard has no Urdu "کر دو / کر دے", and its CURRENT_SPEED keyword
     "رفتار" matches "پنکھے کی رفتار تین کر دے", a fan command.
-  - The gate rejects any utterance that has a digit (after normalization, so "تین" is already "3"),
-    names a **controllable thing** (fan, volume, cabin temperature, climate, AC, heater) or holds a
-    command verb, in English, Roman Urdu or Urdu script (`COMMAND_MARKERS`).
-  - The nouns carry the guarantee and the verbs are a second net. The first version had verbs only,
-    and the guardian showed that was not enough (B1, below).
+  - The gate **admits** an utterance only when it carries a **question word** (`QUESTION_WORDS`:
+    what / how / why …, kya / kitna / kaisa …, کیا / کتنا / کیسا …).
+  - It still rejects one that has a digit (after normalization, so "تین" is already "3"), names a
+    **controllable thing** (fan, volume, cabin temperature, climate, AC, heater), or holds a command
+    verb, in English, Roman Urdu or Urdu script (`COMMAND_MARKERS`).
+  - The question arm carries the guarantee: a command is an imperative and has no question word, so
+    no list has to anticipate every command phrasing. The markers are the second net, for a command
+    phrased as a question. Two earlier versions relied on word lists alone (verbs, then nouns), and
+    the guardian broke both (B1, below).
   - It is stricter than the matcher on purpose, and a false rejection is always safe: the turn runs
     as it did before this ADR.
   - Bare English "on/off/up/down" are not markers, because "average speed on the last trip" is a
@@ -51,8 +55,8 @@ module edge, no tool, no wire type and no policy rule changes.
 
 | Test | Covers |
 |---|---|
-| `AnalyticsPreRouteTest` (`:app`, new, 4) | both measured analytics questions answered as `AVERAGE_SPEED` with **0 model calls**; "پنکھے کی رفتار تین کر دے" reaches the model and executes `set_fan_speed`, verified (**fails without the gate**); "speed up the fan" reaches the model |
-| `CommandTurnProcessorTest` (`:agent`, +4) | the leg answers before the model (no intent attached, no model failure audited); a command the leg would claim is never offered to it (0 calls); the shape gate's table: questions in three registers pass, commands in three registers (including the fourteen B1 phrasings) and a number do not; a leg fault at a post-model exit is audited once |
+| `AnalyticsPreRouteTest` (`:app`, new, 4) | both measured analytics questions answered as `AVERAGE_SPEED` with **0 model calls**; six fan or climate commands with no digit or listed verb (B1 and its re-audit) reach the model; "پنکھے کی رفتار تین کر دے" reaches the model and executes `set_fan_speed`, verified (**fails without the gate**); "speed up the fan" reaches the model |
+| `CommandTurnProcessorTest` (`:agent`, +4) | the leg answers before the model (no intent attached, no model failure audited); a command the leg would claim is never offered to it (0 calls); the shape gate's table: questions in three registers pass, commands in three registers (the fourteen B1 phrasings, the eleven re-audit phrasings, and two commands phrased as questions) and a number do not; "score kam kyun hua" passes; a leg fault at a post-model exit is audited once |
 
 **Pinned tests changed deliberately** (`CommandTurnProcessorTest`). Each one kept its purpose by
 moving to an utterance with a number, which the gate declines, so it still exercises the exit it was
@@ -83,6 +87,31 @@ The first audit of `0de3145` found **ARCHITECTURE BLOCKER B1**, fixed in the fol
   Fourteen such commands are now rows of the shape-gate table. `AnalyticsPreRouteTest` "fan commands
   without a digit or a listed verb still reach the model" runs three of them through the real matcher.
   **Both tests failed before the fix**, checked by running them first.
+
+- **B1 re-audit (`954ece7`) — still open, then closed structurally.** The noun list was also
+  incomplete. These commands avoided every list and were claimed by the matcher:
+  - "hawa ki raftar halki rakhein", "ہوا کی رفتار ہلکی رکھیں", "ہوا کی رفتار تھوڑی اوپر";
+  - "فن کی رفتار ہلکی رکھیں" ("فن" being ADR-122's own heard spelling), "اےسی کی رفتار ہلکی رکھیں";
+  - "gaari thandi rakho" / "meri gaadi thandi rakho" (VEHICLE_STATUS);
+  - "aaj gaari thandi rakhna" / "آج گاڑی ٹھنڈی رکھو" (DISTANCE_OVER_PERIOD).
+
+  **Fix, the guardian's recommendation:** require positive question evidence (`QUESTION_WORDS`). None
+  of those commands has a question word, and both measured analytics rows do ("what", "kya"). The
+  guardian's suggested nouns and the "rakho / رکھیں" verbs were added to the second net too. Because
+  the question arm now carries the guarantee, "kam" / "کم" left the markers, so "score kam kyun hua"
+  and "میرا اسکور کیوں کم ہوا" (SCORE_EXPLANATION) are pre-routed again.
+
+  All eleven re-audit phrasings, plus two commands phrased as questions, are rows of the gate table.
+  Three go through the real matcher in `AnalyticsPreRouteTest`. **Both tests failed before the fix**,
+  checked by running them first.
+  - The original leg-fault test now uses "meri gareeb trip kaisi thi". It asserts that this exercises
+    the pre-route, since the old utterance has no question word and had silently moved to a
+    post-model exit.
+- **Residual risk, stated plainly.** A control command that carries a question word *and* avoids
+  every control noun and verb could still be claimed, for example a request worded "kya … halki kar
+  sakte ho" about the fan without naming it. That needs a question word, an analytics keyword from
+  the matcher, and no named target. A command with no named target is ambiguous on the model path
+  too.
 
 Recorded, not blocking:
 - **2 — the executor's `"*"` group precondition has no narrator counterpart.**

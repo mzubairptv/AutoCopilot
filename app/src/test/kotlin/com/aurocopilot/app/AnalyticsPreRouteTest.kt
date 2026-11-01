@@ -63,7 +63,13 @@ class AnalyticsPreRouteTest {
     @Test
     fun `fan commands without a digit or a listed verb still reach the model`() {
         val g = graph { fanThree }
-        for (said in listOf("پنکھے کی رفتار بڑھائیں", "پنکھے کی اسپیڈ بڑھائیں", "pankhe ki raftar barha dein")) {
+        for (
+            said in listOf(
+                "پنکھے کی رفتار بڑھائیں", "پنکھے کی اسپیڈ بڑھائیں", "pankhe ki raftar barha dein",
+                // Guardian re-audit: no control word from any list, yet a fan command.
+                "hawa ki raftar halki rakhein", "فن کی رفتار ہلکی رکھیں", "gaari thandi rakho",
+            )
+        ) {
             val before = modelCalls
             val outcome = g.textTurns.process(g.textTurns.openSession(), said, Language.UR_SCRIPT)
             assertNull(outcome.analytics, "$said: ${outcome.response.text}")
