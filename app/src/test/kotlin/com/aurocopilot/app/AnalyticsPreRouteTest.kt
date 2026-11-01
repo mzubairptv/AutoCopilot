@@ -94,8 +94,30 @@ class AnalyticsPreRouteTest {
         assertNull(outcome.result, outcome.response.text)
         // The clarification itself, so a decode failure on the way could not pass this test.
         assertEquals(com.aurocopilot.domain.ResponseMode.ASK_CLARIFICATION, outcome.response.mode, outcome.response.text)
+        // ADR-126: it asks for the number, in the driver's register, not "please be clearer".
+        assertEquals("پنکھا کس نمبر پر کروں؟ ایسے کہیے: پنکھے کی رفتار 3 کر دو۔", outcome.response.text)
         assertEquals(before, g.adapter.getProperty("HVAC_FAN_CONTROL"))
         assertEquals(1, modelCalls)
+    }
+
+    /** ADR-126 through the real graph, typed: nothing moves, whatever the model decodes. */
+    @Test
+    fun `a model that reads a negation, a question or a different number as a write changes nothing`() {
+        val off = """{"intent":"set_hvac_power","requestedTool":"set_hvac_power",""" +
+            """"target":"HVAC","confidence":0.9,"language":"EN","arguments":{"power":false}}"""
+        val five = """{"intent":"set_fan_speed","requestedTool":"set_fan_speed",""" +
+            """"target":"HVAC","confidence":0.9,"language":"EN","arguments":{"speed":5.0}}"""
+        val g = graph { prompt -> if ("fan 3" in prompt) five else off }
+        val power = g.adapter.getProperty("HVAC_POWER_CONTROL")
+        val fan = g.adapter.getProperty("HVAC_FAN_CONTROL")
+        for (said in listOf("AC band mat karo", "اے سی بند مت کرو", "is the ac off?", "fan 3")) {
+            val outcome = g.textTurns.process(g.textTurns.openSession(), said, Language.EN)
+            assertNull(outcome.result, "$said: ${outcome.response.text}")
+            assertEquals(power, g.adapter.getProperty("HVAC_POWER_CONTROL"), said)
+            assertEquals(fan, g.adapter.getProperty("HVAC_FAN_CONTROL"), said)
+        }
+        val asked = g.textTurns.process(g.textTurns.openSession(), "fan 3", Language.EN)
+        assertEquals("What number should the fan be? Say it like \"fan speed 3\".", asked.response.text)
     }
 
     @Test

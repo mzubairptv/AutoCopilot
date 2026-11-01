@@ -616,7 +616,10 @@ class CommandTurnProcessor(
             // family follows the terminal state (see class KDoc) — no L5 execution.
             val response = when (validation.intent.state) {
                 IntentState.REJECTED -> responder.unsupported(language)
-                IntentState.AMBIGUOUS -> responder.clarification(language)
+                // ADR-126: the driver named the device without a usable number: ask for the number.
+                IntentState.AMBIGUOUS -> validation.missingValueOf
+                    ?.let { responder.valueQuestion(it, language) }
+                    ?: responder.clarification(language)
                 else -> responder.notUnderstood(language) // INVALID / UNPARSED, fail-closed
             }
             conversationManager.completeTurn(turnId)

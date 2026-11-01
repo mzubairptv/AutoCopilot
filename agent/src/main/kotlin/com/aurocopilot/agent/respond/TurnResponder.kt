@@ -75,6 +75,17 @@ class TurnResponder(
     fun clarification(language: Language? = null): TurnResponse =
         reply(registerOf(language), { it.clarification }, ResponseMode.ASK_CLARIFICATION)
 
+    /**
+     * ADR-126: the driver named a device without a usable number. Asks for the number and shows the whole
+     * sentence to say, because the next turn is read on its own: a bare "3" names no device. A tool
+     * with no prompt falls back to the generic clarification.
+     */
+    fun valueQuestion(toolName: String, language: Language? = null): TurnResponse {
+        val register = registerOf(language)
+        val text = VALUE_QUESTIONS[toolName]?.get(register) ?: return clarification(language)
+        return TurnResponse(text = text, language = register, mode = ResponseMode.ASK_CLARIFICATION)
+    }
+
     /** Fail-closed reply for REJECTED / INVALID / UNPARSED output (§30: deterministic fallback). */
     fun notUnderstood(language: Language? = null): TurnResponse =
         reply(registerOf(language), { it.notUnderstood }, ResponseMode.ASK_CLARIFICATION)
@@ -433,6 +444,25 @@ class TurnResponder(
                 Language.EN to "Set the volume to %s? Say yes or no.",
                 Language.ROMAN_UR to "Volume %s kar doon? Haan ya nahi kahiye.",
                 Language.UR_SCRIPT to "آواز %s کر دوں؟ ہاں یا نہیں کہیے۔",
+            ),
+        )
+
+        /** ADR-126: one question per numeric write. Not native-reviewed. */
+        val VALUE_QUESTIONS: Map<String, Map<Language, String>> = mapOf(
+            "set_fan_speed" to mapOf(
+                Language.EN to "What number should the fan be? Say it like \"fan speed 3\".",
+                Language.ROMAN_UR to "Pankha kis number par karun? Aise kahiye: \"fan speed 3 kar do\".",
+                Language.UR_SCRIPT to "پنکھا کس نمبر پر کروں؟ ایسے کہیے: پنکھے کی رفتار 3 کر دو۔",
+            ),
+            "set_hvac_temperature" to mapOf(
+                Language.EN to "What number should the temperature be? Say it like \"temperature 22\".",
+                Language.ROMAN_UR to "Temperature kis number par karun? Aise kahiye: \"temperature 22 kar do\".",
+                Language.UR_SCRIPT to "درجہ حرارت کس نمبر پر کروں؟ ایسے کہیے: درجہ حرارت 22 کر دو۔",
+            ),
+            "set_audio_volume" to mapOf(
+                Language.EN to "What number should the volume be? Say it like \"volume 30\".",
+                Language.ROMAN_UR to "Volume kis number par karun? Aise kahiye: \"volume 30 kar do\".",
+                Language.UR_SCRIPT to "آواز کس نمبر پر کروں؟ ایسے کہیے: آواز 30 کر دو۔",
             ),
         )
 

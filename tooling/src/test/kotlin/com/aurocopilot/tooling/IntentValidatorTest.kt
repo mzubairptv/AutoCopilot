@@ -377,7 +377,8 @@ class IntentValidatorTest {
             Triple("set_fan_speed", "speed", "speed up the fan"),
         )
         for ((tool, arg, said) in accepted) {
-            val value = if (tool == "set_hvac_temperature") 22.0 else if (tool == "set_audio_volume") 50.0 else 3.0
+            // ADR-126: the value must be the sentence's number when it gives one.
+            val value = if (said == "make it 24") 24.0 else if (tool == "set_hvac_temperature") 22.0 else if (tool == "set_audio_volume") 50.0 else 3.0
             val result = write(tool, arg, Value.NumberValue(value), said)
             assertTrue(result is IntentValidationResult.Accepted, "'$said' -> $tool must pass: $result")
         }
@@ -502,6 +503,89 @@ class IntentValidatorTest {
             val read = validator.validate(intent("get_hvac_state", rawUtterance = said))
             assertTrue(read is IntentValidationResult.Accepted, "$said: $read")
         }
+    }
+
+    // ---- ADR-126: the value must be the sentence's number; negations, questions, delays never write ----
+
+    @Test
+    fun `when the sentence gives a number, the decoded value must be that number`() {
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "fan 3 kar do")
+        assertValueRefused("set_fan_speed", "speed", 5.0, "fan 3 kar do")
+        assertValueRefused("set_hvac_temperature", "temperature", 24.0, "temperature 22 pe set kar do")
+        assertValueRefused("set_audio_volume", "level", 30.0, "آواز 40 کر دیں")
+        // A decimal is one number, not two ("22.5" must not read as 22 and 5).
+        assertValueAccepted("set_hvac_temperature", "temperature", 22.5, "temperature 22.5 kar do")
+        assertValueRefused("set_hvac_temperature", "temperature", 22.0, "temperature 22.5 kar do")
+        // The sentence-ending dot is not a decimal point.
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "Set the fan speed to 3.")
+        // A number and an off word: the number is what was said.
+        assertValueRefused("set_fan_speed", "speed", 0.0, "fan 3 band kar do")
+        // A relative word still lets the model choose, with or without a digit (disclosed in the ADR).
+        assertValueAccepted("set_audio_volume", "level", 45.0, "increase the volume by 5")
+    }
+
+    @Test
+    fun `only a missing number names the tool for the what-number question`() {
+        fun missing(tool: String, arg: String, value: Value, said: String) =
+            (validator.validate(intent(tool, mapOf(arg to value), rawUtterance = said)) as IntentValidationResult.Rejected).missingValueOf
+        assertEquals("set_fan_speed", missing("set_fan_speed", "speed", Value.NumberValue(3.0), "fan speed kar do"))
+        assertEquals("set_fan_speed", missing("set_fan_speed", "speed", Value.NumberValue(5.0), "fan 3 kar do"))
+        assertEquals("set_hvac_temperature", missing("set_hvac_temperature", "temperature", Value.NumberValue(22.0), "set the temperature"))
+        // A negation, a question or a device nobody named is not a missing number.
+        assertEquals(null, missing("set_fan_speed", "speed", Value.NumberValue(0.0), "fan band mat karo"))
+        assertEquals(null, missing("set_fan_speed", "speed", Value.NumberValue(0.0), "is the fan off?"))
+        assertEquals(null, missing("set_hvac_temperature", "temperature", Value.NumberValue(20.0), "make it warmer"))
+    }
+
+    private fun assertWriteRefused(said: String) {
+        assertValueRefused("set_fan_speed", "speed", 0.0, said)
+        val power = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(false)), rawUtterance = said))
+        assertEquals(IntentState.AMBIGUOUS, (power as? IntentValidationResult.Rejected)?.intent?.state, "power: '$said': $power")
+    }
+
+    @Test
+    fun `a negated sentence never writes, in any register and for the power tool too`() {
+        for (said in listOf(
+            "fan band mat karo", "AC band mat karo", "پنکھا بند نہ کرو", "اے سی بند مت کرو", "اے سی بند نہیں کرنا",
+            "don't turn the fan off", "do not turn off the ac", "never switch the ac off", "fan off nahi karna",
+        )) {
+            assertWriteRefused(said)
+        }
+    }
+
+    @Test
+    fun `a question never writes, in any register and for the power tool too`() {
+        for (said in listOf(
+            "is the fan off?", "is the ac off", "was the fan off", "what is the fan speed off", "fan off hai kya",
+            "kya AC band hai", "کیا اے سی بند ہے", "اے سی بند ہے؟", "AC band？",
+        )) {
+            assertWriteRefused(said)
+        }
+    }
+
+    @Test
+    fun `a polite request is a command, not a question`() {
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "can you set the fan to 3?")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "could you set the fan to 3")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "kya aap fan 3 kar sakte hain")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "کیا آپ پنکھا 3 کر سکتے ہیں؟")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "please set the fan to 3")
+        // The tag "na" and the word "is" inside a statement do not refuse a plain command.
+        val tag = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(false)), rawUtterance = "AC band kar do na"))
+        assertTrue(tag is IntentValidationResult.Accepted, "$tag")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "it is hot, set the fan to 3")
+    }
+
+    @Test
+    fun `a delayed or repeated action never writes now`() {
+        for (said in listOf(
+            "fan 5 minute baad band kar do", "volume 2 baar check karo", "turn the fan off after 5 minutes",
+            "پنکھا 5 منٹ بعد بند کر دو", "fan off later", "اے سی دو گھنٹے بعد بند کر دو",
+        )) {
+            assertValueRefused("set_fan_speed", "speed", 5.0, said)
+        }
+        val power = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(false)), rawUtterance = "AC thori der baad band kar do"))
+        assertTrue(power is IntentValidationResult.Rejected, "$power")
     }
 
     @Test

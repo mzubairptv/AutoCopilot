@@ -38,8 +38,8 @@ wire type, tool or state changes, and the rule can only refuse.
     the closed lists do not hold now gets a clarifying question too. The first version missed many
     common forms; the lists were widened, and these remain or may remain:
     - compound code-switch numbers ("ٹوئنٹی ٹو"), and any spelling not listed;
-    - the reply is generic ("please tell me more clearly"). It does not ask for a number, so **repeating
-      the same words loops**, and the driver must change words without being told to;
+    - the reply was generic and repeating looped. **ADR-126 makes it ask for the number and shows the sentence
+      to say.** A spelling the lists lack still gets that question, and repeating that spelling still does;
     - on voice, these commands used to get a question stating the value; that safe path went too;
     - **no gate can see this**: every COMMAND row in the spoken corpus and the hold-out, and every numeric
       write in set 5, uses a digit or a folded word. The spellings have no native review.
@@ -54,12 +54,13 @@ wire type, tool or state changes, and the rule can only refuse.
   - **Rule 1 is presence only, and that is this ADR's largest remaining hole** (guardian F2). A typed "fan
     3" decoded as 5 executes with no confirmation, which is the same failure as this ADR's Reason. A digit
     need not be a value at all ("fan 5 minute baad"), and the normalizer folds English "one" without
-    exclusions ("that one"). The real-model rate is unmeasured. Not closed here: it is further tightening
-    the owner has not decided.
+    exclusions ("that one"). The real-model rate is unmeasured. **Closed by ADR-126:** the value must be
+    the number said.
   - **Rules 2 and 4 read neither negation nor question form** (guardian F4): "fan band mat karo", "is the
     fan off?" with value 0, and "engine temperature is high" with any value, all pass. They passed under
     ADR-093 too, so nothing got worse, but an off word does not always state 0. Whether the model decodes
-    these as writes is unmeasured; also open for the owner.
+    these as writes is unmeasured. **Negations and questions closed by ADR-126;** statements ("temperature is
+    high") remain open.
   - A hyphen splits words ("high-quality music" exposes "high"), and decomposed Urdu or Arabic letter
     forms miss the lists, which fails closed. `normalizeForGuard` turns "22.5" into "22 5": harmless while
     rule 1 checks presence, but any future equality check must tokenize first (guardian F13).
@@ -87,8 +88,7 @@ number while carrying a value, which no real sentence does:
 No blockers: this only adds refusals at an existing gate. Closed in the follow-up commit: F1, F3, F5's
 lists and disclosure, F6 (test and KDoc wording), F7 (`Intent.rawUtterance`'s KDoc states it holds
 normalized text and is a veto input). The spec's own line 69 still says "for audit/debug": a frozen-doc
-edit, recorded here and not made. F2 and F4 are open for the owner. `TurnResponder`'s clarification
-reply is unchanged, so F5's looping remains.
+edit, recorded here and not made. F2, F4 (negations and questions) and F5's reply are closed by ADR-126.
 
 ## Evidence level
 
