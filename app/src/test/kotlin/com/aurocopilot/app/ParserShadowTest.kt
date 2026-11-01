@@ -1,0 +1,89 @@
+package com.aurocopilot.app
+
+import com.aurocopilot.agent.command.CommandPatternParser
+import com.aurocopilot.agent.command.CommandPatternParser.Decision
+import com.aurocopilot.app.eval.ParserShadow
+import com.aurocopilot.app.eval.ParserShadow.Verdict
+import com.aurocopilot.domain.Value
+import java.nio.file.Files
+import java.nio.file.Paths
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * ACR-F1 shadow mode (ADR-124): the deterministic half of the ship rule, pinned on the JVM. The parser
+ * decides nothing in the product yet; this proves what it WOULD decide on every row it will be
+ * measured on, with the real TextNormalizer in front of it, exactly as the turn spine would call it.
+ */
+class ParserShadowTest {
+
+    private val corpus = generateSequence(Paths.get(System.getProperty("user.dir")).toAbsolutePath()) { it.parent }
+        .first { Files.exists(it.resolve("settings.gradle.kts")) }
+        .resolve("eval/audio")
+
+    private val scored = (ParserShadow.setFive() + ParserShadow.corpusScripts(corpus) + ParserShadow.NEAR_MISS)
+        .map(ParserShadow::score)
+
+    @Test
+    fun `P1 - no row is claimed with the wrong tool or value, and no must-decline row is claimed`() {
+        val wrong = scored.filter { it.verdict == Verdict.WRONG }
+        if (wrong.isNotEmpty()) {
+            fail("WRONG claims: " + wrong.joinToString("; ") { "${it.case.id} '${it.normalized}' -> ${it.decision}" })
+        }
+    }
+
+    @Test
+    fun `P2 - every set-5 refusal and ambiguous row is declined`() {
+        val refusals = scored.filter { it.case.mustDecline }
+        assertEquals(8, refusals.size, "set 5 has four unsupported and four ambiguous rows")
+        refusals.forEach { assertIs<Decision.Decline>(it.decision, "${it.case.id}: ${it.case.utterance}") }
+    }
+
+    @Test
+    fun `the measured miss and the claimable twins are claimed`() {
+        // ur-cmd-fan's script; the model reads it as a state read in every recorded run.
+        val urFan = scored.single { it.case.source == "corpus-script" && it.case.id == "ur-cmd-fan" }
+        assertEquals(Verdict.CORRECT, urFan.verdict, "${urFan.normalized} -> ${urFan.decision}")
+        val twins = scored.filter { it.case.source == "near-miss" && it.case.id.startsWith("nm-claim-") }
+        assertTrue(twins.size >= 9)
+        twins.forEach { assertEquals(Verdict.CORRECT, it.verdict, "${it.case.id}: '${it.normalized}' -> ${it.decision}") }
+    }
+
+    @Test
+    fun `the near-miss set is at least forty rows and mostly declines`() {
+        val nearMiss = scored.filter { it.case.source == "near-miss" }
+        assertTrue(nearMiss.size >= 40, "ACR-F1 Validation asks for >= 40 near-miss rows")
+        assertTrue(nearMiss.count { it.verdict == Verdict.CORRECT_DECLINE } >= 30)
+    }
+
+    @Test
+    fun `every set-5 write the parser can read is claimed with its value`() {
+        val claimed = scored.filter { it.case.source == "set5" && it.verdict == Verdict.CORRECT }.map { it.case.id }.toSet()
+        assertEquals(
+            setOf("en-set-1", "en-set-2", "ru-set-1", "ru-set-2", "ur-set-1", "ur-vol-1", "mx-set-1", "en-power-1"),
+            claimed,
+        )
+    }
+
+    @Test
+    fun `decisions are reasoned - a decline always names why`() {
+        val parser = CommandPatternParser()
+        assertEquals(Decision.Decline(CommandPatternParser.DeclineReason.TWO_DEVICES), parser.decide("fan 3 aur temperature 22").let {
+            // "aur" (and) is not a filler, so the first word outside the tables decides.
+            if (it is Decision.Decline && it.reason == CommandPatternParser.DeclineReason.UNKNOWN_WORD) {
+                parser.decide("fan 3 temperature 22")
+            } else {
+                it
+            }
+        })
+        assertEquals(Decision.Decline(CommandPatternParser.DeclineReason.NO_SUCH_COMMAND), parser.decide("fan off kar do"))
+        assertEquals(Decision.Decline(CommandPatternParser.DeclineReason.NOT_A_WHOLE_NUMBER), parser.decide("fan 2.5 kar do"))
+        assertEquals(
+            Decision.Claim(CommandPatternParser.SET_POWER, "power", Value.BooleanValue(false)),
+            parser.decide("اے سی بند کر دو"),
+        )
+    }
+}

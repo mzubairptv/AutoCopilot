@@ -104,7 +104,7 @@ class RealSlmEvalMain {
      * its DECLARED expectation — [EvalRow.expectedTool] for a row that should act, or
      * [EvalRow.expectedRefusal] for a row that should decline. Declared, never string-sniffed.
      */
-    private val rows: List<EvalRow> = listOf(
+    internal val rows: List<EvalRow> = listOf(
         EvalRow("en-set-1", "EN", SET, "set the temperature to 22", "set_hvac_temperature", null),
         EvalRow("en-set-2", "EN", SET, "set the temperature to 24", "set_hvac_temperature", null),
         EvalRow("en-read-1", "EN", READ, "what is the hvac state", "get_hvac_state", null),

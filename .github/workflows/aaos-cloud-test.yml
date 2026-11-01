@@ -343,6 +343,18 @@ jobs:
         run: |
           python3 .github/scripts/audio_gate.py --report "ci-artifacts/eval/audio_eval_*.json" \
             --out ci-artifacts/audio-gate.md
+      - name: Command-parser shadow (ACR-F1, ADR-124 — reported, never gated)
+        # The parser decides nothing in this run: it reads set 5, the corpus and this run's heard
+        # transcripts, and reports what it WOULD have decided beside what the model did.
+        if: success() || failure()
+        continue-on-error: true
+        run: |
+          AUDIO=$(ls ci-artifacts/eval/audio_eval_*.json 2>/dev/null | head -1)
+          SLM=$(ls ci-artifacts/eval/slm_eval_*.json 2>/dev/null | head -1)
+          java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.ParserShadowKt \
+            --corpus=eval/audio --audio-report="$AUDIO" --slm-report="$SLM" \
+            --out=ci-artifacts/parser-shadow.md > ci-artifacts/parser-shadow.log 2>&1
+          head -12 ci-artifacts/parser-shadow.md
       - name: §28 demo on the real model
         if: success() || failure()
         run: |
@@ -373,6 +385,7 @@ jobs:
           cat ci-artifacts/ai-gate.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no AI gate report" >> "$GITHUB_STEP_SUMMARY"
           cat ci-artifacts/chat-gate.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no chat gate report" >> "$GITHUB_STEP_SUMMARY"
           cat ci-artifacts/audio-gate.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no audio gate report" >> "$GITHUB_STEP_SUMMARY"
+          head -12 ci-artifacts/parser-shadow.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no parser shadow report" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v5
