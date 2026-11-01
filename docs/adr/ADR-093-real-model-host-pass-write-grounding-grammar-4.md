@@ -46,6 +46,7 @@ old build. The validator change was invisible to the first re-run, which is how 
 
   The rule, per write tool (reads are never gated, because a substituted read moves nothing):
   - temperature: a temperature word, or a number when no fan/audio is named;
+  - *Amended by ADR-125 (2026-11-01): a numeric write's VALUE must be grounded too.*
   - power: an on/off/power word, no fan/audio named, and **no number** (a power write would drop a
     setpoint: "AC 22 pe chala do" decoded as power);
   - fan and volume: their own device word, or a number when no other device is named;

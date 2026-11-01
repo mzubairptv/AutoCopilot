@@ -79,6 +79,23 @@ class AnalyticsPreRouteTest {
         }
     }
 
+    /**
+     * ADR-125, through the real graph on BOTH input paths. CI run 41288205277, mix-cmd-fan at 15 dB: the
+     * model invented speed 0 for "فن سپیٹ ٹین کر دو". Spoken, a confirmation stated it; typed, nothing
+     * would have stopped it. The turn now asks for clarification, and the fan does not move.
+     */
+    @Test
+    fun `a model-invented fan speed is refused on the typed path and nothing changes`() {
+        val invented = """{"intent":"set_fan_speed","requestedTool":"set_fan_speed",""" +
+            """"target":"HVAC","confidence":0.9,"language":"UR_SCRIPT","arguments":{"speed":5.0}}"""
+        val g = graph { invented }
+        val before = g.adapter.getProperty("HVAC_FAN_CONTROL")
+        val outcome = g.textTurns.process(g.textTurns.openSession(), "فن سپیٹ ٹین کر دو", Language.UR_SCRIPT)
+        assertNull(outcome.result, outcome.response.text)
+        assertEquals(before, g.adapter.getProperty("HVAC_FAN_CONTROL"))
+        assertEquals(1, modelCalls)
+    }
+
     @Test
     fun `speed up the fan is a command, not a speed question`() {
         val fan = """{"intent":"set_fan_speed","requestedTool":"set_fan_speed",""" +

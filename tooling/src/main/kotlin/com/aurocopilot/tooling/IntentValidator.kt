@@ -277,7 +277,41 @@ class IntentValidator(
             // write joins the catalog AND this table, or it asks for clarification (fail-closed).
             else -> false
         }
-        return if (grounded) null else SemanticRisk.AMBIGUOUS_REQUEST
+        return if (grounded && valueGrounded(tool, intent, padded)) null else SemanticRisk.AMBIGUOUS_REQUEST
+    }
+
+    /**
+     * ADR-125 (the owner's decision, 2026-11-01): a numeric write's VALUE must be grounded too, not
+     * only its device. CI run 41288205277, clip mix-cmd-fan at 15 dB: for "fan speed ٹین کر دو" the
+     * model invented speed 0, the device rule passed it because the fan is named, and only the spoken
+     * confirmation stood in the way. A typed command has no confirmation. Grounded means the driver
+     * gave one of:
+     *  - a digit (the normalizer has already folded number words it can fold safely);
+     *  - a relative or qualitative word ("speed up", "tez", "کم", "full"), where choosing the value
+     *    is the model's job, under the turn's context;
+     *  - a number word the normalizer deliberately leaves unfolded because it is also an everyday word
+     *    ("بیس", "دو", "ایک"), but only for ITS OWN value: the word never licenses another number;
+     *  - an off word ("off", "بند", "mute"), but only for exactly 0.
+     * Anything else asks for clarification. Missing a value is safe; inventing one is not. Only a
+     * required NUMBER parameter is gated, read from the tool's schema, so a new numeric write joins
+     * the rule by construction. The power tool (a boolean) is ADR-093's own case.
+     */
+    private fun valueGrounded(tool: Tool, intent: Intent, padded: String): Boolean {
+        val parameter = tool.schema.parameters.entries
+            .firstOrNull { it.value.required && it.value.type == ParameterType.NUMBER }
+            ?: return true
+        if (padded.any { it.isDigit() }) return true
+        if (RELATIVE_VALUE_WORDS.any { padded.contains(" $it ") }) return true
+        val value = (intent.arguments[parameter.key] as? Value.NumberValue)?.v
+            // No numeric value at all: L5's own argument check gives the precise refusal.
+            ?: return true
+        if (value == 0.0 && OFF_VALUE_WORDS.any { padded.contains(" $it ") }) return true
+        val words = padded.trim().split(' ')
+        return words.withIndex().any { (i, word) ->
+            UNFOLDED_NUMBER_WORDS[word] == value &&
+                words.getOrNull(i - 1) !in VERB_BEFORE_DO.takeIf { word in DO_WORDS }.orEmpty() &&
+                words.getOrNull(i + 1) !in ARTICLE_IDIOMS.takeIf { word in ONE_WORDS }.orEmpty()
+        }
     }
 
     private fun normalizeForGuard(text: String): String =
@@ -319,6 +353,52 @@ class IntentValidator(
             // Not "سیٹ": in Urdu script it is also the loanword "set" ("22 پر سیٹ کر دو").
             "ڈگی", "وائپر", "سن روف",
         )
+
+        /**
+         * ADR-125: words that say how much without saying a number, so the model's chosen value is
+         * licensed: direction ("up", "kam", "بڑھا") and level ("full", "max", "low"). Closed: a word
+         * missing here costs a clarifying question, never a wrong action.
+         */
+        val RELATIVE_VALUE_WORDS: List<String> = listOf(
+            // English
+            "up", "down", "higher", "lower", "faster", "slower", "louder", "quieter", "softer", "warmer",
+            "cooler", "hotter", "colder", "more", "less", "increase", "decrease", "raise", "reduce", "boost",
+            "full", "max", "maximum", "min", "minimum", "low", "medium", "high",
+            // Roman Urdu
+            "tez", "tezz", "ahista", "aahista", "halka", "halki", "dheema", "dheemi", "kam", "zyada", "ziada",
+            "barha", "barhao", "barhaein", "badha", "badhao", "badhaein", "ghata", "ghatao", "ghataein",
+            "upar", "neeche", "garam", "thanda", "thandi", "poora", "poori",
+            // Urdu script
+            "تیز", "آہستہ", "ہلکا", "ہلکی", "دھیما", "دھیمی", "کم", "زیادہ", "بڑھا", "بڑھاؤ", "بڑھائیں",
+            "گھٹا", "گھٹاؤ", "گھٹائیں", "اوپر", "نیچے", "گرم", "ٹھنڈا", "ٹھنڈی", "پورا", "پوری",
+        )
+
+        /** ADR-125: an off word states exactly one value, 0 ("fan off", "آواز بند", "mute"). */
+        val OFF_VALUE_WORDS: List<String> = listOf(
+            "off", "mute", "silent", "shut", "band", "bandh", "bund", "آف", "بند", "خاموش",
+        )
+
+        /**
+         * ADR-125: number words `TextNormalizer` deliberately does not fold, because each is also an
+         * everyday word (its KDoc, rule 7). They reach this rule as words, and each grounds only its
+         * own value. :tooling cannot see :agent's normalizer; the list is pinned by the tests here.
+         */
+        val UNFOLDED_NUMBER_WORDS: Map<String, Double> = mapOf(
+            "ek" to 1.0, "aik" to 1.0, "ایک" to 1.0,
+            "do" to 2.0, "دو" to 2.0,
+            "nau" to 9.0, "نو" to 9.0,
+            "بیس" to 20.0,
+            "اسی" to 80.0,
+            "سو" to 100.0,
+        )
+
+        /** "kar do" / "کر دو" is the verb, not a two. */
+        val DO_WORDS = setOf("do", "دو")
+        val VERB_BEFORE_DO = setOf("kar", "کر", "de", "دے", "chala", "چلا", "laga", "لگا", "barha", "بڑھا", "ghata", "گھٹا")
+
+        /** "ek baar", "ایک دم" are idioms, not a one (the normalizer's guardian DC-1). */
+        val ONE_WORDS = setOf("ek", "aik", "ایک")
+        val ARTICLE_IDIOMS = setOf("baar", "bar", "dum", "بار", "دم")
 
         const val TEMPERATURE = "temperature"
         const val POWER = "power"

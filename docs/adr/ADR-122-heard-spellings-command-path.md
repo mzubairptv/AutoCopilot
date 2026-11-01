@@ -83,7 +83,7 @@ went from 14/19 to 17/19, and 15 dB from 14/19 to 15/19, with A1 still 0.
   possible". With the fan now named, the model **invented a value**: "پنکھے کی رفتار 0 کر دوں؟" (`askedWrongValue`
   1). The spoken confirmation states it, so nothing changed, but a driver saying "yes" would set the
   fan to 0. ADR-093's grounding passes it because the device is named, and it deliberately does not
-  require a number ("speed up the fan"). **Open, not fixed here:** the same gap exists on the typed
+  require a number ("speed up the fan"). **Closed by ADR-125 (no fix in this ADR):** the same gap existed on the typed
   path, which does not confirm.
 
 ## Evidence level

@@ -40,7 +40,8 @@ class MockSlmOutput(
         toolName: String,
         arguments: Map<String, Value> = emptyMap(),
         target: String = "",
-        rawUtterance: String = "mock: $toolName",
+        // ADR-125: a sentence that carries a number says it, or the value rule would (rightly) refuse it.
+        rawUtterance: String = "mock: $toolName" + arguments.values.filterIsInstance<Value.NumberValue>().joinToString("") { " ${it.v}" },
         language: Language = Language.EN,
         responseMode: ResponseMode = ResponseMode.CONFIRM_RESULT,
     ): Intent = Intent(

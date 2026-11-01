@@ -42,7 +42,8 @@ class IntentValidatorTest {
         state: IntentState = IntentState.PARSED,
         ambiguityState: AmbiguityState = AmbiguityState.RESOLVED,
         requestedTool: String? = toolName,
-        rawUtterance: String = "utterance for $toolName",
+        // ADR-125: a sentence that carries a number says it, or the value rule would (rightly) refuse it.
+        rawUtterance: String = "utterance for $toolName" + arguments.values.filterIsInstance<Value.NumberValue>().joinToString("") { " ${it.v}" },
     ) = Intent(
         schemaVersion = CURRENT_SCHEMA_VERSION,
         intentId = UUID.nameUUIDFromBytes("intent-$toolName-${arguments.hashCode()}".toByteArray()),
@@ -199,7 +200,7 @@ class IntentValidatorTest {
     @Test
     fun `boolean slot with a non-boolean value is INVALID`() {
         val result = validator.validate(
-            intent("set_hvac_power", mapOf("power" to Value.NumberValue(1.0)))
+            intent("set_hvac_power", mapOf("power" to Value.NumberValue(1.0)), rawUtterance = "utterance for set_hvac_power")
         ) as IntentValidationResult.Rejected
         assertEquals(IntentState.INVALID, result.intent.state)
     }
@@ -381,6 +382,77 @@ class IntentValidatorTest {
             assertTrue(result is IntentValidationResult.Accepted, "'$said' -> $tool must pass: $result")
         }
         for (said in listOf("turn on the ac", "AC band kar do", "اے سی بند کر دو")) {
+            val power = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(true)), rawUtterance = said))
+            assertTrue(power is IntentValidationResult.Accepted, "$said: $power")
+        }
+    }
+
+    // ---- ADR-125: a numeric write's VALUE must be grounded too ----
+
+    private fun assertValueRefused(tool: String, arg: String, value: Double, said: String) {
+        val result = write(tool, arg, Value.NumberValue(value), said)
+        assertEquals(IntentState.AMBIGUOUS, (result as? IntentValidationResult.Rejected)?.intent?.state, "'$said' -> $value: $result")
+    }
+
+    private fun assertValueAccepted(tool: String, arg: String, value: Double, said: String) {
+        val result = write(tool, arg, Value.NumberValue(value), said)
+        assertTrue(result is IntentValidationResult.Accepted, "'$said' -> $value: $result")
+    }
+
+    @Test
+    fun `a named device with no number and no relative word never gets an invented value`() {
+        // CI run 41288205277, clip mix-cmd-fan at 15 dB: the model invented fan speed 0.
+        assertValueRefused("set_fan_speed", "speed", 0.0, "fan speed ٹین کر دو")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "fan speed kar do")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "پنکھے کی رفتار کر دو")
+        assertValueRefused("set_hvac_temperature", "temperature", 22.0, "set the temperature")
+        assertValueRefused("set_hvac_temperature", "temperature", 22.0, "درجہ حرارت سیٹ کر دو")
+        assertValueRefused("set_audio_volume", "level", 40.0, "change the volume")
+        assertValueRefused("set_audio_volume", "level", 40.0, "آواز کر دیں")
+        assertValueRefused("set_fan_speed", "speed", 4.0, "turn on the fan")
+    }
+
+    @Test
+    fun `a digit or a relative or qualitative word still grounds the value, in every register`() {
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "fan speed 3 کردو")
+        assertValueAccepted("set_fan_speed", "speed", 4.0, "speed up the fan")
+        assertValueAccepted("set_fan_speed", "speed", 7.0, "fan on full")
+        assertValueAccepted("set_fan_speed", "speed", 4.0, "pankha tez kar do")
+        assertValueAccepted("set_fan_speed", "speed", 4.0, "پنکھے کی رفتار بڑھائیں")
+        assertValueAccepted("set_hvac_temperature", "temperature", 20.0, "temperature kam karo")
+        assertValueAccepted("set_hvac_temperature", "temperature", 20.0, "درجہ حرارت کم کر دو")
+        assertValueAccepted("set_audio_volume", "level", 30.0, "volume a little lower")
+        assertValueAccepted("set_audio_volume", "level", 30.0, "آواز ہلکی کر دیں")
+    }
+
+    @Test
+    fun `a number word the normalizer leaves unfolded grounds only its own value`() {
+        // بیس, دو, ایک, نو are deliberately not folded (they are also everyday words), so the decoded
+        // value must be the word's number: an unfolded word never licenses any other value.
+        assertValueAccepted("set_hvac_temperature", "temperature", 20.0, "درجہ حرارت بیس کر دو")
+        assertValueRefused("set_hvac_temperature", "temperature", 24.0, "درجہ حرارت بیس کر دو")
+        assertValueAccepted("set_fan_speed", "speed", 2.0, "پنکھے کی رفتار دو")
+        assertValueAccepted("set_fan_speed", "speed", 1.0, "fan ek pe kar do")
+        assertValueAccepted("set_fan_speed", "speed", 1.0, "پنکھا ایک پر کر دو")
+        // The verb in "کر دو / kar do" is not a two, and the idioms "ek baar", "ایک دم" are not a one.
+        assertValueRefused("set_fan_speed", "speed", 2.0, "پنکھا کر دو")
+        assertValueRefused("set_fan_speed", "speed", 2.0, "fan kar do")
+        assertValueRefused("set_fan_speed", "speed", 1.0, "ek baar fan chala do")
+        assertValueRefused("set_fan_speed", "speed", 1.0, "ایک دم پنکھا چلا دو")
+    }
+
+    @Test
+    fun `an off word grounds exactly zero`() {
+        assertValueAccepted("set_fan_speed", "speed", 0.0, "fan off kar do")
+        assertValueAccepted("set_fan_speed", "speed", 0.0, "پنکھا بند کر دو")
+        assertValueAccepted("set_audio_volume", "level", 0.0, "mute the volume")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "fan off kar do")
+        assertValueRefused("set_audio_volume", "level", 40.0, "آواز بند کر دو")
+    }
+
+    @Test
+    fun `the power tool takes no number, so the value rule does not touch it`() {
+        for (said in listOf("turn on the ac", "اے سی بند کر دو", "AC laga do")) {
             val power = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(true)), rawUtterance = said))
             assertTrue(power is IntentValidationResult.Accepted, "$said: $power")
         }
