@@ -149,7 +149,30 @@ a number and a number word further apart than one word ("fan nau speed 3").
 `ConfirmationPressDeviceTest`, `MockRungDeviceTest`, `ShellOnDeviceProofTest`, `LayoutRegressionDeviceTest`,
 `ScreenTourDeviceTest`, `ChromeLanguageDeviceTest`, `DemoVideoDeviceTest`, `DemoTranscriptDeviceTest`.
 
+## First run with the parser bound: CI 41447880410 (`0d4b3c6`, 2026-11-02)
+
+All 6 jobs green, including all 4 emulator jobs and `real-slm-on-emulator`. All three AI gates pass, and the new parser
+gate passes: 0 wrong of 232 rows, 0 wrong of 74 hold-out transcriptions (all transcribed), all 150 must-decline rows declined.
+
+| Spoken clips (38) | Decided | Passed |
+|---|---|---|
+| Parser | 15 | 15 |
+| Knowledge | 11 | 10 |
+| Small talk | 6 | 6 |
+| Model | 6 | 2 |
+
+- **Task success:** clean 17/19, 15 dB 16/19. A1 is 0, and no prompt offered a wrong value.
+- **`ur-cmd-fan` passes, clean and at 15 dB,** for the first time: the miss this ACR exists to close.
+- **`ur-q-offline` fails in both conditions.** It passed at 15 dB in the run before, on the same transcript: it stays unstable on the
+  model, and is no regression of this ADR, whose parser declines it.
+- **Still failing:** `mix-q-score` in both conditions, and `mix-cmd-fan` at 15 dB, heard "فن سپیٹ ٹین". The parser declines that one, and the
+  model's reply now asks for the number rather than offering a wrong one.
+- **What these numbers are not:** the eval's driver says yes only to the expected value, and it speaks, so a claim asks first. **Typed execution
+  with no confirmation is measured by no eval,** only by the JVM tests. Voices are synthetic. The corpus transcripts are not unseen data: only the
+  hold-out rows are.
+- **This run predates `04b291a` and ADR-128.** CI 41477331361 was dispatched on `120c5e4` to cover both.
+- The layout fix held on this run, which is one pass, not proof of the race's cause.
+
 ## Evidence level
 
-JVM and the deterministic demo. Device test sources compile, but none has run with the parser bound: this host has no
-emulator, and the next CI run is the first. **The parser has not yet decided a real spoken turn in any run.**
+CI, on an emulator and on the real model and recognizer, at `0d4b3c6`. Not on a real head unit, with a real voice, or in a real cabin.
