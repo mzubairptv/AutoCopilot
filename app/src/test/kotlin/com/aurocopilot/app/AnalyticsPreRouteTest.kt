@@ -24,7 +24,8 @@ class AnalyticsPreRouteTest {
 
     private var modelCalls = 0
 
-    private fun graph(reply: (String) -> String) = AuroCopilotGraph(
+    private fun graph(parser: Boolean = true, reply: (String) -> String) = AuroCopilotGraph(
+        deterministicCommands = parser,
         slmOverride = OnDeviceLlmInference { prompt -> modelCalls++; reply(prompt) },
         modelScript = emptyMap(),
         enableAnalytics = true,
@@ -49,7 +50,7 @@ class AnalyticsPreRouteTest {
     fun `an Urdu fan command whose words the matcher would read as speed still reaches the model`() {
         // "رفتار" is a CURRENT_SPEED keyword and the matcher's control guard has no "کر دے": without the
         // shape gate this command would be answered with the car's speed.
-        val g = graph { fanThree }
+        val g = graph(parser = false) { fanThree } // ADR-127: the shape gate is what this proves
         val outcome = g.textTurns.process(g.textTurns.openSession(), "پنکھے کی رفتار تین کر دے", Language.UR_SCRIPT)
         assertNull(outcome.analytics, outcome.response.text)
         assertIs<CommandResult.Verified>(outcome.result, outcome.response.text)
@@ -107,7 +108,7 @@ class AnalyticsPreRouteTest {
             """"target":"HVAC","confidence":0.9,"language":"EN","arguments":{"power":false}}"""
         val five = """{"intent":"set_fan_speed","requestedTool":"set_fan_speed",""" +
             """"target":"HVAC","confidence":0.9,"language":"EN","arguments":{"speed":5.0}}"""
-        val g = graph { prompt -> if ("fan 3" in prompt) five else off }
+        val g = graph(parser = false) { prompt -> if ("fan 3" in prompt) five else off } // ADR-127: the validator is what this proves
         val power = g.adapter.getProperty("HVAC_POWER_CONTROL")
         val fan = g.adapter.getProperty("HVAC_FAN_CONTROL")
         for (said in listOf("AC band mat karo", "اے سی بند مت کرو", "is the ac off?", "fan 3")) {

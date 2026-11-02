@@ -36,6 +36,7 @@ class SlmOverrideWiringTest {
     @Test
     fun `default graph binds the scripted fake - deterministic gate stays model-free`() {
         val graph = AuroCopilotGraph(
+            deterministicCommands = false, // ADR-127: the model path is what this proves
             modelScript = mapOf("set the temperature to 22" to temperatureEnvelope),
             ids = ids,
             clock = clock,
@@ -54,7 +55,7 @@ class SlmOverrideWiringTest {
             assertTrue("[USER REQUEST]" in prompt && "[OUTPUT FORMAT]" in prompt)
             temperatureEnvelope
         }
-        val graph = AuroCopilotGraph(slmOverride = scripted, modelScript = emptyMap(), ids = ids, clock = clock)
+        val graph = AuroCopilotGraph(deterministicCommands = false, slmOverride = scripted, modelScript = emptyMap(), ids = ids, clock = clock)
         val outcome = graph.textTurns.process(graph.textTurns.openSession(), "set the temperature to 22", Language.EN)
         assertIs<CommandResult.Verified>(outcome.result)
         assertTrue(outcome.response.text.startsWith("Done — "))
@@ -66,7 +67,7 @@ class SlmOverrideWiringTest {
         val failing = OnDeviceLlmInference { _ ->
             throw IllegalStateException("llama-server unreachable: connection refused")
         }
-        val graph = AuroCopilotGraph(slmOverride = failing, modelScript = emptyMap(), ids = ids, clock = clock)
+        val graph = AuroCopilotGraph(deterministicCommands = false, slmOverride = failing, modelScript = emptyMap(), ids = ids, clock = clock)
         val outcome = graph.textTurns.process(graph.textTurns.openSession(), "set the temperature to 22", Language.EN)
 
         // Fail-closed: the turn completes, the reply is the deterministic not-understood
@@ -81,7 +82,7 @@ class SlmOverrideWiringTest {
     @Test
     fun `malformed real-model output decodes to REJECTED - unsupported reply MALFORMED_TOOL_OUTPUT audited`() {
         val malformed = OnDeviceLlmInference { _ -> FakeSlmProvider.MALFORMED_OUTPUT }
-        val graph = AuroCopilotGraph(slmOverride = malformed, modelScript = emptyMap(), ids = ids, clock = clock)
+        val graph = AuroCopilotGraph(deterministicCommands = false, slmOverride = malformed, modelScript = emptyMap(), ids = ids, clock = clock)
         val outcome = graph.textTurns.process(graph.textTurns.openSession(), "set the temperature to 22", Language.EN)
 
         assertEquals(null, outcome.result)

@@ -15,7 +15,7 @@ import kotlin.test.fail
 
 /**
  * ACR-F1 shadow mode (ADR-124): the deterministic half of the ship rule, pinned on the JVM. The parser
- * decides nothing in the product yet; this proves what it WOULD decide on every row it will be
+ * decides only what it claims (ADR-127); this proves what it WOULD decide on every row it will be
  * measured on, with the real TextNormalizer in front of it, exactly as the turn spine would call it.
  */
 class ParserShadowTest {
@@ -142,6 +142,24 @@ class ParserShadowTest {
                 ?.let { "${row.case.id} '${row.normalized}': ${it.internalDetail}" }
         }
         assertTrue(refused.isEmpty(), refused.joinToString("\n"))
+    }
+
+    /** ADR-127: what stops a CI run now that claims execute. */
+    @Test
+    fun `the gate fails on a wrong claim, a claimed refusal and an unmeasured hold-out`() {
+        fun summary(p1: Boolean = true, p2: Boolean = true, holdoutRan: Boolean = true, measured: Boolean = true) = ParserShadow.Summary(
+            counts = ParserShadow.Verdict.entries.associateWith { if (it == ParserShadow.Verdict.WRONG && !p1) 1 else 0 },
+            p1 = p1,
+            p2 = p2,
+            p3 = true,
+            holdout = if (holdoutRan) emptyMap() else null,
+            holdoutMeasured = measured,
+        )
+        assertTrue(ParserShadow.gateFailures(summary()).isEmpty())
+        assertEquals(1, ParserShadow.gateFailures(summary(p1 = false)).size)
+        assertEquals(1, ParserShadow.gateFailures(summary(p2 = false)).size)
+        assertEquals(1, ParserShadow.gateFailures(summary(holdoutRan = false, measured = false)).size)
+        assertEquals(1, ParserShadow.gateFailures(summary(measured = false)).size)
     }
 
     @Test

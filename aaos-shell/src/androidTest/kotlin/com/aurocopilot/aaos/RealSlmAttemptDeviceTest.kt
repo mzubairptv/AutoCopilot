@@ -80,6 +80,8 @@ class RealSlmAttemptDeviceTest {
             adapter = MockVehicleAdapter(),
             modelScript = DemoSlmScripts.standard(),
             clock = { Instant.parse("2026-09-22T00:00:00Z") },
+            // ADR-127: this proves the model is reached, and the parser would claim SCRIPTED_TURN first.
+            deterministicCommands = false,
             // P13 (ADR-060): the DEVICE-CAPABLE transport, through the config seam the shell
             // itself now uses — NOT the `java.net.http` JVM transport this test bound before.
             // That is precisely why rung 27's attempt died with `NoClassDefFoundError` before

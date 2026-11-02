@@ -820,6 +820,19 @@ class CommandTurnProcessorTest {
     }
 
     @Test
+    fun `who decided a turn is derived from the outcome, so it cannot disagree with it (ADR-127)`() {
+        val base = CommandTurnOutcome(
+            turnId = java.util.UUID.randomUUID(),
+            response = com.aurocopilot.agent.respond.TurnResponse(text = "x", language = Language.EN, mode = ResponseMode.CONFIRM_RESULT),
+            result = null,
+        )
+        assertEquals(TurnDecider.MODEL, base.decidedBy)
+        assertEquals(TurnDecider.RULE_PARSER, base.copy(decidedAhead = TurnDecider.RULE_PARSER).decidedBy)
+        assertEquals(TurnDecider.NICETY, base.copy(decidedAhead = TurnDecider.NICETY).decidedBy)
+        assertEquals(TurnDecider.CONFIRMATION, base.copy(decidedAhead = TurnDecider.CONFIRMATION).decidedBy)
+    }
+
+    @Test
     fun `a decoded write is never redirected to the leg, whatever its words`() {
         val leg = StubAnalyticsLeg(owns = setOf("set the temperature to 22"))
         val h = harness(script, analytics = leg)

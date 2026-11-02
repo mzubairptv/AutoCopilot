@@ -188,7 +188,11 @@ commands, knowledge questions and small talk. Three instruments use it:
 - `PlatformAsrAudioDeviceTest` (every emulator job): every clip through the car's own on-device
   recognizer in the driver's language — a transcript or a stated unavailability per clip.
 - `VoiceAudioEvalMain` + `audio_gate.py` (ai-eval job): whisper.cpp small-q5_1 (ADR-115; told the
-  driver's language) and the real SLM, clean and at 15 dB SNR, scored from what happened.
+  driver's language), the deterministic parser (ADR-127) and the real SLM, clean and at 15 dB SNR, scored
+  from what happened. The report's "decided by" line says how many clips the model actually decided.
+- `ParserShadow --gate` (ai-eval job, ADR-127): the deterministic parser scored alone on set 5, the corpus, this
+  run's heard transcripts, the near-miss set and the hold-out. A wrong tool or value, a claimed refusal row, or a
+  hold-out below 80% transcribed fails the job.
 
 | Gate | Threshold |
 |---|---|

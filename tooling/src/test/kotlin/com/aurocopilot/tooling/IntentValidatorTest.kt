@@ -539,6 +539,52 @@ class IntentValidatorTest {
         assertEquals(null, missing("set_hvac_temperature", "temperature", Value.NumberValue(20.0), "make it warmer"))
     }
 
+    /** ADR-127 (guardian B2): the model path executes a typed decode at once too. */
+    @Test
+    fun `do before a number and a dot opening one never license a value`() {
+        assertValueRefused("set_fan_speed", "speed", 3.0, "fan do 3 kar do")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "پنکھا دو 3 کر دو")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "fan do, 3")
+        assertValueRefused("set_audio_volume", "level", 5.0, "volume .5")
+        assertValueRefused("set_fan_speed", "speed", 5.0, "fan -.5")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "fan kar do 3")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "fan 3 kar do")
+        assertValueAccepted("set_hvac_temperature", "temperature", 22.5, "temperature 22.5 kar do")
+        // Re-audit: invisible characters, other glued punctuation, and the mirror of "fan do, 3".
+        assertValueRefused("set_fan_speed", "speed", 5.0, "fan .\u200B5")
+        assertValueRefused("set_audio_volume", "level", 10.0, "volume +\u200B10")
+        assertValueRefused("set_audio_volume", "level", 10.0, "volume -\u200B10")
+        assertValueRefused("set_fan_speed", "speed", 5.0, "fan ,5")
+        assertValueRefused("set_fan_speed", "speed", 5.0, "fan ؛5")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "fan 3, do")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "فین 3۔ دو")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "fan 3, please")
+    }
+
+    @Test
+    fun `a number word beside a digit, or two number words, is not one number`() {
+        assertValueRefused("set_audio_volume", "level", 7.0, "volume nau 7")
+        assertValueRefused("set_audio_volume", "level", 7.0, "volume che saat")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "fan ek 3")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "fan nau 3")
+        assertValueRefused("set_audio_volume", "level", 2.0, "volume do sau")
+        assertValueRefused("set_audio_volume", "level", 100.0, "volume do sau")
+        assertValueAccepted("set_audio_volume", "level", 15.0, "volume 15 do")
+    }
+
+    /** The first version of the do-before-number rule refused all of these (re-audit). */
+    @Test
+    fun `do as a verb before a number stays a command`() {
+        for (said in listOf(
+            "fan de do 3", "پنکھا دے دو 3", "fan bana do 3", "fan badal do 3", "پنکھا بنا دو 3", "fan kar do 3",
+            "do 3 on the fan", "can you do 3 on the fan", "fan 3 de do",
+        )) {
+            assertValueAccepted("set_fan_speed", "speed", 3.0, said)
+        }
+        assertValueAccepted("set_audio_volume", "level", 30.0, "awaz de do 30")
+        assertValueAccepted("set_hvac_temperature", "temperature", 22.0, "let's do 22 on the AC")
+    }
+
     @Test
     fun `the refusal says which kind of no-change it is`() {
         fun form(said: String) =

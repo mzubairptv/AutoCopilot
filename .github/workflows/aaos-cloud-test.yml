@@ -343,19 +343,21 @@ jobs:
         run: |
           python3 .github/scripts/audio_gate.py --report "ci-artifacts/eval/audio_eval_*.json" \
             --out ci-artifacts/audio-gate.md
-      - name: Command-parser shadow (ACR-F1, ADR-124 — reported, never gated)
-        # The parser decides nothing in this run: it reads set 5, the corpus and this run's heard
-        # transcripts, and reports what it WOULD have decided beside what the model did.
+      - name: Command-parser report (ACR-F1, ADR-124, ADR-127 — P1, P2 and the hold-out gated)
+        # Scores the parser alone on set 5, the corpus, this run's heard transcripts and the hold-out.
+        # In the app it decides what it claims, so a wrong claim fails the job (ADR-127).
         if: success() || failure()
-        continue-on-error: true
         run: |
+          RC=0
           AUDIO=$(ls ci-artifacts/eval/audio_eval_*.json 2>/dev/null | head -1)
           SLM=$(ls ci-artifacts/eval/slm_eval_*.json 2>/dev/null | head -1)
           java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.ParserShadowKt \
             --corpus=eval/audio --audio-report="$AUDIO" --slm-report="$SLM" \
             --holdout=eval/audio-holdout --asr-url=http://127.0.0.1:8084 --noise-snr-db=15 \
-            --out=ci-artifacts/parser-shadow.md > ci-artifacts/parser-shadow.log 2>&1
-          head -13 ci-artifacts/parser-shadow.md
+            --out=ci-artifacts/parser-shadow.md --gate > ci-artifacts/parser-shadow.log 2>&1 || RC=$?
+          head -13 ci-artifacts/parser-shadow.md || true
+          tail -2 ci-artifacts/parser-shadow.log
+          exit $RC
       - name: §28 demo on the real model
         if: success() || failure()
         run: |

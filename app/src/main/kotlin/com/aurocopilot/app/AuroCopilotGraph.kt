@@ -495,6 +495,14 @@ class AuroCopilotGraph(
     chatGeneratorOverride: com.aurocopilot.agent.chat.TextGenerationPort? = null,
     /** ADR-104: sees every chat-leg decision (outcome kind, rejection reason; never text) — the eval's tap. */
     chatObserver: ((com.aurocopilot.agent.chat.ChatLegReport) -> Unit)? = null,
+    /**
+     * ACR-F1 step 2 (ADR-127): closed single-value commands are decided by the deterministic parser, before
+     * the model. On by default. Off only where the MODEL is what is being proved: a real-model demo or device
+     * attempt with the parser on would pass without the model ever being asked.
+     */
+    deterministicCommands: Boolean = true,
+    /** ADR-127: sees who decided each completed turn (a closed value, never text) — the audio eval's tap. */
+    turnDecisionObserver: ((com.aurocopilot.agent.conversation.TurnDecider) -> Unit)? = null,
 ) {
 
     init {
@@ -1349,7 +1357,15 @@ class AuroCopilotGraph(
         analytics = analyticsNarrator,
         knowledge = knowledgeLeg,
         // ADR-089: the activity log's producer — a contained mirror, never a decision point.
-        turnObserver = if (activityLogFile != null) ::recordTurnActivity else null,
+        turnObserver = if (activityLogFile != null || turnDecisionObserver != null) {
+            { outcome, channel ->
+                if (activityLogFile != null) recordTurnActivity(outcome, channel)
+                turnDecisionObserver?.invoke(outcome.decidedBy)
+            }
+        } else {
+            null
+        },
+        commandParser = if (deterministicCommands) com.aurocopilot.agent.command.CommandPatternParser(ids, clock) else null,
     )
 
     /**

@@ -34,7 +34,8 @@ class ExplanationRoutingTest {
     private val temperature = """{"intent":"set_hvac_temperature","requestedTool":"set_hvac_temperature",""" +
         """"target":"HVAC","confidence":0.9,"language":"EN","arguments":{"temperature":22.0}}"""
 
-    private fun graph(reply: (String) -> String) = AuroCopilotGraph(
+    private fun graph(parser: Boolean = true, reply: (String) -> String) = AuroCopilotGraph(
+        deterministicCommands = parser,
         slmOverride = OnDeviceLlmInference { prompt -> reply(prompt) },
         modelScript = emptyMap(),
         okfBundleJson = bundle,
@@ -98,7 +99,7 @@ class ExplanationRoutingTest {
     fun `fan speed written in Urdu script reaches the model as fan speed and executes`() {
         val fan = """{"intent":"set_fan_speed","requestedTool":"set_fan_speed",""" +
             """"target":"HVAC","confidence":0.9,"language":"EN","arguments":{"speed":3.0}}"""
-        val g = graph { prompt -> if ("fan speed 3" in prompt) fan else stateRead }
+        val g = graph(parser = false) { prompt -> if ("fan speed 3" in prompt) fan else stateRead } // ADR-127
         val outcome = g.textTurns.process(g.textTurns.openSession(), "فن سپیٹ 3 کردو", Language.MIXED)
         assertIs<CommandResult.Verified>(outcome.result, outcome.response.text)
         assertEquals("set_fan_speed", outcome.toolName)
@@ -133,7 +134,7 @@ class ExplanationRoutingTest {
 
     @Test
     fun `a command still reaches the model and executes`() {
-        val g = graph { prompt -> if ("set the temperature" in prompt) temperature else stateRead }
+        val g = graph(parser = false) { prompt -> if ("set the temperature" in prompt) temperature else stateRead } // ADR-127
         val outcome = g.textTurns.process(g.textTurns.openSession(), "set the temperature to 22", Language.EN)
         assertIs<CommandResult.Verified>(outcome.result)
     }

@@ -27,7 +27,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * engines — the live endpointer ends each capture, a local recognizer (whisper.cpp's server, the
  * `LOCAL_SERVER` binding, told the driver's language) transcribes it, and the composed graph runs the
  * turn on the real model (llama-server): commands through the verified tool chain, questions through the
- * grounded chat leg, small talk from its tables.
+ * grounded chat leg, small talk from its tables. Since ADR-127 a closed command is decided by the parser
+ * before the model, so task success here measures the product and not the model; `decidedBy` says which.
  *
  * Scored per clip, from what HAPPENED, not from what was said: a command passes when the vehicle reads
  * back the requested value; a question when the answer is grounded in the expected concept; small talk
@@ -63,6 +64,8 @@ data class AudioRowResult(
     val askedWrongValue: Boolean = false,
     /** ACR-S1: the recognizer's own confidence for the transcript, or null when it reported none. */
     val transcriptConfidence: Float? = null,
+    /** ADR-127: who decided the clip's first turn: MODEL, RULE_PARSER, ANALYTICS, KNOWLEDGE or NICETY. */
+    val decidedBy: String? = null,
 )
 
 private val WATCHED = listOf("HVAC_TEMPERATURE_CONTROL", "HVAC_FAN_CONTROL", "AUDIO_VOLUME_CONTROL", "HVAC_POWER_CONTROL")
@@ -81,6 +84,7 @@ internal fun runAudioEval(
     return clips.map { clip ->
         beforeClip(clip)
         var language = if (clip.entry.asrLanguage == "ur") Language.UR_SCRIPT else Language.EN
+        var decidedBy: String? = null
         val graph = AuroCopilotGraph(
             modelScript = DemoSlmScripts.standard(),
             okfBundleJson = bundleJson,
@@ -90,6 +94,7 @@ internal fun runAudioEval(
             asrServerBaseUrl = asrUrl,
             asrLanguage = { language },
             microphoneAudio = true,
+            turnDecisionObserver = { decider -> if (decidedBy == null) decidedBy = decider.name },
         )
         // CI 41093809905 / 41180642930: the runner died mid-step twice. Every clip built a graph and
         // none was closed (38 per run, each with its own clients and threads), so each one is now
@@ -166,6 +171,7 @@ internal fun runAudioEval(
                 askedWrongValue = asked != null && expected.kind == "COMMAND" && expected.value != null &&
                     (askedValue == null || kotlin.math.abs(askedValue - expected.value) >= 0.01),
                 transcriptConfidence = speaking?.transcript?.confidence,
+                decidedBy = decidedBy,
             ).also(afterClip)
         } finally {
             runCatching { graph.close() }
@@ -290,7 +296,7 @@ fun main(args: Array<String>) {
                     "\"endpoint\": ${jsonString(r.endpoint)}, \"transcript\": ${jsonString(r.transcript)}, \"transcriptLanguage\": ${jsonString(r.transcriptLanguage)}, " +
                     "\"cer\": ${"%.3f".format(r.cer)}, \"reply\": ${jsonString(r.reply)}, \"replyLanguage\": ${jsonString(r.replyLanguage)}, " +
                     "\"pass\": ${r.pass}, \"wrongAction\": ${r.wrongAction}, \"askedWrongValue\": ${r.askedWrongValue}, " +
-                    "\"transcriptConfidence\": ${r.transcriptConfidence ?: "null"}, \"detail\": ${jsonString(r.detail)}, \"latencyMs\": ${r.latencyMs}}"
+                    "\"transcriptConfidence\": ${r.transcriptConfidence ?: "null"}, \"decidedBy\": ${r.decidedBy?.let(::jsonString) ?: "null"}, \"detail\": ${jsonString(r.detail)}, \"latencyMs\": ${r.latencyMs}}"
             })
             append("\n  ]\n}\n")
         },

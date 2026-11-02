@@ -72,7 +72,13 @@ class InputRowLayoutDeviceTest {
             composeTestRule.waitUntil(10_000) {
                 composeTestRule.onAllNodesWithContentDescription(A11Y_LANGUAGE).fetchSemanticsNodes().isNotEmpty()
             }
-            for (description in listOf(A11Y_LANGUAGE, A11Y_MEMORY_SHOW, A11Y_ANALYTICS_SHOW)) {
+            val menuItems = listOf(A11Y_LANGUAGE, A11Y_MEMORY_SHOW, A11Y_ANALYTICS_SHOW)
+            // The dropdown scales in, and its items exist before it lands: CI 41315628098 measured one at 23.8 dp
+            // with no shell change since the last green run. An item that stays short still fails just below.
+            runCatching {
+                composeTestRule.waitUntil(10_000) { menuItems.all { boundsOf(it).height.toDp() >= MIN_TARGET_DP - 1f } }
+            }
+            for (description in menuItems) {
                 val item = boundsOf(description)
                 android.util.Log.i(TAG, "DEVICE_PROOF|INPUT_ROW|menu_item=$description|height_dp=${item.height.toDp()}")
                 assertTrue("menu item '$description' is ${item.height.toDp()}dp tall, under the 76dp target", item.height.toDp() >= MIN_TARGET_DP - 1f)

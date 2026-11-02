@@ -255,7 +255,7 @@ def main():
              ("MCP dev-tool smoke", mcp_ok),
              ("AI quality gate", ai_ok),
              ("Grounded-chat gate (real model)", chat_ok),
-             ("Spoken-corpus gate (real recognizer + model)", audio_ok)]
+             ("Spoken-corpus gate (real recognizer + parser + model)", audio_ok)]
     gates += [(f"Emulator: {k}", summary_ok(v["summary"])) for k, v in devices.items()]
     skips = {k: stated_skips(v["dir"]) for k, v in devices.items()}
     # The injected DRIVE -> PARK cycle must have RUN somewhere in this run (a userdebug AAOS image);

@@ -39,7 +39,7 @@ def main():
     ]
     ok = all(p for *_, p in gates)
     lines = [
-        f"## Spoken-corpus gate ({rep.get('asrModel', '?')} + the real SLM, {rep.get('corpus', '?')})",
+        f"## Spoken-corpus gate ({rep.get('asrModel', '?')} + the parser, then the real SLM (ADR-127), {rep.get('corpus', '?')})",
         "",
         f"**Result: {'PASS' if ok else 'FAIL'}**",
         "",
@@ -53,6 +53,12 @@ def main():
             lines.append(f"- {label}: task success {s['passed']}/{s['clips']}, by register {json.dumps(s['byRegister'])}, "
                          f"mean CER {s['meanCer']}, asked to confirm a misheard value {s.get('askedWrongValue', '?')} "
                          f"(ADR-117: caught by the confirmation, the calibration baseline)")
+    # ADR-127: who decided each clip, so a change in task success can be read against who decided it.
+    deciders = {}
+    for r in rep["rows"]:
+        key = r.get("decidedBy") or "none"
+        deciders[key] = deciders.get(key, 0) + 1
+    lines.append(f"- decided by: {json.dumps(deciders, sort_keys=True)}")
     lines += ["", "| Clip | Condition | Result | Endpoint | Heard | Reply |", "|---|---|---|---|---|---|"]
     for r in rep["rows"]:
         heard = r["transcript"].replace("|", "/")[:60]

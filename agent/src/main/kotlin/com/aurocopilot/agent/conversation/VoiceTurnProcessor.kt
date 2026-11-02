@@ -120,6 +120,7 @@ class VoiceTurnProcessor(
             response = outcome.response,
             result = outcome.result,
             pendingConfirmation = outcome.pendingConfirmation,
+            decidedBy = outcome.decidedBy,
         )
     }
 
@@ -163,6 +164,7 @@ class VoiceTurnProcessor(
                 confirmSpokenWrites = !waived,
             )
             return VoiceTurnOutcome(
+                decidedBy = outcome.decidedBy,
                 turnId = outcome.turnId,
                 response = outcome.response,
                 result = outcome.result,
@@ -234,4 +236,6 @@ data class VoiceTurnOutcome(
      * cited on screen like a typed one. Additive with a default.
      */
     val knowledge: KnowledgeTurnAnswer? = null,
+    /** ADR-127: who decided the delegated turn, as the text channel's outcome says. Null when none ran. */
+    val decidedBy: TurnDecider? = null,
 )

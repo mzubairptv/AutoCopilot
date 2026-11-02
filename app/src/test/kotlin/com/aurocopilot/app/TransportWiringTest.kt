@@ -80,6 +80,7 @@ class TransportWiringTest {
         server.use {
             val graph = AuroCopilotGraph(
                 modelScript = DemoSlmScripts.standard(),
+                deterministicCommands = false, // ADR-127: the model transport is what this proves
                 // Exactly what a build with the device transport configured produces.
                 slmBinding = SlmBinding.LLAMA_SERVER_DEVICE,
                 slmBaseUrl = baseUrl,
@@ -106,6 +107,7 @@ class TransportWiringTest {
     fun `an unreachable model endpoint fails closed instead of falling back to the script`() {
         val graph = AuroCopilotGraph(
             modelScript = DemoSlmScripts.standard(),
+            deterministicCommands = false, // ADR-127: a model failure is what this proves
             slmBinding = SlmBinding.LLAMA_SERVER_DEVICE,
             // Port 1 is reserved and never listening: a deterministic refusal.
             slmBaseUrl = "http://127.0.0.1:1",

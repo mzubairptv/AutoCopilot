@@ -68,7 +68,9 @@ optional `missingValueOf`; that type is `:tooling`'s own, not a spec shape.
 | `AnalyticsPreRouteTest` (+1, 1 extended) | through the real graph, typed: a negation, a question or a different number decoded as a write changes nothing; the exact reply text in English and Urdu |
 | `ParserShadowTest` (+1) | every claim the parser makes on set 5, the corpus scripts and the near-miss set passes the real validator |
 
-Each behaviour row failed before its rule, checked by running it first. The others pin what must keep working.
+The first version's rows and seven of the guardian follow-up rows failed before their rules, checked by running
+them first. The guardian round's other new tests (which kind of no-change, a device nobody named, a question
+keeping its answer, the parser cross-check) were written with the fix and were not seen failing first.
 **One pinned row changed deliberately:** ADR-093's "make it 24" row used value 22, which this rule now
 refuses, so it uses 24. No assertion changed.
 

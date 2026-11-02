@@ -17,6 +17,88 @@ import kotlin.test.assertTrue
  */
 class CommandPatternParserTest {
 
+    /** ADR-127 (guardian B2): one written digit, but not one number, or a value the tokenizer would change. */
+    @Test
+    fun `a claim executes typed, so anything that could change the value declines`() {
+        val rules = CommandPatternParser()
+        fun reason(said: String) = (rules.decide(said) as? CommandPatternParser.Decision.Decline)?.reason
+        for (said in listOf("fan do 3 kar do", "پنکھا دو 3 کر دو", "volume do 4 kar do", "آواز دو 4 کر دو", "fan do, 3", "do fan 3", "fan do ko 3")) {
+            assertEquals(CommandPatternParser.DeclineReason.POSSIBLE_SECOND_NUMBER, reason(said), said)
+        }
+        for (said in listOf("fan .5", "volume .5", "volume *2", "volume /2", "volume >30", "volume ±10", "temperature 25%", "temperature 22°")) {
+            assertEquals(CommandPatternParser.DeclineReason.UNKNOWN_SYMBOL, reason(said), said)
+        }
+        assertTrue(rules.decide("fan -.5") is CommandPatternParser.Decision.Decline, "the sign needs no digit beside it")
+        // Re-audit: read with invisible characters gone, and all punctuation that could be glued on.
+        for (said in listOf(
+            "fan .\u200B5", "fan .\uFEFF5", "fan .\u00AD5", "volume .\u200D5", "fan .\u06515",
+            "fan ,5", "fan ،5", "fan ۔5", "fan ؛5", "fan :5", "fan ;5", "fan !5",
+        )) {
+            assertEquals(CommandPatternParser.DeclineReason.UNKNOWN_SYMBOL, reason(said), said)
+        }
+        assertEquals(CommandPatternParser.DeclineReason.RELATIVE_SIGN, reason("volume +\u200B10"))
+        for (said in listOf("fan 3, do", "fan 3. do", "فین 3، دو", "فین 3۔ دو", "volume 20, do", "temperature 22, do")) {
+            assertEquals(CommandPatternParser.DeclineReason.POSSIBLE_SECOND_NUMBER, reason(said), said)
+        }
+        for (said in listOf("AC band kar ke", "اے سی بند کر کے", "اے سی چلا کے", "fan 3 kar ke", "fan ke 7", "فین کے 7")) {
+            assertEquals(CommandPatternParser.DeclineReason.UNFINISHED_SENTENCE, reason(said), said)
+        }
+    }
+
+    @Test
+    fun `the everyday forms of those same words still claim`() {
+        val rules = CommandPatternParser()
+        for (said in listOf(
+            "fan 3 kar do", "volume 15 do", "والیوم 15 دو", "AC 22 pe kar do", "AC 22 pe do", "AC chala do",
+            "پنکھے کی رفتار 3 کر دو", "temperature 22.5 kar do", "fan speed 3.", "set the fan to 3.",
+            "pankhe ki speed 5 kar do", "AC ke temperature 22 kar do",
+        )) {
+            assertTrue(rules.decide(said) is CommandPatternParser.Decision.Claim, "$said: ${rules.decide(said)}")
+        }
+    }
+
+    @Test
+    fun `the register comes from the words`() {
+        val rules = CommandPatternParser()
+        assertEquals(com.aurocopilot.domain.Language.ROMAN_UR, rules.registerOf("AC band kar do"))
+        assertEquals(com.aurocopilot.domain.Language.ROMAN_UR, rules.registerOf("pankha 3"))
+        assertEquals(com.aurocopilot.domain.Language.UR_SCRIPT, rules.registerOf("fan 3 کر دو"))
+        assertEquals(com.aurocopilot.domain.Language.EN, rules.registerOf("set the fan to 3"))
+        assertEquals(com.aurocopilot.domain.Language.EN, rules.registerOf("AC 22"))
+        assertEquals(com.aurocopilot.domain.Language.ROMAN_UR, rules.registerOf("fan teen"))
+        assertEquals(com.aurocopilot.domain.Language.UR_SCRIPT, rules.registerOf("فین سپیڈ تین"))
+        assertEquals(com.aurocopilot.domain.Language.EN, rules.registerOf("fan three"))
+    }
+
+    /** ADR-127 / ACR-F1 item 5: every field the model path fills, with nothing taken from a model. */
+    @Test
+    fun `a claim becomes the proposal the decoder would build`() {
+        val first = java.util.UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val turnId = java.util.UUID.fromString("00000000-0000-0000-0000-000000000002")
+        val now = java.time.Instant.parse("2026-11-01T00:00:00Z")
+        val rules = CommandPatternParser(ids = { first }, clock = { now })
+        val said = "fan speed 3 kar do"
+        val claim = rules.decide(said) as CommandPatternParser.Decision.Claim
+        val intent = rules.intentFor(claim, said, turnId, com.aurocopilot.domain.Language.ROMAN_UR)
+
+        assertEquals("set_fan_speed", intent.intent)
+        assertEquals("set_fan_speed", intent.requestedTool)
+        assertEquals("HVAC", intent.target)
+        assertEquals(mapOf("speed" to com.aurocopilot.domain.Value.NumberValue(3.0)), intent.arguments)
+        assertEquals(mapOf<String, com.aurocopilot.domain.EntityValue>("speed" to com.aurocopilot.domain.EntityValue.NumberValue(3.0)), intent.entities)
+        assertEquals(said, intent.rawUtterance)
+        assertEquals(turnId, intent.turnId)
+        assertEquals(first, intent.intentId)
+        assertEquals(first, intent.userRequestId)
+        assertEquals(now, intent.timestamp)
+        assertEquals(com.aurocopilot.domain.IntentState.PARSED, intent.state)
+        assertEquals(com.aurocopilot.domain.AmbiguityState.RESOLVED, intent.ambiguityState)
+        assertEquals(com.aurocopilot.domain.ResponseMode.CONFIRM_RESULT, intent.responseMode)
+        assertEquals(com.aurocopilot.domain.Language.ROMAN_UR, intent.language)
+        assertEquals(CommandPatternParser.RULE_CONFIDENCE, intent.confidence)
+        assertEquals("AUDIO", rules.intentFor(rules.decide("volume 30 kar do") as CommandPatternParser.Decision.Claim, "volume 30 kar do", turnId, com.aurocopilot.domain.Language.ROMAN_UR).target)
+    }
+
     private val parser = CommandPatternParser()
     private val normalizer = TextNormalizer()
 
@@ -55,8 +137,11 @@ class CommandPatternParserTest {
             "AC band?" to DeclineReason.QUESTION,
             "volume +10" to DeclineReason.RELATIVE_SIGN,
             "AC ki speed 3 kar do" to DeclineReason.AMBIGUOUS_TARGET,
+            "volume *2" to DeclineReason.UNKNOWN_SYMBOL,
+            "fan do 3 kar do" to DeclineReason.POSSIBLE_SECOND_NUMBER,
+            "AC band kar ke" to DeclineReason.UNFINISHED_SENTENCE,
         ).forEach { (said, reason) -> assertEquals(Decision.Decline(reason), decide(said), said) }
-        assertEquals(DeclineReason.entries.toSet().size, 12, "a new reason needs a row here")
+        assertEquals(DeclineReason.entries.toSet().size, 15, "a new reason needs a row here")
     }
 
     @Test

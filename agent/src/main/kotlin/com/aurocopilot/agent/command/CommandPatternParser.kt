@@ -1,6 +1,16 @@
 package com.aurocopilot.agent.command
 
+import com.aurocopilot.agent.language.TextNormalizer
+import com.aurocopilot.domain.AmbiguityState
+import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
+import com.aurocopilot.domain.EntityValue
+import com.aurocopilot.domain.Intent
+import com.aurocopilot.domain.IntentState
+import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.ResponseMode
 import com.aurocopilot.domain.Value
+import java.time.Instant
+import java.util.UUID
 
 /**
  * ACR-F1 (ADR-124): the deterministic parser for the closed set of single-value comfort commands —
@@ -19,11 +29,14 @@ import com.aurocopilot.domain.Value
  *
  * ## What it is not
  *
- * Not an authority. A claim is an `Intent`-shaped proposal that the frozen chain still validates
- * (L5 ranges, ADR-093 write grounding), policy-checks, confirms when spoken (ADR-112) and verifies.
- * ADR-124 ships it in SHADOW mode only: nothing in the turn spine calls it yet.
+ * Not an authority. A claim becomes an [Intent] through [intentFor], which the frozen chain still
+ * validates (L5 ranges, ADR-093/125/126 write grounding), policy-checks, confirms when spoken (ADR-112) and
+ * verifies. ADR-124 measured it in shadow mode; ADR-127 binds it in `CommandTurnProcessor`, before the model.
  */
-class CommandPatternParser {
+class CommandPatternParser(
+    private val ids: () -> UUID = { UUID.randomUUID() },
+    private val clock: () -> Instant = { Instant.now() },
+) {
 
     /** The parser's answer for one utterance. */
     sealed interface Decision {
@@ -60,6 +73,12 @@ class CommandPatternParser {
         RELATIVE_SIGN,
         /** The words do not settle which device ("AC ki speed 3", "AC 3"; guardian 3D). */
         AMBIGUOUS_TARGET,
+        /** A symbol that could change the value and that the tokenizer would drop ("fan .5", "volume *2"). */
+        UNKNOWN_SYMBOL,
+        /** "do" / "دو" where it can be the number two ("fan do 3" is "two or three"). */
+        POSSIBLE_SECOND_NUMBER,
+        /** A clause still to come, or "with" ("AC band kar ke", "fan ke 7"). */
+        UNFINISHED_SENTENCE,
     }
 
     private enum class Device { FAN, TEMPERATURE, VOLUME, CLIMATE }
@@ -70,7 +89,16 @@ class CommandPatternParser {
         // "?" / "؟" makes it a question ("AC band?"); a sign makes the value relative ("volume +10",
         // "fan -1"). Both are refused before any word is read.
         if (normalized.any { it in QUESTION_MARKS }) return Decision.Decline(DeclineReason.QUESTION)
-        if (SIGNED.containsMatchIn(normalized)) return Decision.Decline(DeclineReason.RELATIVE_SIGN)
+        // ADR-127 (guardian B2): a typed claim executes at once, so what the tokenizer would throw away may
+        // not change the value. "fan .5" reads as 5 once its dot is gone, and "volume *2" as 2. Read with the
+        // invisible characters already gone, as the tokenizer will read it: "fan .<ZWSP>5" is "fan .5".
+        val visible = normalized.replace(INVISIBLE, "")
+        if (SIGNED.containsMatchIn(visible)) return Decision.Decline(DeclineReason.RELATIVE_SIGN)
+        if (GLUED_PUNCTUATION.containsMatchIn(visible) || visible.any(::isUnknownSymbol)) {
+            return Decision.Decline(DeclineReason.UNKNOWN_SYMBOL)
+        }
+        // "fan 3, do" may be a correction to two; the comma that says so would be dropped.
+        if (NUMBER_THEN_DO.containsMatchIn(visible)) return Decision.Decline(DeclineReason.POSSIBLE_SECOND_NUMBER)
         val tokens = tokenize(normalized)
         val devices = LinkedHashSet<Device>()
         val numbers = ArrayList<Double>()
@@ -90,6 +118,19 @@ class CommandPatternParser {
             if (token == SET_UR) {
                 if (tokens.getOrNull(i + 1) in KAR_FORMS) continue
                 return Decision.Decline(DeclineReason.UNKNOWN_WORD)
+            }
+            val next = tokens.getOrNull(i + 1)
+            val nextIsNumber = next != null && NUMBER.matches(next)
+            val previous = tokens.getOrNull(i - 1)
+            // ADR-127 (guardian B2): "do" / "دو" is both "give" and "two". After a value or a verb it is the
+            // verb ("kar do", "والیوم 15 دو"). Opening the sentence, after a device or before a number
+            // it may be the number: "fan do teen" is "two or three", and "fan do, teen" a correction.
+            if (token in DO_WORDS && (nextIsNumber || previous == null || previous in DEVICES)) {
+                return Decision.Decline(DeclineReason.POSSIBLE_SECOND_NUMBER)
+            }
+            // "AC band kar ke" has a clause still coming; "fan ke saat" is "with the fan".
+            if (token in KE_WORDS && (nextIsNumber || previous in KAR_WORDS || previous in SWITCHES)) {
+                return Decision.Decline(DeclineReason.UNFINISHED_SENTENCE)
             }
             if (token in SPEED_WORDS) speedWord = true
             if (token in LEVEL_WORDS) levelWord = true
@@ -144,16 +185,103 @@ class CommandPatternParser {
 
     private fun whole(n: Double): Double? = if (n == Math.floor(n)) n else null
 
+    /**
+     * ADR-127 (guardian B1): the register of a claimed command when the caller supplied none, read from what
+     * the driver WROTE. The normalizer has already erased the evidence: "فین سپیڈ تین" and "fan teen" both
+     * reach this parser as digits and English words. Urdu script first, then a Roman-Urdu word on this
+     * parser's tables or the normalizer's Roman number table. The analytics and knowledge legs' marker list is
+     * all question words, which this parser declines. "fan 3", "AC 22" and "fan three" are English.
+     */
+    fun registerOf(utterance: String): Language = when {
+        utterance.any { it in '\u0600'..'\u06FF' } -> Language.UR_SCRIPT
+        tokenize(utterance).any { it in ROMAN_UR_WORDS || it in TextNormalizer.ROMAN_UR_NUMBERS } -> Language.ROMAN_UR
+        else -> Language.EN
+    }
+
+    /**
+     * ADR-127: a claim as the proposal the frozen chain takes, the same shape `SlmOutputDecoder` builds.
+     * It enters as [IntentState.PARSED], as a decoded intent does, so a refusal takes the same route.
+     * [normalized] is what the model path carries in `rawUtterance`: the write-grounding gate reads that text,
+     * and "تین" is a digit only after normalization. The turn's id comes from the caller; the proposal gets
+     * its own `userRequestId`, as a decoded one does. [RULE_CONFIDENCE] is not a probability: see it.
+     */
+    fun intentFor(claim: Decision.Claim, normalized: String, turnId: UUID, language: Language): Intent =
+        Intent(
+            schemaVersion = CURRENT_SCHEMA_VERSION,
+            intentId = ids(),
+            turnId = turnId,
+            userRequestId = ids(),
+            intent = claim.tool,
+            target = if (claim.tool == SET_VOLUME) "AUDIO" else "HVAC",
+            entities = mapOf(
+                claim.argument to when (val v = claim.value) {
+                    is Value.NumberValue -> EntityValue.NumberValue(v.v)
+                    is Value.BooleanValue -> EntityValue.BooleanValue(v.v)
+                    is Value.StringValue -> EntityValue.StringValue(v.v)
+                    Value.NullValue -> error("a claim always carries a value")
+                },
+            ),
+            arguments = mapOf(claim.argument to claim.value),
+            contextRequirements = emptyList(),
+            requestedTool = claim.tool,
+            confidence = RULE_CONFIDENCE,
+            ambiguityState = AmbiguityState.RESOLVED,
+            responseMode = ResponseMode.CONFIRM_RESULT,
+            rawUtterance = normalized,
+            language = language,
+            state = IntentState.PARSED,
+            timestamp = clock(),
+        )
+
     companion object {
         const val SET_TEMPERATURE = "set_hvac_temperature"
         const val SET_FAN = "set_fan_speed"
         const val SET_VOLUME = "set_audio_volume"
         const val SET_POWER = "set_hvac_power"
 
+        /**
+         * ADR-127: fills `Intent.confidence`, which the spec documents as "model self-reported". A rule match
+         * is NOT a probability and no model reported it. Nothing reads this field to decide anything (policy
+         * and validation never consult it: `IntentValidatorTest`, "model confidence is never consulted").
+         * ACR-S1's lesson applies: it is named so it cannot pass for a measurement.
+         */
+        const val RULE_CONFIDENCE: Float = 1.0f
+
         /** ASCII digits only — `\d` is Unicode-aware on Android's regex engine (guardian 3E). */
         private val NUMBER = Regex("""[0-9]+(\.[0-9]+)?""")
 
         private val QUESTION_MARKS = setOf('?', '؟', '？')
+
+        private val INVISIBLE = Regex("""[\p{M}\p{Cf}]""")
+
+        /** Punctuation glued to the front of a number ("fan .5", "fan ,5"), which the tokenizer would drop. */
+        private val GLUED_PUNCTUATION = Regex("""(?<![0-9])[.,،۔؛:;!][0-9]""")
+
+        /** A number, sentence punctuation, then "do" / "دو": "fan 3, do" may mean two. "volume 15 do" does not. */
+        private val NUMBER_THEN_DO = Regex("""[0-9]\s*[.,،۔؛:;!]\s*(?:do|دو)(?=[\s.,،۔!]|$)""", RegexOption.IGNORE_CASE)
+
+        /**
+         * ADR-127: everything but letters, digits, spaces and sentence punctuation. Closed the other way
+         * round from the old tokenizer, so a symbol nobody listed ("*", "/", ">", "%", "±", "°") declines.
+         */
+        private fun isUnknownSymbol(c: Char): Boolean =
+            !(c.isLetterOrDigit() || c.isWhitespace() || Character.getType(c).toByte() in UNMARKED_TYPES || c in SENTENCE_PUNCTUATION)
+
+        private val UNMARKED_TYPES: Set<Byte> = setOf(
+            Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK, Character.FORMAT,
+        )
+        private val SENTENCE_PUNCTUATION = setOf('.', ',', '!', ';', ':', '\'', '"', '’', '،', '۔', '؛')
+
+        private val DO_WORDS = setOf("do", "دو")
+        private val KE_WORDS = setOf("ke", "کے")
+        private val KAR_WORDS = setOf("kar", "کر")
+
+        /** ADR-127: the Roman-Urdu words on these tables, which say the driver is writing Roman Urdu. */
+        private val ROMAN_UR_WORDS = setOf(
+            "pankha", "pankhe", "pankhay", "awaz", "awaaz", "chala", "chalao", "band", "kar", "karo", "kardo", "do",
+            "dein", "dain", "de", "dijiye", "kijiye", "ki", "ka", "ke", "ko", "pe", "par", "meri", "mera",
+            "raftar", "raftaar", "degri",
+        )
 
         /** A sign attached to a number, before or after it: "+10", "-1", "− 2", "–1", "10+". */
         private val SIGNED = Regex("""[+\-−–—]\s*[0-9]|[0-9]\s*[+\-−–—]""")

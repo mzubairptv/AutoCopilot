@@ -113,6 +113,7 @@ class InProcessGgufInferenceTest {
     fun `a graph whose model is absent states MODEL_FAILURE and keeps working`() {
         val graph = AuroCopilotGraph(
             modelScript = DemoSlmScripts.standard(),
+            deterministicCommands = false, // ADR-127: a model failure is what this proves
             slmBinding = SlmBinding.IN_PROCESS_GGUF,
             slmModelDirectory = modelFile.parent.resolve("no-models-here"),
         )

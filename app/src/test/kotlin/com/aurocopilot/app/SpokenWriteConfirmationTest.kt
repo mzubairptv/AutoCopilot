@@ -26,6 +26,17 @@ class SpokenWriteConfirmationTest {
 
     private fun temperature(g: AuroCopilotGraph) = g.adapter.getProperty("HVAC_TEMPERATURE_CONTROL")
 
+    /** ADR-127 (guardian F2): the rest of this file is parser-decided, so the model's own decode is proved here. */
+    @Test
+    fun `a spoken write the MODEL decoded still asks first`() {
+        val g = AuroCopilotGraph(modelScript = DemoSlmScripts.standard(), clock = { now }, deterministicCommands = false)
+        val before = temperature(g)
+        val asked = g.voiceTurns.process(g.voiceTurns.openSession(), "set the temperature to 20", confidence = 0.95f, language = Language.EN)
+        assertEquals(com.aurocopilot.agent.conversation.TurnDecider.MODEL, asked.decidedBy)
+        assertNotNull(asked.pendingConfirmation, asked.response.text)
+        assertEquals(before, temperature(g))
+    }
+
     @Test
     fun `a misheard 20 asks before acting and states the value it heard`() {
         val g = graph()

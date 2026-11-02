@@ -395,13 +395,28 @@ class IntentValidator(
             ?: return true
         // A sign makes it relative ("volume +10"), and with several numbers ("fan 3 ya 5", "fan 3, no 4")
         // nothing says which one is meant: a match on any of them would license the model's pick.
-        if (SIGNED_NUMBER.containsMatchIn(intent.rawUtterance)) return false
-        val said = numbersIn(intent.rawUtterance)
+        // Read with invisible characters gone, as the guard reads it: "volume +<ZWSP>10" is "volume +10".
+        val visible = intent.rawUtterance.replace(INVISIBLE_CHARACTERS, "")
+        if (SIGNED_NUMBER.containsMatchIn(visible) || NUMBER_THEN_DO.containsMatchIn(visible)) return false
+        val words = padded.trim().split(' ')
+        if (numberWordBesideDigit(words) || doBeforeNumber(words)) return false
+        val said = numbersIn(visible)
         if (said.isNotEmpty()) return said.size == 1 && abs(said.single() - value) < VALUE_TOLERANCE
         if (value == 0.0 && OFF_VALUE_WORDS.any { padded.contains(" $it ") }) return true
-        val words = padded.trim().split(' ')
-        return words.withIndex().any { (i, word) ->
-            UNFOLDED_NUMBER_WORDS[word] == value && (word !in VERB_OR_ARTICLE_WORDS || placedAsValue(words, i))
+        // Two number words ("volume do sau", "volume che saat") say no one value, whichever the model took.
+        val stated = words.withIndex().filter { (i, word) ->
+            word in UNFOLDED_NUMBER_WORDS && (word !in VERB_OR_ARTICLE_WORDS || placedAsValue(words, i))
+        }
+        return stated.size == 1 && UNFOLDED_NUMBER_WORDS[stated.single().value] == value
+    }
+
+    /** ADR-127 (guardian): "volume nau 7", "fan ek 3": one digit, but not one number. */
+    private fun numberWordBesideDigit(words: List<String>): Boolean = words.withIndex().any { (i, word) ->
+        fun digits(at: Int) = words.getOrNull(at)?.all { it.isDigit() } == true
+        when {
+            word !in UNFOLDED_NUMBER_WORDS || word in DO_WORDS -> false
+            word in VERB_OR_ARTICLE_WORDS -> digits(i + 1)
+            else -> digits(i - 1) || digits(i + 1)
         }
     }
 
@@ -416,6 +431,16 @@ class IntentValidator(
             .replace(SPOKEN_DECIMAL, "$1.$2")
             .replace(SPOKEN_HUNDRED) { "${(asciiDigits(it.groupValues[1]).toLongOrNull() ?: 0L) * 100}" }
         return NUMBER_IN_TEXT.findAll(text).mapNotNull { asciiDigits(it.value).toDoubleOrNull() }.toList()
+    }
+
+    /**
+     * ADR-127 (guardian B2): "fan do 3" is "two or three", though only one digit is written, and the
+     * normalizer leaves "do" alone because it is also a verb. After an Urdu verb it is that verb ("kar do
+     * 3", "de do 3"), and it is the English verb in "let's do 22" and "do 3 on the fan".
+     */
+    private fun doBeforeNumber(words: List<String>): Boolean = words.withIndex().any { (i, word) ->
+        word in DO_WORDS && words.getOrNull(i + 1)?.all { it.isDigit() } == true &&
+            words.getOrNull(i - 1) !in WORDS_BEFORE_VERB_DO && words.getOrNull(i + 2) != "on"
     }
 
     private fun asciiDigits(number: String): String =
@@ -474,8 +499,22 @@ class IntentValidator(
         val SPOKEN_DECIMAL = Regex("""(\p{Nd}+)\s+(?:point|ashariya|پوائنٹ|اعشاریہ)\s+(\p{Nd}+)""")
         val SPOKEN_HUNDRED = Regex("""(\p{Nd}+)\s+(?:hundred|sau|سو)""")
 
-        /** A sign before a number or a "+" after one. A hyphen after a letter is spelling ("fan-3"). */
-        val SIGNED_NUMBER = Regex("""(?<![\p{L}\p{Nd}])[+\-−–—]\s*\p{Nd}|\p{Nd}\s*\+""")
+        /**
+         * A sign before a number or a "+" after one, and punctuation glued to the front of a number ("fan .5",
+         * "fan -.5", "fan ,5"), which would otherwise read as 5. A hyphen after a letter is spelling ("fan-3").
+         */
+        val SIGNED_NUMBER = Regex("""(?<![\p{L}\p{Nd}])[+\-−–—]\s*\.?\p{Nd}|\p{Nd}\s*\+|(?<!\p{Nd})[.,،۔؛:;!]\p{Nd}""")
+
+        val INVISIBLE_CHARACTERS = Regex("""[\p{M}\p{Cf}]""")
+
+        /** A number, sentence punctuation, then "do" / "دو": "fan 3, do" may be a correction to two. */
+        val NUMBER_THEN_DO = Regex("""\p{Nd}\s*[.,،۔؛:;!]\s*(?:do|دو)(?=[\s.,،۔!]|$)""", RegexOption.IGNORE_CASE)
+
+        val DO_WORDS: Set<String> = setOf("do", "دو")
+        val WORDS_BEFORE_VERB_DO: Set<String> = setOf(
+            "kar", "کر", "rakh", "رکھ", "chala", "چلا", "laga", "لگا", "de", "دے", "bana", "بنا", "badal", "بدل",
+            "you", "i", "we", "s", "let", "lets",
+        )
         const val VALUE_TOLERANCE = 0.001
 
         /** ADR-126: negations wherever they stand. "t" is what a contraction reaches the guard as. */

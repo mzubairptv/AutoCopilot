@@ -1,5 +1,6 @@
 package com.aurocopilot.app.eval
 
+import kotlin.system.exitProcess
 import com.aurocopilot.agent.command.CommandPatternParser
 import com.aurocopilot.agent.command.CommandPatternParser.Decision
 import com.aurocopilot.agent.language.NormalizationResult
@@ -21,7 +22,8 @@ import kotlinx.serialization.json.jsonPrimitive
 /**
  * ACR-F1 shadow mode (ADR-124): what the deterministic command parser WOULD decide, row by row,
  * beside what each row expects and — where a CI report is supplied — what the model actually did.
- * Nothing here decides a turn; the model still decides every one.
+ * Nothing here decides a turn. Since ADR-127 the parser does decide closed commands in the app, so this
+ * scores it alone on every row, and a clip it decided reads "parser decided" under the model's column.
  *
  * Every row is scored against a DECLARED expectation (a tool and its value, or "must decline"):
  *  - CORRECT          — claimed the expected tool with the expected value;
@@ -173,7 +175,12 @@ object ParserShadow {
                 source = "corpus-heard",
                 utterance = transcript,
                 expect = (rows[id] ?: error("audio report clip '$id' is not in the manifest")).expect,
-                model = if (asked != null) "asked $asked" else "no command",
+                // ADR-127: with the parser bound, a clip it decided is not evidence about the model.
+                model = when {
+                    clip.string("decidedBy") == "RULE_PARSER" -> "parser decided"
+                    asked != null -> "asked $asked"
+                    else -> "no command"
+                },
                 script = rows.getValue(id).text,
             )
         }
@@ -298,6 +305,18 @@ object ParserShadow {
         nm("nm-sign-endash", "fan –1", Expect.DECLINE),
         nm("nm-sign-emdash", "fan —1", Expect.DECLINE),
         nm("nm-sign-after", "volume 10+", Expect.DECLINE),
+        // ADR-127 (guardian B2): one written digit, more than one number, or a value the tokenizer would change.
+        nm("nm-do-teen-ru", "fan do 3 kar do", Expect.DECLINE),
+        nm("nm-do-teen-ur", "پنکھا دو 3 کر دو", Expect.DECLINE),
+        nm("nm-do-char-ru", "volume do 4 kar do", Expect.DECLINE),
+        nm("nm-do-correction", "fan do, 3", Expect.DECLINE),
+        nm("nm-leading-dot", "fan .5", Expect.DECLINE),
+        nm("nm-signed-dot", "fan -.5", Expect.DECLINE),
+        nm("nm-times", "volume *2", Expect.DECLINE),
+        nm("nm-percent", "temperature 25%", Expect.DECLINE),
+        nm("nm-kar-ke-ru", "AC band kar ke", Expect.DECLINE),
+        nm("nm-kar-ke-ur", "اے سی بند کر کے", Expect.DECLINE),
+        nm("nm-ke-saat", "fan ke 7", Expect.DECLINE),
     )
 
     private fun nm(id: String, text: String, expect: Expect) = Case(id, "near-miss", text, expect)
@@ -320,6 +339,13 @@ object ParserShadow {
         val holdoutMeasured: Boolean,
     )
 
+    /** ADR-127: what stops a run now that claims execute. A hold-out that did not measure is a failure too. */
+    fun gateFailures(s: Summary): List<String> = buildList {
+        if (!s.p1) add("P1: ${s.counts.getValue(Verdict.WRONG)} wrong tool or value")
+        if (!s.p2) add("P2: a refusal or ambiguous row was claimed")
+        if (s.holdout == null || !s.holdoutMeasured) add("hold-out not measured")
+    }
+
     /** The same floor as the audio gate's A2. */
     const val HOLDOUT_MIN_TRANSCRIBED: Double = 0.8
 
@@ -340,9 +366,9 @@ object ParserShadow {
 
     fun markdown(scored: List<Scored>): String = buildString {
         val s = summarize(scored)
-        appendLine("## Command-parser shadow (ACR-F1, ADR-124) — reported, not gated")
+        appendLine("## Command-parser report (ACR-F1, ADR-124, ADR-127) — P1, P2 and the hold-out are gated")
         appendLine()
-        appendLine("The parser decided NOTHING in this run; this is what it would have decided.")
+        appendLine("The parser scored alone on every row. In the app it decides what it claims here (ADR-127).")
         appendLine()
         appendLine("| Ship rule | Required | Measured |")
         appendLine("|---|---|---|")
@@ -425,8 +451,9 @@ object ParserShadow {
  * CLI for the CI shadow step. All inputs optional except the corpus:
  *   --corpus=eval/audio  --audio-report=<audio_eval_*.json>  --slm-report=<slm_eval_*.json>  --out=<parser-shadow.md>
  *   --holdout=eval/audio-holdout  --asr-url=http://127.0.0.1:8084  --noise-snr-db=15
- * A verdict never changes the exit code: shadow mode reports, it never gates. Malformed input does fail
- * (a manifest row it cannot map, a report with no rows), and the CI step is continue-on-error.
+ * `--gate` (ADR-127) exits 1 on a wrong claim, a claimed refusal row or an unmeasured hold-out, because claims
+ * now execute. Without it a verdict never changes the exit code. Malformed input always fails (a manifest row
+ * it cannot map, a report with no rows).
  */
 fun main(args: Array<String>) {
     fun arg(name: String) = args.firstOrNull { it.startsWith("--$name=") }?.substringAfter('=')?.takeIf { it.isNotBlank() }
@@ -444,4 +471,12 @@ fun main(args: Array<String>) {
     val report = ParserShadow.markdown(scored)
     arg("out")?.let { Paths.get(it).writeText(report, Charsets.UTF_8) }
     println(report)
+    // ADR-127: now that claims execute, a wrong one stops the run instead of waiting to be noticed.
+    if (args.contains("--gate")) {
+        val failures = ParserShadow.gateFailures(ParserShadow.summarize(scored))
+        if (failures.isNotEmpty()) {
+            System.err.println("parser gate failed: " + failures.joinToString("; "))
+            exitProcess(1)
+        }
+    }
 }

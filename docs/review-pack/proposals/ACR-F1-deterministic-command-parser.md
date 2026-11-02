@@ -208,5 +208,5 @@ intent classifier … needs its own ACR" — this is that ACR, done with rules i
 
 ## Evidence level
 
-Step 1 (shadow mode) is implemented in ADR-124; step 2 (deciding) is not. The latency figures are the model's, from CI run
+Step 1 (shadow mode) is implemented in ADR-124; step 2 (deciding) in ADR-127. The latency figures are the model's, from CI run
 41186831297; the parser's own latency and accuracy are unmeasured until the parser track exists.

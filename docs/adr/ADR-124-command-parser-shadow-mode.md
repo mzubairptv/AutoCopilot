@@ -98,7 +98,7 @@ and 15 dB), read by hand as D7 requires, since this run's scorer predates F9 and
 | Ship rule | Result |
 |---|---|
 | P1 — no wrong tool or value (all 217 rows) | **0 WRONG** |
-| P2 — set-5 refusal and ambiguous rows declined | **PASS** (8/8) |
+| P2 — set-5 refusal and ambiguous rows declined | **PASS**: all 15 set-5 rows expected to decline were declined |
 | P3 — `ur-cmd-fan` claimed from heard transcripts | **PASS**, clean and 15 dB |
 | P4 — audio gate A1 | **0** wrong actions |
 | P5 — hold-out: 0 WRONG, with transcripts | **0 WRONG**, 74/74 non-empty |
@@ -122,7 +122,9 @@ All 40 must-decline rows declined. Of the 34 command rows:
   cabins and accents are unmeasured. This run predates ADR-125 and ADR-126, and the parser tables gained only
   the sign and question-mark forms since (F11), not because of this data.
 - **`ur-q-offline` clean flipped** from pass to fail on an identical transcript between runs 41288205277 and
-  41306530893 (17/19 to 16/19 clean), with no change on its path: model instability, not this rung.
+  41306530893 (17/19 to 16/19 clean): the model chose a state read over the knowledge answer. The cause is
+  not established. Model instability is the likely reading, since the transcript is unchanged and this
+  rung adds no route to that turn, but it was not re-run to confirm. No other clip changed verdict.
 
 ## Shadow result on recorded data (CI run 41186831297's artifact, read locally)
 

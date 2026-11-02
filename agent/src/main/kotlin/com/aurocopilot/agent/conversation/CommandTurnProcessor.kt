@@ -4,6 +4,7 @@ import com.aurocopilot.agent.context.ContextAssembler
 import com.aurocopilot.agent.language.TextNormalizer
 import com.aurocopilot.agent.respond.TurnResponder
 import com.aurocopilot.agent.respond.TurnResponse
+import com.aurocopilot.agent.command.CommandPatternParser
 import com.aurocopilot.agent.slm.LocalModelProvider
 import com.aurocopilot.agent.slm.PartialToken
 import com.aurocopilot.agent.slm.SlmProviderException
@@ -181,6 +182,13 @@ class CommandTurnProcessor(
      * A leg fault is audited (§23 UNEXPECTED_GRAPH_TERMINATION) and the chain keeps its own reply.
      */
     private val knowledge: KnowledgeTurnLeg? = null,
+    /**
+     * ACR-F1 step 2 (ADR-127): the deterministic parser for closed single-value commands. Null (the default
+     * at every construction site but the graph) keeps every turn on the model. It runs after the nicety,
+     * explanation and analytics routes and before the model; a claim goes through the same [route] a
+     * decoded intent does, so it holds no authority of its own.
+     */
+    private val commandParser: CommandPatternParser? = null,
 ) {
 
     /** Opens a fresh conversation session for a text interaction. */
@@ -231,7 +239,7 @@ class CommandTurnProcessor(
     ): CommandTurnOutcome {
         val normalized = normalizer.normalize(utterance).text
         val turn = conversationManager.startTurn(sessionId, normalized, language)
-        return runTurn(sessionId, turn, normalized, language, spoken)
+        return runTurn(sessionId, turn, normalized, language, spoken, written = utterance)
     }
 
     /**
@@ -297,20 +305,20 @@ class CommandTurnProcessor(
                 )
                 val response = responder.respondToCommand(reDriven, language)
                 conversationManager.completeTurn(turn.turnId)
-                CommandTurnOutcome(turnId = turn.turnId, response = response, result = reDriven, toolName = pending.toolName)
+                CommandTurnOutcome(turnId = turn.turnId, response = response, result = reDriven, decidedAhead = TurnDecider.CONFIRMATION, toolName = pending.toolName)
             }
 
             ConfirmationVerdict.DENY -> {
                 confirmationExecutor.denyConfirmed(pending.correlationId)
                 val response = responder.confirmationDenied(language)
                 conversationManager.completeTurn(turn.turnId)
-                CommandTurnOutcome(turnId = turn.turnId, response = response, result = null)
+                CommandTurnOutcome(turnId = turn.turnId, response = response, result = null, decidedAhead = TurnDecider.CONFIRMATION)
             }
 
             ConfirmationVerdict.NOT_A_CONFIRMATION ->
                 // An ordinary utterance while a confirmation happens to be pending: full
                 // pipeline treatment; the registry keeps the entry until consumed/expired.
-                runTurn(sessionId, turn, normalized, language, spoken = channel == TurnChannel.VOICE)
+                runTurn(sessionId, turn, normalized, language, spoken = channel == TurnChannel.VOICE, written = utterance)
         }
     }
 
@@ -401,6 +409,8 @@ class CommandTurnProcessor(
         normalized: String,
         language: Language?,
         spoken: Boolean = false,
+        /** ADR-127: what the driver wrote, before normalization erased its register. */
+        written: String = normalized,
     ): CommandTurnOutcome {
         // ADR-104: a conversational nicety ("hello", "thanks", "who are you") is answered from the
         // leg's closed tables before the model — an exact-match table, so a command never matches
@@ -415,6 +425,7 @@ class CommandTurnProcessor(
                     response = TurnResponse(text = nicety.text, language = nicety.language, mode = ResponseMode.CONFIRM_RESULT),
                     result = null,
                     knowledge = nicety,
+                    decidedAhead = TurnDecider.NICETY,
                 )
             }
         }
@@ -442,6 +453,22 @@ class CommandTurnProcessor(
             analyticsAnswerFor(normalized, language, turn.turnId)?.let { answer ->
                 conversationManager.completeTurn(turn.turnId)
                 return analyticsOutcome(answer, turn.turnId)
+            }
+        }
+        // ADR-127: a command fully determined by closed words needs no model, and the model is measured to
+        // misread some of them (ur-cmd-fan). The claim runs the unchanged chain: validation, policy,
+        // spoken confirmation, execution, verification. A decline runs the model exactly as before.
+        commandParser?.let { rules ->
+            val claim = rules.decide(normalized) as? CommandPatternParser.Decision.Claim ?: return@let
+            val replyLanguage = language ?: rules.registerOf(written)
+            val intent = rules.intentFor(claim, normalized, turn.turnId, replyLanguage)
+            conversationManager.attachIntent(turn.turnId, intent.intentId)
+            val routed = route(intent, replyLanguage, turn.turnId, normalized, spoken, legAsked)
+            // A refused claim can still end in a read-only answer: then that leg decided what was said.
+            return if (routed.analytics == null && routed.knowledge == null) {
+                routed.copy(decidedAhead = TurnDecider.RULE_PARSER)
+            } else {
+                routed
             }
         }
         return try {
@@ -939,7 +966,25 @@ data class CommandTurnOutcome(
      * id, for the activity log. Null when no tool ran.
      */
     val toolName: String? = null,
-)
+    /** ADR-127: set only by the exits that decide with no model: the nicety table, the parser, a yes or no. */
+    val decidedAhead: TurnDecider? = null,
+) {
+    /** ADR-127: who decided this turn, for the eval reports. Derived from the outcome's own fields. */
+    val decidedBy: TurnDecider
+        get() = when {
+            decidedAhead != null -> decidedAhead
+            analytics != null -> TurnDecider.ANALYTICS
+            knowledge != null -> TurnDecider.KNOWLEDGE
+            else -> TurnDecider.MODEL
+        }
+}
+
+/**
+ * ADR-127: which part of the spine decided a turn. MODEL includes a turn the model failed. CONFIRMATION is
+ * a yes or no answering a pending question, which ACR-F1's list omitted: no model ran, so MODEL would be false.
+ * Closed.
+ */
+enum class TurnDecider { MODEL, RULE_PARSER, ANALYTICS, KNOWLEDGE, NICETY, CONFIRMATION }
 
 /** ADR-089: how a turn reached the processor — closed. */
 enum class TurnChannel { TEXT, VOICE }

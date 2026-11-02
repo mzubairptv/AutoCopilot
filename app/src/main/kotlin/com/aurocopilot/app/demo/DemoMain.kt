@@ -60,6 +60,8 @@ fun main(args: Array<String>) {
                 modelScript = DemoSlmScripts.standard(),
                 speaker = speaker,
                 slmOverride = slmOverride,
+                // ADR-127: the real-model rung proves the model, so the parser must not answer for it.
+                deterministicCommands = slmOverride == null,
             )
         }
 
@@ -71,6 +73,10 @@ fun main(args: Array<String>) {
 
     println()
     println("=== Sprint 15 demo (ADR-028): ${report.passed}/${report.results.size} scenarios passed (SLM rung: ${slmRung ?: "fake (default)"}) ===")
+    if (slmOverride == null) {
+        // ADR-127: ai_gate.py reads the line above, so this stands on its own.
+        println("Closed commands in these scenarios were decided by the deterministic parser, not the scripted model.")
+    }
     if (!report.allPassed) {
         println("FAILED scenarios:")
         report.results.filter { !it.pass }.forEach { println("  ${it.spec.id}. ${it.spec.title}: ${it.actual}") }
