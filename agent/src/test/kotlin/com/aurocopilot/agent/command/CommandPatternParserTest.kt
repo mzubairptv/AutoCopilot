@@ -37,7 +37,10 @@ class CommandPatternParserTest {
             assertEquals(CommandPatternParser.DeclineReason.UNKNOWN_SYMBOL, reason(said), said)
         }
         assertEquals(CommandPatternParser.DeclineReason.RELATIVE_SIGN, reason("volume +\u200B10"))
-        for (said in listOf("fan 3, do", "fan 3. do", "فین 3، دو", "فین 3۔ دو", "volume 20, do", "temperature 22, do")) {
+        for (said in listOf(
+            "fan 3, do", "fan 3. do", "فین 3، دو", "فین 3۔ دو", "volume 20, do", "temperature 22, do",
+            "fan 3... do", "fan 3,, do", "fan 3, do;",
+        )) {
             assertEquals(CommandPatternParser.DeclineReason.POSSIBLE_SECOND_NUMBER, reason(said), said)
         }
         for (said in listOf("AC band kar ke", "اے سی بند کر کے", "اے سی چلا کے", "fan 3 kar ke", "fan ke 7", "فین کے 7")) {
@@ -51,7 +54,7 @@ class CommandPatternParserTest {
         for (said in listOf(
             "fan 3 kar do", "volume 15 do", "والیوم 15 دو", "AC 22 pe kar do", "AC 22 pe do", "AC chala do",
             "پنکھے کی رفتار 3 کر دو", "temperature 22.5 kar do", "fan speed 3.", "set the fan to 3.",
-            "pankhe ki speed 5 kar do", "AC ke temperature 22 kar do",
+            "pankhe ki speed 5 kar do", "AC ke temperature 22 kar do", "fan:3", "AC,22", "fan: 3", "fan, 3",
         )) {
             assertTrue(rules.decide(said) is CommandPatternParser.Decision.Claim, "$said: ${rules.decide(said)}")
         }

@@ -68,14 +68,23 @@ unstable on the model.
   - punctuation glued before a digit: "fan .5", "fan -.5", "fan ,5", "fan ؛5", and any of these with an invisible
     character inside ("fan .<ZWSP>5", "volume +<ZWSP>10");
   - parser only: any symbol outside closed sentence punctuation ("volume *2", "temperature 25%").
-- **Model path, same class:** a number word beside a digit ("volume nau 7"), and two number words ("volume do sau"),
-  are refused. The first do-before-number rule wrongly refused "fan de do 3", "fan bana do 3" and "do 3 on the fan";
-  those stay commands. **Bare "do 22" and "دو 3" still ask,** since "do 3" is also "two, three".
+- **Model path, same class:** a number word beside a digit ("volume nau 7"), two placed number words ("volume do
+  sau") and a choice between numbers ("fan do ya 3", "fan ek ya do") are refused. The first do-before-number rule
+  wrongly refused "fan de do 3", "fan bana do 3" and "do 3 on the fan"; those stay commands. "volume ek sau" is 100,
+  and "فین سپیڈ ٹو 3" is "to 3".
 - Also closed: "kar ke" / "کر کے" and "ke" / "کے" before a number decline; stale report wording; the tests below.
 
 The re-audit re-scored 646 recorded rows, all 74 hold-out rows per run included, against the first fix round: no claim,
-tool or value changed. None of this came from hold-out rows. **The second fix round has not had its own guardian pass
-at the time of this ADR;** its rows are the re-audit's own, pinned in the tests below.
+tool or value changed. None of this came from hold-out rows.
+
+**Third audit (2026-11-02): CLEAR TO PROCEED, from reading the source only:** its compiled probe failed to start. Its
+rows were then run as the tests below, and its gaps closed: "fan 3... do", number choices through "ya", "fan ٫5", a
+no-break space after a sign, and the refusals of "volume ek sau" and "ٹو". **This last round had no audit of its own.**
+
+**Everyday sentences that still ask rather than act, on the model path:** bare "do 22" and "دو 3" ("do 3" is also "two,
+three"), "AC do 22", "fan.3", and "AC ke saath fan do kar do". All fail closed. **Still open, fail-open on the model path:**
+a relative word licenses any value before all these rules run ("fan do teen tez", "fan 3 low"; ADR-126's listed gap), and
+a number and a number word further apart than one word ("fan nau speed 3").
 
 ## Behaviour changes
 
@@ -123,7 +132,7 @@ at the time of this ADR;** its rows are the re-audit's own, pinned in the tests 
 |---|---|
 | `CommandParserRoutingTest` (new) | through the real graph: the measured miss typed and spoken, each tool in three registers, language null, a spoken claim asking first, the number said beating a wrong decode, out of range, a decline making exactly one model call, model down, two numbers on either path, no chat row claimed |
 | `CommandPatternParserTest` (+4) | the Intent's fields; everything that could change the value declines, with invisible characters and glued punctuation; their everyday forms still claim; the register |
-| `IntentValidatorTest` (+3) | "do" before a number, glued punctuation and the mirror form; a number word beside a digit and two number words; "do" as a verb stays a command |
+| `IntentValidatorTest` (+5) | "do" before a number, glued punctuation and the mirror form; a number word beside a digit and two number words; a choice between numbers; the ordinary ways of saying a number; "do" as a verb stays a command |
 | `ParserShadowTest` (+1) | the gate fails on a wrong claim, a claimed refusal and an unmeasured hold-out |
 | `CommandTurnProcessorTest` (+1) | who decided is derived from the outcome |
 | `SpokenWriteConfirmationTest` (+1) | a spoken write the MODEL decoded still asks first |

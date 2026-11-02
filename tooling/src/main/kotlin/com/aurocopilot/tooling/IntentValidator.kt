@@ -399,26 +399,48 @@ class IntentValidator(
         val visible = intent.rawUtterance.replace(INVISIBLE_CHARACTERS, "")
         if (SIGNED_NUMBER.containsMatchIn(visible) || NUMBER_THEN_DO.containsMatchIn(visible)) return false
         val words = padded.trim().split(' ')
-        if (numberWordBesideDigit(words) || doBeforeNumber(words)) return false
+        if (numberWordBesideDigit(words) || doBeforeNumber(words) || alternativeNumbers(words)) return false
         val said = numbersIn(visible)
         if (said.isNotEmpty()) return said.size == 1 && abs(said.single() - value) < VALUE_TOLERANCE
         if (value == 0.0 && OFF_VALUE_WORDS.any { padded.contains(" $it ") }) return true
         // Two number words ("volume do sau", "volume che saat") say no one value, whichever the model took.
         val stated = words.withIndex().filter { (i, word) ->
-            word in UNFOLDED_NUMBER_WORDS && (word !in VERB_OR_ARTICLE_WORDS || placedAsValue(words, i))
+            word in UNFOLDED_NUMBER_WORDS && !isOtherWord(words, i) && (word !in VERB_OR_ARTICLE_WORDS || placedAsValue(words, i))
         }
         return stated.size == 1 && UNFOLDED_NUMBER_WORDS[stated.single().value] == value
     }
 
     /** ADR-127 (guardian): "volume nau 7", "fan ek 3": one digit, but not one number. */
     private fun numberWordBesideDigit(words: List<String>): Boolean = words.withIndex().any { (i, word) ->
-        fun digits(at: Int) = words.getOrNull(at)?.all { it.isDigit() } == true
         when {
-            word !in UNFOLDED_NUMBER_WORDS || word in DO_WORDS -> false
-            word in VERB_OR_ARTICLE_WORDS -> digits(i + 1)
-            else -> digits(i - 1) || digits(i + 1)
+            word !in UNFOLDED_NUMBER_WORDS || word in DO_WORDS || isOtherWord(words, i) -> false
+            word in VERB_OR_ARTICLE_WORDS -> isDigits(words.getOrNull(i + 1))
+            // "1 sau" is one number, which [numbersIn] reads as 100.
+            word in HUNDRED_WORDS -> isDigits(words.getOrNull(i + 1))
+            else -> isDigits(words.getOrNull(i - 1)) || isDigits(words.getOrNull(i + 1))
         }
     }
+
+    /**
+     * Where a table word is not a number of its own: "ek sau" is one hundred, and "ٹو" before a number is the
+     * English "to" written in Urdu script ("فین سپیڈ ٹو 3"; the ADR-122 class).
+     */
+    private fun isOtherWord(words: List<String>, i: Int): Boolean {
+        val next = words.getOrNull(i + 1)
+        return when (words[i]) {
+            "ek", "aik", "ایک" -> next in HUNDRED_WORDS
+            "ٹو" -> isDigits(next) || next in UNFOLDED_NUMBER_WORDS
+            else -> false
+        }
+    }
+
+    /** "fan do ya teen", "volume ek ya 3": a choice between two numbers says no one value, however it is written. */
+    private fun alternativeNumbers(words: List<String>): Boolean = words.withIndex().any { (i, word) ->
+        fun isNumber(at: Int) = words.getOrNull(at).let { isDigits(it) || it in UNFOLDED_NUMBER_WORDS }
+        word in OR_WORDS && isNumber(i - 1) && isNumber(i + 1)
+    }
+
+    private fun isDigits(word: String?): Boolean = !word.isNullOrEmpty() && word.all { it.isDigit() }
 
     /**
      * The numbers in the sentence, read BEFORE [normalizeForGuard] turns "22.5" into two tokens. A dot
@@ -439,8 +461,8 @@ class IntentValidator(
      * 3", "de do 3"), and it is the English verb in "let's do 22" and "do 3 on the fan".
      */
     private fun doBeforeNumber(words: List<String>): Boolean = words.withIndex().any { (i, word) ->
-        word in DO_WORDS && words.getOrNull(i + 1)?.all { it.isDigit() } == true &&
-            words.getOrNull(i - 1) !in WORDS_BEFORE_VERB_DO && words.getOrNull(i + 2) != "on"
+        word in DO_WORDS && isDigits(words.getOrNull(i + 1)) && words.getOrNull(i - 1) !in WORDS_BEFORE_VERB_DO &&
+            !(words.getOrNull(i + 2) == "on" && i + 3 <= words.lastIndex)
     }
 
     private fun asciiDigits(number: String): String =
@@ -501,19 +523,26 @@ class IntentValidator(
 
         /**
          * A sign before a number or a "+" after one, and punctuation glued to the front of a number ("fan .5",
-         * "fan -.5", "fan ,5"), which would otherwise read as 5. A hyphen after a letter is spelling ("fan-3").
+         * "fan -.5", "fan ,5"), which would otherwise read as 5. Straight after a word only a dot could be a
+         * decimal: "fan:3" and "AC,22" are plain typing. A hyphen after a letter is spelling ("fan-3").
          */
-        val SIGNED_NUMBER = Regex("""(?<![\p{L}\p{Nd}])[+\-−–—]\s*\.?\p{Nd}|\p{Nd}\s*\+|(?<!\p{Nd})[.,،۔؛:;!]\p{Nd}""")
+        val SIGNED_NUMBER = Regex(
+            """(?<![\p{L}\p{Nd}])[+\-−–—][\s\p{Z}]*\.?\p{Nd}|\p{Nd}[\s\p{Z}]*\+""" +
+                """|(?<![\p{L}\p{Nd}])[,،؛:;!，]\p{Nd}|(?<!\p{Nd})[.۔٫．]\p{Nd}""",
+        )
 
         val INVISIBLE_CHARACTERS = Regex("""[\p{M}\p{Cf}]""")
 
         /** A number, sentence punctuation, then "do" / "دو": "fan 3, do" may be a correction to two. */
-        val NUMBER_THEN_DO = Regex("""\p{Nd}\s*[.,،۔؛:;!]\s*(?:do|دو)(?=[\s.,،۔!]|$)""", RegexOption.IGNORE_CASE)
+        val NUMBER_THEN_DO = Regex("""\p{Nd}[\s.,،۔؛:;!]*[.,،۔؛:;!][\s.,،۔؛:;!]*(?:do|دو)(?![\p{L}\p{Nd}])""", RegexOption.IGNORE_CASE)
+
+        val HUNDRED_WORDS: Set<String> = setOf("sau", "سو")
+        val OR_WORDS: Set<String> = setOf("ya", "or", "یا")
 
         val DO_WORDS: Set<String> = setOf("do", "دو")
         val WORDS_BEFORE_VERB_DO: Set<String> = setOf(
             "kar", "کر", "rakh", "رکھ", "chala", "چلا", "laga", "لگا", "de", "دے", "bana", "بنا", "badal", "بدل",
-            "you", "i", "we", "s", "let", "lets",
+            "kr", "you", "i", "we", "s", "let", "lets", "please", "just",
         )
         const val VALUE_TOLERANCE = 0.001
 

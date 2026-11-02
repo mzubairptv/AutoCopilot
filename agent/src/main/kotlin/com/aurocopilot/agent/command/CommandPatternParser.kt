@@ -254,11 +254,14 @@ class CommandPatternParser(
 
         private val INVISIBLE = Regex("""[\p{M}\p{Cf}]""")
 
-        /** Punctuation glued to the front of a number ("fan .5", "fan ,5"), which the tokenizer would drop. */
-        private val GLUED_PUNCTUATION = Regex("""(?<![0-9])[.,،۔؛:;!][0-9]""")
+        /**
+         * Punctuation glued to the front of a number, which the tokenizer would drop: "fan .5" and "fan ,5" could
+         * be decimals. Straight after a word, only a dot could: "fan:3" and "AC,22" are plain typing.
+         */
+        private val GLUED_PUNCTUATION = Regex("""(?<![\p{L}0-9])[,،؛:;!][0-9]|(?<![0-9])[.۔][0-9]""")
 
         /** A number, sentence punctuation, then "do" / "دو": "fan 3, do" may mean two. "volume 15 do" does not. */
-        private val NUMBER_THEN_DO = Regex("""[0-9]\s*[.,،۔؛:;!]\s*(?:do|دو)(?=[\s.,،۔!]|$)""", RegexOption.IGNORE_CASE)
+        private val NUMBER_THEN_DO = Regex("""[0-9][\s.,،۔؛:;!]*[.,،۔؛:;!][\s.,،۔؛:;!]*(?:do|دو)(?![\p{L}0-9])""", RegexOption.IGNORE_CASE)
 
         /**
          * ADR-127: everything but letters, digits, spaces and sentence punctuation. Closed the other way

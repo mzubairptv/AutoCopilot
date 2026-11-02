@@ -572,6 +572,44 @@ class IntentValidatorTest {
         assertValueAccepted("set_audio_volume", "level", 15.0, "volume 15 do")
     }
 
+    /** Third audit: every row here was read from the source only, so it is pinned by running it. */
+    @Test
+    fun `a choice between two numbers never licenses a value, however it is written`() {
+        assertValueRefused("set_fan_speed", "speed", 3.0, "fan do ya 3")
+        assertValueRefused("set_fan_speed", "speed", 7.0, "fan nau ya 7")
+        assertValueRefused("set_audio_volume", "level", 3.0, "volume ek ya 3")
+        assertValueRefused("set_fan_speed", "speed", 1.0, "fan ek ya do")
+        assertValueRefused("set_fan_speed", "speed", 2.0, "fan do ya ek")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "پنکھا دو یا 3")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "fan 3... do")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "fan 3,, do")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "fan 3, do;")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "fan do 3 on")
+        assertValueRefused("set_fan_speed", "speed", 5.0, "fan ٫5")
+        assertValueRefused("set_fan_speed", "speed", 5.0, "fan ．5")
+        assertValueRefused("set_audio_volume", "level", 10.0, "volume +\u00A010")
+    }
+
+    @Test
+    fun `the ordinary ways of saying a number stay commands`() {
+        assertValueAccepted("set_audio_volume", "level", 100.0, "volume ek sau")
+        assertValueAccepted("set_audio_volume", "level", 100.0, "آواز ایک سو کر دو")
+        assertValueAccepted("set_audio_volume", "level", 100.0, "volume ko ek sau")
+        assertValueAccepted("set_audio_volume", "level", 100.0, "volume 1 sau")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "فین سپیڈ ٹو 3")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "fan kr do 3")
+        assertValueAccepted("set_hvac_temperature", "temperature", 22.0, "please do 22 on the AC")
+        assertValueAccepted("set_hvac_temperature", "temperature", 22.0, "just do 22 on the AC")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "fan:3")
+        assertValueAccepted("set_hvac_temperature", "temperature", 22.0, "AC,22")
+        assertValueAccepted("set_fan_speed", "speed", 3.0, "پنکھا،3 کر دو")
+        // ADR-125's unfolded rows, unchanged.
+        assertValueAccepted("set_fan_speed", "speed", 2.0, "fan do")
+        assertValueAccepted("set_fan_speed", "speed", 2.0, "پنکھے کی رفتار دو")
+        assertValueRefused("set_fan_speed", "speed", 5.0, "fan do")
+        assertValueRefused("set_fan_speed", "speed", 3.0, "پنکھے کی رفتار دو")
+    }
+
     /** The first version of the do-before-number rule refused all of these (re-audit). */
     @Test
     fun `do as a verb before a number stays a command`() {
