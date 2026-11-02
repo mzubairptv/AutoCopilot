@@ -555,3 +555,45 @@ Replies, and the word lists that decide whether a write may run. Not native-revi
 | negations and conditions | mat, na, nahi, nahin, nhi, agar; مت, نہ, نہیں, اگر | write nothing | |
 | delays and counts | baad, der, minat, ghanta, ghante, baar, bar, dafa, martaba; بعد, دیر, منٹ, سیکنڈ, گھنٹہ, گھنٹے, بار, دفعہ, مرتبہ | write nothing | |
 | question words | kya, kia, kitna, kaisa, kaise, kyun, kab, kahan, kaun, konsa; کیا, کتنا, کیسا, کیسے, کیوں, کب, کہاں, کون, کونسا | write nothing, unless polite | |
+
+### Addendum (ADR-128, your car, 2026-11-02)
+
+Every string the card adds (35). Not native-reviewed. The custody line says "کلید" for "key": please check it.
+
+| Key | Urdu | English | Native tick |
+|---|---|---|---|
+| `analytics_car_compare` | ناپی گئی کھپت والا آخری سفر: %1$s لیٹر فی 100 کلومیٹر۔ آپ کے درج کردہ عدد کے مقابلے میں: %2$s لیٹر فی 100 کلومیٹر۔ | Last trip with measured fuel use: %1$s L/100 km. Compared with the figure you entered: %2$s L/100 km. | |
+| `analytics_car_compare_no_trip` | آپ کے درج کردہ عدد سے موازنے کے لیے فیول کی کوئی ناپی گئی کھپت نہیں۔ | No measured fuel use to compare with the figure you entered. | |
+| `analytics_car_consumption` | حوالہ کھپت، آپ کا عدد: %1$s لیٹر فی 100 کلومیٹر | Reference consumption, your figure: %1$s L/100 km | |
+| `analytics_car_consumption_not_set` | حوالہ کھپت: درج نہیں | Reference consumption: not set | |
+| `analytics_car_delete` | یہ تفصیلات حذف کریں | Delete these details | |
+| `analytics_car_delete_failed` | گاڑی کی تفصیلات حذف نہیں ہو سکیں (%1$s)۔ وہ ابھی اسی ڈیوائس پر موجود ہیں۔ | Your car's details could not be deleted (%1$s). They are still on this device. | |
+| `analytics_car_engine` | انجن: %1$d سی سی | Engine: %1$d cc | |
+| `analytics_car_field_consumption` | حوالہ کھپت لیٹر فی 100 کلومیٹر میں (اختیاری) | Reference consumption in L/100 km (optional) | |
+| `analytics_car_field_engine` | انجن کا سائز سی سی میں (اختیاری) | Engine size in cc (optional) | |
+| `analytics_car_field_make` | کمپنی | Make | |
+| `analytics_car_field_model` | ماڈل | Model | |
+| `analytics_car_field_tank` | فیول ٹینک لیٹر میں (اختیاری) | Fuel tank in litres (optional) | |
+| `analytics_car_field_year` | ماڈل کا سال (اختیاری) | Model year (optional) | |
+| `analytics_car_form_locked` | گاڑی کی تفصیلات صرف پارک حالت میں بدلی جا سکتی ہیں۔ | Editing your car's details is available while parked. | |
+| `analytics_car_intro` | آپ کی گاڑی کی تفصیلات وہی ہیں جو آپ نے درج کیں۔ ایپ کسی گاڑی کے اعداد ساتھ نہیں لاتی اور آپ کی طرف سے کچھ نہیں بھرتی۔ | The details of your car are what you entered. The app ships no figures for any car, and fills nothing in for you. | |
+| `analytics_car_litres_car_gauge` | باقی فیول: گاڑی کا اپنا گیج دیکھیں۔ | Fuel left: see the car's own gauge. | |
+| `analytics_car_litres_left` | باقی فیول: تقریباً %1$d لیٹر، فیول گیج اور آپ کے درج کردہ ٹینک سے (%2$s) | Fuel left: about %1$d L, from the fuel gauge and the tank size you entered (%2$s) | |
+| `analytics_car_litres_no_reading` | باقی فیول: فیول کی کوئی تازہ ریڈنگ نہیں۔ | Fuel left: no current fuel reading. | |
+| `analytics_car_litres_no_tank` | باقی لیٹر دیکھنے کے لیے اپنے ٹینک کا سائز درج کریں۔ | Enter your tank size to see the litres left. | |
+| `analytics_car_none` | کوئی گاڑی درج نہیں۔ | No car set. | |
+| `analytics_car_other` | دیگر | Other | |
+| `analytics_car_problem` | گاڑی کی تفصیلات میں مسئلہ ہے: %1$s | There is a problem with your car's details: %1$s | |
+| `analytics_car_refused_consumption` | کھپت 1 سے 60 لیٹر فی 100 کلومیٹر کے درمیان لکھیں، یا خالی چھوڑ دیں۔ | Enter the consumption as L/100 km from 1 to 60, or leave it empty. | |
+| `analytics_car_refused_engine` | انجن کا سائز 50 سے 10000 سی سی کے درمیان پورے عدد میں لکھیں، یا خالی چھوڑ دیں۔ | Enter the engine size as whole cc from 50 to 10000, or leave it empty. | |
+| `analytics_car_refused_name` | کمپنی اور ماڈل زیادہ سے زیادہ 40 حروف کے ہوں۔ | The make and model are at most 40 characters each. | |
+| `analytics_car_refused_no_car` | کوئی گاڑی چنیں، یا اس کی کمپنی اور ماڈل درج کریں۔ | Choose a car, or enter its make and model. | |
+| `analytics_car_refused_tank` | ٹینک کا سائز 5 سے 250 لیٹر کے درمیان لکھیں، یا خالی چھوڑ دیں۔ | Enter the tank size as litres from 5 to 250, or leave it empty. | |
+| `analytics_car_refused_year` | ماڈل کا سال 1950 سے 2100 کے درمیان پورے عدد میں لکھیں، یا خالی چھوڑ دیں۔ | Enter the model year as a whole number from 1950 to 2100, or leave it empty. | |
+| `analytics_car_save` | محفوظ کریں | Save | |
+| `analytics_car_save_failed` | گاڑی کی تفصیلات محفوظ نہیں ہو سکیں (%1$s)۔ | Your car's details could not be saved (%1$s). | |
+| `analytics_car_tank` | فیول ٹینک، آپ کا عدد: %1$s لیٹر | Fuel tank, your figure: %1$s L | |
+| `analytics_car_tank_not_set` | فیول ٹینک: درج نہیں | Fuel tank: not set | |
+| `analytics_car_title` | آپ کی گاڑی | Your car | |
+| `analytics_car_year` | ماڈل کا سال: %1$d | Model year: %1$d | |
+| `shell_your_car_custody_unavailable` | گاڑی کی تفصیلات محفوظ نہیں کی جاتیں، کیونکہ اس ڈیوائس پر ان کے لیے محفوظ کلید اسٹور نہیں۔ | Your car's details are not kept, because this device has no secure key store for them. | |

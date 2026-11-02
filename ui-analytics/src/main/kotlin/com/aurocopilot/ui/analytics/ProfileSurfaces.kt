@@ -129,9 +129,10 @@ fun activityRowTestTag(id: UUID): String = "activity-$id"
 private const val ACTIVITY_ROWS = 50
 
 @Composable
-private fun bookIssueText(issue: BookIssue, loadRes: Int, saveRes: Int): String = when (issue) {
+internal fun bookIssueText(issue: BookIssue, loadRes: Int, saveRes: Int, deleteRes: Int = saveRes): String = when (issue) {
     is BookIssue.Load -> stringResource(loadRes, stringResource(storeProblemRes(issue.kind)))
     is BookIssue.SaveFailed -> stringResource(saveRes, issue.cause)
+    is BookIssue.DeleteFailed -> stringResource(deleteRes, issue.cause)
 }
 
 @Composable
@@ -152,6 +153,8 @@ fun DriversSurface(
     activity: ActivityBook?,
     drivingMode: UxMode?,
     modifier: Modifier = Modifier,
+    /** ACR-D4 (ADR-128): the car these drivers share, under the roster. */
+    footer: @Composable () -> Unit = {},
 ) {
     val state by roster.roster.collectAsState()
     val issue by roster.issue.collectAsState()
@@ -194,6 +197,7 @@ fun DriversSurface(
         } else {
             Line(stringResource(R.string.analytics_drivers_form_locked), muted = true)
         }
+        footer()
     }
 }
 
@@ -376,6 +380,7 @@ fun DataPrivacyCard(
         when (val i = issue) {
             is BookIssue.Load -> ProblemLine(stringResource(R.string.analytics_data_paused), "retention-paused")
             is BookIssue.SaveFailed -> ProblemLine(stringResource(R.string.analytics_data_save_failed, i.cause), "retention-save-failed")
+            is BookIssue.DeleteFailed -> ProblemLine(stringResource(R.string.analytics_data_save_failed, i.cause), "retention-save-failed")
             null -> Unit
         }
         PeriodRow(R.string.analytics_data_keep_trips, policy.trips, controlsAllowed, "trips") { choose(policy.copy(trips = it)) }

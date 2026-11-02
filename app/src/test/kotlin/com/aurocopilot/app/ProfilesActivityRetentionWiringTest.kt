@@ -58,6 +58,31 @@ class ProfilesActivityRetentionWiringTest {
         platformAsrFactory = recognizer,
     )
 
+    /** ACR-D4 (ADR-128), through the composition root: sealed, reloaded, and a simulated car stays separate. */
+    @Test
+    fun `the driver's car is sealed at rest, survives a restart, and a simulated graph keeps its own file`() {
+        val file = dir.resolve("vehicle_profile.json")
+        fun car(origin: VehicleDataOrigin? = null) = AuroCopilotGraph(
+            modelScript = DemoSlmScripts.standard(),
+            clock = { now },
+            vehicleProfileFile = file,
+            dataOrigin = origin,
+        )
+        val book = assertNotNull(car().vehicleProfile)
+        val civic = com.aurocopilot.domain.analytics.VehicleCatalog.MODELS[0]
+        assertNull(book.save(com.aurocopilot.domain.analytics.VehicleProfileDraft(civic, tankLitres = "47")))
+
+        val onDisk = String(Files.readAllBytes(file), Charsets.ISO_8859_1)
+        listOf("formatVersion", "Honda", "Civic", "fuelTankLitres").forEach { assertFalse(onDisk.contains(it), it) }
+        assertEquals(47.0, assertNotNull(car().vehicleProfile).profile.value?.fuelTankLitres)
+        assertNull(assertNotNull(car(VehicleDataOrigin.SIMULATED).vehicleProfile).profile.value, "the simulated car is not the driver's")
+        assertNull(AuroCopilotGraph(modelScript = DemoSlmScripts.standard()).vehicleProfile, "no file, no book")
+
+        assertNotNull(car().vehicleProfile).delete()
+        assertFalse(Files.exists(file), "deleting removes the sealed file")
+        assertNull(assertNotNull(car().vehicleProfile).profile.value)
+    }
+
     @Test
     fun `a typed command is recorded as the selected driver's verified request, by its tool id`() {
         val g = graph()

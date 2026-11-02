@@ -1102,6 +1102,7 @@ class AuroCopilotActivity : ComponentActivity() {
             // An erase is not a sweep, so it refreshes the trip list itself (StateFlows are thread-safe).
             eraseTrips = repository?.let { r -> { r.removeAllTrips().also { if (it > 0) session.analyticsUiState?.refreshTrips() } } },
             activityCustodyUnavailable = session.activityCustodyUnavailable,
+            vehicleProfile = g.vehicleProfile,
             drivingData = g.drivingDataArchive,
             drivingDataExport = g.drivingDataArchive?.let {
                 com.aurocopilot.ui.analytics.DrivingDataExport(
@@ -1813,6 +1814,8 @@ class AuroCopilotActivity : ComponentActivity() {
                 driverRosterFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "drivers.json"),
                 activityLogFile = activityKey?.let { java.nio.file.Paths.get(app.filesDir.absolutePath, "activity.json") },
                 activityKeySource = activityKey,
+                // ACR-D4 (ADR-128): no secure custody, no file: the card says so instead.
+                vehicleProfileFile = activityKey?.let { java.nio.file.Paths.get(app.filesDir.absolutePath, "vehicle_profile.json") },
                 // ACR-D1 (ADR-118): the trips are sealed under the activity log's Keystore custody. A
                 // Keystore refusal leaves the pure-JVM file key beside the trips (stated in ADR-118),
                 // never a plaintext file.

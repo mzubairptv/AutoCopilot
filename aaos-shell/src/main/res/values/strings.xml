@@ -346,4 +346,5 @@
     <string name="shell_conversation_mode_text">Text mode: the mic takes one request per tap. Typing still works.</string>
     <string name="shell_conversation_mode_use_text">Use text mode</string>
     <string name="shell_conversation_mode_use_voice">Use voice mode</string>
+    <string name="shell_your_car_custody_unavailable">Your car\'s details are not kept, because this device has no secure key store for them.</string>
 </resources>

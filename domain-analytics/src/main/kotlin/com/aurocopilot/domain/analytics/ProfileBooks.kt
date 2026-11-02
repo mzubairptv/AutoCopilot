@@ -21,6 +21,9 @@ import kotlinx.coroutines.flow.StateFlow
 sealed interface BookIssue {
     data class Load(val kind: StoreProblem) : BookIssue
     data class SaveFailed(val cause: String) : BookIssue
+
+    /** ADR-128: a delete is a privacy action, so its failure is never reported as a failed save. */
+    data class DeleteFailed(val cause: String) : BookIssue
 }
 
 /** The driver roster's writer. */

@@ -448,6 +448,8 @@ class AuroCopilotGraph(
     dashboardPreferencesFile: java.nio.file.Path? = null,
     /** ADR-089: the driver roster (null = no profiles; activity is then unattributed). */
     driverRosterFile: java.nio.file.Path? = null,
+    /** ACR-D4 (ADR-128): the driver's own car, sealed at rest under the activity log's custody. */
+    vehicleProfileFile: java.nio.file.Path? = null,
     /** ADR-089: the activity log (null = none). A SIMULATED graph keeps its own `.simulated` file. */
     activityLogFile: java.nio.file.Path? = null,
     /**
@@ -580,6 +582,22 @@ class AuroCopilotGraph(
         com.aurocopilot.domain.analytics.ActivityBook(
             com.aurocopilot.vehicleintegration.analytics.JsonActivityLogStore(path, cipher),
             clock,
+            ids,
+        )
+    }
+
+    /**
+     * ACR-D4 (ADR-128): the car as the driver described it. Sealed always: a custody failure stops
+     * construction, as for the activity log, and never degrades into a plaintext file. A SIMULATED graph
+     * keeps its own file. Driver data only: it has no input to policy or the tool catalog.
+     */
+    val vehicleProfile: com.aurocopilot.domain.analytics.VehicleProfileBook? = vehicleProfileFile?.let { requested ->
+        val path = if (dataOrigin == VehicleDataOrigin.SIMULATED) simulatedSibling(requested) else requested
+        val cipher = com.aurocopilot.app.engine.SafetyBackedStoreCipher(
+            AesGcmEncryptionProvider(activityKeySource ?: FileKeySource(activityKeyFile(path))),
+        )
+        com.aurocopilot.domain.analytics.VehicleProfileBook(
+            com.aurocopilot.vehicleintegration.analytics.JsonVehicleProfileStore(path, cipher),
             ids,
         )
     }

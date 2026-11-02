@@ -276,4 +276,5 @@
     <string name="shell_conversation_mode_text">ٹیکسٹ موڈ: مائیک ہر بار دبانے پر ایک درخواست لیتا ہے۔ ٹائپ کرنا بھی ممکن ہے۔</string>
     <string name="shell_conversation_mode_use_text">ٹیکسٹ موڈ استعمال کریں</string>
     <string name="shell_conversation_mode_use_voice">صوتی موڈ استعمال کریں</string>
+    <string name="shell_your_car_custody_unavailable">گاڑی کی تفصیلات محفوظ نہیں کی جاتیں، کیونکہ اس ڈیوائس پر ان کے لیے محفوظ کلید اسٹور نہیں۔</string>
 </resources>

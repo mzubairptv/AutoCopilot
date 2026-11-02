@@ -729,7 +729,7 @@ private fun androidx.compose.ui.test.SemanticsNodeInteractionCollection.assertCo
 }
 
 /** The port, faked: plain flows over fixed data. No repository, provider or car. */
-private class FakeAnalyticsUiState(
+internal class FakeAnalyticsUiState(
     metrics: List<MetricDescriptor>,
     readings: Map<String, MetricValue>,
     origin: VehicleDataOrigin?,

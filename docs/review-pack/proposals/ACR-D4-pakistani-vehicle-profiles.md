@@ -1,6 +1,6 @@
 # ACR-D4 — Vehicle profiles for Pakistani cars, filled in or confirmed by the driver
 
-**Status:** DRAFT, waiting for the owner's decision. Not implemented.
+**Status:** ACCEPTED under the owner's standing instruction to auto-approve ACRs, 2026-11-02; implemented in ADR-128, narrowed as recorded there (no service intervals, VIN or field sources; fuel litres on OBD only).
 **Owner decisions applied:**
 - Civic, City, Corolla, Yaris, Alto, Cultus and Swift;
 - fuel tank, reference consumption and service intervals, as data the user fills in or confirms;

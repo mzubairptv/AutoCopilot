@@ -64,6 +64,8 @@ internal data class ProfileBooks(
     val eraseTrips: (() -> Int)?,
     /** ADR-092: no activity log because its key has no secure custody — stated, never plaintext. */
     val activityCustodyUnavailable: Boolean = false,
+    /** ACR-D4 (ADR-128): the driver's own car; null with no secure custody, and the card says why. */
+    val vehicleProfile: com.aurocopilot.domain.analytics.VehicleProfileBook? = null,
     /** ACR-D1 (ADR-118): the opt-in driving-data archive and its user-initiated export. */
     val drivingData: com.aurocopilot.domain.analytics.SampleArchive? = null,
     val drivingDataExport: com.aurocopilot.ui.analytics.DrivingDataExport? = null,
@@ -280,7 +282,14 @@ internal fun CockpitScreen(
                         FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
                         val roster = profiles?.roster
                         if (roster != null) {
-                            com.aurocopilot.ui.analytics.DriversSurface(roster, profiles.activity, drivingMode, Modifier.fillMaxSize().padding(24.dp))
+                            com.aurocopilot.ui.analytics.DriversSurface(roster, profiles.activity, drivingMode, Modifier.fillMaxSize().padding(24.dp)) {
+                                val car = profiles.vehicleProfile
+                                if (car != null) {
+                                    com.aurocopilot.ui.analytics.YourCarCard(car, analyticsUiState, drivingMode)
+                                } else if (profiles.activityCustodyUnavailable) {
+                                    Text(labelText(LabelSpec(R.string.shell_your_car_custody_unavailable)), style = MaterialTheme.typography.bodyLarge)
+                                }
+                            }
                         } else {
                             Text(labelText(LabelSpec(R.string.shell_profiles_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
                         }
