@@ -133,6 +133,12 @@ for CLASS in $CLASSES; do
       sleep 5
     done
   fi
+  # ADR-129: the model inside the app, side-loaded as a car would need it. The push and the copy take minutes.
+  if [ "$CLASS" = "InProcessModelDeviceTest" ] && [ "${IN_PROCESS_MODEL:-0}" = "1" ]; then
+    adb push "$HOME/aaos-eval/gemma-2-2b-it-Q4_K_M.gguf" /data/local/tmp/ 2>&1 | tail -1 | tee -a "$OUT/in-process-model.txt"
+    EXTRA="-Pandroid.testInstrumentationRunnerArguments.inProcessModel=1"
+    CLASS_TIMEOUT_S=2400
+  fi
   rm -rf aaos-shell/build/outputs/androidTest-results/connected aaos-shell/build/reports/androidTests/connected
   # shellcheck disable=SC2086
   timeout "$CLASS_TIMEOUT_S" ./gradlew :aaos-shell:connectedDebugAndroidTest \

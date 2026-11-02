@@ -162,7 +162,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.suite == 'full' && '[{"id":"full-1408x792","display":"1408x792","audio":"true","real_slm":"0","ram":"3072M","target":"android-automotive-playstore","classes":"MockRungDeviceTest InputRowLayoutDeviceTest FakeVhalDeviceTest KeystoreCustodyDeviceTest ShellOnDeviceProofTest CockpitDeviceTest AccessibilityDeviceTest ChromeLanguageDeviceTest ConfirmationPressDeviceTest AnalyticsDashboardDeviceTest DrivingModeSurfaceDeviceTest BluetoothPermissionDeviceTest LayoutRegressionDeviceTest PushToTalkDeviceTest PlatformAudioDeviceTest PlatformAsrAudioDeviceTest DemoTranscriptDeviceTest ScreenTourDeviceTest DrivingStateDeviceTest"},{"id":"responsive-1024x768","display":"1024x768","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest InputRowLayoutDeviceTest LayoutRegressionDeviceTest DemoTranscriptDeviceTest ScreenTourDeviceTest DrivingStateDeviceTest"},{"id":"real-slm-on-emulator","display":"1408x792","audio":"false","real_slm":"1","ram":"2560M","classes":"RealSlmAttemptDeviceTest","props":"-Paaos.slmBinding=LLAMA_SERVER_DEVICE"},{"id":"headunit-obd-android13-1024x600","display":"default","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest BluetoothPermissionDeviceTest ScreenTourDeviceTest","api":"33","image_api":"33","target":"google_apis","profile":"7in WSVGA (Tablet)","props":"-Paaos.vehicleSource=OBD_ADAPTER","automotive":"false"}]' || (inputs.suite == 'demo' && '[{"id":"demo-video","display":"1408x792","audio":"false","real_slm":"0","ram":"3072M","classes":"DemoVideoDeviceTest","props":"-Paaos.vehicleSource=SIMULATED","record":"true"}]' || '[{"id":"smoke","display":"1024x768","audio":"input","real_slm":"0","ram":"3072M","classes":"input"}]')) }}
+        include: ${{ fromJSON(inputs.suite == 'full' && '[{"id":"full-1408x792","display":"1408x792","audio":"true","real_slm":"0","ram":"3072M","target":"android-automotive-playstore","classes":"MockRungDeviceTest InputRowLayoutDeviceTest FakeVhalDeviceTest KeystoreCustodyDeviceTest ShellOnDeviceProofTest CockpitDeviceTest AccessibilityDeviceTest ChromeLanguageDeviceTest ConfirmationPressDeviceTest AnalyticsDashboardDeviceTest DrivingModeSurfaceDeviceTest BluetoothPermissionDeviceTest LayoutRegressionDeviceTest PushToTalkDeviceTest PlatformAudioDeviceTest PlatformAsrAudioDeviceTest DemoTranscriptDeviceTest ScreenTourDeviceTest DrivingStateDeviceTest"},{"id":"responsive-1024x768","display":"1024x768","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest InputRowLayoutDeviceTest LayoutRegressionDeviceTest DemoTranscriptDeviceTest ScreenTourDeviceTest DrivingStateDeviceTest"},{"id":"real-slm-on-emulator","display":"1408x792","audio":"false","real_slm":"1","ram":"2560M","classes":"RealSlmAttemptDeviceTest","props":"-Paaos.slmBinding=LLAMA_SERVER_DEVICE"},{"id":"in-process-model","display":"1408x792","audio":"false","in_process":"1","ram":"4608M","classes":"InProcessModelDeviceTest","props":"-Paaos.slmBinding=IN_PROCESS_GGUF -Paaos.slmAbi=x86_64"},{"id":"headunit-obd-android13-1024x600","display":"default","audio":"false","real_slm":"0","ram":"3072M","classes":"MockRungDeviceTest BluetoothPermissionDeviceTest ScreenTourDeviceTest","api":"33","image_api":"33","target":"google_apis","profile":"7in WSVGA (Tablet)","props":"-Paaos.vehicleSource=OBD_ADAPTER","automotive":"false"}]' || (inputs.suite == 'demo' && '[{"id":"demo-video","display":"1408x792","audio":"false","real_slm":"0","ram":"3072M","classes":"DemoVideoDeviceTest","props":"-Paaos.vehicleSource=SIMULATED","record":"true"}]' || '[{"id":"smoke","display":"1024x768","audio":"input","real_slm":"0","ram":"3072M","classes":"input"}]')) }}
     env:
       DISPLAY_PRESET: ${{ matrix.display }}
       REAL_SLM: ${{ matrix.real_slm }}
@@ -172,12 +172,15 @@ jobs:
       # The head-unit entry builds -Paaos.vehicleSource=OBD_ADAPTER (Android 12+, no android.car) and
       # runs it on a plain Android 13 emulator; it is labelled as such and never counted as AAOS.
       GRADLE_PROPS: ${{ matrix.props || '' }}
+      IN_PROCESS_MODEL: ${{ matrix.in_process || '0' }}
       EXPECT_AUTOMOTIVE: ${{ matrix.automotive || 'true' }}
       RECORD_VIDEO: ${{ matrix.record || 'false' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-        # No submodules: third_party/llama.cpp is only compiled for -Paaos.slmBinding=IN_PROCESS_GGUF.
+        # third_party/llama.cpp is only compiled for -Paaos.slmBinding=IN_PROCESS_GGUF (ADR-129).
+        with:
+          submodules: ${{ matrix.in_process == '1' }}
 
       - name: Free runner disk space
         run: |
@@ -190,6 +193,12 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
 
+      - name: Install the native toolchain for the in-process engine (ADR-129)
+        if: matrix.in_process == '1'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.31.6" > /dev/null
+
       - name: Build app and instrumentation APKs
         run: |
           chmod +x gradlew .github/scripts/*.sh
@@ -199,11 +208,15 @@ jobs:
           ./gradlew --stop
 
       - name: Cache the reference model
-        if: matrix.real_slm == '1'
+        if: matrix.real_slm == '1' || matrix.in_process == '1'
         uses: actions/cache@v4
         with:
           path: ~/aaos-eval
           key: gguf-gemma-2-2b-it-Q4_K_M-e0aee850
+
+      - name: Fetch the model to side-load into the emulator (ADR-129)
+        if: matrix.in_process == '1'
+        run: DEST="$HOME/aaos-eval" bash tools/eval/fetch_eval_model.sh
 
       - name: Start llama-server for the emulator (10.0.2.2:8083)
         if: matrix.real_slm == '1'

@@ -280,7 +280,8 @@ android {
     if (resolvedSlmBinding == "IN_PROCESS_GGUF") {
         ndkVersion = "28.2.13676358"
         defaultConfig {
-            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+            // ADR-129: CI builds only the emulator's ABI, because llama.cpp is minutes per ABI.
+            ndk { abiFilters += (findProperty("aaos.slmAbi") as String?)?.let(::listOf) ?: listOf("arm64-v8a", "x86_64") }
             externalNativeBuild {
                 cmake {
                     arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release")

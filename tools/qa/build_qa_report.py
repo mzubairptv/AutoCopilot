@@ -35,6 +35,7 @@ from reportlab.platypus import (Image, KeepTogether, PageBreak, Paragraph, Simpl
 DEVICE_TITLES = {
     "full-1408x792": "AAOS API 35 emulator (Play image, user build), 1408x792 panel - full device suite",
     "responsive-1024x768": "AAOS API 35 emulator (userdebug), 1024x768 - responsive check and the injected drive cycle",
+    "in-process-model": "AAOS API 35 emulator + the real model inside the app (ADR-129)",
     "real-slm-on-emulator": "AAOS API 35 emulator + real model on the runner (10.0.2.2:8083)",
     "headunit-obd-android13-1024x600": "Plain Android 13 emulator, 1024x600 - head-unit (OBD_ADAPTER) build, NOT AAOS",
 }
