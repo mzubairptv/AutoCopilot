@@ -90,7 +90,7 @@ class OnDeviceSlmProvider(
             var index = 0
             val text = StringBuilder()
             try {
-                streaming.stream(rendered).collect { delta ->
+                streaming.stream(rendered, prompt.candidateTools).collect { delta ->
                     text.append(delta)
                     emit(PartialToken(token = delta, index = index++, isFinal = false, decoded = null))
                 }
@@ -126,7 +126,7 @@ class OnDeviceSlmProvider(
                 clock,
             )
         val rawOutput = try {
-            handle.run(promptRenderer.render(prompt, schemaHint))
+            handle.run(promptRenderer.render(prompt, schemaHint), prompt.candidateTools)
         } catch (failure: Exception) {
             SlmProviderException.raise(
                 "OnDeviceSlmProvider: on-device inference failed for turn ${prompt.turnId}: " +
@@ -147,4 +147,10 @@ class OnDeviceSlmProvider(
  */
 fun interface OnDeviceLlmInference {
     fun run(prompt: String): String
+
+    /**
+     * ADR-129: the same call, with the tools retrieval offered. An engine with a grammar narrows its
+     * `requestedTool` choices to them; one without simply ignores them. Null = the full catalog.
+     */
+    fun run(prompt: String, candidateTools: List<String>?): String = run(prompt)
 }

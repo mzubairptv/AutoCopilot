@@ -5,6 +5,9 @@ import com.aurocopilot.agent.language.TextNormalizer
 import com.aurocopilot.agent.respond.TurnResponder
 import com.aurocopilot.agent.respond.TurnResponse
 import com.aurocopilot.agent.command.CommandPatternParser
+import com.aurocopilot.agent.routing.RoutingDecision
+import com.aurocopilot.agent.routing.RoutingVerdict
+import com.aurocopilot.agent.routing.ToolRouter
 import com.aurocopilot.agent.slm.LocalModelProvider
 import com.aurocopilot.agent.slm.PartialToken
 import com.aurocopilot.agent.slm.SlmProviderException
@@ -13,7 +16,10 @@ import com.aurocopilot.domain.CommandAction
 import com.aurocopilot.domain.Intent
 import com.aurocopilot.domain.IntentState
 import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.AmbiguityState
+import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
 import com.aurocopilot.domain.ResponseMode
+import com.aurocopilot.domain.Tool
 import com.aurocopilot.domain.Value
 import com.aurocopilot.safety.SecurityAuditLog
 import com.aurocopilot.safety.SecurityEvent
@@ -189,7 +195,16 @@ class CommandTurnProcessor(
      * decoded intent does, so it holds no authority of its own.
      */
     private val commandParser: CommandPatternParser? = null,
+    /**
+     * ADR-129: retrieval before the model and verification after it. Null (the default at every construction
+     * site but the shell's) keeps the model path exactly as it was. The router can only stop a call or
+     * skip a model run; it never reaches policy, confirmation or execution.
+     */
+    private val toolRouter: ToolRouter? = null,
 ) {
+
+    /** ADR-129: every MCP call is verified, whether or not model-path routing is bound. No model, so no calibration. */
+    private val toolCallVerifier: ToolRouter by lazy { ToolRouter(toolRegistry) }
 
     /** Opens a fresh conversation session for a text interaction. */
     fun openSession(): UUID = conversationManager.createSession().sessionId
@@ -217,6 +232,65 @@ class CommandTurnProcessor(
         // nothing — there is no reply to pair with the utterance (ConversationRecorder).
         recorder?.recordTurn(sessionId, utterance, outcome)
         observe(outcome, channel)
+        return outcome
+    }
+
+    /**
+     * ADR-129: the MCP `tools/call` arm. The named tool becomes a proposal in state PARSED, as a parser claim
+     * does, and enters the same [route]: L5 validation and write grounding against [utterance], the critic,
+     * policy, execution and verification. A write always takes the spoken branch, so it asks the driver
+     * first; the answer comes through [processConfirmation], which nothing on the MCP surface can call.
+     *
+     * Unlike a turn it does exactly what was asked or says why not: no parser, no model, and no read-only
+     * exit answering something else. It takes no channel, so the activity log records it as a text request.
+     * The client asserts [utterance], so it is not written to conversation memory as something the driver
+     * said: the model would read it back as context on later turns.
+     */
+    fun invokeTool(
+        sessionId: UUID,
+        toolName: String,
+        arguments: Map<String, Value>,
+        utterance: String,
+        language: Language? = null,
+    ): CommandTurnOutcome {
+        require(utterance.isNotBlank()) { "invokeTool: utterance must not be blank" }
+        val normalized = normalizer.normalize(utterance).text
+        val turn = conversationManager.startTurn(sessionId, normalized, language)
+        val register = language ?: (commandParser ?: CommandPatternParser()).registerOf(utterance)
+        val intent = Intent(
+            schemaVersion = CURRENT_SCHEMA_VERSION,
+            intentId = UUID.randomUUID(),
+            turnId = turn.turnId,
+            userRequestId = UUID.randomUUID(),
+            intent = toolName,
+            target = "",
+            entities = emptyMap(),
+            arguments = arguments,
+            contextRequirements = emptyList(),
+            requestedTool = toolName,
+            // Nothing reads this (no model decided, so no calibration applies). Zero claims nothing.
+            confidence = 0f,
+            ambiguityState = AmbiguityState.RESOLVED,
+            responseMode = ResponseMode.CONFIRM_RESULT,
+            rawUtterance = normalized,
+            language = register,
+            state = IntentState.PARSED,
+            timestamp = Instant.now(),
+        )
+        conversationManager.attachIntent(turn.turnId, intent.intentId)
+        val outcome = route(
+            intent,
+            register,
+            turn.turnId,
+            normalized,
+            spoken = true,
+            legAsked = true,
+            gate = { proposal, tool, bound ->
+                toolCallVerifier.verify(proposal, tool, bound, normalized, retrieval = null, modelDecided = false)
+            },
+            readOnlyExits = false,
+        )
+        observe(outcome, TurnChannel.TEXT)
         return outcome
     }
 
@@ -471,6 +545,21 @@ class CommandTurnProcessor(
                 routed
             }
         }
+        // ADR-129: no tool is relevant, so the model is not asked to choose one (about 20 s a turn on the
+        // committed set-5 report, where it named a tool on all 8 rows that should name none). The no-match still takes
+        // the chain's route: the validator reads the words, and the read-only legs may still answer.
+        val retrieval = toolRouter?.retrieve(normalized)
+        if (toolRouter != null && retrieval != null && retrieval.noMatch) {
+            val replyLanguage = language ?: (commandParser ?: CommandPatternParser()).registerOf(written)
+            val intent = toolRouter.noMatchIntent(normalized, turn.turnId, replyLanguage)
+            conversationManager.attachIntent(turn.turnId, intent.intentId)
+            val routed = route(intent, replyLanguage, turn.turnId, normalized, spoken, legAsked, noToolMatched = true)
+            return if (routed.analytics == null && routed.knowledge == null) {
+                routed.copy(decidedAhead = TurnDecider.TOOL_RETRIEVAL)
+            } else {
+                routed
+            }
+        }
         return try {
             // ACR-N1 migration: the analytics leg NO LONGER preempts the model. It used to
             // answer before context assembly — but that ordering (a) kept a parallel
@@ -481,7 +570,13 @@ class CommandTurnProcessor(
             // deterministic matcher answers only at the two exits where the chain produced no
             // command (a validator rejection / a model failure) — the same exits the knowledge
             // leg uses, and analytics takes them first.
-            val pack = assembler.assemble(sessionId, turn.turnId, normalized)
+            val assembled = assembler.assemble(sessionId, turn.turnId, normalized)
+            // ADR-129: only the decode shape narrows. The prompt text stays as measured (ADR-034 D6).
+            val pack = if (retrieval != null && toolRouter?.narrowGrammar == true) {
+                assembled.copy(candidateTools = retrieval.toolNames)
+            } else {
+                assembled
+            }
             val intent = if (decodeProgress != null) {
                 // Streaming leg (rung 26, ADR-042 D4): block on the streamed turn, mirror
                 // every partial to the L1 surface, and take the envelope from the FINAL
@@ -541,7 +636,19 @@ class CommandTurnProcessor(
                     intent.state != IntentState.INVALID &&
                     intent.state != IntentState.UNPARSED
             }
-            route(intent, replyLanguage, turn.turnId, normalized, spoken, legAsked)
+            route(
+                intent,
+                replyLanguage,
+                turn.turnId,
+                normalized,
+                spoken,
+                legAsked,
+                gate = toolRouter?.let { router ->
+                    { proposal: Intent, tool: Tool, bound: Map<String, Value> ->
+                        router.verify(proposal, tool, bound, normalized, retrieval, modelDecided = true)
+                    }
+                },
+            )
         } catch (e: SlmProviderException) {
             // §23 MODEL_FAILURE (ADR-021 D2): the provider's closed error type is the
             // event's errorType; the turn completes so the lifecycle never leaks an open
@@ -636,6 +743,12 @@ class CommandTurnProcessor(
         spoken: Boolean = false,
         /** ADR-123: the pre-model route already asked the analytics leg, and it declined or faulted. */
         legAsked: Boolean = false,
+        /** ADR-129: runs after L5 accepts and before anything else; it can only stop the call. Null = none. */
+        gate: ((Intent, Tool, Map<String, Value>) -> RoutingDecision)? = null,
+        /** ADR-129: false when the caller asked for one named tool, so no other leg may answer instead. */
+        readOnlyExits: Boolean = true,
+        /** ADR-129: retrieval found no tool: a question may hear "no local information" rather than "can't do that". */
+        noToolMatched: Boolean = false,
     ): CommandTurnOutcome {
         val validation = parser.validate(intent)
         if (validation is IntentValidationResult.Rejected) {
@@ -657,26 +770,42 @@ class CommandTurnProcessor(
             // ADR-126 (guardian F4): a QUESTION the model decoded as a write is not an ambiguous command,
             // so it keeps its read-only exits, grounded answers only.
             val isQuestion = validation.noChangeAsked == com.aurocopilot.tooling.NoChangeForm.QUESTION
-            if (validation.intent.state != IntentState.AMBIGUOUS || isQuestion) {
+            if (readOnlyExits && (validation.intent.state != IntentState.AMBIGUOUS || isQuestion)) {
                 // ACR-N1 migration: a decode the validator refused is exactly the REFUSAL-closed
                 // exit the matcher became the fallback for — an analytics question the model
                 // declined to route still gets its deterministic answer here. Analytics takes
                 // the refusal exits before the knowledge leg, matching the leg's historical
                 // precedence (it used to run before the model itself).
                 if (!legAsked) analyticsOutcomeFor(normalized, language, turnId)?.let { return it }
-                val allowAbstain = validation.intent.state != IntentState.REJECTED && !isQuestion
+                val allowAbstain = noToolMatched || (validation.intent.state != IntentState.REJECTED && !isQuestion)
                 knowledgeOutcomeFor(normalized, language, turnId, allowAbstain)?.let { return it }
             }
             return CommandTurnOutcome(turnId = turnId, response = response, result = null)
         }
 
         val accepted = validation as IntentValidationResult.Accepted
-        conversationManager.attachToolCall(turnId, accepted.toolCall.toolCallId)
-
-        // Schema-driven action/target derivation (see class KDoc).
         val tool = requireNotNull(toolRegistry.lookup(accepted.toolCall.toolName)) {
             "CommandTurnProcessor: validated ToolCall names a tool missing from the registry — structural defect"
         }
+        // ADR-129: a valid call that does not fit what was said, or a model too unsure of it, stops here:
+        // no tool ran, and no "EXECUTE" can loosen what follows. Spoken confirmation below ignores this.
+        val routing = gate?.invoke(accepted.intent, tool, accepted.toolCall.boundArguments)
+        if (routing != null && routing.verdict != RoutingVerdict.EXECUTE) {
+            conversationManager.completeTurn(turnId)
+            if (routing.verdict == RoutingVerdict.ABSTAIN && readOnlyExits) {
+                if (!legAsked) analyticsOutcomeFor(normalized, language, turnId)?.let { return it.copy(routing = routing) }
+                knowledgeOutcomeFor(normalized, language, turnId, allowAbstain = true)?.let { return it.copy(routing = routing) }
+            }
+            val response = if (routing.verdict == RoutingVerdict.CLARIFY) {
+                responder.clarification(language)
+            } else {
+                responder.notUnderstood(language)
+            }
+            return CommandTurnOutcome(turnId = turnId, response = response, result = null, routing = routing)
+        }
+        conversationManager.attachToolCall(turnId, accepted.toolCall.toolCallId)
+
+        // Schema-driven action/target derivation (see class KDoc).
         val isRead = tool.schema.parameters.values.none { it.required } ||
             tool.execution == ExecutionSemantics.GET_PROPERTY
         if (isRead) {
@@ -968,6 +1097,8 @@ data class CommandTurnOutcome(
     val toolName: String? = null,
     /** ADR-127: set only by the exits that decide with no model: the nicety table, the parser, a yes or no. */
     val decidedAhead: TurnDecider? = null,
+    /** ADR-129: set when the routing gate stopped this call: the verdict and the critic's finding. Null otherwise. */
+    val routing: RoutingDecision? = null,
 ) {
     /** ADR-127: who decided this turn, for the eval reports. Derived from the outcome's own fields. */
     val decidedBy: TurnDecider
@@ -982,9 +1113,9 @@ data class CommandTurnOutcome(
 /**
  * ADR-127: which part of the spine decided a turn. MODEL includes a turn the model failed. CONFIRMATION is
  * a yes or no answering a pending question, which ACR-F1's list omitted: no model ran, so MODEL would be false.
- * Closed.
+ * TOOL_RETRIEVAL (ADR-129) is a turn retrieval found no tool for, so no model ran. Closed.
  */
-enum class TurnDecider { MODEL, RULE_PARSER, ANALYTICS, KNOWLEDGE, NICETY, CONFIRMATION }
+enum class TurnDecider { MODEL, RULE_PARSER, ANALYTICS, KNOWLEDGE, NICETY, CONFIRMATION, TOOL_RETRIEVAL }
 
 /** ADR-089: how a turn reached the processor — closed. */
 enum class TurnChannel { TEXT, VOICE }

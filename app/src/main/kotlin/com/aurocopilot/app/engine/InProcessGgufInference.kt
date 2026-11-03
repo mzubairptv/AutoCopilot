@@ -62,10 +62,16 @@ class InProcessGgufInference(
         else -> Availability.NOT_LOADED
     }
 
+    override fun run(prompt: String): String = complete(prompt, jsonSchema)
+
+    /** ADR-129: the same decode, with `requestedTool` narrowed to [candidateTools] when given. */
+    override fun run(prompt: String, candidateTools: List<String>?): String =
+        complete(prompt, if (candidateTools == null) jsonSchema else LlamaServerInference.responseSchemaNarrowedTo(candidateTools))
+
     @Synchronized
-    override fun run(prompt: String): String {
+    private fun complete(prompt: String, schema: String): String {
         val engine = loadedHandle()
-        val text = native.complete(engine, systemPreamble, prompt, jsonSchema, maxTokens)
+        val text = native.complete(engine, systemPreamble, prompt, schema, maxTokens)
         check(!text.isNullOrBlank()) { "in-process engine produced no text" }
         return text
     }

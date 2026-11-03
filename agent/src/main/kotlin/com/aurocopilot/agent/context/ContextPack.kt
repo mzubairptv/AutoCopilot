@@ -35,6 +35,12 @@ data class ContextPack(
     val drivingContext: DrivingContext?,
     val tokenBudget: Int,
     val assembledAt: Instant,
+    /**
+     * ADDITIVE (ADR-129): the tools retrieval offered for this turn. A real engine narrows its
+     * `requestedTool` grammar to them. Null = no retrieval ran, and the full catalog applies. Never rendered
+     * into the prompt, and never authority: L5 validates whatever comes back.
+     */
+    val candidateTools: List<String>? = null,
 ) {
     init {
         requireSchemaVersion(schemaVersion)

@@ -1786,6 +1786,10 @@ class AuroCopilotActivity : ComponentActivity() {
                 platformTtsWorkDirectory = app.cacheDir.resolve("tts").toPath(),
                 slmBinding = SLM_BINDING,
                 slmBaseUrl = SLM_BASE_URL,
+                // ADR-129: tool retrieval and the deterministic critic. Grammar narrowing stays off until the
+                // eval has measured it on the real model (ADR-033: a narrowing is verified, not assumed). No
+                // calibration: the bound model has never been measured for one, so its confidence stays ignored.
+                toolRouting = com.aurocopilot.agent.routing.ToolRoutingConfig(narrowGrammar = false),
                 // Plan Phase 2: where the side-loaded model lives (`adb push` target, see
                 // tools/eval/README.md); only the IN_PROCESS_GGUF binding reads it.
                 slmModelDirectory = app.filesDir.toPath().resolve(MODEL_DIRECTORY_NAME),

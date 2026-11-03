@@ -40,7 +40,10 @@ class LlamaServerInferenceDeviceCapable(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    override fun run(prompt: String): String {
+    override fun run(prompt: String): String = run(prompt, null)
+
+    /** ADR-129: the same request, with `requestedTool` narrowed to [candidateTools] when given. */
+    override fun run(prompt: String, candidateTools: List<String>?): String {
         val body = buildString {
             append("{")
             append("\"model\":").append(LlamaServerInference.jsonString(model))
@@ -51,7 +54,7 @@ class LlamaServerInferenceDeviceCapable(
             append(",\"temperature\":").append(LlamaServerInference.SAMPLING_TEMPERATURE)
             append(",\"max_tokens\":").append(maxTokens)
             append(",\"json_schema\":")
-            append(LlamaServerInference.RESPONSE_JSON_SCHEMA)
+            append(LlamaServerInference.responseSchemaNarrowedTo(candidateTools))
             append(",\"stream\":false")
             append("}")
         }

@@ -63,7 +63,7 @@ Intent {
   arguments            : Map<String, Value>              // slot values coerced toward the requested tool's schema — still untrusted
   contextRequirements  : List<String>                    // capability/context keys the SLM says it used — advisory, L6 does not trust this list for authorization
   requestedTool        : String?                         // null if no tool matched — see state REJECTED below
-  confidence           : Float                           // [0.0, 1.0], model self-reported — advisory only, never a policy input (Phase 0.2 Part 9: model output is never trusted)
+  confidence           : Float                           // [0.0, 1.0], model self-reported — advisory only, never a policy input (Phase 0.2 Part 9: model output is never trusted). ADR-129: L3 may read a CALIBRATED form of it, only to stop a call; L5 and L6 still never read it
   ambiguityState       : AmbiguityState
   responseMode         : ResponseMode
   rawUtterance         : String                          // for audit/debug (Phase 0.5 §23 security logging)
@@ -430,6 +430,7 @@ ContextPack {
   drivingContext             : DrivingContext?     // present only when safety-relevant, Part 11
   tokenBudget                : Int
   assembledAt                : Instant
+  candidateTools             : List<String>?       // ADDITIVE (ADR-129): the tools retrieval offered this turn; an engine narrows its requestedTool grammar to them. null = no retrieval, full catalog. Never rendered into the prompt, never authority: L5 validates what comes back
 }
 
 ConversationContext { turns: List<ConversationTurnSummary>, sessionId: UUID }

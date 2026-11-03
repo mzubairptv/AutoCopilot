@@ -48,7 +48,10 @@ class LlamaServerStreamingInference(
     private val readTimeout: Duration = DEFAULT_READ_TIMEOUT,
 ) : OnDeviceStreamingInference {
 
-    override fun stream(prompt: String): Flow<String> = flow {
+    override fun stream(prompt: String): Flow<String> = stream(prompt, null)
+
+    /** ADR-129: the same stream, with `requestedTool` narrowed to [candidateTools] when given. */
+    override fun stream(prompt: String, candidateTools: List<String>?): Flow<String> = flow {
         val body = buildString {
             append("{")
             append("\"model\":").append(jsonString(model))
@@ -59,7 +62,7 @@ class LlamaServerStreamingInference(
             append(",\"temperature\":0.0")
             append(",\"max_tokens\":").append(maxTokens)
             append(",\"json_schema\":")
-            append(LlamaServerInference.RESPONSE_JSON_SCHEMA)
+            append(LlamaServerInference.responseSchemaNarrowedTo(candidateTools))
             append(",\"stream\":true")
             append("}")
         }

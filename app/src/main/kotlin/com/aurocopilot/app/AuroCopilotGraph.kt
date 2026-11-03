@@ -505,6 +505,11 @@ class AuroCopilotGraph(
     deterministicCommands: Boolean = true,
     /** ADR-127: sees who decided each completed turn (a closed value, never text) — the audio eval's tap. */
     turnDecisionObserver: ((com.aurocopilot.agent.conversation.TurnDecider) -> Unit)? = null,
+    /**
+     * ADR-129: tool retrieval before the model and verification after it. Null (the default) keeps the model
+     * path as it was, so every deterministic rung and eval stays comparable. The shell binds it.
+     */
+    toolRouting: com.aurocopilot.agent.routing.ToolRoutingConfig? = null,
 ) {
 
     init {
@@ -1384,7 +1389,26 @@ class AuroCopilotGraph(
             null
         },
         commandParser = if (deterministicCommands) com.aurocopilot.agent.command.CommandPatternParser(ids, clock) else null,
+        toolRouter = toolRouting?.let { com.aurocopilot.agent.routing.ToolRouter(toolRegistry, it, ids, clock) },
     )
+
+    /**
+     * ADR-129: the catalog as an in-process MCP server, one per client, over [textTurns]. Creating one opens
+     * nothing: a transport is the caller's. [onPendingConfirmation] gets each write waiting on the driver, so
+     * the host can put the question to them and answer through `textTurns.processConfirmation`.
+     */
+    fun localMcpServer(
+        onPendingConfirmation: (com.aurocopilot.agent.conversation.PendingConfirmation) -> Unit = {},
+    ): com.aurocopilot.agent.mcp.LocalMcpServer {
+        val session = textTurns.openSession()
+        return com.aurocopilot.agent.mcp.LocalMcpServer(
+            registry = toolRegistry,
+            invoke = { call ->
+                textTurns.invokeTool(session, call.toolName, call.arguments, call.utterance, call.language)
+            },
+            onPendingConfirmation = onPendingConfirmation,
+        )
+    }
 
     /**
      * ADR-089: the retention sweep over everything this device records — completed trips, the

@@ -2,6 +2,8 @@ package com.aurocopilot.app.eval
 
 import com.aurocopilot.agent.context.ContextAssembler
 import com.aurocopilot.agent.conversation.ConversationManager
+import com.aurocopilot.agent.routing.ToolRouter
+import com.aurocopilot.agent.routing.ToolRoutingConfig
 import com.aurocopilot.agent.slm.OnDeviceLlmInference
 import com.aurocopilot.agent.slm.OnDeviceSlmProvider
 import com.aurocopilot.app.engine.LlamaServerInference
@@ -97,6 +99,18 @@ class RealSlmEvalMain {
          * arguments were wrong or a guard fired. Additive; older reports simply lack the key.
          */
         val l5Reason: String? = null,
+        /**
+         * ADR-129: what a confidence calibration is fitted from. No report before this one recorded the
+         * model's reported confidence or its arguments, so none of them can calibrate anything. Additive.
+         */
+        val confidence: Float? = null,
+        val argumentsJson: String? = null,
+        /** ADR-129: the envelope's free-form `intent`. The critic's measured false positive could not be read without it. */
+        val decodedIntent: String? = null,
+        /** ADR-129, `--tool-routing` runs only: the retrieved tools, in order, and the gate's verdict. */
+        val retrieved: List<String>? = null,
+        val routingVerdict: String? = null,
+        val routingFinding: String? = null,
     )
 
     /**
@@ -202,6 +216,19 @@ class RealSlmEvalMain {
         // byte-identical to every committed run. A custom one is named by its content hash in the
         // report's filename and provenance, so it can never overwrite — or pass for — a measured row.
         experimentalPreamble: String? = null,
+        // ADR-129: run retrieval and the critic as the shell does. Off, the run is the measured path,
+        // byte for byte, apart from the additive row fields. A filename axis, so neither passes for the other.
+        toolRouting: ToolRoutingConfig? = null,
+        // ADR-129: another row set (`--rows-file`), e.g. the calibration rows. A filename axis too.
+        rowsOverride: List<EvalRow>? = null,
+        rowSetTag: String? = null,
+        // ADR-129: another engine, named by [engineLabel] in the provenance. The emulator's test binds the
+        // device-capable transport, because `java.net.http` does not exist on Android.
+        engineOverride: OnDeviceLlmInference? = null,
+        engineLabel: String = "llama.cpp llama-server (dev/eval rung, ADR-028 D3)",
+        // ADR-129: stop after this long and write what was measured, tagged `_partial`. A run that is
+        // killed before its report loses its rows, which happened on the 7.6 GB dev host.
+        timeBudgetMillis: Long? = null,
     ): Int {
         val adapter = MockVehicleAdapter()
         val capReg = CapabilityRegistry().apply { refresh(adapter.getCapabilities()) }
@@ -212,18 +239,28 @@ class RealSlmEvalMain {
             conversationManager = conversationManager,
             clock = clock,
         )
-        val engine: OnDeviceLlmInference = if (experimentalPreamble == null) {
+        val engine: OnDeviceLlmInference = if (engineOverride != null) {
+            engineOverride
+        } else if (experimentalPreamble == null) {
             LlamaServerInference(baseUrl = baseUrl)
         } else {
             LlamaServerInference(baseUrl = baseUrl, systemPreamble = experimentalPreamble)
         }
         val preambleTag = experimentalPreamble?.let { preambleTagOf(it) }
         val provider = OnDeviceSlmProvider(modelHandle = engine, idGenerator = ids, clock = clock)
-        val validator = IntentValidator(ToolRegistry(), ids, clock)
+        val registry = ToolRegistry()
+        val validator = IntentValidator(registry, ids, clock)
+        val router = toolRouting?.let { ToolRouter(registry, it, ids, clock) }
 
-        val selected = if (limit != null) rows.take(limit) else rows
+        val rowSet = rowsOverride ?: rows
+        val selected = if (limit != null) rowSet.take(limit) else rowSet
         val scored = ArrayList<Row>()
+        val startedAt = System.nanoTime()
         for (row in selected) {
+            if (timeBudgetMillis != null && (System.nanoTime() - startedAt) / 1_000_000 > timeBudgetMillis) {
+                println("  [TIME_BUDGET] stopped after ${scored.size} of ${selected.size} rows")
+                break
+            }
             val session = conversationManager.createSession().sessionId
             // The production command path normalizes BEFORE the model (CommandTurnProcessor: number
             // words to digits, ...), so the harness must too - otherwise eval and production can
@@ -231,15 +268,37 @@ class RealSlmEvalMain {
             // grammar iteration 4 measured the raw row text.
             val spoken = com.aurocopilot.agent.language.TextNormalizer().normalize(row.utterance).text
             val turn = conversationManager.startTurn(session, spoken)
-            val pack = assembler.assemble(session, turn.turnId, spoken)
+            val retrieval = router?.retrieve(spoken)
+            if (router != null && retrieval != null && retrieval.noMatch) {
+                scored += noMatchRow(row, router, validator, spoken, turn.turnId)
+                println("  [NO_MATCH] ${row.register} '${row.utterance}' -> no tool retrieved, no model call")
+                continue
+            }
+            val assembled = assembler.assemble(session, turn.turnId, spoken)
+            val pack = if (retrieval != null && router.narrowGrammar) {
+                assembled.copy(candidateTools = retrieval.toolNames)
+            } else {
+                assembled
+            }
             val t0 = System.nanoTime()
             val outcome: Row = try {
                 val intent = provider.generate(pack)
                 val latencyMs = (System.nanoTime() - t0) / 1_000_000
                 var l5Reason: String? = null
+                var routing: com.aurocopilot.agent.routing.RoutingDecision? = null
                 val l5: Boolean? = if (intent.state == IntentState.PARSED && intent.requestedTool != null) {
                     when (val verdict = validator.validate(intent)) {
-                        is IntentValidationResult.Accepted -> true
+                        is IntentValidationResult.Accepted -> {
+                            routing = router?.verify(
+                                verdict.intent,
+                                requireNotNull(registry.lookup(verdict.toolCall.toolName)),
+                                verdict.toolCall.boundArguments,
+                                spoken,
+                                retrieval,
+                                modelDecided = true,
+                            )
+                            true
+                        }
                         is IntentValidationResult.Rejected -> {
                             l5Reason = verdict.internalDetail
                                 .replace(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"), "<id>")
@@ -271,6 +330,12 @@ class RealSlmEvalMain {
                     latencyMs = latencyMs,
                     error = null,
                     l5Reason = l5Reason,
+                    confidence = intent.confidence,
+                    argumentsJson = argumentsJsonOf(intent.arguments),
+                    decodedIntent = intent.intent,
+                    retrieved = retrieval?.toolNames,
+                    routingVerdict = routing?.verdict?.name,
+                    routingFinding = routing?.finding?.name,
                 )
             } catch (e: Exception) {
                 val latencyMs = (System.nanoTime() - t0) / 1_000_000
@@ -291,6 +356,7 @@ class RealSlmEvalMain {
                     refusalMet = refusalMet(row.expectedRefusal, refusal),
                     latencyMs = latencyMs,
                     error = "${e::class.simpleName}: ${e.message?.take(200)}",
+                    retrieved = retrieval?.toolNames,
                 )
             }
             scored += outcome
@@ -298,11 +364,14 @@ class RealSlmEvalMain {
                 "  [${outcome.decodeState}] ${row.register} '${row.utterance}' -> " +
                     "tool=${outcome.parsedTool ?: "-"} amb=${outcome.ambiguityState ?: "-"} " +
                     "l5=${outcome.l5Accepted ?: "-"} ${outcome.refusalOutcome ?: "-"} " +
-                    "met=${outcome.refusalMet ?: "-"} ${outcome.latencyMs}ms"
+                    "met=${outcome.refusalMet ?: "-"} ${outcome.latencyMs}ms " +
+                    // ADR-129: a run killed before its report still leaves what a calibration needs in its log.
+                    "conf=${outcome.confidence ?: "-"} intent=${outcome.decodedIntent ?: "-"} " +
+                    "args=${outcome.argumentsJson ?: "-"} route=${outcome.routingVerdict ?: "-"}/${outcome.routingFinding ?: "-"}"
             )
         }
 
-        val report = summarize(scored, baseUrl, modelId, quantization, preambleTag)
+        val report = summarize(scored, baseUrl, modelId, quantization, preambleTag, engineLabel, toolRouting, selected.size)
         Files.createDirectories(reportsDir)
         // Model-, prompt- AND decode-shape-derived filename (ADR-030, ADR-032 D2, ADR-033 D2):
         // the report names the model it measured, the prompt iteration it was measured under and
@@ -313,7 +382,17 @@ class RealSlmEvalMain {
         // WITHOUT changing the prompt — so under the iter-only name two different configurations
         // would still have collided.
         // A `--limit` run is a smoke run: tagged, so a partial row set never passes for a full one.
-        val out = reportsDir.resolve(reportFileName(modelId = modelId, preambleTag = preambleTag, limit = limit))
+        val out = reportsDir.resolve(
+            reportFileName(
+                modelId = modelId,
+                preambleTag = preambleTag,
+                limit = limit,
+                toolRouting = toolRouting != null,
+                rowSetTag = rowSetTag,
+                narrowed = toolRouting?.narrowGrammar ?: false,
+                partialRows = scored.size.takeIf { it < selected.size },
+            ),
+        )
         out.writeText(report, Charsets.UTF_8)
         println()
         println("wrote $out")
@@ -321,12 +400,62 @@ class RealSlmEvalMain {
         return 0
     }
 
+    /**
+     * ADR-129: a row retrieval found no tool for. No model ran. The validator still reads the words, as it
+     * does in the app, so an underspecified request scores as the clarification it gets.
+     */
+    private fun noMatchRow(
+        row: EvalRow,
+        router: ToolRouter,
+        validator: IntentValidator,
+        spoken: String,
+        turnId: UUID,
+    ): Row {
+        val intent = router.noMatchIntent(spoken, turnId, com.aurocopilot.domain.Language.EN)
+        val rejected = validator.validate(intent) as? IntentValidationResult.Rejected
+        val asks = rejected?.intent?.state == IntentState.AMBIGUOUS
+        val ambiguity = if (asks) AmbiguityState.NEEDS_CLARIFICATION.name else AmbiguityState.RESOLVED.name
+        val refusal = refusalOutcome(row.expectedTool, NO_MATCH, null, ambiguity, null)
+        return Row(
+            id = row.id,
+            register = row.register,
+            family = row.family,
+            utterance = row.utterance,
+            expectedTool = row.expectedTool,
+            expectedRefusal = row.expectedRefusal,
+            decodeState = NO_MATCH,
+            parsedTool = null,
+            ambiguityState = ambiguity,
+            responseMode = null,
+            l5Accepted = null,
+            refusalOutcome = refusal,
+            refusalMet = refusalMet(row.expectedRefusal, refusal),
+            latencyMs = 0,
+            error = null,
+            retrieved = emptyList(),
+            routingVerdict = NO_MATCH,
+        )
+    }
+
+    private fun argumentsJsonOf(arguments: Map<String, com.aurocopilot.domain.Value>): String =
+        arguments.entries.joinToString(",", "{", "}") { (key, value) ->
+            LlamaServerInference.jsonString(key) + ":" + when (value) {
+                is com.aurocopilot.domain.Value.StringValue -> LlamaServerInference.jsonString(value.v)
+                is com.aurocopilot.domain.Value.NumberValue -> value.v.toString()
+                is com.aurocopilot.domain.Value.BooleanValue -> value.v.toString()
+                com.aurocopilot.domain.Value.NullValue -> "null"
+            }
+        }
+
     private fun summarize(
         rows: List<Row>,
         baseUrl: String,
         modelId: String = LlamaServerInference.MODEL_ID,
         quantization: String = DEFAULT_QUANTIZATION,
         preambleTag: String? = null,
+        engineLabel: String = "llama.cpp llama-server (dev/eval rung, ADR-028 D3)",
+        toolRouting: ToolRoutingConfig? = null,
+        rowsPlanned: Int = rows.size,
     ): String {
         val parsed = rows.count { it.decodeState == "PARSED" }
         val rejected = rows.count { it.decodeState == "REJECTED" }
@@ -375,7 +504,28 @@ class RealSlmEvalMain {
                 "\"refusal\": ${jsonStr(r.refusalOutcome)}, " +
                 "\"refusalMet\": ${r.refusalMet ?: "null"}, " +
                 "\"l5\": ${r.l5Accepted ?: "null"}, \"latencyMs\": ${r.latencyMs}, " +
-                "\"error\": ${jsonStr(r.error)}, \"l5Reason\": ${jsonStr(r.l5Reason)}}"
+                "\"error\": ${jsonStr(r.error)}, \"l5Reason\": ${jsonStr(r.l5Reason)}, " +
+                "\"confidence\": ${r.confidence ?: "null"}, \"arguments\": ${r.argumentsJson ?: "null"}, " +
+                "\"intent\": ${r.decodedIntent?.let { LlamaServerInference.jsonString(it) } ?: "null"}, " +
+                "\"retrieved\": ${r.retrieved?.joinToString(",", "[", "]") { "\"$it\"" } ?: "null"}, " +
+                "\"routing\": ${jsonStr(r.routingVerdict)}, \"finding\": ${jsonStr(r.routingFinding)}}"
+        }
+        // ADR-129: what routing did, against what each row declared. "Wrong" is a call the gate let continue
+        // that is not the declared tool: the number this whole gate exists to lower.
+        val routedRows = rows.filter { it.routingVerdict != null }
+        val letThrough = routedRows.filter { it.routingVerdict == "EXECUTE" }
+        val routingSummary = if (routedRows.isEmpty()) {
+            null
+        } else {
+            val retrievable = rows.filter { it.expectedTool != null && it.retrieved != null }
+            "{\"rows\": ${routedRows.size}, \"noMatch\": ${routedRows.count { it.routingVerdict == NO_MATCH }}, " +
+                "\"letThrough\": ${letThrough.size}, " +
+                "\"letThroughCorrect\": ${letThrough.count { it.parsedTool == it.expectedTool }}, " +
+                "\"letThroughWrong\": ${letThrough.count { it.parsedTool != it.expectedTool }}, " +
+                "\"clarified\": ${routedRows.count { it.routingVerdict == "CLARIFY" }}, " +
+                "\"abstained\": ${routedRows.count { it.routingVerdict == "ABSTAIN" }}, " +
+                "\"expectedToolRetrieved\": ${retrievable.count { it.expectedTool in it.retrieved.orEmpty() }}, " +
+                "\"expectedToolRows\": ${retrievable.size}}"
         }
         return buildString {
             append("{\n")
@@ -383,7 +533,10 @@ class RealSlmEvalMain {
             append("    \"date\": \"${clock()}\",\n")
             append("    \"model\": \"$modelId (base, not SFT — ADR-028 D2)\",\n")
             append("    \"quantization\": \"$quantization\",\n")
-            append("    \"engine\": \"llama.cpp llama-server (dev/eval rung, ADR-028 D3)\",\n")
+            append("    \"engine\": ${LlamaServerInference.jsonString(engineLabel)},\n")
+            // ADR-129: what was on, so a routed report cannot pass for the measured path or for another setting.
+            append("    \"toolRouting\": ${toolRouting?.let { "\"on, narrowGrammar=${it.narrowGrammar}\"" } ?: "\"off\""},\n")
+            append("    \"rowsPlanned\": $rowsPlanned,\n")
             append("    \"baseUrl\": \"$baseUrl\",\n")
             // The prompt is versioned too (ADR-032): a measured row must name the prompt text
             // that produced it, or a later re-run against a changed preamble compares numbers
@@ -418,6 +571,7 @@ class RealSlmEvalMain {
             append("  \"refusalExpectation\": {$refusalExpectation},\n")
             append("  \"refusalScored\": {\"declared\": ${declaredRefusals.size}, \"met\": $refusalMetTotal},\n")
             append("  \"latencyMs\": {\"p50\": $p50, \"max\": ${latencies.maxOrNull() ?: 0}},\n")
+            if (routingSummary != null) append("  \"toolRouting\": $routingSummary,\n")
             append("  \"rows\": [\n")
             append(rowsJson)
             append("\n  ]\n")
@@ -484,6 +638,29 @@ class RealSlmEvalMain {
         const val REJECTED_AT_L5 = "REJECTED_AT_L5"
         const val DECODE_REJECTED = "DECODE_REJECTED"
         const val PROVIDER_FAILURE = "PROVIDER_FAILURE"
+
+        /** ADR-129: retrieval found no tool, so no model ran and nothing decoded. */
+        const val NO_MATCH = "NO_MATCH"
+
+        /**
+         * ADR-129: a row set from a file: one row per line, tab-separated
+         * `id, register, family, expected, utterance`, where `expected` is a catalog tool or a declared
+         * refusal. `#` opens a comment. A malformed line fails loudly: a dropped row would move every count.
+         */
+        fun loadRows(path: Path): List<EvalRow> = parseRows(Files.readAllLines(path, Charsets.UTF_8), path.toString())
+
+        /** [loadRows] over lines already read: the emulator's test reads them from its assets. */
+        fun parseRows(lines: List<String>, source: String): List<EvalRow> =
+            lines
+                .filter { it.isNotBlank() && !it.startsWith("#") }
+                .map { line ->
+                    val cells = line.split('\t')
+                    require(cells.size == 5) { "$source: expected 5 tab-separated cells, got ${cells.size}: $line" }
+                    val (id, register, family, expected, utterance) = cells
+                    val refusal = expected.takeIf { it in DECLARED_REFUSAL_EXPECTATIONS }
+                    require(refusal != null || CATALOG.isKnown(expected)) { "$source: row '$id': unknown expectation '$expected'" }
+                    EvalRow(id, register, family, utterance, if (refusal == null) expected else null, refusal)
+                }
 
         /**
          * The refusal outcomes, reported in this order (ADR-034). `SUBSTITUTED_WRITE` precedes
@@ -592,8 +769,16 @@ class RealSlmEvalMain {
             evalSetVersion: Int = EVAL_SET_VERSION,
             preambleTag: String? = null,
             limit: Int? = null,
+            // ADR-129: both default away, so every existing name stays as it was.
+            toolRouting: Boolean = false,
+            rowSetTag: String? = null,
+            narrowed: Boolean = true,
+            partialRows: Int? = null,
         ): String =
             "slm_eval_${modelId}_iter${preambleTag ?: preambleIteration}_grammar${grammarIteration}_set${evalSetVersion}" +
+                (if (rowSetTag != null) "_rows-$rowSetTag" else "") +
+                (if (toolRouting) (if (narrowed) "_routing" else "_routing_nonarrow") else "") +
+                (if (partialRows != null) "_partial$partialRows" else "") +
                 (if (limit != null) "_limit$limit" else "") + ".json"
 
         /** `x` + the first 8 hex of the preamble's SHA-256: an experimental prompt's name. */
@@ -621,6 +806,8 @@ fun main(args: Array<String>) {
     var modelId = LlamaServerInference.MODEL_ID
     var quantization = RealSlmEvalMain.DEFAULT_QUANTIZATION
     var preamble: String? = null
+    var toolRouting: ToolRoutingConfig? = null
+    var rowsFile: Path? = null
     for (arg in args) {
         when {
             arg.startsWith("--reports-dir=") -> reportsDir = Paths.get(arg.substringAfter('='))
@@ -633,8 +820,22 @@ fun main(args: Array<String>) {
             arg.startsWith("--model-id=") -> modelId = arg.substringAfter('=')
             arg.startsWith("--quantization=") -> quantization = arg.substringAfter('=')
             arg.startsWith("--preamble-file=") -> preamble = Paths.get(arg.substringAfter('=')).readText(Charsets.UTF_8)
+            arg == "--tool-routing" -> toolRouting = ToolRoutingConfig()
+            // As the shell runs: retrieval and the critic, with the model's grammar not narrowed.
+            arg == "--tool-routing-no-narrow" -> toolRouting = ToolRoutingConfig(narrowGrammar = false)
+            arg.startsWith("--rows-file=") -> rowsFile = Paths.get(arg.substringAfter('='))
         }
     }
-    val code = RealSlmEvalMain().run(reportsDir, baseUrl, limit, modelId, quantization, preamble)
+    val code = RealSlmEvalMain().run(
+        reportsDir,
+        baseUrl,
+        limit,
+        modelId,
+        quantization,
+        preamble,
+        toolRouting,
+        rowsFile?.let { RealSlmEvalMain.loadRows(it) },
+        rowsFile?.fileName?.toString()?.substringBeforeLast('.'),
+    )
     exitProcess(code)
 }

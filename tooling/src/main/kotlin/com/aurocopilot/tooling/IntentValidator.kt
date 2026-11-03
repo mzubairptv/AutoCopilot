@@ -230,6 +230,8 @@ class IntentValidator(
                 val lower = spec.min
                 val upper = spec.max
                 when {
+                    // ADR-129 (guardian B1): NaN compares false with everything, so it would pass both bounds.
+                    !number.v.isFinite() -> "$prefix must be a finite number, was ${number.v}"
                     lower != null && number.v < lower ->
                         "$prefix = ${number.v} is below the schema minimum $lower"
                     upper != null && number.v > upper ->

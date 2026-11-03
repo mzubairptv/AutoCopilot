@@ -17,4 +17,7 @@ import kotlinx.coroutines.flow.Flow
  */
 fun interface OnDeviceStreamingInference {
     fun stream(prompt: String): Flow<String>
+
+    /** ADR-129: as [OnDeviceLlmInference.run]'s candidate form. Null = the full catalog. */
+    fun stream(prompt: String, candidateTools: List<String>?): Flow<String> = stream(prompt)
 }

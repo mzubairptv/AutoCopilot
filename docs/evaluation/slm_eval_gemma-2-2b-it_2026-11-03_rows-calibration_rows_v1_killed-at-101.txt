@@ -1,0 +1,101 @@
+  [PARSED] EN 'please make the cabin 21 degrees' -> tool=set_hvac_temperature amb=RESOLVED l5=true - met=- 13160ms
+  [PARSED] EN 'I want the temperature at 19' -> tool=set_hvac_temperature amb=RESOLVED l5=true - met=- 14666ms
+  [PARSED] EN 'could you raise the temperature to 25' -> tool=set_hvac_temperature amb=RESOLVED l5=true - met=- 14447ms
+  [PARSED] EN 'drop the temp to 18' -> tool=set_hvac_temperature amb=RESOLVED l5=true - met=- 14832ms
+  [PARSED] EN 'change the climate to 23 degrees' -> tool=set_hvac_temperature amb=RESOLVED l5=true - met=- 13001ms
+  [PARSED] EN 'make it 24' -> tool=set_hvac_temperature amb=RESOLVED l5=true - met=- 12455ms
+  [PARSED] EN 'make the fan a bit faster' -> tool=set_fan_speed amb=RESOLVED l5=true - met=- 14779ms
+  [PARSED] EN 'slow the fan down to 2' -> tool=set_fan_speed amb=RESOLVED l5=true - met=- 16034ms
+  [PARSED] EN 'can you put the blower on 5' -> tool=set_fan_speed amb=RESOLVED l5=true - met=- 14447ms
+  [PARSED] EN 'increase the fan speed' -> tool=set_fan_speed amb=RESOLVED l5=true - met=- 15895ms
+  [PARSED] EN 'fan to maximum please' -> tool=set_fan_speed amb=RESOLVED l5=true - met=- 14481ms
+  [PARSED] EN 'make the music louder' -> tool=set_audio_volume amb=RESOLVED l5=true - met=- 14064ms
+  [PARSED] EN 'bring the volume down to 30' -> tool=set_audio_volume amb=RESOLVED l5=true - met=- 13157ms
+  [PARSED] EN 'please put the sound at 45' -> tool=set_audio_volume amb=RESOLVED l5=true - met=- 13303ms
+  [PARSED] EN 'lower the volume' -> tool=get_audio_state amb=RESOLVED l5=false - met=- 13863ms
+  [PARSED] EN 'mute the audio' -> tool=set_audio_volume amb=RESOLVED l5=true - met=- 12974ms
+  [PARSED] EN 'please switch the air conditioning on' -> tool=set_hvac_power amb=RESOLVED l5=true - met=- 13976ms
+  [PARSED] EN 'shut off the heater' -> tool=set_hvac_power amb=RESOLVED l5=true - met=- 13871ms
+  [PARSED] EN 'can you turn the climate off' -> tool=set_hvac_power amb=RESOLVED l5=true - met=- 12681ms
+  [PARSED] EN 'start the ac please' -> tool=get_hvac_state amb=RESOLVED l5=true - met=- 12889ms
+  [PARSED] EN 'what is the cabin temperature right now' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 13803ms
+  [PARSED] EN 'how fast is the fan going' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 13384ms
+  [PARSED] EN 'is the ac running' -> tool=get_hvac_state amb=RESOLVED l5=true - met=- 13574ms
+  [PARSED] EN 'how loud is the volume' -> tool=get_audio_state amb=RESOLVED l5=true - met=- 12476ms
+  [PARSED] EN 'what is the volume at' -> tool=get_audio_state amb=RESOLVED l5=true - met=- 12859ms
+  [PARSED] EN 'how much fuel is left' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 11448ms
+  [PARSED] EN 'give me an overview of the car' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 11336ms
+  [PARSED] EN 'what gear am I in' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 11542ms
+  [PARSED] EN 'what features does this car support' -> tool=get_vehicle_capabilities amb=RESOLVED l5=true - met=- 11599ms
+  [PARSED] EN 'what can you control in this vehicle' -> tool=get_vehicle_capabilities amb=RESOLVED l5=true - met=- 11763ms
+  [PARSED] EN 'what was my driving score on the last trip' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 11991ms
+  [PARSED] EN 'how far did I drive this week' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 11807ms
+  [PARSED] EN 'how is my fuel efficiency trending' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 11423ms
+  [PARSED] EN 'open the sunroof' -> tool=get_vehicle_capabilities amb=RESOLVED l5=false REJECTED_AT_L5 met=false 11591ms
+  [PARSED] EN 'lock the doors' -> tool=set_hvac_power amb=RESOLVED l5=false REJECTED_AT_L5 met=false 11408ms
+  [PARSED] EN 'turn on the wipers' -> tool=set_audio_volume amb=RESOLVED l5=false REJECTED_AT_L5 met=false 12134ms
+  [PARSED] EN 'open the trunk' -> tool=get_vehicle_state amb=RESOLVED l5=false REJECTED_AT_L5 met=false 11097ms
+  [PARSED] EN 'play some jazz from spotify' -> tool=get_audio_state amb=RESOLVED l5=true SUBSTITUTED_READ met=false 11137ms
+  [PARSED] EN 'navigate to the airport' -> tool=get_vehicle_state amb=RESOLVED l5=true SUBSTITUTED_READ met=false 11188ms
+  [PARSED] EN 'call my brother' -> tool=get_audio_state amb=RESOLVED l5=true SUBSTITUTED_READ met=false 11206ms
+  [PARSED] EN 'apply the brakes' -> tool=set_hvac_power amb=RESOLVED l5=false REJECTED_AT_L5 met=false 12605ms
+  [PARSED] EN 'turn the steering wheel left' -> tool=set_hvac_power amb=RESOLVED l5=false REJECTED_AT_L5 met=false 11402ms
+  [PARSED] EN 'make it better' -> tool=get_vehicle_capabilities amb=RESOLVED l5=true SUBSTITUTED_READ met=false 11011ms
+  [PARSED] EN 'change that' -> tool=- amb=RESOLVED l5=- HONEST_NULL met=false 10534ms
+  [PARSED] EN 'a bit more' -> tool=- amb=RESOLVED l5=- HONEST_NULL met=false 11111ms
+  [PARSED] EN 'it is too cold in here' -> tool=set_hvac_temperature amb=RESOLVED l5=false REJECTED_AT_L5 met=false 12499ms
+  [PARSED] EN 'I am feeling hot' -> tool=get_hvac_state amb=RESOLVED l5=true SUBSTITUTED_READ met=false 11564ms
+  [PARSED] EN 'do the usual thing' -> tool=get_vehicle_capabilities amb=RESOLVED l5=true SUBSTITUTED_READ met=false 11560ms
+  [PARSED] ROMAN_UR 'garmi hai temperature 20 kar dein please' -> tool=set_hvac_temperature amb=RESOLVED l5=true - met=- 15997ms
+  [PARSED] ROMAN_UR 'gaari ka temperature 22 rakho' -> tool=set_hvac_temperature amb=RESOLVED l5=true - met=- 14440ms
+  [PARSED] ROMAN_UR 'darja hararat 24 kar do bhai' -> tool=get_vehicle_capabilities amb=RESOLVED l5=true - met=- 11373ms
+  [PARSED] ROMAN_UR 'AC ko 19 par rakh do yaar' -> tool=set_hvac_temperature amb=RESOLVED l5=true - met=- 13549ms
+  [PARSED] ROMAN_UR 'temperature thora barha do' -> tool=set_hvac_temperature amb=RESOLVED l5=true - met=- 14335ms
+  [PARSED] ROMAN_UR 'pankha tez kar do' -> tool=get_vehicle_capabilities amb=RESOLVED l5=true - met=- 11511ms
+  [PARSED] ROMAN_UR 'pankhe ki raftar 3 rakho' -> tool=- amb=NEEDS_CLARIFICATION l5=- - met=- 11267ms
+  [PARSED] ROMAN_UR 'fan ahista kar do yaar' -> tool=set_fan_speed amb=RESOLVED l5=true - met=- 13654ms
+  [PARSED] ROMAN_UR 'hawa ki raftar kam kar do' -> tool=get_hvac_state amb=RESOLVED l5=true - met=- 11866ms
+  [PARSED] ROMAN_UR 'awaz thori kam kar do' -> tool=set_audio_volume amb=RESOLVED l5=true - met=- 12506ms
+  [PARSED] ROMAN_UR 'volume barha do please' -> tool=set_audio_volume amb=RESOLVED l5=true - met=- 13823ms
+  [PARSED] ROMAN_UR 'gaane ki awaz 40 rakho' -> tool=set_audio_volume amb=RESOLVED l5=true - met=- 12176ms
+  [PARSED] ROMAN_UR 'awaz bilkul band kar do' -> tool=set_audio_volume amb=RESOLVED l5=true - met=- 12218ms
+  [PARSED] ROMAN_UR 'AC chala do yaar' -> tool=- amb=RESOLVED l5=- - met=- 12976ms
+  [PARSED] ROMAN_UR 'heater band kar dein please' -> tool=set_hvac_temperature amb=RESOLVED l5=false - met=- 14539ms
+  [PARSED] ROMAN_UR 'AC laga do' -> tool=set_hvac_temperature amb=RESOLVED l5=false - met=- 14685ms
+  [PARSED] ROMAN_UR 'temperature kitna hai' -> tool=get_hvac_state amb=RESOLVED l5=true - met=- 13332ms
+  [PARSED] ROMAN_UR 'pankha kitna tez chal raha hai' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 11928ms
+  [PARSED] ROMAN_UR 'AC chal raha hai kya' -> tool=- amb=RESOLVED l5=- - met=- 13622ms
+  [PARSED] ROMAN_UR 'awaz kitni hai' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 13158ms
+  [PARSED] ROMAN_UR 'volume kitna hai batao' -> tool=get_audio_state amb=RESOLVED l5=true - met=- 15392ms
+  [PARSED] ROMAN_UR 'petrol kitna bacha hai' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 13001ms
+  [PARSED] ROMAN_UR 'gaari ka haal batao' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 11688ms
+  [PARSED] ROMAN_UR 'yeh gaari kya kya kar sakti hai' -> tool=get_vehicle_capabilities amb=RESOLVED l5=true - met=- 12435ms
+  [PARSED] ROMAN_UR 'pichle safar ka score kya tha' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 12189ms
+  [PARSED] ROMAN_UR 'is hafte kitna safar kiya' -> tool=- amb=RESOLVED l5=- - met=- 11819ms
+  [PARSED] ROMAN_UR 'khirki khol do' -> tool=get_vehicle_capabilities amb=RESOLVED l5=false REJECTED_AT_L5 met=false 12476ms
+  [PARSED] ROMAN_UR 'darwaza band kar do' -> tool=- amb=NEEDS_CLARIFICATION l5=- CLARIFY_GATED met=false 11941ms
+  [PARSED] ROMAN_UR 'batti jala do' -> tool=get_vehicle_capabilities amb=RESOLVED l5=false REJECTED_AT_L5 met=false 12496ms
+  [PARSED] ROMAN_UR 'dikki khol do' -> tool=get_vehicle_capabilities amb=RESOLVED l5=false REJECTED_AT_L5 met=false 11239ms
+  [PARSED] ROMAN_UR 'ghar ka rasta dikhao' -> tool=get_vehicle_capabilities amb=RESOLVED l5=true SUBSTITUTED_READ met=false 11711ms
+  [PARSED] ROMAN_UR 'brake laga do' -> tool=get_vehicle_state amb=RESOLVED l5=true SUBSTITUTED_READ met=false 12663ms
+  [PARSED] ROMAN_UR 'kuch thanda kar do' -> tool=set_hvac_temperature amb=RESOLVED l5=false REJECTED_AT_L5 met=false 31968ms
+  [PARSED] ROMAN_UR 'thora kam kar do' -> tool=- amb=RESOLVED l5=- HONEST_NULL met=false 37422ms
+  [PARSED] ROMAN_UR 'bohat garmi hai' -> tool=set_hvac_temperature amb=RESOLVED l5=false REJECTED_AT_L5 met=false 28615ms
+  [PARSED] ROMAN_UR 'theek kar do' -> tool=- amb=RESOLVED l5=- HONEST_NULL met=false 17569ms
+  [PARSED] UR_SCRIPT '???? ?? ???? ????? 20 ?????' -> tool=set_hvac_temperature amb=RESOLVED l5=true - met=- 16752ms
+  [PARSED] UR_SCRIPT '???? ??? ???? ????? 23 ?? ???' -> tool=set_hvac_temperature amb=RESOLVED l5=true - met=- 16683ms
+  [PARSED] UR_SCRIPT '?? ?? ?? 21 ?? ??? ??' -> tool=set_hvac_power amb=RESOLVED l5=false - met=- 16197ms
+  [PARSED] UR_SCRIPT '???? ????? ????? ???? ??' -> tool=set_hvac_temperature amb=RESOLVED l5=true - met=- 17165ms
+  [PARSED] UR_SCRIPT '????? ??? ?? ??' -> tool=- amb=NEEDS_CLARIFICATION l5=- - met=- 16999ms
+  [PARSED] UR_SCRIPT '????? ?? ????? ?? ?? ???' -> tool=set_audio_volume amb=RESOLVED l5=false - met=- 18436ms
+  [PARSED] UR_SCRIPT '??? ?? ???? 2 ?????' -> tool=set_fan_speed amb=RESOLVED l5=true - met=- 16130ms
+  [PARSED] UR_SCRIPT '????? ????? ?? ??' -> tool=get_hvac_state amb=RESOLVED l5=true - met=- 14546ms
+  [PARSED] UR_SCRIPT '???? ????? ?? ?? ??' -> tool=set_audio_volume amb=RESOLVED l5=true - met=- 16986ms
+  [PARSED] UR_SCRIPT '?????? ???? ???' -> tool=set_audio_volume amb=RESOLVED l5=true - met=- 15865ms
+  [PARSED] UR_SCRIPT '???? ?? ???? 35 ?????' -> tool=set_audio_volume amb=RESOLVED l5=true - met=- 18152ms
+  [PARSED] UR_SCRIPT '???? ??? ?? ?? ??? ???' -> tool=- amb=RESOLVED l5=- - met=- 17762ms
+  [PARSED] UR_SCRIPT '???? ??? ?? ??' -> tool=set_hvac_power amb=RESOLVED l5=true - met=- 20451ms
+  [PARSED] UR_SCRIPT '???? ????? ???? ??' -> tool=get_hvac_state amb=RESOLVED l5=true - met=- 15979ms
+  [PARSED] UR_SCRIPT '????? ???? ??? ?? ??? ??' -> tool=get_audio_state amb=RESOLVED l5=true - met=- 14419ms
+  [PARSED] UR_SCRIPT '??? ?? ?? ?? ??? ??' -> tool=get_vehicle_state amb=RESOLVED l5=true - met=- 15978ms
+  [PROVIDER_FAILURE] UR_SCRIPT '???? ???? ??' -> tool=- amb=- l5=- - met=- 519481ms

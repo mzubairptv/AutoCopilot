@@ -61,7 +61,10 @@ class LlamaServerInference(
     private val json = Json { ignoreUnknownKeys = true }
 
     /** One completion: rendered prompt in, raw model text out (or throw). */
-    override fun run(prompt: String): String {
+    override fun run(prompt: String): String = run(prompt, null)
+
+    /** ADR-129: the same completion, with `requestedTool` narrowed to [candidateTools] when given. */
+    override fun run(prompt: String, candidateTools: List<String>?): String {
         val body = buildString {
             append("{")
             append("\"model\":").append(jsonString(model))
@@ -72,7 +75,7 @@ class LlamaServerInference(
             append(",\"temperature\":").append(SAMPLING_TEMPERATURE)
             append(",\"max_tokens\":").append(maxTokens)
             append(",\"json_schema\":")
-            append(RESPONSE_JSON_SCHEMA)
+            append(responseSchemaNarrowedTo(candidateTools))
             append(",\"stream\":false")
             append("}")
         }
@@ -334,6 +337,23 @@ class LlamaServerInference(
         val RESPONSE_JSON_SCHEMA: String = responseSchemaFor(com.aurocopilot.tooling.MvpToolCatalog.ALL)
 
         /**
+         * ADR-129: this turn's decode shape. Null is [RESPONSE_JSON_SCHEMA], byte for byte. Otherwise only the
+         * `requestedTool` enum narrows, to the catalog ids retrieval offered: the mechanism ADR-033 probed
+         * and the only narrowing observed to bite. The null branch stays, so refusal stays expressible, and
+         * `arguments` keeps its one flat object (ADR-093's stall came from grammar alternatives). A decode-shape
+         * optimization like the rest: L5 remains the gate. A name outside the catalog is dropped here.
+         */
+        fun responseSchemaNarrowedTo(candidateTools: List<String>?): String {
+            if (candidateTools == null) return RESPONSE_JSON_SCHEMA
+            val catalog = com.aurocopilot.tooling.MvpToolCatalog.ALL
+            val offered = catalog.map { it.name }.filter { it in candidateTools }
+            require(offered.isNotEmpty()) { "no catalog tool among the candidates: refusal is the no-match route's job" }
+            val requestedTool = "{\"anyOf\":[{\"type\":\"null\"},{\"type\":\"string\",\"enum\":[" +
+                offered.joinToString(",") { jsonString(it) } + "]}]}"
+            return responseSchemaFor(catalog, requestedTool)
+        }
+
+        /**
          * Grammar iteration 4 (ADR-093): iteration 3's envelope, byte for byte, except `arguments`.
          * That was a free object; it is now ONE closed object listing every argument the catalog
          * declares, each with its declared type, all optional, no other key (`additionalProperties`
@@ -350,7 +370,10 @@ class LlamaServerInference(
          * fail here, at class load, rather than producing a grammar that admits one tool's type
          * for another's argument.
          */
-        internal fun responseSchemaFor(tools: List<com.aurocopilot.domain.Tool>): String {
+        internal fun responseSchemaFor(
+            tools: List<com.aurocopilot.domain.Tool>,
+            requestedToolSchema: String = REQUESTED_TOOL_SCHEMA,
+        ): String {
             val merged = LinkedHashMap<String, com.aurocopilot.domain.ParameterSpec>()
             for (tool in tools) {
                 for ((name, spec) in tool.schema.parameters) {
@@ -366,7 +389,7 @@ class LlamaServerInference(
             return "{\"type\":\"object\"," +
                 "\"properties\":{" +
                 "\"intent\":{\"type\":\"string\"}," +
-                "\"requestedTool\":" + REQUESTED_TOOL_SCHEMA + "," +
+                "\"requestedTool\":" + requestedToolSchema + "," +
                 "\"target\":{\"type\":\"string\"}," +
                 "\"confidence\":{\"type\":\"number\"}," +
                 "\"language\":{\"type\":\"string\",\"enum\":[\"EN\",\"UR_SCRIPT\",\"ROMAN_UR\",\"MIXED\"]}," +

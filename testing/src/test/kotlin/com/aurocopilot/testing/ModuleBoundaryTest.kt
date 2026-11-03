@@ -693,6 +693,47 @@ class ModuleBoundaryTest {
     }
 
     /**
+     * ADR-129: routing narrows and stops; it decides nothing else. Nothing under `agent/routing` may reach the
+     * executor, policy, confirmation or the vehicle, so a verdict can never loosen what follows it. And the
+     * MCP surface holds no route to a confirmation, nor any transport of its own.
+     */
+    @Test
+    fun `tool routing and the MCP surface hold no authority (ADR-129)`() {
+        val agent = mainSources("agent").map { it to it.toString().replace('\\', '/') }
+        val routing = agent.filter { (_, name) -> "/agent/routing/" in name }.map { it.first }
+        val mcp = agent.filter { (_, name) -> "/agent/mcp/" in name }.map { it.first }
+        if (routing.isEmpty() || mcp.isEmpty()) fail("ADR-129's sources moved: agent/routing and agent/mcp must exist")
+        val authority = Regex(
+            """^\s*import\s+com\.aurocopilot\.(tooling\.(CommandExecutor|ConfirmationExecutor|ConfirmationCorrelationRegistry|GroupReadExecutor)""" +
+                """|domain\.(PolicyEngine|VehicleAdapter|VehicleCommand))""",
+        )
+        val routingOffenses = offending(routing, authority)
+        if (routingOffenses.isNotEmpty()) fail(
+            "agent/routing may only stop a call (ADR-129). Offenses:\n" + routingOffenses.joinToString("\n"),
+        )
+        val mcpAuthority = Regex("""processConfirmation|executeConfirmed|denyConfirmed|correlationId|ServerSocket|java\.io\.|java\.nio\.""")
+        val mcpOffenses = offending(mcp, authority) + offending(mcp, mcpAuthority)
+        if (mcpOffenses.filterNot { "processConfirmation" in it && "`" in it }.isNotEmpty()) fail(
+            "The MCP surface can answer no confirmation and opens no transport (ADR-129). Offenses:\n" +
+                mcpOffenses.joinToString("\n"),
+        )
+    }
+
+    /**
+     * ADR-129: a `tools/call` enters the same route a decoded intent takes, and always as a write that
+     * confirms. The route's `spoken` argument at `invokeTool` is the safety property, so it is pinned.
+     */
+    @Test
+    fun `an MCP call always takes the confirming branch (ADR-129)`() {
+        val source = Files.readString(
+            repoRoot.resolve("agent/src/main/kotlin/com/aurocopilot/agent/conversation/CommandTurnProcessor.kt"),
+        )
+        val arm = source.substringAfter("fun invokeTool(", "").substringBefore("observe(outcome", "")
+        if ("spoken = true" !in arm) fail("invokeTool must call route with spoken = true (ADR-129)")
+        if ("executor.execute" in arm) fail("invokeTool must reach the executor only through route (ADR-129)")
+    }
+
+    /**
      * The analytics core modules are pure Kotlin (no Android/androidx, no LangGraph) and no
      * analytics module's PRODUCTION sources may import `:vehicle-integration`'s adapter
      * package (`com.aurocopilot.vehicleintegration`, excluding
