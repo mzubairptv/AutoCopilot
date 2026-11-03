@@ -37,6 +37,8 @@ DEVICE_TITLES = {
     "responsive-1024x768": "AAOS API 35 emulator (userdebug), 1024x768 - responsive check and the injected drive cycle",
     "in-process-model": "AAOS API 35 emulator + the real model inside the app (ADR-130)",
     "real-slm-on-emulator": "AAOS API 35 emulator + real model on the runner (10.0.2.2:8083)",
+    "routing-eval": "AAOS API 35 emulator: routing eval as the shell runs it, model on the runner (ADR-129)",
+    "routing-eval-narrowed": "AAOS API 35 emulator: routing eval with the grammar narrowed, model on the runner (ADR-129)",
     "headunit-obd-android13-1024x600": "Plain Android 13 emulator, 1024x600 - head-unit (OBD_ADAPTER) build, NOT AAOS",
 }
 TOUR_CAPTIONS = {

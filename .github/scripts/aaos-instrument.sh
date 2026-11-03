@@ -92,7 +92,7 @@ for CLASS in $CLASSES; do
   EXTRA=""
   # The real-model attempt is opt-in by design (RealSlmAttemptDeviceTest's gate); the workflow sets
   # REAL_SLM=1 only on the job that runs a llama-server the emulator can reach at 10.0.2.2:8083.
-  if [ "$CLASS" = "RealSlmAttemptDeviceTest" ] && [ "${REAL_SLM:-0}" = "1" ]; then
+  if { [ "$CLASS" = "RealSlmAttemptDeviceTest" ] || [ "$CLASS" = "RoutingEvalDeviceTest" ]; } && [ "${REAL_SLM:-0}" = "1" ]; then
     EXTRA="-Pandroid.testInstrumentationRunnerArguments.realSlmAttempt=1"
     # ADR-102: reach the host's llama-server through an adb reverse tunnel on the device's loopback.
     # It does not depend on the emulator's network at all - full run 40354123749 booted with netd
@@ -139,6 +139,14 @@ for CLASS in $CLASSES; do
     EXTRA="-Pandroid.testInstrumentationRunnerArguments.inProcessModel=1"
     CLASS_TIMEOUT_S=2400
   fi
+  # ADR-129: the routing eval, in the app on the emulator, with the model on the runner through the tunnel above.
+  # Its own time budget stops it before this limit, so a slow run still writes its report.
+  if [ "$CLASS" = "RoutingEvalDeviceTest" ]; then
+    EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.routingEval=1"
+    EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.routingEvalNarrow=${ROUTING_EVAL_NARROW:-0}"
+    EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.evalBuild=${GITHUB_SHA:-unrecorded}"
+    CLASS_TIMEOUT_S=7500
+  fi
   rm -rf aaos-shell/build/outputs/androidTest-results/connected aaos-shell/build/reports/androidTests/connected
   # shellcheck disable=SC2086
   timeout "$CLASS_TIMEOUT_S" ./gradlew :aaos-shell:connectedDebugAndroidTest \
@@ -156,6 +164,13 @@ for CLASS in $CLASSES; do
     mkdir -p "$OUT/demo"
     adb pull /data/local/tmp/aurocopilot-demo/. "$OUT/demo/" > "$OUT/demo-pull.log" 2>&1 || true
     echo "demo stills pulled: $(ls "$OUT/demo" | grep -c '\.png$')"
+  fi
+
+  if [ "$CLASS" = "RoutingEvalDeviceTest" ]; then
+    # Written as the SHELL user for the reason the tour below gives: app-private files are unreachable on AAOS.
+    mkdir -p "$OUT/eval"
+    adb pull /data/local/tmp/aurocopilot-routing-eval/. "$OUT/eval/" > "$OUT/routing-eval-pull.log" 2>&1 || true
+    echo "routing eval reports pulled: $(ls "$OUT/eval" | grep -c '\.json$')"
   fi
 
   if [ "$CLASS" = "ScreenTourDeviceTest" ]; then

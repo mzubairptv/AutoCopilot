@@ -252,6 +252,8 @@ android {
     // ADR-107: the spoken corpus (eval/audio) rides in the TEST apk only, for PlatformAsrAudioDeviceTest.
     sourceSets.getByName("androidTest") {
         assets.srcDir("../eval/audio")
+        // ADR-129: the rows RoutingEvalDeviceTest measures on the emulator.
+        assets.srcDir("../eval/routing")
     }
 
     testOptions {

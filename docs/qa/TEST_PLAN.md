@@ -36,6 +36,7 @@ runs on plain Android by design and is labelled that way.
 | E3 | `device / responsive-1024x768` | AAOS API 35, `automotive_1024p_landscape` profile | The narrow Automotive display: responsive input row + screenshots |
 | E4 | `device / real-slm-on-emulator` | AAOS API 35, 1408x792, llama-server on the runner (`10.0.2.2:8083`), build `-Paaos.slmBinding=LLAMA_SERVER_DEVICE` | The real model reached from inside the emulator. Only that opt-in debug build carries INTERNET (ACR-I1, ADR-101); every other build stays offline |
 | E5 | `device / headunit-obd-android13-1024x600` | **Plain Android 13** (`google_apis`), `7in WSVGA (Tablet)` 1024x600 | The head-unit build (`-Paaos.vehicleSource=OBD_ADAPTER`, Android 12+, no `android.car`) on its real target class. **Not an AAOS result.** |
+| E4b | `device / routing-eval`, `routing-eval-narrowed` (only with `routing_eval=true`) | AAOS API 35, 1408x792, llama-server on the runner through `adb reverse`, `-Paaos.slmBinding=LLAMA_SERVER_DEVICE` | ADR-129: set 5 and the routing rows through the eval harness in the app, as the shell runs it and with the grammar narrowed. Measures, never gates; reports in the job's `eval/` artifact |
 | E6 | `ai-eval` | Ubuntu runner + llama.cpp `b11539` CPU build + `gemma-2-2b-it` Q4_K_M | The scored SLM eval and the §28 demo on the real model |
 
 Integrity: the llama.cpp tarball is checked against the sha256 GitHub publishes for the release
