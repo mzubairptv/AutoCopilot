@@ -9,6 +9,7 @@ import com.aurocopilot.app.eval.RealSlmEvalMain
 import java.io.File
 import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,83 +22,97 @@ import org.junit.runner.RunWith
  *
  * Opt-in, as [RealSlmAttemptDeviceTest] is: without `routingEval=1` this logs a stated skip and asserts nothing.
  *
- * Asserted: arrival only. Reports are written and the model answered. What the model chose is quality, and this
- * test never fails on it. Each row is also logged as it finishes, so a killed run still leaves its data.
+ * Asserted: arrival only. Each report is written, copied out and checked, and the model answered. What the model
+ * chose is quality, and this test never fails on it. Each row is also logged as it finishes.
+ *
+ * Two tests, so that a fault in the long pass cannot lose the finished short one: each copies its report out
+ * of the app before the next starts, because app-private files cannot be pulled on AAOS.
  */
 @RunWith(AndroidJUnit4::class)
 class RoutingEvalDeviceTest {
 
-    @Test(timeout = 7_400_000)
-    fun `the routing eval runs in the app and writes its reports`() {
+    @Test(timeout = 1_800_000)
+    fun `set 5 runs in the app and its report is copied out`() {
+        if (!optedIn()) return
+        runPass(passName = "set5", rows = null, rowSetTag = null, budgetMillis = SET_FIVE_BUDGET_MS)
+    }
+
+    @Test(timeout = 5_400_000)
+    fun `the routing rows run in the app and their report is copied out`() {
+        if (!optedIn()) return
+        val rows = InstrumentationRegistry.getInstrumentation().context.assets.open(ROWS_ASSET)
+            .bufferedReader(Charsets.UTF_8)
+            .use { reader -> RealSlmEvalMain.parseRows(reader.readLines(), ROWS_ASSET) }
+        runPass(passName = "rows", rows = rows, rowSetTag = ROWS_ASSET.substringBeforeLast('.'), budgetMillis = ROWS_BUDGET_MS)
+    }
+
+    private fun optedIn(): Boolean {
+        val optedIn = InstrumentationRegistry.getArguments().getString("routingEval") == "1"
+        if (!optedIn) android.util.Log.i(TAG, "ROUTING_EVAL|SKIPPED|reason=routingEval=1 not set")
+        return optedIn
+    }
+
+    private fun runPass(passName: String, rows: List<RealSlmEvalMain.EvalRow>?, rowSetTag: String?, budgetMillis: Long) {
         val args = InstrumentationRegistry.getArguments()
-        if (args.getString("routingEval") != "1") {
-            android.util.Log.i(TAG, "ROUTING_EVAL|SKIPPED|reason=routingEval=1 not set")
-            return
-        }
         val host = args.getString("realSlmHost")?.takeIf { it.isNotBlank() } ?: DEFAULT_HOST
         require(host in ALLOWED_HOSTS) { "realSlmHost must be one of $ALLOWED_HOSTS, was '$host'" }
         val narrow = args.getString("routingEvalNarrow") == "1"
         args.getString("evalBuild")?.let { System.setProperty("aaos.eval.build", it) }
 
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val rows = instrumentation.context.assets.open(ROWS_ASSET).bufferedReader(Charsets.UTF_8).use { reader ->
-            RealSlmEvalMain.parseRows(reader.readLines(), ROWS_ASSET)
-        }
-        val reports = File(instrumentation.targetContext.cacheDir, "routing-eval").apply {
+        val reports = File(instrumentation.targetContext.cacheDir, "routing-eval/$passName").apply {
             deleteRecursively()
             mkdirs()
         }
-        val config = ToolRoutingConfig(narrowGrammar = narrow)
-        val engine = LlamaServerInferenceDeviceCapable(baseUrl = host)
-        val label = "AAOS emulator app (x86_64, in-app harness), llama-server on the runner over adb reverse"
-        android.util.Log.i(TAG, "ROUTING_EVAL|START|host=$host|narrow=$narrow|rows=${rows.size}")
-
+        android.util.Log.i(TAG, "ROUTING_EVAL|START|pass=$passName|host=$host|narrow=$narrow|rows=${rows?.size ?: "set5"}")
         val started = System.currentTimeMillis()
-        fun remaining() = (TOTAL_BUDGET_MS - (System.currentTimeMillis() - started)).coerceAtLeast(0)
-        val eval = RealSlmEvalMain()
-        // Set 5 first: it is small, and it is what every earlier report is compared on.
-        eval.run(
+        RealSlmEvalMain().run(
             reportsDir = reports.toPath(),
             baseUrl = host,
             limit = null,
-            toolRouting = config,
-            engineOverride = engine,
-            engineLabel = label,
-            timeBudgetMillis = remaining(),
-        )
-        eval.run(
-            reportsDir = reports.toPath(),
-            baseUrl = host,
-            limit = null,
-            toolRouting = config,
+            toolRouting = ToolRoutingConfig(narrowGrammar = narrow),
             rowsOverride = rows,
-            rowSetTag = ROWS_ASSET.substringBeforeLast('.'),
-            engineOverride = engine,
-            engineLabel = label,
-            timeBudgetMillis = remaining(),
+            rowSetTag = rowSetTag,
+            engineOverride = LlamaServerInferenceDeviceCapable(baseUrl = host),
+            engineLabel = "AAOS emulator app (x86_64, in-app harness), llama-server on the runner over adb reverse",
+            timeBudgetMillis = budgetMillis,
         )
+        android.util.Log.i(TAG, "ROUTING_EVAL|DONE|pass=$passName|minutes=${(System.currentTimeMillis() - started) / 60_000}")
 
         val written = reports.listFiles().orEmpty().filter { it.name.endsWith(".json") }
-        assertEquals("one report per pass: ${written.map { it.name }}", 2, written.size)
-        instrumentation.uiAutomation.executeShellCommand("mkdir -p $DEVICE_DIR").close()
-        for (report in written) {
-            val text = report.readText(Charsets.UTF_8)
-            android.util.Log.i(TAG, "ROUTING_EVAL|REPORT|${report.name}|bytes=${text.length}")
-            copyAsShell(text.toByteArray(Charsets.UTF_8), "$DEVICE_DIR/${report.name}")
-            assertTrue("the model never answered on ${report.name}", "\"decode\": \"PARSED\"" in text)
-        }
-        android.util.Log.i(TAG, "ROUTING_EVAL|DONE|minutes=${(System.currentTimeMillis() - started) / 60_000}")
+        assertEquals("one report for this pass: ${written.map { it.name }}", 1, written.size)
+        val report = written.single()
+        val bytes = report.readBytes()
+        shell("mkdir -p $DEVICE_DIR")
+        val copyFailure = copyAsShell(bytes, "$DEVICE_DIR/${report.name}")
+        val copied = shell("stat -c %s $DEVICE_DIR/${report.name}").trim()
+        android.util.Log.i(TAG, "ROUTING_EVAL|REPORT|${report.name}|bytes=${bytes.size}|copied=$copied|copyFailure=$copyFailure")
+        assertNull("the copy failed", copyFailure)
+        assertEquals("the copied report's size", bytes.size.toString(), copied)
+        assertTrue("the model never answered on ${report.name}", "\"decode\": \"PARSED\"" in bytes.toString(Charsets.UTF_8))
+    }
+
+    /** Runs [command] as the shell user and returns its output. Reading to the end is what waits for it to finish. */
+    private fun shell(command: String): String {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().toString(Charsets.UTF_8) }
     }
 
     /** App-private files are unreachable by `adb pull` on AAOS, so the shell user writes the copy (see the tour test). */
-    private fun copyAsShell(bytes: ByteArray, path: String) {
+    private fun copyAsShell(bytes: ByteArray, path: String): Throwable? {
         val (stdout, stdin) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommandRw("tee $path")
+        var failure: Throwable? = null
         val writer = thread {
-            ParcelFileDescriptor.AutoCloseOutputStream(stdin).use { it.write(bytes) }
+            try {
+                ParcelFileDescriptor.AutoCloseOutputStream(stdin).use { it.write(bytes) }
+            } catch (e: java.io.IOException) {
+                failure = e
+            }
         }
         // tee echoes what it is given, so stdout must drain or a large report blocks on a full pipe.
         ParcelFileDescriptor.AutoCloseInputStream(stdout).use { it.readBytes() }
         writer.join()
+        return failure
     }
 
     private companion object {
@@ -107,7 +122,9 @@ class RoutingEvalDeviceTest {
         const val DEFAULT_HOST = "http://10.0.2.2:8083"
         val ALLOWED_HOSTS = setOf(DEFAULT_HOST, "http://127.0.0.1:8083")
 
-        /** Under the JUnit bound and the script's, so a slow run stops itself and still writes its report. */
-        const val TOTAL_BUDGET_MS = 6_900_000L
+        // Each under its JUnit bound by more than one slow row, and together under the script's 125 minutes,
+        // so a slow pass stops itself and still writes its report.
+        const val SET_FIVE_BUDGET_MS = 1_500_000L
+        const val ROWS_BUDGET_MS = 5_100_000L
     }
 }

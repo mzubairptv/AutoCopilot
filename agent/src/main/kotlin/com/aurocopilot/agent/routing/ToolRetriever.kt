@@ -53,7 +53,8 @@ class ToolRetriever(
 
     /** [normalized] is the TextNormalizer output: the same text the model and the validator read. */
     fun retrieve(normalized: String): ToolRetrieval {
-        val query = embedder.embed(clean(normalized))
+        // The normalizer folds "AC" and "a/c" but not "a.c.", which the tokenizer would split in two.
+        val query = embedder.embed(clean(normalized).replace(SPELLED_AC, "ac"))
         val matched = tools.indices
             .map { i -> ScoredTool(tools[i], dot(query, vectors[i])) }
             .filter { it.score > 0f && it.score >= minScore }
@@ -85,7 +86,12 @@ class ToolRetriever(
 
         private val INVISIBLE = Regex("""[\p{M}\p{Cf}]""")
 
-        private val BARE_SWITCH = Regex("""\bit\s+(on|off)\b|^\s*(on|off)\s+kar\b""", RegexOption.IGNORE_CASE)
+        private val BARE_SWITCH = Regex(
+            """\b(it|that|this|ise|isay|isko|use|usay|usko)\s+(on|off)\b|^\s*(on|off)\s+(kar|karo|kardo|karein|kijiye)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+
+        private val SPELLED_AC = Regex("""\ba[.\s]\s*c\b\.?""", RegexOption.IGNORE_CASE)
 
         private const val SWITCH_TOOL = "set_hvac_power"
     }

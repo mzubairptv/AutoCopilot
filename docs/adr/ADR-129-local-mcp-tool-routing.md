@@ -125,16 +125,22 @@ The owner asked for the evals on the emulator after the 7.6 GB dev host killed t
 eval's own harness inside the app on an AAOS emulator: normalizer, retrieval, validator and critic on Android, the model on the
 CI runner through the `adb reverse` tunnel. `routing-eval` measures the shell's setting and `routing-eval-narrowed` the narrowed
 grammar, in two jobs because each may take two hours. They join `suite=full` only with `routing_eval=true`. **This does not
-measure a model running on the device,** and it measures, never gates. `ToolRoutingDeviceTest` proves the MCP write path and the Urdu
-word matching on Android with no model, in every full run, because Android's regex engine has differed from the JVM's before.
+measure a model running on the device,** and it measures, never gates. `ToolRoutingDeviceTest` is written to check the MCP write path
+and the Urdu word matching on Android with no model, in every full run, because Android's regex engine has differed from the JVM's.
 
-A run now stops itself at its time budget and writes a report tagged `_partial`, and logs each row as it finishes, so a slow or
-killed run no longer loses its data.
+Each pass is its own test and copies its report out before the next starts, and the copy is checked by size. A device-side pass stops
+at its time budget and writes a report tagged `_partial`, and every run logs each row as it finishes. A lost runner still loses
+whatever was not uploaded.
 
 ## Risks
 
 - **Grammar narrowing is measured on set 5 only,** one 23-row run, so the shell leaves it off (D6). When on, a candidate list
   missing the right tool forces a refusal or a wrong read. It cannot force a wrong write past L5.
+- **With narrowing off the candidate list is still a hard filter, only later:** `OUTSIDE_RETRIEVED_CANDIDATES` stops a call after a
+  full decode and ends in a generic question. On the replay below it produced 12 of the 13 questions. A read keeps ADR-087 D3's
+  closed analytics answer first. The word lists were tuned on those same rows, so expect worse on new speech.
+- **A no-match can still miss a real command in words nobody listed,** and that sentence hears "unsupported". "a.c.", "on karo" and
+  "turn that off" were found this way and now match. Others will exist.
 - **The critic's argument findings are unmeasured on the real model:** the replay below had tool names but no arguments, so
   power polarity, zone and the write form of `INTENT_TOOL_CONFLICT` were not exercised by real output. A false positive costs a question.
 - **The MCP sentence is client-asserted** (D2), and pending confirmations have no per-client cap, only the expiry. Both matter
@@ -178,8 +184,12 @@ in the shell, the latency figure above (first drafted too high), a boolean refus
 reporting success, `verification` on a verified result, and spec §1's note.
 
 **Left as they are:** `ToolCritic` imports `CommandTurnProcessor` for one word list. `initialized` is unsynchronized, which
-matters only with a threaded transport. In-process narrowing ignores a custom `jsonSchema`. **Nothing after that audit has had an
-audit of its own,** including the fix below.
+matters only with a threaded transport. In-process narrowing ignores a custom `jsonSchema`.
+
+**Second audit (2026-11-03, read-only, of the emulator eval and the fixes above): no blockers, CLEAR TO PROCEED.** Fixed from it:
+a report that could be lost or silently not copied after a long pass, the critic stopping a read before the closed analytics answer
+(ADR-087 D3), the no-match misses above, non-finite values and unescaped errors that could make a report unreadable, and this ADR's
+figures and wording. **These last fixes have had no audit of their own.**
 
 ## Evidence (2026-11-03, this host)
 
@@ -218,13 +228,14 @@ findings, calibration, raw confidence, parser claims, bare numbers and the refus
 
 The narrowed run went second, on a warm engine, so the 17-row figure is not clean evidence that narrowing is faster.
 
-**That run caught a real defect.** `INTENT_TOOL_CONFLICT` stopped 3 of 6 correct reads, because gemma's free-form `intent` named another
+**That run caught a real defect.** `INTENT_TOOL_CONFLICT` stopped 3 of 4 correct reads, because gemma's free-form `intent` named another
 catalog tool. It is now limited to writes, and the eval records `intent`. No test could have found this: only the real model does it.
 **The routing report predates this fix (hence `_prefix`).** Set 5 has not been rerun since.
 
 **122 routing rows, full catalog: killed by the host's low-memory watchdog at row 101** (one provider failure just before, after 519 s). No
 report was written, so the confidences were lost; a run now logs them per row. Its log holds tool and L5 verdict for each row, and those
-were replayed offline through retrieval and the critic, with no grammar narrowing, as the shell runs:
+were replayed offline through retrieval and the critic, with no grammar narrowing. The shell also has the parser and the
+pre-model analytics leg, which the replay does not, so a question like "how is my fuel efficiency trending" may be answered first there:
 
 | Real model output on 101 rows | Without routing | With routing |
 |---|---|---|

@@ -225,6 +225,7 @@ class LocalMcpServerTest {
     fun `a boolean is not a request id`() {
         initialize()
         assertEquals(LocalMcpServer.INVALID_REQUEST, errorCode(send("""{"jsonrpc":"2.0","id":true,"method":"ping"}""")))
+        assertEquals(LocalMcpServer.INVALID_REQUEST, errorCode(send("""{"jsonrpc":"2.0","id":NaN,"method":"ping"}""")))
     }
 
     @Test

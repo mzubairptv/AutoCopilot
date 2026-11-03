@@ -274,14 +274,15 @@ class RealSlmEvalMain {
                 println("  [NO_MATCH] ${row.register} '${row.utterance}' -> no tool retrieved, no model call")
                 continue
             }
-            val assembled = assembler.assemble(session, turn.turnId, spoken)
-            val pack = if (retrieval != null && router.narrowGrammar) {
-                assembled.copy(candidateTools = retrieval.toolNames)
-            } else {
-                assembled
-            }
             val t0 = System.nanoTime()
             val outcome: Row = try {
+                // Inside the try: a fault on one row costs that row, never the rows already measured.
+                val assembled = assembler.assemble(session, turn.turnId, spoken)
+                val pack = if (retrieval != null && router.narrowGrammar) {
+                    assembled.copy(candidateTools = retrieval.toolNames)
+                } else {
+                    assembled
+                }
                 val intent = provider.generate(pack)
                 val latencyMs = (System.nanoTime() - t0) / 1_000_000
                 var l5Reason: String? = null
@@ -441,7 +442,8 @@ class RealSlmEvalMain {
         arguments.entries.joinToString(",", "{", "}") { (key, value) ->
             LlamaServerInference.jsonString(key) + ":" + when (value) {
                 is com.aurocopilot.domain.Value.StringValue -> LlamaServerInference.jsonString(value.v)
-                is com.aurocopilot.domain.Value.NumberValue -> value.v.toString()
+                // JSON has no NaN: one in a report would make the whole file unreadable.
+                is com.aurocopilot.domain.Value.NumberValue -> if (value.v.isFinite()) value.v.toString() else "null"
                 is com.aurocopilot.domain.Value.BooleanValue -> value.v.toString()
                 com.aurocopilot.domain.Value.NullValue -> "null"
             }
@@ -579,7 +581,8 @@ class RealSlmEvalMain {
         }
     }
 
-    private fun jsonStr(v: String?): String = v?.let { "\"$it\"" } ?: "null"
+    // Escaped: a provider error can hold a quote, and a report that does not parse is a whole run lost.
+    private fun jsonStr(v: String?): String = v?.let { LlamaServerInference.jsonString(it) } ?: "null"
 
     companion object {
 

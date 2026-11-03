@@ -13,7 +13,7 @@ enum class CriticFinding {
     /**
      * A WRITE whose envelope disagrees with itself: `intent` names another catalog tool, or `requestedTool` is
      * null while `intent` names a tool, which L5 would then run. Writes only: on set 5, gemma's free-form `intent`
-     * named another tool on 3 of 6 correct reads, so for a read the disagreement says nothing (ADR-129).
+     * named another tool on 3 of 4 correct reads, so for a read the disagreement says nothing (ADR-129).
      */
     INTENT_TOOL_CONFLICT,
 

@@ -792,8 +792,13 @@ class CommandTurnProcessor(
         val routing = gate?.invoke(accepted.intent, tool, accepted.toolCall.boundArguments)
         if (routing != null && routing.verdict != RoutingVerdict.EXECUTE) {
             conversationManager.completeTurn(turnId)
+            // A stopped READ keeps ADR-087 D3's answer: the closed matcher still owns "pichle safar ka score",
+            // which the model measurably reads as a state read and the critic would otherwise turn into a question.
+            val stoppedRead = tool.execution == ExecutionSemantics.GET_PROPERTY
+            if (readOnlyExits && !legAsked && (stoppedRead || routing.verdict == RoutingVerdict.ABSTAIN)) {
+                analyticsOutcomeFor(normalized, language, turnId)?.let { return it.copy(routing = routing) }
+            }
             if (routing.verdict == RoutingVerdict.ABSTAIN && readOnlyExits) {
-                if (!legAsked) analyticsOutcomeFor(normalized, language, turnId)?.let { return it.copy(routing = routing) }
                 knowledgeOutcomeFor(normalized, language, turnId, allowAbstain = true)?.let { return it.copy(routing = routing) }
             }
             val response = if (routing.verdict == RoutingVerdict.CLARIFY) {

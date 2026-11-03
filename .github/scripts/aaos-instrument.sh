@@ -90,6 +90,7 @@ echo "Test classes: $CLASSES" | tee "$OUT/test-classes.txt"
 TEST_EXIT=0
 for CLASS in $CLASSES; do
   EXTRA=""
+  CLASS_TIMEOUT_S=1200
   # The real-model attempt is opt-in by design (RealSlmAttemptDeviceTest's gate); the workflow sets
   # REAL_SLM=1 only on the job that runs a llama-server the emulator can reach at 10.0.2.2:8083.
   if { [ "$CLASS" = "RealSlmAttemptDeviceTest" ] || [ "$CLASS" = "RoutingEvalDeviceTest" ]; } && [ "${REAL_SLM:-0}" = "1" ]; then
@@ -146,6 +147,10 @@ for CLASS in $CLASSES; do
     EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.routingEvalNarrow=${ROUTING_EVAL_NARROW:-0}"
     EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.evalBuild=${GITHUB_SHA:-unrecorded}"
     CLASS_TIMEOUT_S=7500
+    # A long job with the emulator, llama-server and Gradle held together: earlier runners were lost to memory
+    # with no output, so a repeat leaves evidence (the ai-eval job's watcher, as a file).
+    ( while sleep 60; do echo "RESOURCES $(date -u +%H:%M) $(free -m | awk '/Mem:/ {print "used=" $3 "MB avail=" $7 "MB"}')"; done ) >> "$OUT/resources.log" 2>&1 &
+    RESOURCE_WATCH=$!
   fi
   rm -rf aaos-shell/build/outputs/androidTest-results/connected aaos-shell/build/reports/androidTests/connected
   # shellcheck disable=SC2086
@@ -167,6 +172,7 @@ for CLASS in $CLASSES; do
   fi
 
   if [ "$CLASS" = "RoutingEvalDeviceTest" ]; then
+    kill "$RESOURCE_WATCH" 2>/dev/null || true
     # Written as the SHELL user for the reason the tour below gives: app-private files are unreachable on AAOS.
     mkdir -p "$OUT/eval"
     adb pull /data/local/tmp/aurocopilot-routing-eval/. "$OUT/eval/" > "$OUT/routing-eval-pull.log" 2>&1 || true

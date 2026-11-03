@@ -106,12 +106,20 @@ class ToolRetrieverTest {
 
     @Test
     fun `a switch with no target still reaches the question, and one with a foreign target does not`() {
-        for (said in listOf("turn it off", "turn it on", "on kar do", "off kar do")) {
+        for (said in listOf("turn it off", "turn it on", "on kar do", "off kar do", "on karo", "turn that off", "ise on karo")) {
             assertEquals(listOf("set_hvac_power"), retrieve(said).toolNames, said)
         }
         for (said in listOf("turn off the lights", "turn on the interior lights")) {
             assertTrue(retrieve(said).noMatch, said)
         }
+    }
+
+    @Test
+    fun `an AC spelled with dots or a space is still the climate`() {
+        for (said in listOf("turn on the a.c.", "turn off the a c", "turn off the A.C")) {
+            assertTrue("set_hvac_power" in retrieve(said).toolNames, "$said: ${retrieve(said).toolNames}")
+        }
+        assertTrue(retrieve("a car").toolNames.none { it == "set_hvac_power" }, "the a in a car is not an AC")
     }
 
     @Test

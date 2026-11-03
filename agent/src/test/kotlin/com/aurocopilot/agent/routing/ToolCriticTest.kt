@@ -158,7 +158,7 @@ class ToolCriticTest {
         assertNull(critic.firstFinding(intent("change fan", "set_fan_speed", said, arguments), fan, arguments, said))
     }
 
-    /** Measured on gemma, set 5: this stopped 3 of 6 correct reads before it was limited to writes. */
+    /** Measured on gemma, set 5: this stopped 3 of 4 correct reads before it was limited to writes. */
     @Test
     fun `a read is judged by the tool it requested, whatever the free-form intent says`() {
         val said = "what is the hvac state"

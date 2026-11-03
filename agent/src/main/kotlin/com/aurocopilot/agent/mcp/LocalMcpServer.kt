@@ -85,7 +85,7 @@ class LocalMcpServer(
 
         // A notification has no id and gets no response, whatever it says.
         if (id == null) return null
-        val validId = id is JsonPrimitive && id !is JsonNull && (id.isString || id.doubleOrNull != null)
+        val validId = id is JsonPrimitive && id !is JsonNull && (id.isString || id.doubleOrNull?.isFinite() == true)
         if (!validId) return error(JsonNull, INVALID_REQUEST, "Request id must be a string or number")
 
         val params = when (val raw = request["params"]) {

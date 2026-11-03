@@ -156,6 +156,27 @@ class ToolRoutingGraphTest {
         assertNull(outcome.groupRead, "the read did not run either")
     }
 
+    /** Guardian: the critic ran before ADR-087 D3's redirect, so an analytics question lost its answer to a question. */
+    @Test
+    fun `a stopped read still gets the closed analytics answer, and a stopped command does not`() {
+        val g = AuroCopilotGraph(
+            slmOverride = OnDeviceLlmInference { _ -> envelope("get_vehicle_state") },
+            modelScript = emptyMap(),
+            deterministicCommands = false,
+            enableAnalytics = true,
+            toolRouting = ToolRoutingConfig(),
+        )
+        val answered = turn(g, "pichle safar ka score", Language.ROMAN_UR)
+        assertEquals(CriticFinding.OUTSIDE_RETRIEVED_CANDIDATES, answered.routing?.finding, answered.response.text)
+        assertEquals(TurnDecider.ANALYTICS, answered.decidedBy, answered.response.text)
+        assertNull(answered.result)
+
+        val asked = turn(g, "fan tez kar do", Language.ROMAN_UR)
+        assertEquals(CriticFinding.OUTSIDE_RETRIEVED_CANDIDATES, asked.routing?.finding, asked.response.text)
+        assertNull(asked.analytics, asked.response.text)
+        assertEquals(Value.NumberValue(0.0), fan(g))
+    }
+
     @Test
     fun `power decoded the opposite way changes nothing, in three registers`() {
         for ((said, language) in listOf(

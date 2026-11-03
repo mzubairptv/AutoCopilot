@@ -149,6 +149,20 @@ class ToolRoutingMetricsTest {
         assertTrue("get_hvac_state" in candidates.orEmpty(), "narrowed: the retrieved tools reach the engine")
         assertTrue(Files.exists(dir.resolve(RealSlmEvalMain.reportFileName(toolRouting = true, rowSetTag = "t", narrowed = true))))
 
+        // A fault on a row must leave a report that still parses, whatever the error text holds.
+        val failing = RealSlmEvalMain().run(
+            reportsDir = dir,
+            baseUrl = "unused",
+            limit = null,
+            toolRouting = ToolRoutingConfig(),
+            rowsOverride = rows,
+            rowSetTag = "failing",
+            engineOverride = com.aurocopilot.agent.slm.OnDeviceLlmInference { _ -> error("HTTP 500: {\"error\": \"bad\"}") },
+        )
+        assertEquals(0, failing)
+        val failed = dir.resolve(RealSlmEvalMain.reportFileName(toolRouting = true, rowSetTag = "failing"))
+        kotlinx.serialization.json.Json.parseToJsonElement(Files.readString(failed))
+
         run(ToolRoutingConfig(), budget = -1)
         val partial = dir.resolve(RealSlmEvalMain.reportFileName(toolRouting = true, rowSetTag = "t", partialRows = 0))
         assertTrue("\"rowsPlanned\": 1" in Files.readString(partial), "a stopped run says so, in its name and its provenance")
