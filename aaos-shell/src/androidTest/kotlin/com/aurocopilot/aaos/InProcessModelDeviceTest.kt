@@ -18,7 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * ADR-129: the model running INSIDE the app on an emulator, with no server and no network. It is the first
+ * ADR-130: the model running INSIDE the app on an emulator, with no server and no network. It is the first
  * evidence for the path a car would use: `SlmBinding.IN_PROCESS_GGUF`, llama.cpp over JNI, and a side-loaded file.
  *
  * Opt-in, as [RealSlmAttemptDeviceTest] is: a build without the native library and the model has nothing to run,

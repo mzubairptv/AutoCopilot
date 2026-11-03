@@ -178,7 +178,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-        # third_party/llama.cpp is only compiled for -Paaos.slmBinding=IN_PROCESS_GGUF (ADR-129).
+        # third_party/llama.cpp is only compiled for -Paaos.slmBinding=IN_PROCESS_GGUF (ADR-130).
         with:
           submodules: ${{ matrix.in_process == '1' }}
 
@@ -193,7 +193,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
 
-      - name: Install the native toolchain for the in-process engine (ADR-129)
+      - name: Install the native toolchain for the in-process engine (ADR-130)
         if: matrix.in_process == '1'
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
@@ -214,7 +214,7 @@ jobs:
           path: ~/aaos-eval
           key: gguf-gemma-2-2b-it-Q4_K_M-e0aee850
 
-      - name: Fetch the model to side-load into the emulator (ADR-129)
+      - name: Fetch the model to side-load into the emulator (ADR-130)
         if: matrix.in_process == '1'
         run: DEST="$HOME/aaos-eval" bash tools/eval/fetch_eval_model.sh
 

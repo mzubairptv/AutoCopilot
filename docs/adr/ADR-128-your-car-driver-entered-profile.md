@@ -86,6 +86,10 @@ it, as with the roster; the card's delete is the only way to remove it short of 
 - Demo 16/16. `:aaos-shell:assembleDebug` and `assembleDebugAndroidTest` build. `:ui-analytics:lintDebug` passes. `verify-setup` passes.
 - Renders: `docs/evaluation/host-renders/2026-11-02-your-car/`, looked at.
 
+## CI (run 41477331361, `120c5e4`, 2026-11-02)
+
+All 6 jobs green, including the 4 emulator jobs, so the app with this card builds and its existing device tests pass. **No device test opens the card,** so that says nothing about how it looks or behaves on a device.
+
 ## Owed to a device
 
 Nothing here has run on a device or an emulator: the layout on a real head unit, the Urdu right-to-left layout, the keyboard,
