@@ -306,6 +306,7 @@ internal fun AuroCopilotScreen(
                     // are offered only where typing is — never while the mode locks text input.
                     item {
                         FirstRunCard(
+                            lines = firstRunLines(dataOrigin),
                             onSuggest = if (suggestionsOffered(surfaceLock, submitEnabled)) onSend else null,
                         )
                     }
@@ -1200,12 +1201,9 @@ internal fun turnFailureLabel(failure: UiTurnFailure): LabelSpec =
  * ADR-017 / spec §8 caveat rule is unit-testable without a UI harness (see
  * `VerificationBadgeLabelTest`).
  *
- * The rule this exists to pin: `UiCommandOutcome.verified` is `claimed`, which
- * `licensesSuccessClaim` makes true for `MATCHED` **and** `CLOSE_MATCH`
- * (`VerificationEngine.kt:98-99`). Using `verified` as an unqualified-success test is
- * therefore a footgun — it rendered a close match as plain "VERIFIED" on this very surface
- * before the Sprint 16 guardian audit caught it. Only `MATCHED` may wear unqualified success
- * wording; `CLOSE_MATCH` carries the Phase 0.3 §15.5 caveat.
+ * The rule this exists to pin: only `MATCHED` may wear success wording. A close match rendered as
+ * plain "VERIFIED" on this very surface before the Sprint 16 guardian audit caught it, and since
+ * ADR-133 `CLOSE_MATCH` licenses no claim at all: it states both values and claims nothing.
  *
  * P2 (ADR-049): the with/without-observed forms are SEPARATE resources rather than one resource
  * with a conditional suffix, because the suffix (" · observed …") is itself driver-facing text
@@ -1301,15 +1299,14 @@ internal fun verificationBadgeLabel(outcome: UiCommandOutcome?): LabelSpec = whe
     null -> LabelSpec(R.string.shell_verify_none)
     is UiCommandOutcome.VerifiedOutcome -> when (outcome.state) {
         // ADR-017 / spec §8: only MATCHED licenses unqualified success wording. ADR-113: MATCHED means
-        // the car reported exactly what was asked, so ONE value states both — "Confirmed by the
+        // the car reports what was asked, within tolerance, so ONE value, the car's own — "Confirmed by the
         // car: 22 °C" — and an on/off capability is worded by the chrome language, never true/false.
         VerificationState.MATCHED -> when (outcome.switchedOn) {
             true -> LabelSpec(R.string.shell_verify_matched_on)
             false -> LabelSpec(R.string.shell_verify_matched_off)
             null -> LabelSpec(R.string.shell_verify_matched, listOf(outcome.observed ?: outcome.target))
         }
-        // Phase 0.3 §15.5: CLOSE_MATCH licenses a claim but MUST be worded as a caveat.
-        // The badge is the label the driver actually reads, so the caveat lives here too.
+        // Phase 0.3 §15.5, ADR-133: CLOSE_MATCH is no success. The badge states both values.
         VerificationState.CLOSE_MATCH -> outcome.observed?.let {
             LabelSpec(R.string.shell_verify_close_observed, listOf(outcome.target, it))
         } ?: LabelSpec(R.string.shell_verify_close, listOf(outcome.target))
@@ -1357,9 +1354,10 @@ internal enum class BadgeTone { NONE, VERIFIED, CAVEAT, FAILURE, NEUTRAL }
 internal fun verificationBadgeTone(outcome: UiCommandOutcome?): BadgeTone = when (outcome) {
     null -> BadgeTone.NONE
     is UiCommandOutcome.VerifiedOutcome -> when {
-        !outcome.claimed -> BadgeTone.FAILURE
-        // A caveat is not a failure, but it must not wear the success colour either.
+        // A caveat is not a failure, but it must not wear the success colour either. ADR-133: checked
+        // first, because a CLOSE_MATCH no longer claims anything.
         outcome.state == VerificationState.CLOSE_MATCH -> BadgeTone.CAVEAT
+        !outcome.claimed -> BadgeTone.FAILURE
         else -> BadgeTone.VERIFIED
     }
     // Executed but not confirmed, or waiting for the driver: qualified states, neither success nor failure.
@@ -1409,7 +1407,7 @@ private fun VerificationBadge(outcome: UiCommandOutcome?) {
  * added below the input row would have re-created exactly that defect the moment it was needed.
  */
 @Composable
-private fun FirstRunCard(onSuggest: ((String) -> Unit)?) {
+private fun FirstRunCard(lines: List<Int>, onSuggest: ((String) -> Unit)?) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -1436,13 +1434,7 @@ private fun FirstRunCard(onSuggest: ((String) -> Unit)?) {
                     )
                 }
             }
-            listOf(
-                R.string.shell_first_run_climate,
-                R.string.shell_first_run_audio,
-                R.string.shell_first_run_vehicle,
-                // ADR-114 (U2): the car answers questions, not only commands.
-                R.string.shell_first_run_ask,
-            ).forEach { id ->
+            lines.forEach { id ->
                 Text(
                     labelText(LabelSpec(id)),
                     style = MaterialTheme.typography.bodyMedium,
@@ -1461,6 +1453,30 @@ private fun FirstRunCard(onSuggest: ((String) -> Unit)?) {
             }
         }
     }
+}
+
+/**
+ * ADR-131: the launch card promises only what this build's vehicle can do. The simulator can do all of
+ * it. A PLATFORM build has no audio binding and its climate writes need a provisioned install, so audio
+ * is not named and climate says it depends on the car. A head-unit link reads and controls nothing.
+ * ADR-114 (U2): every build answers questions, not only commands. Pure, so the JVM tests pin it.
+ */
+internal fun firstRunLines(origin: VehicleDataOrigin): List<Int> = when (origin) {
+    VehicleDataOrigin.SIMULATED -> listOf(
+        R.string.shell_first_run_climate,
+        R.string.shell_first_run_audio,
+        R.string.shell_first_run_vehicle,
+        R.string.shell_first_run_ask,
+    )
+    VehicleDataOrigin.PLATFORM -> listOf(
+        R.string.shell_first_run_climate_where_allowed,
+        R.string.shell_first_run_vehicle,
+        R.string.shell_first_run_ask,
+    )
+    VehicleDataOrigin.OBD_ADAPTER -> listOf(
+        R.string.shell_first_run_vehicle,
+        R.string.shell_first_run_ask,
+    )
 }
 
 /**

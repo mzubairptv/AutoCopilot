@@ -316,7 +316,7 @@
     <string name="analytics_activity_kind_pruned">Old data removed (retention)</string>
     <string name="analytics_activity_kind_erased">Data erased</string>
     <string name="analytics_activity_outcome_verified">done and verified</string>
-    <string name="analytics_activity_outcome_verified_close">done, close to what you asked (verified)</string>
+    <string name="analytics_activity_outcome_verified_close">ran, close to but not what you asked</string>
     <string name="analytics_activity_outcome_unverified">ran, not confirmed</string>
     <string name="analytics_activity_outcome_denied">not allowed</string>
     <string name="analytics_activity_outcome_answered">answered</string>

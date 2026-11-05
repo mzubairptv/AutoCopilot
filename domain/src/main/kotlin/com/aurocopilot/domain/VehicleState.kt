@@ -7,7 +7,7 @@ import java.time.Instant
  * record that keeps desired / current / reported / verified as separate views so a
  * discrepancy is representable, never silently overwritten (Phase 0.2 Part 19, Scenario H).
  * UI and the Response Generator prefer [verified] when present; only a [VerificationState]
- * of MATCHED / CLOSE_MATCH licenses success wording (spec §8).
+ * of MATCHED licenses success wording (spec §8 as amended by ADR-133).
  *
  * @property desired the last commanded target value, if any
  * @property current the adapter-known current value (always present)

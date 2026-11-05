@@ -109,7 +109,7 @@ class SimulatedVehicleWiringTest {
         assertFalse(Files.exists(dir.resolve("analytics_trips.json.sealed")), "nor its sealed form")
 
         val vehicle = AuroCopilotGraph(
-            modelScript = DemoSlmScripts.standard(), clock = { now }, enableAnalytics = true,
+            adapter = platformWiringStandIn(), permissions = platformWiringPermissions, modelScript = DemoSlmScripts.standard(), clock = { now }, enableAnalytics = true,
             analyticsTripHistoryFile = shared, dataOrigin = VehicleDataOrigin.PLATFORM,
         )
         assertTrue(assertNotNull(vehicle.vehicleRepository).getTrips(Instant.EPOCH, now.plusSeconds(1)).isEmpty())

@@ -12,8 +12,8 @@
 </p>
 
 **AuroCopilot** is an AI copilot for **Android Automotive OS** that runs entirely on the car. You can
-talk to it in English, Urdu or Roman-Urdu, ask it to change the climate or the volume, ask how your
-car works, and watch the vehicle's live data on a modern dashboard, all without sending a byte
+talk to it in English, Urdu or Roman-Urdu, ask it to change the climate where the car allows it, ask how
+your car works, and watch the vehicle's live data on a modern dashboard, all without sending a byte
 off the vehicle.
 
 It is built as an **agent, not a chatbot**. A small language model only *understands* the request.
@@ -80,7 +80,7 @@ before saying "done".
 | | Feature | What it does |
 |---|---|---|
 | 🗣️ | **Voice and text copilot** | Type, or push-to-talk through the platform's on-device recognizer (an opt-in build). Suggestion chips get a first-time driver started. Replies are spoken and shown as chat bubbles. |
-| ✅ | **Verified vehicle control** | Climate temperature, power and fan, plus audio volume. Every write is read back and labelled `VERIFIED`, `VERIFIED_CLOSE` (with its caveat), or the exact reason it was refused. |
+| ✅ | **Verified vehicle control** | Climate temperature, power and fan, plus audio volume on the simulated vehicle. Every write is compared against a read taken before it and read back until it settles. Only an exact result (or one within a temperature's tolerance) that the car reports counts as done; anything else says what the car reads. **So far this has run on simulated and mock vehicles only: see [what is proven today](#what-is-proven-today).** |
 | 🌐 | **Urdu first-class** | English, Urdu script and Roman-Urdu, including code-switching ("AC chalao"). The whole interface switches language and layout direction (RTL) at runtime. |
 | 🎙️ | **Hands-free voice conversation** *(new, default)* | Tap the mic once and just talk: AuroCopilot listens, answers, speaks the answer and listens again, so a driver can hold a conversation without touching the screen. It stops when you say goodbye, go quiet or tap Stop, and you can answer "should I set it to 24?" with a spoken yes or no. Typing always works too, and Text mode is one switch away. |
 | 🇵🇰 | **Speaks Urdu** *(new)* | Ask in Urdu script, Roman Urdu or a mix and the answer comes back in your register. The owner's manual has Urdu sections, so even without a model the chatbot quotes real Urdu, and the model's Urdu passes the same checks as English. |
@@ -367,8 +367,9 @@ flowchart TB
 
 ## Safety by design
 
-1. **No success without verification.** "Done" requires a read-back that matched;
-   `CLOSE_MATCH` is a caveat, not a success.
+1. **No success without verification.** "Done" requires a read-back that matched and a value that
+   moved. A car already at the target hears "No change needed". `CLOSE_MATCH`, a mismatch, a timeout
+   and an unreadable value are never success.
 2. **Fail-closed everywhere.** An unknown driving state locks like *driving*, an unknown
    permission denies, and an unreadable store prunes nothing.
 3. **No safety-critical tools, ever.** This is enforced by the frozen catalog, not by convention.
@@ -378,6 +379,20 @@ flowchart TB
 6. **Honest data.** Every value carries its status, simulated data is labelled on every surface,
    and a signal the car does not expose is listed as unavailable, never drawn as zero.
 
+### What is proven today
+
+| | Simulated / mock vehicle | Default AAOS build | Real vehicle |
+|---|---|---|---|
+| Reads | Yes (synthetic data, labelled) | Yes, for properties the image exposes and this install may read | Not tested |
+| Climate writes | Yes, against simulated state | **Refused on a normal install.** The permission is `signature\|privileged`. A privileged install on an image you build should get through ([ADR-132](docs/adr/ADR-132-acr-g1-privileged-grant-from-the-platform.md)), but **this has never been run** | Not tested; needs the OEM's signing or allowlisting |
+| Audio volume | Yes, against simulated state | **Not supported.** No AAOS audio binding exists | Not supported |
+
+The verification described here (ADR-133) has passed its JVM tests on test doubles (2026-11-05); it has not run on any device. A "Done" in the
+screenshots above comes from the simulated vehicle. No write from this app has yet reached a
+real CarService, so this README makes no claim about a real car. A climate write that is refused says so, and
+says nothing was changed. [Testing on a privileged development image](docs/PRIVILEGED_DEV_IMAGE.md) covers what
+an independent developer can test and what needs an OEM.
+
 ---
 
 ## Build and run
@@ -386,7 +401,8 @@ flowchart TB
 for the emulator.
 
 ```bash
-# AAOS app on the platform's CarService, voice-first with the on-device recognizer (default)
+# AAOS app on the platform's CarService, voice-first with the on-device recognizer (default).
+# A normal install reads the car and refuses climate writes: see "What is proven today".
 ./gradlew :aaos-shell:assembleDebug
 
 # A deterministic simulated drive: moving gauges and graphs with no car (debug only)
@@ -470,6 +486,7 @@ tools/                      eval scripts, QA report builder, media builder
   [freeze](docs/architecture/PHASE_0.8_ARCHITECTURE_FREEZE.md) and the
   [implementation roadmap](docs/architecture/IMPLEMENTATION_ROADMAP.md)
 - **Decisions:** [`docs/adr/ADR_INDEX.md`](docs/adr/ADR_INDEX.md), with every change since the freeze recorded as an ADR
+- **Real-vehicle path:** [testing on a privileged development image](docs/PRIVILEGED_DEV_IMAGE.md)
 - **Feature inventory:** [`docs/FEATURES.md`](docs/FEATURES.md)
 - **Quality:** [test plan](docs/qa/TEST_PLAN.md) · [QA report](docs/qa/QA_REPORT_2026-10-27.pdf) ·
   [model scorecard](docs/evaluation/MODEL_SELECTION_SCORECARD.md)

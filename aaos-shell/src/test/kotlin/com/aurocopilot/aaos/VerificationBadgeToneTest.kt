@@ -18,7 +18,8 @@ class VerificationBadgeToneTest {
     @Test
     fun `only a claiming MATCHED record wears the verified tone`() {
         assertEquals(BadgeTone.VERIFIED, verificationBadgeTone(verified(VerificationState.MATCHED, claimed = true)))
-        assertEquals(BadgeTone.CAVEAT, verificationBadgeTone(verified(VerificationState.CLOSE_MATCH, claimed = true)))
+        // ADR-133: a CLOSE_MATCH claims nothing, and it stays amber rather than turning into a failure.
+        assertEquals(BadgeTone.CAVEAT, verificationBadgeTone(verified(VerificationState.CLOSE_MATCH, claimed = false)))
         assertEquals(BadgeTone.FAILURE, verificationBadgeTone(verified(VerificationState.MISMATCH, claimed = false)))
     }
 

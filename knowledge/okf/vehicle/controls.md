@@ -23,10 +23,12 @@ and the app is permitted to change it. Ranges are listed in [supported commands]
 ## How a change happens
 
 Each request is checked against policy and permissions, sent to the vehicle, and then read back.
-Success is reported only when the read-back value matches the request. A value within a small
-tolerance of the request is reported as "close to" the requested value, not as an exact match. If the
-vehicle refuses, does not answer, or reports a different value, AuroCopilot says so and does not
-claim success.
+Success is reported only when the read-back value matches the request and shows the change took
+effect. Temperature allows a small rounding difference, and the reply states the value the vehicle
+reports. If the value was already exactly what you asked for, AuroCopilot says no change was needed. A
+value further from the request is not a success, even if it is close: AuroCopilot says what the vehicle
+reads and what you asked for. If the vehicle refuses, does not answer, or reports a different value,
+AuroCopilot says so and does not claim success.
 
 ## On a simulated build
 

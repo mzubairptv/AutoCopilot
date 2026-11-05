@@ -31,7 +31,7 @@ class VerificationStateDescriptionTest {
         observed: String? = "22.0",
     ) = UiCommandOutcome.VerifiedOutcome(
         state = state,
-        claimed = state == VerificationState.MATCHED || state == VerificationState.CLOSE_MATCH,
+        claimed = state == VerificationState.MATCHED,
         target = "22.0",
         observed = observed,
     )

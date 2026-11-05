@@ -32,6 +32,7 @@ protocol: nothing is silently dropped). Tick items off in the rung ADR that owns
 
 The image must be an **Android Automotive (API 35)** system image — the shell's `minSdk` is 35 and it
 binds CarService. A phone image will install but every vehicle surface states "not connected".
+Climate writes need a privileged install: see `docs/PRIVILEGED_DEV_IMAGE.md`.
 
 ## 2. Run order (cheapest signal first)
 

@@ -13,7 +13,7 @@ import com.aurocopilot.tooling.MvpToolCatalog
  * ADR-089: one finished turn as an activity entry — closed values only, never the words.
  *
  * The outcome mirrors the verification chain's own honesty: a MATCHED record is VERIFIED and a
- * CLOSE_MATCH record VERIFIED_CLOSE (a caveat, never plain success); an executed-but-unconfirmed command is UNVERIFIED (not a success);
+ * CLOSE_MATCH record VERIFIED_CLOSE (not a success, ADR-133); any other executed-but-unconfirmed command is UNVERIFIED;
  * reads, analytics and knowledge answers are ANSWERED; a pending §13.2 confirmation is
  * AWAITING_CONFIRMATION; a denial is DENIED; everything else (not understood, unsupported,
  * refused, model failure) is NOT_HANDLED.
@@ -26,14 +26,11 @@ object TurnActivity {
     }
 
     fun outcomeOf(outcome: CommandTurnOutcome): ActivityOutcome = when (val result = outcome.result) {
-        // Spec §8 / ADR-017: CLOSE_MATCH licenses a claim only WITH its caveat, so it keeps its own
-        // outcome — "verified" alone would flatten it into unqualified success.
-        is CommandResult.Verified -> when {
-            !licensesSuccessClaim(result.record) -> ActivityOutcome.UNVERIFIED
-            result.record.state == VerificationState.CLOSE_MATCH -> ActivityOutcome.VERIFIED_CLOSE
-            else -> ActivityOutcome.VERIFIED
-        }
-        is CommandResult.ExecutedUnverified -> ActivityOutcome.UNVERIFIED
+        is CommandResult.Verified ->
+            if (licensesSuccessClaim(result.record)) ActivityOutcome.VERIFIED else ActivityOutcome.UNVERIFIED
+        // ADR-133: CLOSE_MATCH is no success, but it keeps its own outcome: "close" and "not confirmed" differ.
+        is CommandResult.ExecutedUnverified ->
+            if (result.record.state == VerificationState.CLOSE_MATCH) ActivityOutcome.VERIFIED_CLOSE else ActivityOutcome.UNVERIFIED
         is CommandResult.ConfirmationRequired -> ActivityOutcome.AWAITING_CONFIRMATION
         is CommandResult.Denied -> ActivityOutcome.DENIED
         is CommandResult.Refused -> ActivityOutcome.NOT_HANDLED

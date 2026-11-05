@@ -309,7 +309,7 @@
     <string name="analytics_activity_kind_pruned">پرانا ڈیٹا ہٹایا گیا (مدت کے مطابق)</string>
     <string name="analytics_activity_kind_erased">ڈیٹا مٹا دیا گیا</string>
     <string name="analytics_activity_outcome_verified">مکمل اور تصدیق شدہ</string>
-    <string name="analytics_activity_outcome_verified_close">ہو گیا، آپ کی درخواست کے قریب (تصدیق شدہ)</string>
+    <string name="analytics_activity_outcome_verified_close">چلا، آپ کی درخواست کے قریب مگر وہی نہیں</string>
     <string name="analytics_activity_outcome_unverified">چلایا گیا، تصدیق نہیں ہوئی</string>
     <string name="analytics_activity_outcome_denied">اجازت نہیں</string>
     <string name="analytics_activity_outcome_answered">جواب دیا گیا</string>

@@ -29,6 +29,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -370,7 +371,7 @@ class ToolProtocolIntegrationTest {
     }
 
     @Test
-    fun `partial success resolves to CLOSE_MATCH - a claim may be made but the discrepancy is surfaced, never silent (Phase 0-3 15-5)`() {
+    fun `partial success resolves to CLOSE_MATCH - no claim is made and the discrepancy is kept (Phase 0-3 15-5, ADR-133)`() {
         val command = evaluateAndBuildCommand(validatedSetTemperatureCall(target = 24.0))
         lifecycle.register(command)
         repeat(4) { lifecycle.advance(command.commandId) } // -> EXECUTING
@@ -402,17 +403,16 @@ class ToolProtocolIntegrationTest {
         // an unqualified "done".
 
         assertEquals(VerificationState.CLOSE_MATCH, record.state)
-        // A claim may be made — but the wording gate alone is NOT the response: the record
-        // must carry BOTH the requested target and the observed value so the Response
-        // Generator can surface the discrepancy rather than say an unqualified "done".
-        assertTrue(licensesSuccessClaim(record))
+        // ADR-133: no claim. The record carries BOTH the requested target and the observed
+        // value so the Response Generator can state the discrepancy instead of "done".
+        assertFalse(licensesSuccessClaim(record))
         assertEquals(target, record.targetValue)
         assertEquals(observed, record.observedValue)
         assertTrue(record.targetValue != record.observedValue)
         assertEquals(now, record.resolvedAt) // terminal => resolved at set (no dangling state)
-        // The command did execute; only the license gate lets the lifecycle reach VERIFIED.
-        lifecycle.advance(command.commandId)
-        assertEquals(CommandLifecycleState.VERIFIED, lifecycle.state(command.commandId))
+        // The command did execute, but only a licensing record may reach VERIFIED.
+        lifecycle.transition(command.commandId, CommandLifecycleState.EXECUTION_FAILED)
+        assertEquals(CommandLifecycleState.EXECUTION_FAILED, lifecycle.state(command.commandId))
     }
 
     @Test

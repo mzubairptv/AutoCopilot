@@ -1,5 +1,9 @@
 # ADR-111 — On a head unit, a control the car connection cannot do is refused in plain words
 
+> **Amended by ADR-131 (2026-11-03):** the other denial paths no longer keep the generic wording. A denied write
+> with a known capability now says what was refused, on the AAOS and simulated graphs and on the confirmation
+> re-drive. This record's read-only sentence is unchanged.
+
 **Status:** accepted 2026-10-28 (Phase 1, step 1d).
 **Kind:** ADR, a reply wording change inside `:agent` plus one composition-root flag in `:app`. No frozen
 boundary moves. The policy decision is unchanged (still DENY / CAPABILITY_ERROR), and no tool or

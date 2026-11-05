@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  For a DEVELOPMENT image you own and build. See docs/PRIVILEGED_DEV_IMAGE.md.
+
+  It belongs in the same partition as the APK (system APK: /system/etc/permissions/), and it grants
+  nothing on an image that does not contain this file, which is every commercial vehicle. It is not in
+  the APK and no build reads it. Android requires every privileged permission a priv-app declares to be
+  allowed or denied here, or an enforcing image will not boot, so CarPermissionManifestTest pins this
+  list to the manifest's signature|privileged permissions.
+-->
+<permissions>
+    <privapp-permissions package="com.aurocopilot.aaos">
+        <permission name="android.car.permission.CONTROL_CAR_CLIMATE" />
+        <permission name="android.car.permission.CAR_ENGINE_DETAILED" />
+    </privapp-permissions>
+</permissions>

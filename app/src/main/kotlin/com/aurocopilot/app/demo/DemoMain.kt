@@ -91,11 +91,9 @@ class TranscriptUiHost : UiHost {
         val last = state.conversation.lastOrNull()
         val outcomeLine = when (val outcome = state.lastOutcome) {
             null -> "(no command yet)"
-            // ADR-017 / spec §8: `verified` licenses a claim for MATCHED *or* CLOSE_MATCH,
-            // so it must NOT be used as an unqualified-success test. Branch on the state:
-            // CLOSE_MATCH is worded as a caveat (Phase 0.3 §15.5), and a VerifiedOutcome in
-            // any other state is reported as not verified rather than collapsing to a bare
-            // class name that hides the state entirely.
+            // ADR-133 / spec §8: only MATCHED licenses a claim. CLOSE_MATCH states both values
+            // (Phase 0.3 §15.5), and a VerifiedOutcome in any other state is reported as not
+            // verified rather than collapsing to a bare class name that hides the state entirely.
             is UiCommandOutcome.VerifiedOutcome -> when (outcome.state) {
                 VerificationState.MATCHED -> "last command: VERIFIED (MATCHED)"
                 VerificationState.CLOSE_MATCH ->

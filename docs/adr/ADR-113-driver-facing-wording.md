@@ -1,5 +1,8 @@
 # ADR-113 — Driver-facing wording: capabilities named, units stated, on/off in words (U1)
 
+> **Amended by ADR-133 (2026-11-04):** the close-match caveat ("close to your requested …") is gone. A close match now
+> states what the car reads against what was asked, with no "Done". The rest of this wording stands.
+
 **Status:** accepted 2026-10-28 (Phase 1, step 3; review-pack UX finding U1).
 **Kind:** ADR, a wording change in `:agent`, `:ui` and `:aaos-shell` resources. No frozen boundary
 moves:

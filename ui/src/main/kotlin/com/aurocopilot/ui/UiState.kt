@@ -192,7 +192,10 @@ data class UiReply(
 sealed interface UiCommandOutcome {
     val verified: Boolean
 
-    /** Success-licensable verification record (state + target + observed). */
+    /**
+     * A verification record the badge can state values from (state + target + observed). Only a licensing
+     * record has [claimed] true: ADR-133's CLOSE_MATCH also lands here, with [claimed] false.
+     */
     data class VerifiedOutcome(
         val state: VerificationState,
         val claimed: Boolean,
@@ -314,7 +317,22 @@ class UiStateMapper {
             )
         }
 
-        is CommandResult.ExecutedUnverified -> UiCommandOutcome.UnverifiedOutcome
+        // ADR-133: a CLOSE_MATCH is not a success, but the badge still shows both values: "close" says
+        // more than "unverified". It keeps the arm that carries them, with claimed = false.
+        is CommandResult.ExecutedUnverified ->
+            if (result.record.state == VerificationState.CLOSE_MATCH) {
+                val capability = result.command.capability
+                UiCommandOutcome.VerifiedOutcome(
+                    state = result.record.state,
+                    claimed = false,
+                    target = display(result.record.targetValue, capability),
+                    observed = result.record.observedValue?.let { display(it, capability) },
+                    capability = capability,
+                )
+            } else {
+                UiCommandOutcome.UnverifiedOutcome
+            }
+
         is CommandResult.Denied -> UiCommandOutcome.DeniedOutcome(result.permissionDenial)
         is CommandResult.ConfirmationRequired -> UiCommandOutcome.ConfirmationOutcome
         is CommandResult.Refused -> UiCommandOutcome.RefusedOutcome

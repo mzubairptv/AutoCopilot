@@ -138,6 +138,30 @@ class CommandLifecycleTest {
         }
     }
 
+    /** ADR-133's exemptions start only after the write: past the deadline, nothing may start executing. */
+    @Test
+    fun `past the deadline an authorized command cannot start executing`() {
+        tracker.register(command(timeoutMs = 1_000))
+        repeat(3) { tracker.advance(commandId) } // -> AUTHORIZED
+        now = t0.plusSeconds(2)
+        assertFailsWith<CommandExpiredException> { tracker.transition(commandId, CommandLifecycleState.EXECUTING) }
+        assertEquals(CommandLifecycleState.AUTHORIZED, tracker.state(commandId))
+    }
+
+    /** ADR-133: a write that overran can still end, and it can never end as VERIFIED. */
+    @Test
+    fun `past the deadline a sent command can reach EXECUTION_FAILED but never VERIFIED`() {
+        tracker.register(command(timeoutMs = 1_000))
+        repeat(4) { tracker.advance(commandId) } // -> EXECUTING
+        now = t0.plusSeconds(2)
+        assertTrue(tracker.isExpired(commandId))
+
+        tracker.transition(commandId, CommandLifecycleState.REPORTED)
+        tracker.transition(commandId, CommandLifecycleState.VERIFYING)
+        assertFailsWith<CommandExpiredException> { tracker.transition(commandId, CommandLifecycleState.VERIFIED) }
+        assertEquals(CommandLifecycleState.EXECUTION_FAILED, tracker.transition(commandId, CommandLifecycleState.EXECUTION_FAILED))
+    }
+
     @Test
     fun `denyForExpiry moves an expired pre-execution command to the terminal DENIED state`() {
         tracker.register(command(timeoutMs = 1_000))

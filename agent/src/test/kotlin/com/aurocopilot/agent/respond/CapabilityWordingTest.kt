@@ -40,7 +40,6 @@ class CapabilityWordingTest {
         for (register in Language.entries) {
             for ((id, value) in writes) {
                 val text = CapabilityWording.verifiedBody(id, value, register) +
-                    CapabilityWording.closeCaveat(id, value, register) +
                     CapabilityWording.readItem(id, value, register)
                 assertFalse(rawId.containsMatchIn(text), "$register: $text")
                 assertFalse(Regex("\\b(true|false)\\b").containsMatchIn(text), "$register: $text")
@@ -53,9 +52,7 @@ class CapabilityWordingTest {
     }
 
     @Test
-    fun `the caveat stays in the register and a source unit wins over the table`() {
-        assertEquals(" — close to your requested 22 °C", CapabilityWording.closeCaveat("HVAC_TEMPERATURE_CONTROL", Value.NumberValue(22.0), Language.EN))
-        assertEquals(" — آپ کے کہے ہوئے 22 °C کے قریب", CapabilityWording.closeCaveat("HVAC_TEMPERATURE_CONTROL", Value.NumberValue(22.0), Language.UR_SCRIPT))
+    fun `a source unit wins over the table`() {
         // ADR-109: FUEL_LEVEL in mL on AAOS and % over OBD — the capability's own unit is stated.
         assertEquals("fuel level 32000 mL", CapabilityWording.readItem("FUEL_LEVEL", Value.NumberValue(32000.0), Language.EN, "mL"))
         assertEquals("fuel level 45.5 %", CapabilityWording.readItem("FUEL_LEVEL", Value.NumberValue(45.5), Language.EN, "%"))

@@ -49,6 +49,9 @@ import kotlinx.coroutines.flow.StateFlow
  * default value, never silent success):
  *  - unknown capability id            -> CAPABILITY_ERROR (read: exception; write: failure result)
  *  - property not exposed by vehicle  -> CAPABILITY_ERROR (discovered, never assumed)
+ *  - writable property not exposed at the binding's area -> CAPABILITY_ERROR, discovered as
+ *    unsupported (ADR-131: the area is the vehicle's fact, and the catalog's value is unmeasured
+ *    on any real image)
  *  - access denied by CarService      -> PERMISSION_ERROR (PropertyAccessDeniedSecurityException)
  *  - property unavailable             -> VEHICLE_ERROR  (PropertyNotAvailable* / scripted fault)
  *  - CarService internal error        -> VEHICLE_ERROR  (CarInternalErrorException)
@@ -201,10 +204,10 @@ class AaosVehicleAdapter(
     override fun getCapabilities(): List<VehicleCapability> {
         // Fail-closed: if discovery itself fails we cannot return an empty list (that would
         // silently misreport the vehicle as having no capabilities) — the failure surfaces.
-        val exposedPropertyIds = exposedPropertyIds(context = "getCapabilities")
+        val exposedAreas = exposedAreaIds(context = "getCapabilities")
 
         return (capabilityCatalog.bindings + capabilityCatalog.vendorContextBindings).map { binding ->
-            val supported = binding.propertyId in exposedPropertyIds
+            val supported = isDiscoveredSupported(binding, exposedAreas)
             val capability = VehicleCapability(
                 schemaVersion = CURRENT_SCHEMA_VERSION,
                 id = binding.capabilityId,
@@ -400,7 +403,7 @@ class AaosVehicleAdapter(
         } catch (error: VehicleAdapterException) {
             return failureResultFor(commandId, correlationId, now, error.error)
         }
-        requireExposed(binding, context = "setProperty")
+        requireWritableArea(binding, context = "setProperty", correlationId = correlationId)
             ?.let { return failureResultFor(commandId, correlationId, now, it) }
         return try {
             managerProvider().setProperty(
@@ -505,7 +508,7 @@ class AaosVehicleAdapter(
                 } catch (error: VehicleAdapterException) {
                     return failureResultFor(cmd.commandId, cmd.correlationId, now, error.error)
                 }
-                requireExposed(binding, context = "executeCommand(write)")
+                requireWritableArea(binding, context = "executeCommand(write)", correlationId = cmd.correlationId)
                     ?.let { return failureResultFor(cmd.commandId, cmd.correlationId, now, it) }
                 return try {
                     managerProvider().setProperty(
@@ -536,10 +539,12 @@ class AaosVehicleAdapter(
     // ---- state snapshot ----
 
     override fun getVehicleState(): VehicleStateSnapshot {
-        val exposedPropertyIds = exposedPropertyIds(context = "getVehicleState")
+        val exposedAreas = exposedAreaIds(context = "getVehicleState")
         val snapshot = LinkedHashMap<String, VehicleState>()
         for (binding in capabilityCatalog.bindings) {
-            if (binding.propertyId !in exposedPropertyIds) continue
+            // ADR-131: the snapshot covers what discovery reports as supported, so one binding at an
+            // area the vehicle does not expose cannot fail the read of every other property.
+            if (!isDiscoveredSupported(binding, exposedAreas)) continue
             // Fail-closed: a single failing read fails the whole snapshot. Silently omitting
             // the property would fabricate a "fresh vehicle view" that lies by omission; a
             // partial-snapshot shape would need contract support (flagged in the report).
@@ -586,8 +591,17 @@ class AaosVehicleAdapter(
     // ---- internals: access checks ----
 
     /** The set of property ids the vehicle actually exposes (fail-closed on discovery failure). */
-    private fun exposedPropertyIds(context: String): Set<Int> = try {
-        managerProvider().getPropertyList().map { it.propertyId }.toSet()
+    private fun exposedPropertyIds(context: String): Set<Int> = exposedAreaIds(context).keys
+
+    /**
+     * Each exposed property's area ids (fail-closed on discovery failure). CarService leaves out what
+     * this caller may not access, so a property missing here is absent OR not permitted: the list
+     * alone cannot say which, and nothing downstream may claim it can.
+     */
+    private fun exposedAreaIds(context: String): Map<Int, Set<Int>> = try {
+        managerProvider().getPropertyList()
+            .groupBy { it.propertyId }
+            .mapValues { (_, configs) -> configs.flatMap { it.areaIds.asIterable() }.toSet() }
     } catch (error: Exception) {
         throw VehicleAdapterException(
             vehicleError(
@@ -615,6 +629,48 @@ class AaosVehicleAdapter(
             "$context: property ${binding.propertyId}/${binding.areaId} is not exposed by " +
                 "this vehicle ('${binding.capabilityId}' discovered as unsupported)",
             correlationId = null,
+        )
+    }
+
+    /**
+     * ADR-131: a write goes to exactly one area, so a writable binding is supported only where the
+     * vehicle exposes THAT area. Read-only telemetry keeps the property-level answer.
+     */
+    private fun isDiscoveredSupported(
+        binding: AaosCapabilityCatalog.Binding,
+        exposedAreas: Map<Int, Set<Int>>,
+    ): Boolean {
+        val areas = exposedAreas[binding.propertyId] ?: return false
+        return !binding.writable || binding.areaId in areas
+    }
+
+    /**
+     * ADR-131: the reason a write may not proceed, or null. CAPABILITY_ERROR unless the vehicle
+     * exposes [binding]'s property AT its area, so a wrong area is named as one instead of reaching
+     * the manager and coming back as an argument error. A failed discovery is returned rather than
+     * thrown: the port promises that a write-path failure is a REPORTED_FAILURE result.
+     */
+    private fun requireWritableArea(
+        binding: AaosCapabilityCatalog.Binding,
+        context: String,
+        correlationId: UUID,
+    ): VehicleError? {
+        val exposedAreas = try {
+            exposedAreaIds(context)
+        } catch (error: VehicleAdapterException) {
+            return error.error
+        }
+        val areas = exposedAreas[binding.propertyId]
+            ?: return capabilityError(
+                "$context: property ${binding.propertyId}/${binding.areaId} is not exposed by " +
+                    "this vehicle ('${binding.capabilityId}' discovered as unsupported)",
+                correlationId,
+            )
+        if (binding.areaId in areas) return null
+        return capabilityError(
+            "$context: property ${binding.propertyId} ('${binding.capabilityId}') is exposed at " +
+                "areas ${areas.joinToString()}, not at the binding's area ${binding.areaId}",
+            correlationId,
         )
     }
 

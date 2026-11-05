@@ -68,9 +68,10 @@ class CommandExpiredException(val commandId: UUID, message: String) : CommandLif
  * Phase 0.5 invariants enforced mechanically:
  *  - **Replay detected -> DENY**: registering a [VehicleCommand.commandId] that is already
  *    tracked throws [CommandReplayException].
- *  - **Expired command -> DENY**: any forward transition on a command whose
- *    `timestamp + timeout` has passed throws [CommandExpiredException]; the explicit
+ *  - **Expired command -> DENY**: a transition up to EXECUTING, or to VERIFIED, on a command
+ *    whose `timestamp + timeout` has passed throws [CommandExpiredException]; the explicit
  *    [denyForExpiry] moves an expired pre-execution command to the terminal DENIED state.
+ *    REPORTED and VERIFYING are exempt (ADR-133): they record a write already sent.
  *
  * Sprint 8 (roadmap §26, ADR-021 D2): the refusal paths this tracker OWNS are audited into
  * the §23 security log — register-collision emits REPLAY_REJECTED; [denyForExpiry] emits
@@ -121,12 +122,18 @@ class CommandLifecycleTracker(
 
     fun isTerminal(commandId: UUID): Boolean = states[commandId]?.isTerminal ?: false
 
+    /** ADR-133: whether [commandId]'s deadline has passed. Unknown id -> false (nothing to expire). */
+    fun isExpired(commandId: UUID): Boolean {
+        val command = commands[commandId] ?: return false
+        return clock().isAfter(command.timestamp.plusMillis(command.timeout.toLong()))
+    }
+
     /**
      * Moves the tracked command to [target], enforcing the pinned §13.1 graph and the
      * expiry invariant. Returns the new state.
      *
-     * @throws CommandExpiredException if the command's deadline has passed and [target] is
-     *   a forward (progress) transition
+     * @throws CommandExpiredException if the command's deadline has passed and [target] needs
+     *   a live one: everything except DENIED, EXECUTION_FAILED, REPORTED and VERIFYING (ADR-133)
      * @throws CommandLifecycleException for untracked commands and illegal transitions
      */
     fun transition(commandId: UUID, target: CommandLifecycleState): CommandLifecycleState {
@@ -146,9 +153,8 @@ class CommandLifecycleTracker(
                     "legal targets: $legalTargets"
             )
         }
-        if (target != CommandLifecycleState.DENIED) {
-            // DENIED is the expiry/denial escape, not progress — everything else requires
-            // a live deadline (Phase 0.5: expired command -> DENY).
+        if (target !in NO_LIVE_DEADLINE_NEEDED) {
+            // Everything else requires a live deadline (Phase 0.5: expired command -> DENY).
             ensureNotExpired(commandId)
         }
         states[commandId] = target
@@ -223,6 +229,18 @@ class CommandLifecycleTracker(
     }
 
     private companion object {
+        /**
+         * DENIED and EXECUTION_FAILED are escapes, not progress. ADR-133: REPORTED and VERIFYING record what
+         * already happened to a write that was sent, so a command that overran can still walk to a terminal
+         * state instead of being stranded. VERIFIED, the only success, still needs a live deadline.
+         */
+        val NO_LIVE_DEADLINE_NEEDED: Set<CommandLifecycleState> = setOf(
+            CommandLifecycleState.DENIED,
+            CommandLifecycleState.EXECUTION_FAILED,
+            CommandLifecycleState.REPORTED,
+            CommandLifecycleState.VERIFYING,
+        )
+
         val EXPIRY_DENYABLE_STATES: Set<CommandLifecycleState> = setOf(
             CommandLifecycleState.CREATED,
             CommandLifecycleState.VALIDATED,

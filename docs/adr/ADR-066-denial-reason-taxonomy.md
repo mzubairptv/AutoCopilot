@@ -1,5 +1,8 @@
 # ADR-066: Port-ladder rung 3 — the denial-reason taxonomy: preserving WHY a permission denial happened, inside `:domain`, without widening spec §7
 
+> **F3 amended by ADR-132 (ACR-G1, 2026-11-04):** the shipped shell now answers `systemSignedOrOemAllowlisted` from
+> the platform, so `PERMISSION_REQUIRES_PRIVILEGED_INSTALL` has a producer on the installed app.
+
 - **Status:** Accepted (2026-09-30). **Port-ladder rung 3 — the `aaos-permission-tiers` port
   (car-api-hello-world), its internal-mapping arm.** It implements the code half of **ACR-C**, which
   the user resolved on 2026-09-29 (`docs/adr/PORT_ACR_DRAFTS.md` §ACR-C, **option (b)**). The port's

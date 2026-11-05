@@ -68,21 +68,22 @@ object SmallTalk {
     /** The fixed reply for [kind] in [language]. */
     fun reply(kind: SmallTalkKind, language: Language): String = when (language) {
         Language.EN -> when (kind) {
-            SmallTalkKind.GREETING -> "Hello! Ask me about this car, or tell me to change the climate or the volume."
+            // ADR-131: a greeting promises no control, because what this car allows differs by build.
+            SmallTalkKind.GREETING -> "Hello! Ask me about this car, or ask for a change and I'll tell you if this car allows it."
             SmallTalkKind.THANKS -> "You're welcome."
             SmallTalkKind.FAREWELL -> "Goodbye — drive safely."
             SmallTalkKind.IDENTITY -> "I'm AuroCopilot, the assistant in this car. I run entirely on the car and answer from its own manual."
             SmallTalkKind.WELLBEING -> "All systems ready. How can I help?"
         }
         Language.ROMAN_UR, Language.MIXED -> when (kind) {
-            SmallTalkKind.GREETING -> "Assalam o alaikum! Gari ke baare mein poochein, ya climate ya volume badalne ko kahein."
+            SmallTalkKind.GREETING -> "Assalam o alaikum! Gari ke baare mein poochein, ya koi tabdeeli kahein, main bataunga ke ye gari is ki ijazat deti hai ya nahi."
             SmallTalkKind.THANKS -> "Koi baat nahi."
             SmallTalkKind.FAREWELL -> "Khuda hafiz — mehfooz safar."
             SmallTalkKind.IDENTITY -> "Main AuroCopilot hoon, is gari ka assistant. Main poori tarah gari par chalta hoon aur isi ki kitaab se jawab deta hoon."
             SmallTalkKind.WELLBEING -> "Sab tayyar hai. Main kya madad karoon?"
         }
         Language.UR_SCRIPT -> when (kind) {
-            SmallTalkKind.GREETING -> "السلام علیکم! گاڑی کے بارے میں پوچھیں، یا کلائمٹ یا آواز کی بلندی بدلنے کو کہیں۔"
+            SmallTalkKind.GREETING -> "السلام علیکم! گاڑی کے بارے میں پوچھیں، یا کوئی تبدیلی کہیں، میں بتاؤں گا کہ یہ گاڑی اس کی اجازت دیتی ہے یا نہیں۔"
             SmallTalkKind.THANKS -> "کوئی بات نہیں۔"
             SmallTalkKind.FAREWELL -> "خدا حافظ — محفوظ سفر۔"
             SmallTalkKind.IDENTITY -> "میں AuroCopilot ہوں، اس گاڑی کا معاون۔ میں مکمل طور پر گاڑی پر چلتا ہوں اور اسی کی کتاب سے جواب دیتا ہوں۔"

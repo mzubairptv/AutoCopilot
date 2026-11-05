@@ -1,5 +1,8 @@
 # ADR-095 — ACR accepted: a NORMAL permission is grantable only when held; outside temperature and the charge port declared; the shell's grants finally derived from the platform
 
+> **D3 superseded by ADR-132 (ACR-G1, 2026-11-04):** this is the "separate decision" D3 named. The signature tier now
+> derives from `checkPermission` too.
+
 **Date:** 2026-10-22
 **Status:** ACCEPTED. The ACR (drafted by the guardian in ADR-094) was accepted by the user on
 2026-10-22 ("solve both of these problems"). It is implemented and gated, and the guardian returned

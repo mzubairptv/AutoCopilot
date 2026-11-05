@@ -16,11 +16,11 @@ import kotlin.test.assertSame
 class DiagnosticsWiringTest {
 
     private fun graph(adapter: com.aurocopilot.domain.VehicleAdapter, origin: VehicleDataOrigin?) =
-        AuroCopilotGraph(adapter = adapter, modelScript = DemoSlmScripts.standard(), dataOrigin = origin)
+        AuroCopilotGraph(adapter = adapter, permissions = platformWiringPermissions, modelScript = DemoSlmScripts.standard(), dataOrigin = origin)
 
     @Test
     fun `a platform binding states that codes are not available`() {
-        assertSame(PlatformDiagnosticsSource, graph(MockVehicleAdapter(), VehicleDataOrigin.PLATFORM).diagnosticsSource)
+        assertSame(PlatformDiagnosticsSource, graph(platformWiringStandIn(), VehicleDataOrigin.PLATFORM).diagnosticsSource)
     }
 
     @Test

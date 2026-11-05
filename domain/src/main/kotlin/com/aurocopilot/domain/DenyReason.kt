@@ -2,8 +2,9 @@ package com.aurocopilot.domain
 
 /**
  * Why this app was denied a capability — the closed denial taxonomy. IN-PROCESS and never on the
- * wire: it is named by `:domain`, `:tooling`, `:ui` and `:aaos-shell` (ADR-067), which is exactly
- * the "internal" the accepted decision meant (see the scope section below).
+ * wire: it is named by `:domain`, `:tooling`, `:ui` and `:aaos-shell` (ADR-067) and `:agent`'s reply
+ * wording (ADR-131), which is exactly the "internal" the accepted decision meant (see the scope
+ * section below).
  *
  * ## Why this exists at all
  *

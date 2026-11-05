@@ -260,10 +260,15 @@ class LocalMcpServer(
                     is CommandResult.ReadResult -> put("observed", toJson(done.observed))
                     is CommandResult.Verified -> {
                         put("observed", done.record.observedValue?.let { toJson(it) } ?: JsonNull)
-                        // CLOSE_MATCH is a caveat, not success: a client must be able to tell them apart.
+                        put("verification", done.record.state.name)
+                        // ADR-133: the state holds, but a client must be able to tell that nothing moved.
+                        put("alreadyAtTarget", done.alreadyAtTarget)
+                    }
+                    is CommandResult.ExecutedUnverified -> {
+                        put("observed", done.record.observedValue?.let { toJson(it) } ?: JsonNull)
+                        // ADR-133: CLOSE_MATCH is not success, and a client must be able to tell it from a miss.
                         put("verification", done.record.state.name)
                     }
-                    is CommandResult.ExecutedUnverified -> put("observed", done.record.observedValue?.let { toJson(it) } ?: JsonNull)
                     else -> Unit
                 }
                 outcome.groupRead?.let { members ->
@@ -364,8 +369,9 @@ class LocalMcpServer(
 }
 
 /**
- * How one call ended. Closed. Only VERIFIED says a write took effect, and CONFIRMATION_REQUIRED says
- * nothing has changed yet. Everything that did not do what was asked is an MCP tool error.
+ * How one call ended. Closed. Only VERIFIED says the car reports what was asked, and a client must read
+ * `alreadyAtTarget` to know whether the write moved it (ADR-133). CONFIRMATION_REQUIRED says nothing has
+ * changed yet. Everything that did not do what was asked is an MCP tool error.
  */
 enum class McpCallStatus(val isError: Boolean) {
     VERIFIED(false),

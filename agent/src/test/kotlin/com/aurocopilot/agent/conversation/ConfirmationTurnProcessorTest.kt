@@ -82,7 +82,7 @@ class ConfirmationTurnProcessorTest {
         val audit: InMemoryBoundedAuditLog,
     )
 
-    private fun harness(confirmationRequired: Boolean = true): Harness {
+    private fun harness(confirmationRequired: Boolean = true, permissions: PermissionState = grantAll): Harness {
         val caps = listOf(
             capability("HVAC_TEMPERATURE_CONTROL", "HVAC", CapabilityDataType.FLOAT),
             capability("AUDIO_VOLUME_CONTROL", "AUDIO", CapabilityDataType.INT),
@@ -99,7 +99,7 @@ class ConfirmationTurnProcessorTest {
         val executor = CommandExecutor(
             adapter = adapter,
             capabilityRegistry = registry,
-            permissionState = grantAll,
+            permissionState = permissions,
             lifecycle = CommandLifecycleTracker(clock = { clock() }, audit = audit),
             idGenerator = { ids.next() },
             clock = { clock() },
@@ -196,10 +196,31 @@ class ConfirmationTurnProcessorTest {
         val verified = assertIs<CommandResult.Verified>(outcome.result)
         assertEquals(VerificationState.MATCHED, verified.record.state)
         assertTrue(licensesSuccessClaim(verified.record))
-        assertTrue(outcome.response.text.startsWith("Done — "), outcome.response.text)
+        // ADR-133: this harness starts at 22, so the state holds and nothing moved.
+        assertTrue(outcome.response.text.startsWith("No change needed — "), outcome.response.text)
         assertEquals(Value.NumberValue(22.0), h.adapter.getProperty("HVAC_TEMPERATURE_CONTROL"))
         assertEquals(0, h.registry.pendingCount(), "single-use: consumed by the confirm")
         assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted)
+    }
+
+    /** ADR-131: the "yes" re-runs policy, and a refusal then names what was refused, as a first ask does. */
+    @Test
+    fun `a yes that policy then denies says what was refused and that nothing changed`() {
+        var held = true
+        val permissions = object : PermissionState {
+            override fun granted(capabilityId: String): Boolean? = held
+            override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = held
+        }
+        val h = harness(permissions = permissions)
+        val session = h.processor.openSession()
+        val pending = assertNotNull(h.processor.process(session, "set the temperature to 22", Language.EN).pendingConfirmation)
+        held = false
+
+        val outcome = h.processor.processConfirmation(session, "yes", pending, Language.EN)
+
+        assertIs<CommandResult.Denied>(outcome.result)
+        assertEquals("This app isn't permitted to control climate on this car, so nothing was changed.", outcome.response.text)
+        assertTrue(h.audit.events().any { it.type == SecurityEventType.PERMISSION_DENIAL })
     }
 
     @Test

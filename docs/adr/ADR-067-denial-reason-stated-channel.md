@@ -1,5 +1,11 @@
 # ADR-067: Port-ladder rung 3 closed — the denial reason reaches the driver on a stated channel (`CommandResult.Denied` → the badge and its spoken state, three reasons, six resources, two locales)
 
+> **Amended by ADR-131 (2026-11-03):** "the reply text is untouched" no longer holds. `TurnResponder.denialReply`
+> also reads the taxonomy member, for a denied write with a known capability.
+>
+> **Amended by ADR-132 (ACR-G1, 2026-11-04):** the shipped shell can now produce
+> `PERMISSION_REQUIRES_PRIVILEGED_INSTALL`, so its wording is reachable there.
+
 - **Status:** Accepted (2026-09-30). **The second and final arm of the `aaos-permission-tiers` port
   (car-api-hello-world).** ADR-066 landed the taxonomy inside `:domain` and produced it on the frozen
   policy path; it stopped there on purpose, recording the driver-facing half as a shell rung of its

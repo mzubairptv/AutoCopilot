@@ -4,7 +4,6 @@ import com.aurocopilot.app.demo.DemoSlmScripts
 import com.aurocopilot.domain.analytics.MaintenanceItem
 import com.aurocopilot.domain.analytics.MaintenanceLog
 import com.aurocopilot.domain.analytics.VehicleDataOrigin
-import com.aurocopilot.vehicleintegration.MockVehicleAdapter
 import com.aurocopilot.vehicleintegration.ScriptedDriveVehicleAdapter
 import java.nio.file.Files
 import java.time.LocalDate
@@ -34,7 +33,7 @@ class MaintenanceWiringTest {
 
     @Test
     fun `a platform graph writes the named file`() {
-        val g = AuroCopilotGraph(adapter = MockVehicleAdapter(), modelScript = DemoSlmScripts.standard(), dataOrigin = VehicleDataOrigin.PLATFORM, maintenanceFile = file)
+        val g = AuroCopilotGraph(adapter = platformWiringStandIn(), permissions = platformWiringPermissions, modelScript = DemoSlmScripts.standard(), dataOrigin = VehicleDataOrigin.PLATFORM, maintenanceFile = file)
         assertNotNull(g.maintenanceStore).save(log)
         assertTrue(Files.exists(file))
     }

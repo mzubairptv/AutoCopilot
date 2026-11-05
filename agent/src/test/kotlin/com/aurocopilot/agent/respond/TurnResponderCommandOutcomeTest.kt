@@ -1,6 +1,7 @@
 package com.aurocopilot.agent.respond
 
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
+import com.aurocopilot.domain.DenyReason
 import com.aurocopilot.domain.ErrorType
 import com.aurocopilot.domain.Language
 import com.aurocopilot.domain.PolicyDecision
@@ -75,10 +76,86 @@ class TurnResponderCommandOutcomeTest {
             authorizationRef = null,
             timestamp = t0,
         )
-        // ADR-067: the reply text still routes off the WIRE reason (`decision.denyReason`), so the
-        // taxonomy member is null here on purpose — this fixture's turn wording does not depend on
-        // it, and passing a member would suggest the responder reads one.
+        // ADR-067 / ADR-131: an unclassified denial. With no member and no capability the responder has
+        // nothing specific to state, so this fixture pins the generic families.
         return CommandResult.Denied(decision, permissionDenial = null)
+    }
+
+    private fun deniedFor(reason: ErrorType, member: DenyReason?): CommandResult.Denied =
+        CommandResult.Denied(denied(reason).decision, permissionDenial = member)
+
+    /** ADR-131: every refusal of a named control says what was refused and that nothing changed. */
+    @Test
+    fun `a classified denial of a named control says what was refused and that nothing changed`() {
+        fun reply(result: CommandResult.Denied, capability: String = "HVAC_POWER_CONTROL", language: Language = Language.EN) =
+            responder.respondToCommand(result, language, capability = capability).text
+
+        for (member in listOf(
+            DenyReason.PERMISSION_REQUIRES_PRIVILEGED_INSTALL,
+            DenyReason.PERMISSION_NOT_GRANTED,
+            DenyReason.PERMISSION_NOT_DECLARED,
+        )) {
+            assertEquals(
+                "This app isn't permitted to control climate on this car, so nothing was changed.",
+                reply(deniedFor(ErrorType.PERMISSION_ERROR, member)),
+            )
+        }
+        assertEquals(
+            "This app can't control the audio on this car, so nothing was changed.",
+            reply(deniedFor(ErrorType.CAPABILITY_ERROR, null), capability = "AUDIO_VOLUME_CONTROL"),
+        )
+        assertEquals(
+            "Is app ko is gaari mein AC aur temperature control karne ki ijazat nahi — kuch nahi badla.",
+            reply(deniedFor(ErrorType.PERMISSION_ERROR, DenyReason.PERMISSION_NOT_GRANTED), language = Language.ROMAN_UR),
+        )
+        assertEquals(
+            "یہ ایپ اس گاڑی میں آڈیو کنٹرول نہیں کر سکتی — کچھ نہیں بدلا۔",
+            reply(deniedFor(ErrorType.CAPABILITY_ERROR, null), capability = "AUDIO_VOLUME_CONTROL", language = Language.UR_SCRIPT),
+        )
+    }
+
+    /** ADR-067's rule at the reply: "we could not determine it" is never spoken as a refusal. */
+    @Test
+    fun `an undetermined permission state is not worded as a refusal`() {
+        val text = responder.respondToCommand(
+            deniedFor(ErrorType.PERMISSION_ERROR, DenyReason.PERMISSION_STATE_UNKNOWN),
+            Language.EN,
+            capability = "HVAC_FAN_CONTROL",
+        ).text
+        assertEquals("I can't confirm this app may control climate on this car, so nothing was changed.", text)
+    }
+
+    @Test
+    fun `no denial ever claims success and a validation denial keeps its clarification`() {
+        val clarify = responder.respondToCommand(
+            deniedFor(ErrorType.VALIDATION_ERROR, null),
+            Language.EN,
+            capability = "HVAC_FAN_CONTROL",
+        )
+        assertEquals("Could you please tell me more clearly what you'd like me to do?", clarify.text)
+        DenyReason.entries.forEach { member ->
+            val text = responder.respondToCommand(deniedFor(member.errorType, member), Language.EN, capability = "HVAC_FAN_CONTROL").text
+            assertTrue(!text.contains("Done"), "$member claimed success: $text")
+        }
+    }
+
+    /** ADR-131: a spoken "Done" has no chip beside it, so the sentence itself says it was a simulation. */
+    @Test
+    fun `a verified reply on a simulated vehicle says so in its register`() {
+        val simulated = TurnResponder(simulatedVehicle = true)
+        val english = simulated.respondToCommand(verified(VerificationState.MATCHED), Language.EN).text
+        assertTrue(english.startsWith("Done — "), english)
+        assertTrue(english.endsWith("(Simulated data, not from a real vehicle.)"), english)
+        assertTrue(simulated.respondToCommand(verified(VerificationState.MATCHED), Language.ROMAN_UR).text.endsWith("(Yeh simulated data hai, asli gaari ka nahi.)"))
+        assertTrue(simulated.respondToCommand(verified(VerificationState.MATCHED), Language.UR_SCRIPT).text.endsWith("(یہ مصنوعی ڈیٹا ہے، اصل گاڑی کا نہیں۔)"))
+        assertTrue("Simulated" !in responder.respondToCommand(verified(VerificationState.MATCHED), Language.EN).text, "the default labels nothing")
+    }
+
+    @Test
+    fun `a state read-out on a simulated vehicle says so and the default labels nothing`() {
+        val reading = listOf("HVAC_FAN_CONTROL" to Value.NumberValue(3.0))
+        assertTrue(TurnResponder(simulatedVehicle = true).groupReadOut(reading, Language.EN).text.endsWith("(Simulated data, not from a real vehicle.)"))
+        assertTrue("Simulated" !in responder.groupReadOut(reading, Language.EN).text)
     }
 
     @Test
@@ -123,6 +200,41 @@ class TurnResponderCommandOutcomeTest {
             "unverified outcome must never claim success, was: ${response.text}",
         )
         assertTrue(response.text.contains("couldn't confirm"))
+        // ADR-133: a reading is stated against the request.
+        assertEquals(
+            "I couldn't confirm that took effect — the temperature reads 27 °C, and you asked for 24 °C. Please double-check the setting.",
+            response.text,
+        )
+    }
+
+    /** ADR-133: "close" is reported as what the car read, and with no reading nothing is invented. */
+    @Test
+    fun `a close match or a timeout is never success and only a reading is stated`() {
+        val command = verified(VerificationState.MATCHED).command
+        fun pending() = VerificationRecord.pending(
+            commandId = command.commandId,
+            propertyId = command.capability,
+            strategy = VerificationStrategy.BOUNDED_POLLING,
+            targetValue = Value.NumberValue(24.0),
+            toleranceClass = com.aurocopilot.domain.ToleranceClass.NUMERIC_TOLERANCE,
+            startedAt = t0,
+        ).transitionTo(VerificationState.OBSERVING, t0)
+
+        val close = CommandResult.ExecutedUnverified(command, pending().withObservation(Value.NumberValue(25.5), VerificationState.CLOSE_MATCH, t0))
+        assertEquals(
+            "I couldn't confirm that took effect — the temperature reads 25.5 °C, and you asked for 24 °C. Please double-check the setting.",
+            responder.respondToCommand(close, Language.EN).text,
+        )
+        assertEquals(
+            "Tasdeeq nahi ho saki — temperature abhi 25.5 °C hai, aap ne 24 °C kaha tha. Meharbani kar ke check kar lein.",
+            responder.respondToCommand(close, Language.ROMAN_UR).text,
+        )
+
+        val timedOut = CommandResult.ExecutedUnverified(command, pending().withObservation(null, VerificationState.TIMEOUT, t0))
+        assertEquals(
+            "I couldn't confirm that took effect — please double-check the setting.",
+            responder.respondToCommand(timedOut, Language.EN).text,
+        )
     }
 
     @Test
@@ -174,12 +286,12 @@ class TurnResponderCommandOutcomeTest {
         assertTrue(!response.text.contains("Done"))
     }
 
+    /** ADR-133: even a Verified carrying CLOSE_MATCH, which the executor no longer produces, gets no "Done". */
     @Test
-    fun `close match verified still worded as a caveat through the router`() {
+    fun `a close match wrapped as verified is defused to the unverified family`() {
         val response = responder.respondToCommand(verified(VerificationState.CLOSE_MATCH), Language.EN)
-        // ADR-113: the caveat states the requested value as said ("24 °C"), not "24.0".
-        assertTrue(response.text.contains("close to your requested 24 °C"), response.text)
-        assertTrue(response.text.startsWith("Done — "))
+        assertTrue(!response.text.contains("Done"), response.text)
+        assertTrue(response.text.contains("couldn't confirm"), response.text)
     }
 
     @Test

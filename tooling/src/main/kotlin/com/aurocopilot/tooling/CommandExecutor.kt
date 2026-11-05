@@ -1,7 +1,6 @@
 package com.aurocopilot.tooling
 
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
-import com.aurocopilot.domain.CapabilityDataType
 import com.aurocopilot.domain.CapabilityRegistry
 import com.aurocopilot.domain.CommandAction
 import com.aurocopilot.domain.CommandLifecycleState
@@ -39,11 +38,12 @@ import java.util.UUID
  * ```text
  * validated ToolCall
  *   -> Policy (capability / permission / authorization, Phase 0.5 §5)
+ *   -> baseline read of the property (ADR-133; none means no write)
  *   -> VehicleCommand (authorizationRef FK, timestamp, timeout)
  *   -> CommandLifecycleTracker register/advance (replay + expiry refused, §4)
  *   -> adapter.executeCommand
- *   -> fresh observe
- *   -> VerificationEngine against the requested target
+ *   -> bounded settling: fresh observe, repeated until applied or the tool's window ends (ADR-133)
+ *   -> VerificationEngine against the requested target AND the baseline
  *   -> VerificationRecord  ->  CommandResult
  * ```
  *
@@ -56,8 +56,8 @@ import java.util.UUID
  * the future `:app` binds AAOS/OEM) — this module never gains a `:vehicle-integration`
  * dependency (Part 27, ADR-022 D1).
  *
- * Audit (ADR-022 D2): policy DENY -> §23 PERMISSION_DENIAL (PERMISSION_ERROR reason) or
- * POLICY_DENIAL; a post-execution verification outcome other than MATCHED/CLOSE_MATCH ->
+ * Audit (ADR-022 D2, ADR-133): policy DENY -> §23 PERMISSION_DENIAL (PERMISSION_ERROR reason) or
+ * POLICY_DENIAL; a post-execution verification outcome other than a licensing MATCHED ->
  * VERIFICATION_MISMATCH. Replay/expiry refusals are audited by [CommandLifecycleTracker]
  * itself (Sprint 8) — never double-emitted here. This closes ADR-021 D2's DESIGNED rows.
  *
@@ -96,6 +96,10 @@ class CommandExecutor(
      * refuses rather than improvising an adapter read for an analytics tool.
      */
     private val analytics: AnalyticsQuerySource? = null,
+    /** ADR-133: how long a tool's read-back may keep polling. Provisional until measured. */
+    private val settleProfile: (toolName: String) -> SettleProfile = VerificationSettleProfiles::forTool,
+    /** ADR-133: the wait between reads, injected so tests do not spend real time. */
+    private val sleeper: (millis: Long) -> Unit = { Thread.sleep(it) },
 ) {
 
     /**
@@ -346,6 +350,19 @@ class CommandExecutor(
         decision: PolicyDecision,
         targetValue: Value,
     ): CommandResult {
+        // ADR-133: the write sends boundArguments and verification reads targetValue, so they must be
+        // one value, or a write of A could be verified against B.
+        require(targetValue in toolCall.boundArguments.values) {
+            "CommandExecutor: the verification target is not among the written arguments of '${toolCall.toolName}'"
+        }
+        // ADR-133: without this reading no later one can show that the write changed anything, so an
+        // unreadable property is refused before anything is written.
+        val before = try {
+            adapter.getProperty(toolCall.requiredCapability)
+        } catch (failure: Exception) {
+            return CommandResult.Refused(RefusalReason.OBSERVATION_FAILED, commandId = null)
+        }
+
         val command = VehicleCommand(
             schemaVersion = CURRENT_SCHEMA_VERSION,
             commandId = idGenerator(),
@@ -391,60 +408,110 @@ class CommandExecutor(
             lifecycle.transitionOrEscape(command.commandId, CommandLifecycleState.EXECUTION_FAILED)
             return CommandResult.Refused(RefusalReason.EXECUTION_FAILED, command.commandId)
         }
+        val toleranceClass = toleranceClassFor(toolCall.toolName)
+        // ADR-133: a call that outlasted the command's deadline ends here, whatever it returned.
+        if (lifecycle.isExpired(command.commandId)) {
+            return finishUnverified(command, targetValue, VerificationState.TIMEOUT, toleranceClass, observed = null)
+        }
         lifecycle.transitionOrEscape(command.commandId, CommandLifecycleState.REPORTED)
         lifecycle.transitionOrEscape(command.commandId, CommandLifecycleState.VERIFYING)
 
         // Observe + verify (§8: verification — not the ACK — licenses success).
-        val observed = try {
-            adapter.getProperty(toolCall.requiredCapability)
-        } catch (failure: Exception) {
-            // §26 "execution ACK but no verification -> no success claim": observation
-            // unavailable lands in UNKNOWN — never a success.
-            return finishUnverified(command, targetValue, VerificationState.UNKNOWN, observed = null)
-        }
-        val toleranceClass = toleranceClassFor(toolCall.requiredCapability)
-        val state = verification.verify(targetValue, observed, toleranceClass)
-        return when (state) {
-            VerificationState.MATCHED, VerificationState.CLOSE_MATCH ->
-                finishVerified(command, targetValue, state, toleranceClass, observed)
-
-            else -> {
-                // §23 VERIFICATION_MISMATCH: a real observation resolved to MISMATCH (the
-                // only other verify() outcome) — audited by the executor, the caller that
-                // OWNS the outcome (ADR-021 D2 / ADR-022 D2).
-                audit?.record(
-                    SecurityEvent.of(
-                        type = SecurityEventType.VERIFICATION_MISMATCH,
-                        occurredAt = clock(),
-                        correlationId = command.commandId,
-                        errorType = ErrorType.STATE_VERIFICATION_ERROR,
-                    )
-                )
-                finishUnverified(command, targetValue, state, observed)
-            }
+        val settled = settle(command, toolCall.toolName, before, targetValue, toleranceClass)
+        return if (settled.state == VerificationState.MATCHED) {
+            finishVerified(command, targetValue, toleranceClass, settled)
+        } else {
+            finishUnverified(command, targetValue, settled.state, toleranceClass, settled.observed)
         }
     }
 
+    /** What the settling window ended on. [observed] is null exactly when no usable reading exists. */
+    private data class Settled(val state: VerificationState, val observed: Value?, val alreadyAtTarget: Boolean = false)
+
+    /**
+     * ADR-133, Phase 0.3 §15.1's wait / read / compare / repeat: reads the vehicle until the write is shown
+     * to have taken effect or the tool's window ends. It stops early only on proof. A value still moving, or
+     * a read that failed, gets the rest of the window, and the verdict is what the LAST read shows:
+     * MISMATCH or CLOSE_MATCH from a reading, UNKNOWN when that read failed or the wait was interrupted,
+     * TIMEOUT when the command's own deadline passed.
+     */
+    private fun settle(
+        command: VehicleCommand,
+        toolName: String,
+        before: Value,
+        target: Value,
+        toleranceClass: ToleranceClass,
+    ): Settled {
+        val profile = settleProfile(toolName)
+        var last: Value? = null
+        repeat(profile.maxReads) { attempt ->
+            if (attempt > 0) {
+                try {
+                    sleeper(profile.pollMillis)
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt() // not ours to clear: whoever interrupted still needs to see it
+                    return Settled(VerificationState.UNKNOWN, observed = null)
+                }
+            }
+            if (lifecycle.isExpired(command.commandId)) return Settled(VerificationState.TIMEOUT, observed = null)
+            last = try {
+                adapter.getProperty(command.capability)
+            } catch (failure: Exception) {
+                null
+            }
+            val reading = last
+            if (reading != null) {
+                val verdict = verification.verifyApplied(target, before, reading, toleranceClass)
+                if (verdict.state == VerificationState.MATCHED) {
+                    return Settled(VerificationState.MATCHED, reading, verdict.alreadyAtTarget)
+                }
+            }
+        }
+        // §26 "execution ACK but no verification -> no success claim".
+        val reading = last ?: return Settled(VerificationState.UNKNOWN, observed = null)
+        return Settled(verification.verifyApplied(target, before, reading, toleranceClass).state, reading)
+    }
+
+    /** ADR-133: [CommandResult.Verified] exists only for a command whose lifecycle really reached VERIFIED. */
     private fun finishVerified(
         command: VehicleCommand,
         target: Value,
-        state: VerificationState,
         toleranceClass: ToleranceClass,
-        observed: Value,
+        settled: Settled,
     ): CommandResult {
-        lifecycle.transitionOrEscape(command.commandId, CommandLifecycleState.VERIFIED)
-        val record = recordOf(command, target, state, toleranceClass, observed)
-        return CommandResult.Verified(command = command, record = record)
+        try {
+            lifecycle.transition(command.commandId, CommandLifecycleState.VERIFIED)
+        } catch (expired: CommandExpiredException) {
+            return finishUnverified(command, target, VerificationState.TIMEOUT, toleranceClass, observed = null)
+        } catch (illegal: CommandLifecycleException) {
+            return finishUnverified(command, target, VerificationState.UNKNOWN, toleranceClass, observed = null)
+        }
+        val record = recordOf(command, target, VerificationState.MATCHED, toleranceClass, settled.observed)
+        return CommandResult.Verified(command = command, record = record, alreadyAtTarget = settled.alreadyAtTarget)
     }
 
+    /**
+     * Every post-write outcome that is not a licensing MATCHED. §23 VERIFICATION_MISMATCH is audited by the
+     * executor, the caller that OWNS the outcome (ADR-021 D2 / ADR-022 D2), for all of them (ADR-133): an
+     * ACKed write the car does not confirm is the same event whatever the reason.
+     */
     private fun finishUnverified(
         command: VehicleCommand,
         target: Value,
         state: VerificationState,
+        toleranceClass: ToleranceClass,
         observed: Value?,
     ): CommandResult {
+        audit?.record(
+            SecurityEvent.of(
+                type = SecurityEventType.VERIFICATION_MISMATCH,
+                occurredAt = clock(),
+                correlationId = command.commandId,
+                errorType = ErrorType.STATE_VERIFICATION_ERROR,
+            )
+        )
         lifecycle.transitionOrEscape(command.commandId, CommandLifecycleState.EXECUTION_FAILED)
-        val record = recordOf(command, target, state, toleranceClassFor(command.capability), observed)
+        val record = recordOf(command, target, state, toleranceClass, observed)
         return CommandResult.ExecutedUnverified(command = command, record = record)
     }
 
@@ -452,8 +519,9 @@ class CommandExecutor(
      * Builds the terminal [VerificationRecord] strictly through the sanctioned paths
      * (ADR-018 D4): a real observation resolves via [VerificationRecord.withObservation]
      * (MATCHED / CLOSE_MATCH / MISMATCH must carry the observed value); the
-     * observation-less UNKNOWN terminal walks PENDING -> UNKNOWN directly. Bare `copy()`
-     * resolution is never used.
+     * observation-less UNKNOWN terminal walks PENDING -> UNKNOWN directly and TIMEOUT walks
+     * through OBSERVING with no value. Bare `copy()` resolution is never used. The strategy
+     * states what ran: the §15.1 polling fallback (see [SettleProfile]).
      */
     private fun recordOf(
         command: VehicleCommand,
@@ -475,6 +543,10 @@ class CommandExecutor(
             VerificationState.MATCHED, VerificationState.CLOSE_MATCH, VerificationState.MISMATCH ->
                 pending.transitionTo(VerificationState.OBSERVING, now)
                     .withObservation(observed, state, now)
+
+            VerificationState.TIMEOUT ->
+                pending.transitionTo(VerificationState.OBSERVING, now)
+                    .withObservation(null, state, now)
 
             VerificationState.UNKNOWN, VerificationState.STALE ->
                 pending.transitionTo(state, now)
@@ -550,14 +622,13 @@ class CommandExecutor(
         )
     }
 
-    private fun toleranceClassFor(capabilityId: String): ToleranceClass {
-        val dataType = capabilityRegistry.all.firstOrNull { it.id == capabilityId }?.dataType
-        return if (dataType == CapabilityDataType.FLOAT || dataType == CapabilityDataType.INT) {
-            ToleranceClass.NUMERIC_TOLERANCE
-        } else {
-            ToleranceClass.EXACT_MATCH
-        }
-    }
+    /**
+     * ADR-133: the frozen catalog's own answer (spec §3.1): fan speed and volume are EXACT_MATCH, only
+     * temperature is NUMERIC_TOLERANCE. A name outside the catalog gets the strictest class.
+     */
+    private fun toleranceClassFor(toolName: String): ToleranceClass =
+        MvpToolCatalog.ALL.firstOrNull { it.name == toolName }?.verification?.toleranceClass
+            ?: ToleranceClass.EXACT_MATCH
 
     private fun CommandLifecycleTracker.transitionOrEscape(commandId: UUID, target: CommandLifecycleState) {
         try {
@@ -608,10 +679,18 @@ class CommandExecutor(
  * (Phase 0.5 §14).
  */
 sealed interface CommandResult {
-    /** Executed and the fresh observation MATCHED/CLOSE_MATCH the target — the ONLY success-claimable result. */
-    data class Verified(val command: VehicleCommand, val record: VerificationRecord) : CommandResult
+    /**
+     * Executed and a fresh observation MATCHED the target — the ONLY success-claimable result.
+     * [alreadyAtTarget] (ADR-133): the vehicle was exactly there before the write, so the requested state
+     * holds but nothing shows this write changed it, and a reply must not say it did.
+     */
+    data class Verified(
+        val command: VehicleCommand,
+        val record: VerificationRecord,
+        val alreadyAtTarget: Boolean = false,
+    ) : CommandResult
 
-    /** Executed (ACK received) but verification is not MATCHED/CLOSE_MATCH — NO success claim (Phase 0.5 §4). */
+    /** Executed (ACK received) but verification is not MATCHED, CLOSE_MATCH included — NO success claim (ADR-133). */
     data class ExecutedUnverified(val command: VehicleCommand, val record: VerificationRecord) : CommandResult
 
     /** Read-only request resolved to the current value; nothing was executed. */

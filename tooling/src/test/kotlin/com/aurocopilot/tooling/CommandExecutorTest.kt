@@ -123,6 +123,7 @@ class CommandExecutorTest {
             idGenerator = idGenerator,
             clock = clock,
             audit = audit,
+            sleeper = {},
         )
         return commandExecutor to lifecycle
     }
@@ -137,7 +138,7 @@ class CommandExecutorTest {
         override fun getProperty(id: String): Value = read(id)
     }
 
-    // ---- the license: success wording exists only behind a MATCHED/CLOSE_MATCH record ----
+    // ---- the license: success wording exists only behind a MATCHED record (ADR-133) ----
 
     @Test
     fun `matching observation executes and is the only success-claimable result`() {
@@ -186,8 +187,12 @@ class CommandExecutorTest {
     fun `execution ack with no observation lands in unknown and never claims success`() {
         val audit = InMemoryBoundedAuditLog(capacity = 64)
         val inner = mockAdapter()
-        // The adapter ACKs execution but the follow-up observation fails entirely.
-        val adapter = scriptingAdapter(inner = inner, read = { throw IllegalStateException("read path down") })
+        // ADR-133: the baseline read works, the adapter ACKs, and every read after that fails.
+        var reads = 0
+        val adapter = scriptingAdapter(
+            inner = inner,
+            read = { if (reads++ == 0) Value.NumberValue(22.0) else throw IllegalStateException("read path down") },
+        )
         val (executor, lifecycle) = executor(adapter = adapter, audit = audit)
 
         val result = executor.execute(toolCall(), CommandAction.SET, Value.NumberValue(24.0))
@@ -197,6 +202,7 @@ class CommandExecutorTest {
         assertNull(unverified.record.observedValue)
         assertTrue(!licensesSuccessClaim(unverified.record))
         assertEquals(CommandLifecycleState.EXECUTION_FAILED, lifecycle.state(unverified.command.commandId))
+        assertEquals(SecurityEventType.VERIFICATION_MISMATCH, audit.events().single().type)
     }
 
     @Test

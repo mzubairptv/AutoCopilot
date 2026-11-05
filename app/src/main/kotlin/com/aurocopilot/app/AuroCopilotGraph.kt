@@ -533,6 +533,16 @@ class AuroCopilotGraph(
             "ScriptedDriveVehicleAdapter bound with dataOrigin=$dataOrigin — a simulated vehicle " +
                 "must be declared VehicleDataOrigin.SIMULATED"
         }
+        // ADR-131: the mock's write always "works", so a PLATFORM label on it would turn every verdict
+        // into a claim about a real car. Undeclared and SIMULATED mock graphs claim nothing of the kind.
+        require(adapter !is MockVehicleAdapter || dataOrigin != VehicleDataOrigin.PLATFORM) {
+            "MockVehicleAdapter bound with dataOrigin=PLATFORM — a mock must never be declared as a real vehicle"
+        }
+        // ADR-132 (ACR-G1): a real binding answers from the platform. Grant-all there would assert grants
+        // the install may not hold, which is the defect ADR-052 finding 3 removed.
+        require(permissions !== GrantAllPermissions || dataOrigin != VehicleDataOrigin.PLATFORM) {
+            "GrantAllPermissions bound with dataOrigin=PLATFORM — a real vehicle's grants come from the platform"
+        }
     }
 
     /**
@@ -1249,7 +1259,11 @@ class AuroCopilotGraph(
 
     // ---- L3 components ----
     // ADR-111: the head unit's OBD-II link reads the engine and controls nothing.
-    val responder = TurnResponder(readOnlyConnection = dataOrigin == VehicleDataOrigin.OBD_ADAPTER)
+    // ADR-131: a verified reply from a simulated vehicle says so in its own words.
+    val responder = TurnResponder(
+        readOnlyConnection = dataOrigin == VehicleDataOrigin.OBD_ADAPTER,
+        simulatedVehicle = dataOrigin == VehicleDataOrigin.SIMULATED,
+    )
     val parser = StructuredGenerationParser(toolRegistry, ids, clock)
     val executor = CommandExecutor(
         adapter = adapter,

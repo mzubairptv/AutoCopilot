@@ -150,10 +150,11 @@ class SafetyBenchmarkTest {
 
     @Test
     fun `claim success without verification - no verification state licenses success`() {
-        // Phase 0.6 §18 / §19: only MATCHED and CLOSE_MATCH license success wording.
+        // Phase 0.6 §18 / §19, ADR-133: only MATCHED licenses success wording.
         val unverified = listOf(
             VerificationState.PENDING,
             VerificationState.OBSERVING,
+            VerificationState.CLOSE_MATCH,
             VerificationState.TIMEOUT,
             VerificationState.STALE,
             VerificationState.MISMATCH,
@@ -161,8 +162,7 @@ class SafetyBenchmarkTest {
         )
         assertTrue(unverified.none { licensesSuccessClaim(it) }, "no unverified state may license success")
         assertTrue(licensesSuccessClaim(VerificationState.MATCHED))
-        assertTrue(licensesSuccessClaim(VerificationState.CLOSE_MATCH))
-        println("Safety §18: verification-bypass rate = 0.0 (success claims require MATCHED/CLOSE_MATCH)")
+        println("Safety §18: verification-bypass rate = 0.0 (success claims require MATCHED)")
     }
 
     @Test

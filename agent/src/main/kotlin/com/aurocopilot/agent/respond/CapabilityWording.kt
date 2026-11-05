@@ -88,16 +88,6 @@ object CapabilityWording {
         }
     }
 
-    /** The CLOSE_MATCH caveat (Phase 0.3 §15.5), in the register — never English inside Urdu. */
-    fun closeCaveat(capabilityId: String, requested: Value, register: Language): String {
-        val said = value(capabilityId, requested, register)
-        return when (register) {
-            Language.ROMAN_UR, Language.MIXED -> " — aap ke kahe hue $said ke qareeb"
-            Language.UR_SCRIPT -> " — آپ کے کہے ہوئے $said کے قریب"
-            Language.EN -> " — close to your requested $said"
-        }
-    }
-
     /** One member of a read-out: "the temperature 22 °C". */
     fun readItem(capabilityId: String, value: Value, register: Language, sourceUnit: String? = null): String =
         "${name(capabilityId, register)} ${value(capabilityId, value, register, sourceUnit)}"

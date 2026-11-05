@@ -377,7 +377,8 @@ class CommandTurnProcessor(
                     action = CommandAction.SET,
                     targetValue = pending.targetValue,
                 )
-                val response = responder.respondToCommand(reDriven, language)
+                // ADR-131: a "yes" that policy then denies names what was refused, as a first ask does.
+                val response = responder.respondToCommand(reDriven, language, capability = toolRegistry.lookup(pending.toolName)?.capability)
                 conversationManager.completeTurn(turn.turnId)
                 CommandTurnOutcome(turnId = turn.turnId, response = response, result = reDriven, decidedAhead = TurnDecider.CONFIRMATION, toolName = pending.toolName)
             }

@@ -2038,9 +2038,9 @@ internal class PermissionActionRecorder {
  *    a NORMAL one whether the install holds it (held iff the manifest declares it, spec §4 as
  *    amended by ADR-095);
  *  - a capability the catalog does not bind has no permission to derive from: UNKNOWN (null);
- *  - SIGNATURE_PRIVILEGED still reports UNKNOWN (null), which the fail-closed rule resolves to NOT
- *    grantable — ADR-052 D4's recorded decision (allowlisting is a provisioning fact), unchanged by
- *    ADR-095.
+ *  - ADR-132 (ACR-G1): a SIGNATURE_PRIVILEGED capability answers the same way. Android grants such a
+ *    permission only to a platform-signed or allowlisted install, so holding it is the answer. This
+ *    reads the platform's decision and cannot grant anything: a stock install still answers false.
  *
  * CarService remains the real enforcement point for every property call (defense in depth);
  * what changed is that the chain's OWN gate no longer asserts a grant the package may not
@@ -2068,10 +2068,9 @@ internal class PlatformShellPermissionState(
 
     override fun granted(capabilityId: String): Boolean? = holdsFor(capabilityId)
 
-    // ADR-052 D4 (unchanged): not derived at runtime. A `checkPermission` derivation would be sound
-    // (Android grants a signature|privileged permission only to a signed/allowlisted package) but it
-    // would reverse that recorded decision, which ADR-095's accepted ACR did not cover.
-    override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = null
+    // ADR-132 (ACR-G1, reversing ADR-052 D4): the platform's own record of the grant. It says nothing
+    // about HOW it was granted, and policy does not ask that.
+    override fun systemSignedOrOemAllowlisted(capabilityId: String): Boolean? = holdsFor(capabilityId)
 }
 
 /**

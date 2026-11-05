@@ -197,7 +197,8 @@ class VoiceTurnProcessorDelegationTest {
         val verified = assertIs<CommandResult.Verified>(outcome.result)
         assertTrue(licensesSuccessClaim(verified.record), "success wording requires a licensing record")
         assertEquals(VerificationState.MATCHED, verified.record.state)
-        assertTrue(outcome.response.text.startsWith("Done — "), "verification-gated EN success wording")
+        // ADR-133: this harness starts at 22, so the state holds and nothing moved.
+        assertTrue(outcome.response.text.startsWith("No change needed — "), "verification-gated EN wording")
         assertEquals(Language.EN, outcome.response.language)
         assertEquals(Value.NumberValue(22.0), h.adapter.getProperty("HVAC_TEMPERATURE_CONTROL"))
         assertTrue(h.manager.turn(outcome.turnId!!)!!.isCompleted)
@@ -216,7 +217,7 @@ class VoiceTurnProcessorDelegationTest {
 
         assertIs<CommandResult.Verified>(outcome.result)
         assertEquals(Language.ROMAN_UR, outcome.response.language)
-        assertTrue(outcome.response.text.startsWith("Ho gaya — "))
+        assertTrue(outcome.response.text.startsWith("Tabdeeli ki zaroorat nahi — "))
         assertEquals(Value.NumberValue(22.0), h.adapter.getProperty("HVAC_TEMPERATURE_CONTROL"))
     }
 
@@ -287,7 +288,7 @@ class VoiceTurnProcessorDelegationTest {
 
         val denied = assertIs<CommandResult.Denied>(outcome.result)
         assertEquals(ErrorType.PERMISSION_ERROR, denied.decision.denyReason)
-        assertEquals("That isn't something I can do yet.", outcome.response.text)
+        assertEquals("This app isn't permitted to control climate on this car, so nothing was changed.", outcome.response.text)
         assertTrue(h.audit.events().any { it.type == SecurityEventType.PERMISSION_DENIAL })
     }
 

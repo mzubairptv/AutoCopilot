@@ -184,14 +184,21 @@ class TurnResponderTest {
         assertEquals(Language.UR_SCRIPT, script.language)
     }
 
+    /** ADR-133: "close" licenses nothing, so success wording cannot be reached with it at all. */
     @Test
-    fun `close match is worded as a caveat never as unqualified success`() {
-        val response = responder.commandVerified(verifiedResult(VerificationState.CLOSE_MATCH), Language.EN)
+    fun `close match cannot reach the success family`() {
+        assertFailsWith<IllegalArgumentException> {
+            responder.commandVerified(verifiedResult(VerificationState.CLOSE_MATCH), Language.EN)
+        }
+    }
 
-        // ADR-113: the caveat states the requested value as said ("24 °C"), not "24.0".
-        assertTrue(response.text.contains("close to your requested 24 °C"), response.text)
-        // §15.5: the caveat is present even though the record licenses the claim.
-        assertTrue(response.text.startsWith("Done — "))
+    /** ADR-133: the state holds, but "Done" would claim a change nothing shows. */
+    @Test
+    fun `a car already at the target hears no change was needed in its register`() {
+        val already = verifiedResult(VerificationState.MATCHED).copy(alreadyAtTarget = true)
+        assertEquals("No change needed — the temperature is set to 24 °C", responder.commandVerified(already, Language.EN).text)
+        assertTrue(responder.commandVerified(already, Language.ROMAN_UR).text.startsWith("Tabdeeli ki zaroorat nahi — "))
+        assertTrue(responder.commandVerified(already, Language.UR_SCRIPT).text.startsWith("تبدیلی کی ضرورت نہیں — "))
     }
 
     @Test

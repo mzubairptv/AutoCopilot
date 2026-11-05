@@ -162,7 +162,9 @@ class FullAgentTurnIntegrationTest {
 
         assertIs<CommandResult.Verified>(cmdResult)
         assertEquals(VerificationState.MATCHED, cmdResult.record.state)
-        assertTrue(text.startsWith("Done —"), "Expected success prefix, got: $text")
+        // ADR-133: the mock starts at 22, so the state holds and nothing moved.
+        assertTrue(cmdResult.alreadyAtTarget)
+        assertTrue(text.startsWith("No change needed —"), "Expected the no-change prefix, got: $text")
         // ADR-113: the value as said — "22 °C", not "22.0".
         assertTrue(text.contains("22 °C"), "Expected the observed value in the response, got: $text")
     }
@@ -173,7 +175,7 @@ class FullAgentTurnIntegrationTest {
         val (cmdResult, text) = runWriteTurn(c, "temperature 22 pe set kar do")
 
         assertIs<CommandResult.Verified>(cmdResult)
-        assertTrue(text.startsWith("Ho gaya —"), "Expected Roman-Urdu success prefix, got: $text")
+        assertTrue(text.startsWith("Tabdeeli ki zaroorat nahi —"), "Expected the Roman-Urdu prefix, got: $text")
     }
 
     @Test
@@ -270,7 +272,7 @@ class FullAgentTurnIntegrationTest {
 
         assertIs<CommandResult.Verified>(cmdResult)
         // MIXED language resolves to ROMAN_UR register
-        assertTrue(text.startsWith("Ho gaya —"), "Expected Roman-Urdu for MIXED, got: $text")
+        assertTrue(text.startsWith("Tabdeeli ki zaroorat nahi —"), "Expected Roman-Urdu for MIXED, got: $text")
         // ADR-113: the value as said — "22 °C", not "22.0".
         assertTrue(text.contains("22 °C"), "Expected the value in the response, got: $text")
     }

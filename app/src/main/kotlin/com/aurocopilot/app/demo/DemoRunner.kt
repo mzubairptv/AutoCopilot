@@ -129,7 +129,8 @@ class DemoRunner(
             ?: return "FAIL: expected Verified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
         return check(
             "PASS: verified (${verified.record.state}) — ${outcome.response.text}",
-            outcome.response.language == Language.ROMAN_UR && outcome.response.text.startsWith("Ho gaya — "),
+            // ADR-133: the mock starts at 22, so this request changes nothing and the reply says so.
+            outcome.response.language == Language.ROMAN_UR && outcome.response.text.startsWith("Tabdeeli ki zaroorat nahi — "),
         )
     }
 
@@ -141,7 +142,7 @@ class DemoRunner(
             ?: return "FAIL: expected Verified, got ${outcome.result?.javaClass?.simpleName ?: "rejected"}"
         return check(
             "PASS: verified (${verified.record.state}) — ${outcome.response.text}",
-            outcome.response.language == Language.UR_SCRIPT && outcome.response.text.startsWith("ہو گیا — "),
+            outcome.response.language == Language.UR_SCRIPT && outcome.response.text.startsWith("تبدیلی کی ضرورت نہیں — "),
         )
     }
 
@@ -154,7 +155,7 @@ class DemoRunner(
         return check(
             "PASS: verified (${verified.record.state}) — ${outcome.response.text}",
             // §29.1: MIXED requests are answered in the code-switch register (ROMAN_UR).
-            outcome.response.language == Language.ROMAN_UR && outcome.response.text.startsWith("Ho gaya — "),
+            outcome.response.language == Language.ROMAN_UR && outcome.response.text.startsWith("Tabdeeli ki zaroorat nahi — "),
         )
     }
 
@@ -221,7 +222,7 @@ class DemoRunner(
         val audited = graph.auditLog.events().any { it.type == SecurityEventType.PERMISSION_DENIAL }
         return check(
             "PASS: DENY (${denied.decision.outcome}); audited=$audited",
-            audited && outcome.response.text == "That isn't something I can do yet." &&
+            audited && outcome.response.text == "This app isn't permitted to control the audio on this car, so nothing was changed." &&
                 graph.adapter.getProperty("AUDIO_VOLUME_CONTROL") == Value.NumberValue(20.0),
         )
     }
@@ -240,7 +241,7 @@ class DemoRunner(
             "PASS: ${record.state}; no success claim; audited=$audited",
             record.state == VerificationState.MISMATCH && !licensesSuccessClaim(record) &&
                 audited && outcome.response.text ==
-                "I couldn't confirm that took effect — please double-check the setting.",
+                "I couldn't confirm that took effect — the temperature reads 27 °C, and you asked for 24 °C. Please double-check the setting.",
         )
     }
 
@@ -275,7 +276,8 @@ class DemoRunner(
         val eventTypes = bargeIn.events.map { it.type }
         val next = bargeIn.next as? InteractionResult.Speaking
             ?: return "FAIL: expected the interrupting turn to speak, got ${bargeIn.next?.javaClass?.simpleName}"
-        if (!next.reply.text.startsWith("Done — ")) {
+        // ADR-133: the mock starts at 22, so the verified reply says no change was needed.
+        if (!next.reply.text.startsWith("No change needed — ")) {
             return "FAIL: expected a verified SET reply after yes, got: ${next.reply.text}"
         }
         if (graph.adapter.getProperty("HVAC_TEMPERATURE_CONTROL") != Value.NumberValue(22.0)) {

@@ -67,7 +67,7 @@ fun activityKindRes(kind: ActivityKind): Int = when (kind) {
     ActivityKind.DATA_ERASED -> R.string.analytics_activity_kind_erased
 }
 
-/** The label of an outcome — VERIFIED reads as done; VERIFIED_CLOSE carries its caveat (spec §8). */
+/** The label of an outcome — VERIFIED reads as done; VERIFIED_CLOSE says it is not what was asked (ADR-133). */
 fun activityOutcomeRes(outcome: ActivityOutcome): Int = when (outcome) {
     ActivityOutcome.VERIFIED -> R.string.analytics_activity_outcome_verified
     ActivityOutcome.VERIFIED_CLOSE -> R.string.analytics_activity_outcome_verified_close

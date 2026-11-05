@@ -65,8 +65,8 @@ enum class ActivityOutcome {
     VERIFIED,
 
     /**
-     * Verified CLOSE to what was asked, within the tool's tolerance (`CLOSE_MATCH`, ADR-017). A
-     * caveat, never plain success — spec §8 requires it to be worded as one everywhere.
+     * The read-back was CLOSE to what was asked but outside the tool's tolerance (`CLOSE_MATCH`, ADR-017),
+     * and that is NOT a success (ADR-133). The name is kept because it is stored in existing logs.
      */
     VERIFIED_CLOSE,
 

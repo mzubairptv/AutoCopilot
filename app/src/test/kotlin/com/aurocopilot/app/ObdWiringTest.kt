@@ -36,6 +36,8 @@ class ObdWiringTest {
     }
 
     private fun platform(factory: ObdTransportFactory) = AuroCopilotGraph(
+        adapter = platformWiringStandIn(),
+        permissions = platformWiringPermissions,
         modelScript = DemoSlmScripts.standard(),
         clock = { now },
         dataOrigin = VehicleDataOrigin.PLATFORM,

@@ -91,7 +91,7 @@ class HeadUnitClimateRefusalTest {
     @Test
     fun `a car with climate control keeps the ordinary reply path`() {
         // The platform (AAOS) graph executes the same command; the read-only wording is head-unit only.
-        val g = AuroCopilotGraph(modelScript = DemoSlmScripts.standard(), clock = { now }, dataOrigin = VehicleDataOrigin.PLATFORM)
+        val g = AuroCopilotGraph(adapter = platformWiringStandIn(), permissions = platformWiringPermissions, modelScript = DemoSlmScripts.standard(), clock = { now }, dataOrigin = VehicleDataOrigin.PLATFORM)
         val outcome = g.textTurns.process(g.textTurns.openSession(), "set the temperature to 22", Language.EN)
         assertTrue("car connection" !in outcome.response.text, outcome.response.text)
     }

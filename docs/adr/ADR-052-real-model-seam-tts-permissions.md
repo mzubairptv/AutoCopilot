@@ -1,5 +1,8 @@
 # ADR-052: Production-readiness pass P7 — the model gets a config seam, a device-capable transport, a real voice, and a real permission derivation
 
+> **D4 amended by ADR-132 (ACR-G1, 2026-11-04):** SIGNATURE_PRIVILEGED is no longer "not runtime-derivable".
+> `checkPermission` reports whether this install holds the permission, which is what policy asks.
+
 - **Status:** Accepted (2026-09-26). **Rung P7 of the production-readiness pass** (the planned
   ADR-052 scope, extended with the honest-permission seam).
 - **Introduced by:** four findings from the pass's audit, all verified in the tree:

@@ -12,12 +12,9 @@ import kotlin.test.assertTrue
  * Sprint 16 close-out (ADR-029 D6), P2 (ADR-049): the L1 verification badge's wording contract.
  *
  * This test exists because the rule it pins was violated twice in the same change set — once
- * on the Compose badge and once on the demo's `TranscriptUiHost`. The trap is that
- * [UiCommandOutcome.VerifiedOutcome.verified] is `claimed`, and `licensesSuccessClaim` makes
- * it true for `MATCHED` **and** `CLOSE_MATCH` (`VerificationEngine.kt:98-99`), so using
- * `verified` as an unqualified-success test silently promotes a close match to a success
- * claim. ADR-017 / spec §8 forbid exactly that: `CLOSE_MATCH` must always be worded as a
- * caveat (Phase 0.3 §15.5).
+ * on the Compose badge and once on the demo's `TranscriptUiHost`: a close match rendered as a
+ * success. Spec §8 as amended by ADR-133 forbids exactly that: `CLOSE_MATCH` licenses no claim,
+ * and the badge states both values (Phase 0.3 §15.5).
  *
  * ## What P2 changed here, and why it is stronger
  *
@@ -41,7 +38,7 @@ class VerificationBadgeLabelTest {
         switchedOn: Boolean? = null,
     ) = UiCommandOutcome.VerifiedOutcome(
         state = state,
-        claimed = state == VerificationState.MATCHED || state == VerificationState.CLOSE_MATCH,
+        claimed = state == VerificationState.MATCHED,
         target = target,
         observed = observed,
         capability = if (switchedOn != null) "HVAC_POWER_CONTROL" else "HVAC_TEMPERATURE_CONTROL",
@@ -56,8 +53,8 @@ class VerificationBadgeLabelTest {
     @Test
     fun `matched is the only state that may claim unqualified success`() {
         val spec = verificationBadgeLabel(verified(VerificationState.MATCHED))
-        // ADR-113 (U1): "Confirmed by the car: 22 °C". MATCHED means the car reported exactly what
-        // was asked, so one value — the car's own — states both (was "VERIFIED — target 22.0 ·
+        // ADR-113 (U1): "Confirmed by the car: 22 °C". MATCHED means the car reports what was asked,
+        // within the tool's tolerance, so one value — the car's own — states it (was "VERIFIED — target 22.0 ·
         // observed 22.0"). A CLOSE_MATCH still shows both, below.
         assertEquals(R.string.shell_verify_matched, spec.id)
         assertEquals(listOf("22 °C"), spec.args)

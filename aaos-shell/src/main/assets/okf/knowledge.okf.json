@@ -148,40 +148,40 @@
             "id": "app/commands#Reading information",
             "title": "Supported commands › Reading information",
             "source": "app/commands",
-            "version": "1+4345815286fd",
+            "version": "1+2b8e77875512",
             "vehicleScope": "generic",
             "language": "EN",
             "trustLevel": "project_authored",
             "category": "command",
             "publicationDate": "2026-10-09",
             "sourceType": "command",
-            "text": "Supported commands › Reading information\n\n- **Vehicle capabilities** — which features the vehicle exposes.\n- **Vehicle state** — the current values of the exposed features.\n- **Climate state** — cabin temperature setting, climate power and fan speed.\n- **Audio state** — the current audio volume."
+            "text": "Supported commands › Reading information\n\n- **Vehicle capabilities** — which features the vehicle exposes.\n- **Vehicle state** — the current values of the exposed features.\n- **Climate state** — cabin temperature setting, climate power and fan speed.\n- **Audio state** — the current audio volume, where the vehicle exposes it."
         },
         {
             "id": "app/commands#Changing settings",
             "title": "Supported commands › Changing settings",
             "source": "app/commands",
-            "version": "1+fca3782a82ee",
+            "version": "1+fe2f3c84dbb0",
             "vehicleScope": "generic",
             "language": "EN",
             "trustLevel": "project_authored",
             "category": "command",
             "publicationDate": "2026-10-09",
             "sourceType": "command",
-            "text": "Supported commands › Changing settings\n\n- **Cabin temperature** — 16 to 30 degrees Celsius, for the driver, front passenger or all zones.\n  Example: \"set the temperature to 22\", \"temperature 22 pe set kar do\".\n- **Climate power** — turn the climate system on or off, per zone.\n- **Fan speed** — level 0 to 7, per zone.\n- **Audio volume** — 0 to 100.\n\nA value outside the allowed range is refused rather than adjusted. Some changes may ask you to confirm\nfirst; answer \"yes\" or \"no\"."
+            "text": "Supported commands › Changing settings\n\n- **Cabin temperature** — 16 to 30 degrees Celsius, for the driver, front passenger or all zones.\n  Example: \"set the temperature to 22\", \"temperature 22 pe set kar do\".\n- **Climate power** — turn the climate system on or off, per zone.\n- **Fan speed** — level 0 to 7, per zone.\n- **Audio volume** — 0 to 100, on the drive simulator only.\n\nA value outside the allowed range is refused rather than adjusted. Some changes may ask you to confirm\nfirst; answer \"yes\" or \"no\"."
         },
         {
             "id": "app/commands#How results are reported",
             "title": "Supported commands › How results are reported",
             "source": "app/commands",
-            "version": "1+f87b0155915e",
+            "version": "1+bf121fe30960",
             "vehicleScope": "generic",
             "language": "EN",
             "trustLevel": "project_authored",
             "category": "command",
             "publicationDate": "2026-10-09",
             "sourceType": "command",
-            "text": "Supported commands › How results are reported\n\nAfter a change, AuroCopilot reads the value back. \"Done\" means the vehicle reported the requested\nvalue. A value within a small tolerance is reported as \"close to\" the requested value. If the\nvehicle reports a different value, or nothing, AuroCopilot says the change could not be confirmed. See [vehicle controls](/vehicle/controls.md)."
+            "text": "Supported commands › How results are reported\n\nAfter a change, AuroCopilot reads the value back. \"Done\" means the vehicle changed and reported the\nrequested value; temperature allows a small rounding difference, and the reply states the value the\nvehicle reported. \"No change needed\" means it was already exactly at that value. If the vehicle reports\na value further off, even a close one, or nothing, AuroCopilot says the change could not be confirmed. See [vehicle controls](/vehicle/controls.md)."
         },
         {
             "id": "app/features",
@@ -642,40 +642,40 @@
             "id": "ur/app/commands#معلومات پڑھنا",
             "title": "قابلِ استعمال کمانڈز › معلومات پڑھنا",
             "source": "ur/app/commands",
-            "version": "1+c98c50372a65",
+            "version": "1+f84bc9c1afa2",
             "vehicleScope": "generic",
             "language": "UR",
             "trustLevel": "project_authored",
             "category": "command",
             "publicationDate": "2026-10-27",
             "sourceType": "command",
-            "text": "قابلِ استعمال کمانڈز › معلومات پڑھنا\n\n- **گاڑی کی صلاحیتیں** — گاڑی کون سے فیچرز ظاہر کرتی ہے۔\n- **گاڑی کی حالت** — ظاہر کیے گئے فیچرز کی موجودہ قدریں۔\n- **کلائمیٹ کی حالت** — کیبن ٹمپریچر کی سیٹنگ، کلائمیٹ پاور اور پنکھے کی رفتار۔\n- **آڈیو کی حالت** — آواز کا موجودہ والیوم۔"
+            "text": "قابلِ استعمال کمانڈز › معلومات پڑھنا\n\n- **گاڑی کی صلاحیتیں** — گاڑی کون سے فیچرز ظاہر کرتی ہے۔\n- **گاڑی کی حالت** — ظاہر کیے گئے فیچرز کی موجودہ قدریں۔\n- **کلائمیٹ کی حالت** — کیبن ٹمپریچر کی سیٹنگ، کلائمیٹ پاور اور پنکھے کی رفتار۔\n- **آڈیو کی حالت** — آواز کا موجودہ والیوم، جہاں گاڑی اسے ظاہر کرے۔"
         },
         {
             "id": "ur/app/commands#سیٹنگز بدلنا",
             "title": "قابلِ استعمال کمانڈز › سیٹنگز بدلنا",
             "source": "ur/app/commands",
-            "version": "1+3b6a9274ff0a",
+            "version": "1+6afab2ff00e1",
             "vehicleScope": "generic",
             "language": "UR",
             "trustLevel": "project_authored",
             "category": "command",
             "publicationDate": "2026-10-27",
             "sourceType": "command",
-            "text": "قابلِ استعمال کمانڈز › سیٹنگز بدلنا\n\n- **کیبن ٹمپریچر** — 16 سے 30 ڈگری سیلسیس تک، ڈرائیور، اگلی سواری یا تمام حصوں کے لیے۔\n  مثال: \"ٹمپریچر 22 پر سیٹ کر دو\"، \"temperature 22 pe set kar do\"۔\n- **کلائمیٹ پاور** — کلائمیٹ سسٹم کو ہر حصے کے لیے آن یا آف کرنا۔\n- **پنکھے کی رفتار** — لیول 0 سے 7 تک، ہر حصے کے لیے۔\n- **آڈیو والیوم** — 0 سے 100 تک۔\n\nاجازت شدہ حد سے باہر کی قدر بدلی نہیں جاتی بلکہ رد کر دی جاتی ہے۔ کچھ تبدیلیوں سے پہلے آپ سے تصدیق\nمانگی جا سکتی ہے؛ \"ہاں\" یا \"نہیں\" میں جواب دیں۔"
+            "text": "قابلِ استعمال کمانڈز › سیٹنگز بدلنا\n\n- **کیبن ٹمپریچر** — 16 سے 30 ڈگری سیلسیس تک، ڈرائیور، اگلی سواری یا تمام حصوں کے لیے۔\n  مثال: \"ٹمپریچر 22 پر سیٹ کر دو\"، \"temperature 22 pe set kar do\"۔\n- **کلائمیٹ پاور** — کلائمیٹ سسٹم کو ہر حصے کے لیے آن یا آف کرنا۔\n- **پنکھے کی رفتار** — لیول 0 سے 7 تک، ہر حصے کے لیے۔\n- **آڈیو والیوم** — 0 سے 100 تک، صرف ڈرائیو سمیولیٹر پر۔\n\nاجازت شدہ حد سے باہر کی قدر بدلی نہیں جاتی بلکہ رد کر دی جاتی ہے۔ کچھ تبدیلیوں سے پہلے آپ سے تصدیق\nمانگی جا سکتی ہے؛ \"ہاں\" یا \"نہیں\" میں جواب دیں۔"
         },
         {
             "id": "ur/app/commands#نتیجہ کیسے بتایا جاتا ہے",
             "title": "قابلِ استعمال کمانڈز › نتیجہ کیسے بتایا جاتا ہے",
             "source": "ur/app/commands",
-            "version": "1+aed771f31c50",
+            "version": "1+34f12dbc94e9",
             "vehicleScope": "generic",
             "language": "UR",
             "trustLevel": "project_authored",
             "category": "command",
             "publicationDate": "2026-10-27",
             "sourceType": "command",
-            "text": "قابلِ استعمال کمانڈز › نتیجہ کیسے بتایا جاتا ہے\n\nتبدیلی کے بعد آرو کوپائلٹ قدر دوبارہ پڑھتا ہے۔ \"ہو گیا\" کا مطلب ہے کہ گاڑی نے مانگی گئی قدر بتائی۔ معمولی\nفرق والی قدر کو مانگی گئی قدر کے \"قریب\" بتایا جاتا ہے۔ اگر گاڑی کوئی اور قدر بتائے یا کچھ نہ بتائے تو\nآرو کوپائلٹ کہتا ہے کہ تبدیلی کی تصدیق نہیں ہو سکی۔ دیکھیں [گاڑی کے کنٹرول](/ur/vehicle/controls.md)۔"
+            "text": "قابلِ استعمال کمانڈز › نتیجہ کیسے بتایا جاتا ہے\n\nتبدیلی کے بعد آرو کوپائلٹ قدر دوبارہ پڑھتا ہے۔ \"ہو گیا\" کا مطلب ہے کہ گاڑی بدلی اور اس نے مانگی گئی قدر بتائی؛\nٹمپریچر میں معمولی فرق کی گنجائش ہے، اور جواب میں وہی قدر بتائی جاتی ہے جو گاڑی نے بتائی۔ \"تبدیلی کی ضرورت نہیں\" کا\nمطلب ہے کہ قدر پہلے ہی بالکل وہی تھی۔ اگر گاڑی اس سے زیادہ مختلف قدر بتائے، چاہے قریب کی ہو، یا کچھ نہ بتائے تو آرو کوپائلٹ کہتا ہے کہ تبدیلی کی تصدیق نہیں ہو سکی۔ دیکھیں [گاڑی کے کنٹرول](/ur/vehicle/controls.md)۔"
         },
         {
             "id": "ur/app/features",
@@ -967,14 +967,14 @@
             "id": "ur/vehicle/controls#تبدیلی کیسے ہوتی ہے",
             "title": "گاڑی کے کنٹرول › تبدیلی کیسے ہوتی ہے",
             "source": "ur/vehicle/controls",
-            "version": "1+0c00f86906f1",
+            "version": "1+8b8188823d7f",
             "vehicleScope": "generic",
             "language": "UR",
             "trustLevel": "project_authored",
             "category": "control",
             "publicationDate": "2026-10-27",
             "sourceType": "control",
-            "text": "گاڑی کے کنٹرول › تبدیلی کیسے ہوتی ہے\n\nہر درخواست پالیسی اور اجازتوں کے مطابق جانچی جاتی ہے، گاڑی کو بھیجی جاتی ہے اور پھر دوبارہ پڑھی جاتی ہے۔\nکامیابی صرف تب بتائی جاتی ہے جب دوبارہ پڑھی گئی قدر درخواست سے ملے۔ درخواست سے معمولی فرق والی قدر کو\nدرخواست کردہ قدر کے \"قریب\" بتایا جاتا ہے، بالکل برابر نہیں۔ اگر گاڑی انکار کرے، جواب نہ دے یا کوئی اور\nقدر بتائے تو آرو کوپائلٹ یہی بتاتا ہے اور کامیابی کا دعویٰ نہیں کرتا۔"
+            "text": "گاڑی کے کنٹرول › تبدیلی کیسے ہوتی ہے\n\nہر درخواست پالیسی اور اجازتوں کے مطابق جانچی جاتی ہے، گاڑی کو بھیجی جاتی ہے اور پھر دوبارہ پڑھی جاتی ہے۔\nکامیابی صرف تب بتائی جاتی ہے جب دوبارہ پڑھی گئی قدر درخواست سے ملے اور تبدیلی نظر آئے۔ ٹمپریچر میں معمولی فرق کی\nگنجائش ہے، اور جواب میں وہی قدر بتائی جاتی ہے جو گاڑی بتائے۔ اگر قدر پہلے ہی بالکل وہی ہو جو آپ نے کہی تو آرو\nکوپائلٹ بتاتا ہے کہ تبدیلی کی ضرورت نہیں۔ اس سے زیادہ فرق والی قدر کامیابی نہیں، چاہے قریب کی ہو: آرو\nکوپائلٹ بتاتا ہے کہ گاڑی کیا پڑھ رہی ہے اور آپ نے کیا کہا تھا۔ اگر گاڑی انکار کرے، جواب نہ دے یا کوئی اور\nقدر بتائے تو آرو کوپائلٹ یہی بتاتا ہے اور کامیابی کا دعویٰ نہیں کرتا۔"
         },
         {
             "id": "ur/vehicle/controls#نقلی بلڈ پر",
@@ -1292,14 +1292,14 @@
             "id": "vehicle/controls#How a change happens",
             "title": "Vehicle controls › How a change happens",
             "source": "vehicle/controls",
-            "version": "2+80c537fa2657",
+            "version": "2+faa30bf1fd5c",
             "vehicleScope": "generic",
             "language": "EN",
             "trustLevel": "project_authored",
             "category": "control",
             "publicationDate": "2026-10-09",
             "sourceType": "control",
-            "text": "Vehicle controls › How a change happens\n\nEach request is checked against policy and permissions, sent to the vehicle, and then read back.\nSuccess is reported only when the read-back value matches the request. A value within a small\ntolerance of the request is reported as \"close to\" the requested value, not as an exact match. If the\nvehicle refuses, does not answer, or reports a different value, AuroCopilot says so and does not\nclaim success."
+            "text": "Vehicle controls › How a change happens\n\nEach request is checked against policy and permissions, sent to the vehicle, and then read back.\nSuccess is reported only when the read-back value matches the request and shows the change took\neffect. Temperature allows a small rounding difference, and the reply states the value the vehicle\nreports. If the value was already exactly what you asked for, AuroCopilot says no change was needed. A\nvalue further from the request is not a success, even if it is close: AuroCopilot says what the vehicle\nreads and what you asked for. If the vehicle refuses, does not answer, or reports a different value,\nAuroCopilot says so and does not claim success."
         },
         {
             "id": "vehicle/controls#On a simulated build",

@@ -26,6 +26,8 @@ class DrivingDataOptInTest {
     private var now = Instant.parse("2026-10-30T08:00:00Z")
 
     private fun graph(dir: Path) = AuroCopilotGraph(
+        adapter = platformWiringStandIn(),
+        permissions = platformWiringPermissions,
         modelScript = DemoSlmScripts.standard(),
         clock = { now },
         enableAnalytics = true,

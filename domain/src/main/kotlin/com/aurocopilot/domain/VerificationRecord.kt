@@ -7,10 +7,10 @@ import java.util.UUID
  * Verification contract states, spec §8: closed set
  * `PENDING, OBSERVING, MATCHED, CLOSE_MATCH, TIMEOUT, MISMATCH, STALE, UNKNOWN`.
  *
- * Success-wording rule (spec §8, Phase 0.5 §4): only [MATCHED] and [CLOSE_MATCH] license a
+ * Success-wording rule (spec §8 as amended by ADR-133, Phase 0.5 §4): only [MATCHED] licenses a
  * success statement — see [licensesSuccessClaim]. CLOSE_MATCH exists as a distinct state so
- * "on, but couldn't confirm the exact value" (Phase 0.3 §15.5) has a typed home; it must be
- * worded as a caveat, never as unqualified success.
+ * "on, but couldn't confirm the exact value" (Phase 0.3 §15.5) has a typed home; it is reported as
+ * what the car read, never as success.
  */
 enum class VerificationState {
     PENDING,

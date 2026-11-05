@@ -66,7 +66,7 @@ flowchart TD
   P -- confirm --> C[PendingConfirmation token · Yes/No · spoken answer]
   P -- execute --> E[Executor → VehicleAdapter]
   E --> R[read back → VerificationRecord]
-  R --> W[TurnResponder: 'Done' only if VERIFIED; 'close to' for CLOSE_MATCH]
+  R --> W[TurnResponder: 'Done' only if MATCHED and moved; otherwise what the car reads, never success]
   V -- no command --> AN[analytics leg] --> K2[knowledge leg allowAbstain]
 ```
 

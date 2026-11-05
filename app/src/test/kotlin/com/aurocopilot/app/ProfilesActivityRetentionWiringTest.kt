@@ -213,15 +213,16 @@ class ProfilesActivityRetentionWiringTest {
     }
 
     @Test
-    fun `a CLOSE_MATCH command is recorded with its caveat, never as plain verified (spec 8, ADR-017)`() {
+    fun `a CLOSE_MATCH command is recorded as close, never as verified (spec 8, ADR-133)`() {
         val reply = TurnResponse("x", Language.EN, ResponseMode.CONFIRM_RESULT)
-        fun verified(state: com.aurocopilot.domain.VerificationState) = CommandTurnOutcome(
-            UUID.randomUUID(),
-            reply,
-            result = com.aurocopilot.tooling.CommandResult.Verified(command = command(), record = record(state)),
-        )
-        assertEquals(ActivityOutcome.VERIFIED, TurnActivity.outcomeOf(verified(com.aurocopilot.domain.VerificationState.MATCHED)))
-        assertEquals(ActivityOutcome.VERIFIED_CLOSE, TurnActivity.outcomeOf(verified(com.aurocopilot.domain.VerificationState.CLOSE_MATCH)))
+        fun outcomeOf(result: com.aurocopilot.tooling.CommandResult) =
+            TurnActivity.outcomeOf(CommandTurnOutcome(UUID.randomUUID(), reply, result = result))
+        val matched = record(com.aurocopilot.domain.VerificationState.MATCHED)
+        val close = record(com.aurocopilot.domain.VerificationState.CLOSE_MATCH)
+        assertEquals(ActivityOutcome.VERIFIED, outcomeOf(com.aurocopilot.tooling.CommandResult.Verified(command = command(), record = matched)))
+        assertEquals(ActivityOutcome.VERIFIED_CLOSE, outcomeOf(com.aurocopilot.tooling.CommandResult.ExecutedUnverified(command = command(), record = close)))
+        // Even wrapped as Verified, a record that licenses nothing is not recorded as verified.
+        assertEquals(ActivityOutcome.UNVERIFIED, outcomeOf(com.aurocopilot.tooling.CommandResult.Verified(command = command(), record = close)))
     }
 
     @Test

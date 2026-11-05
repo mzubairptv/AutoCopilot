@@ -155,6 +155,8 @@
     <!-- "درجہ حرارت" instead of the "کلائمیٹ" transliteration — the same word the rest of
          this file and the reply templates use for temperature. -->
     <string name="shell_first_run_climate">درجہ حرارت — موجودہ حالت پڑھیں، درجہ حرارت مقرر کریں، آن یا آف کریں، پنکھے کی رفتار مقرر کریں</string>
+    <!-- ADR-131: not native-reviewed. -->
+    <string name="shell_first_run_climate_where_allowed">درجہ حرارت — جہاں یہ گاڑی اس ایپ کو اجازت دے وہاں پڑھیں اور مقرر کریں</string>
     <string name="shell_first_run_audio">آڈیو — موجودہ حالت پڑھیں، آواز کی بلندی مقرر کریں</string>
     <string name="shell_first_run_vehicle">گاڑی — صلاحیتیں اور موجودہ حالت پڑھیں</string>
     <string name="shell_first_run_ask">گاڑی کے بارے میں پوچھیں — آئیڈل ٹائم کا حساب، وارننگ لائٹ کا مطلب، سفر میں کتنا خرچ ہوا</string>

@@ -400,11 +400,21 @@ verify(target: Value, observed: Value, toleranceClass) : VerificationState
 `property.tolerance` and `property.closeMatchBand` remain `OPEN — EXPERIMENT REQUIRED` per §15.3;
 this function signature is frozen, the constants feeding it are not.
 
-**No-success-claim rule (restated, Phase 0.5 §4, not new):** the Response Generator may not emit
+**No-success-claim rule (Phase 0.5 §4, amended by ADR-133):** the Response Generator may not emit
 `ResponseMode: CONFIRM_RESULT`-style success language for any property whose `VerificationRecord`
-is `PENDING`, `OBSERVING`, `TIMEOUT`, `STALE`, or `UNKNOWN`. Only `MATCHED` and `CLOSE_MATCH`
-license a success statement, and `CLOSE_MATCH` must be worded as a caveat per §15.5's worked
-example, not as unqualified success.
+is `PENDING`, `OBSERVING`, `CLOSE_MATCH`, `MISMATCH`, `TIMEOUT`, `STALE`, or `UNKNOWN`. Only
+`MATCHED` licenses a success statement. `CLOSE_MATCH` stays a distinct state, so a reply can state
+what the car reports against what was asked, as §15.5's worked example requires, but it is not a
+success. (The earlier text let `CLOSE_MATCH` license a caveated claim, which produced "Done" for
+§15.5's own example of what must not say "Done".)
+
+**Applied-write rule (ADR-133):** a write is verified against a baseline read taken before it, by
+bounded polling inside a per-property window (§15.1, §15.4), with the tolerance class coming from
+the tool's catalog entry (§3.1). `MATCHED` means the value moved toward and reached the target, or
+was already exactly the target and still reads exactly it, in which case the reply must say nothing changed. A value inside the
+tolerance that came no closer proves nothing and resolves to `MISMATCH`. The window values remain
+`OPEN — EXPERIMENT REQUIRED`. Polling is §15.1's fallback: §3.1 names `EVENT_DRIVEN` for three tools,
+that path is not implemented, and `VerificationRecord.strategy` states the one that ran.
 
 **Observation seam (ADR-018 D4):** an observation is attached to a `VerificationRecord` and the
 record driven to a terminal state only through the dedicated guarded operation
@@ -581,9 +591,10 @@ Any transition not shown is illegal. A command may not move from `CREATED` direc
 fail-closed denial can originate at any pre-execution gate, but never from `CREATED` (expiry
 denial of a still-`CREATED` command goes through the dedicated `denyForExpiry` operation, which
 attaches the expiry reason, not a graph edge) and never post-execution — those are
-`EXECUTION_FAILED`. A verification failure (`MISMATCH`, `TIMEOUT`, or `STALE`) escapes `VERIFYING`
-into `EXECUTION_FAILED` with the failed `VerificationRecord` attached (ADR-018 D3); `VERIFIED`
-is the only success terminal.
+`EXECUTION_FAILED`. A verification failure (`CLOSE_MATCH`, `MISMATCH`, `TIMEOUT`, `STALE`, or
+`UNKNOWN`, ADR-133) escapes `VERIFYING` into `EXECUTION_FAILED` with the failed `VerificationRecord`
+attached (ADR-018 D3); `VERIFIED` is the only success terminal, and the only transition after the
+write that still needs a live deadline (ADR-133).
 
 ### 13.2 Confirmation correlation (Phase 0.5 §7)
 
@@ -651,7 +662,7 @@ this only pins the record's own shape.
 - **ADR-017** — `VerificationState` gets a `CLOSE_MATCH` distinct from `MISMATCH` (§8 above) so the
   Response Generator has a state that maps to Phase 0.3 §15.5's "on, but couldn't confirm the exact
   value" phrasing, rather than forcing that nuance to live only in prose logic downstream of a
-  binary matched/mismatched signal.
+  binary matched/mismatched signal. ADR-133 keeps the state and removes its license to claim success.
 - **ADR-018** — Sprint 2 contract clarifications, introduced and accepted via ACR
   (`docs/adr/ADR-018-sprint-2-contract-clarifications.md`, not extracted from this document):
   `VehicleZone` pinned as the closed set `{ DRIVER, FRONT_PASSENGER, ALL }`; §13.1 `DENIED`

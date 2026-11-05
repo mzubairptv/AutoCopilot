@@ -44,8 +44,8 @@
 
     <!-- ================================================================== verification badge -->
     <!--
-      Only MATCHED may wear unqualified success wording (ADR-017 / spec §8); CLOSE_MATCH carries
-      the Phase 0.3 §15.5 caveat. The with/without-observed pairs are separate resources rather
+      Only MATCHED may wear success wording (ADR-133 / spec §8); CLOSE_MATCH states both values and
+      claims nothing (Phase 0.3 §15.5). The with/without-observed pairs are separate resources rather
       than one resource with an optional suffix, because the suffix itself is driver-facing text
       and must be translatable as a unit.
     -->
@@ -72,10 +72,9 @@
       which the taxonomy deliberately does not classify), so no surface can claim a distinction
       the chain did not draw.
 
-      `PERMISSION_REQUIRES_PRIVILEGED_INSTALL` is not reachable through this host's shipped
-      `PlatformShellPermissionState` (it answers the privileged question as unknown, never false),
-      which is why the third wording exists and is the one a device proof would actually show —
-      the string still has to exist and be right for hosts and fixtures that CAN answer false.
+      ADR-132: `PlatformShellPermissionState` now answers the privileged question from the platform, so
+      `PERMISSION_REQUIRES_PRIVILEGED_INSTALL` is reachable. On a stock install CarService usually hides
+      the property first, which denies as a missing capability before this wording is reached.
     -->
     <string name="shell_verify_denied_permission_not_granted">DENIED — permission not granted</string>
     <string name="shell_verify_denied_privileged_install">DENIED — needs a privileged install</string>
@@ -204,6 +203,9 @@
     -->
     <string name="shell_first_run_title">What this car can do</string>
     <string name="shell_first_run_climate">Climate — read the setting, set temperature, turn it on or off, set fan speed</string>
+    <!-- ADR-131: a PLATFORM build. The climate tools work only where the car allows this install. -->
+    <string name="shell_first_run_climate_where_allowed">Climate — read and set it where this car allows this app</string>
+    <!-- ADR-131: SIMULATED builds only. A PLATFORM build has no audio binding, so it does not say this. -->
     <string name="shell_first_run_audio">Audio — read the setting, set volume</string>
     <string name="shell_first_run_vehicle">Vehicle — read capabilities and current state</string>
     <!-- ADR-114 (U2): the card teaches QUESTIONS too — the grounded chat answers them from the manual. -->

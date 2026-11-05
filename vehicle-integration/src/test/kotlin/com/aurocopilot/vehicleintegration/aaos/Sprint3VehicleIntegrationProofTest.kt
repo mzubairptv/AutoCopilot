@@ -233,7 +233,7 @@ class Sprint3VehicleIntegrationProofTest {
     // ---- verification nuance: CLOSE_MATCH and MISMATCH behave per spec §8 ----
 
     @Test
-    fun `a panel-injected near-miss verifies as CLOSE_MATCH (caveat wording, not unqualified success)`() {
+    fun `a panel-injected near-miss verifies as CLOSE_MATCH and licenses no success (ADR-133)`() {
         val env = Sprint3VehicleTestEnvironment()
         env.adapter.setProperty("HVAC_TEMPERATURE_CONTROL", Value.NumberValue(24.0))
         // The emulator "Vhal properties" panel pushes a nearby value (a dial moved).
@@ -246,9 +246,9 @@ class Sprint3VehicleIntegrationProofTest {
         val resolved = resolveVerification(env, target = 24.0)
 
         assertEquals(VerificationState.CLOSE_MATCH, resolved.state, "|24 - 23| = 1 <= closeMatchBand 2")
-        assertTrue(
+        assertFalse(
             licensesSuccessClaim(resolved.state),
-            "CLOSE_MATCH licenses CAVEAT wording (Phase 0.3 §15.5)",
+            "CLOSE_MATCH is not done (Phase 0.3 §15.5, ADR-133)",
         )
     }
 

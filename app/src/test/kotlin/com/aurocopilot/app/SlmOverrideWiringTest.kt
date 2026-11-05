@@ -43,7 +43,7 @@ class SlmOverrideWiringTest {
         )
         val outcome = graph.textTurns.process(graph.textTurns.openSession(), "set the temperature to 22", Language.EN)
         assertIs<CommandResult.Verified>(outcome.result)
-        assertTrue(outcome.response.text.startsWith("Done — "))
+        assertTrue(outcome.response.text.startsWith("No change needed — "))
         assertTrue(graph.auditLog.events().none { it.type == SecurityEventType.MODEL_FAILURE })
     }
 
@@ -58,7 +58,7 @@ class SlmOverrideWiringTest {
         val graph = AuroCopilotGraph(deterministicCommands = false, slmOverride = scripted, modelScript = emptyMap(), ids = ids, clock = clock)
         val outcome = graph.textTurns.process(graph.textTurns.openSession(), "set the temperature to 22", Language.EN)
         assertIs<CommandResult.Verified>(outcome.result)
-        assertTrue(outcome.response.text.startsWith("Done — "))
+        assertTrue(outcome.response.text.startsWith("No change needed — "))
         assertTrue(graph.auditLog.events().none { it.type == SecurityEventType.MODEL_FAILURE })
     }
 

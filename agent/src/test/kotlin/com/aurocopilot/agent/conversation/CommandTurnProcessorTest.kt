@@ -212,7 +212,9 @@ class CommandTurnProcessorTest {
         val verified = assertIs<CommandResult.Verified>(outcome.result)
         assertTrue(licensesSuccessClaim(verified.record), "success wording requires a licensing record")
         assertEquals(VerificationState.MATCHED, verified.record.state)
-        assertTrue(outcome.response.text.startsWith("Done — "), "EN success prefix")
+        // ADR-133: this harness starts at 22, so the state holds and nothing moved.
+        assertTrue(verified.alreadyAtTarget)
+        assertTrue(outcome.response.text.startsWith("No change needed — "), "EN no-change prefix")
         assertEquals(Language.EN, outcome.response.language)
         assertEquals(Value.NumberValue(22.0), h.adapter.getProperty("HVAC_TEMPERATURE_CONTROL"))
         assertTrue(h.manager.turn(outcome.turnId)!!.isCompleted, "turn must complete")
@@ -226,7 +228,7 @@ class CommandTurnProcessorTest {
 
         assertIs<CommandResult.Verified>(outcome.result)
         assertEquals(Language.ROMAN_UR, outcome.response.language)
-        assertTrue(outcome.response.text.startsWith("Ho gaya — "))
+        assertTrue(outcome.response.text.startsWith("Tabdeeli ki zaroorat nahi — "))
     }
 
     // ------------------------------ register resolution, second arm (ADR-050 D8)
@@ -248,7 +250,7 @@ class CommandTurnProcessorTest {
             outcome.response.language,
             "the decoded Intent.language must ride the reply when the caller supplied none",
         )
-        assertTrue(outcome.response.text.startsWith("Ho gaya — "), outcome.response.text)
+        assertTrue(outcome.response.text.startsWith("Tabdeeli ki zaroorat nahi — "), outcome.response.text)
     }
 
     @Test
@@ -399,8 +401,8 @@ class CommandTurnProcessorTest {
 
         val denied = assertIs<CommandResult.Denied>(outcome.result)
         assertEquals(ErrorType.PERMISSION_ERROR, denied.decision.denyReason)
-        // PERMISSION_ERROR maps to the unsupported family (TurnResponder.denialReply).
-        assertEquals("That isn't something I can do yet.", outcome.response.text)
+        // ADR-131: a classified refusal of a named control says what was refused and that nothing changed.
+        assertEquals("This app isn't permitted to control climate on this car, so nothing was changed.", outcome.response.text)
         assertTrue(h.audit.events().any { it.type == SecurityEventType.PERMISSION_DENIAL })
     }
 
@@ -888,7 +890,7 @@ class CommandTurnProcessorTest {
         val h = harness(script, turnObserver = { _, _ -> throw IllegalStateException("activity log broken") })
         val outcome = h.processor.process(h.processor.openSession(), "set the temperature to 22", Language.EN)
         assertIs<CommandResult.Verified>(outcome.result)
-        assertTrue(outcome.response.text.startsWith("Done — "))
+        assertTrue(outcome.response.text.startsWith("No change needed — "))
     }
 
     @Test

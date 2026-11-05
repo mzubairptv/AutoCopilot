@@ -115,14 +115,24 @@ class UiStateMapperTest {
         assertEquals("hvac_temperature_control", outcome.capability)
     }
 
+    /** ADR-133: "close" claims nothing, and the badge keeps both values because they say more than "unverified". */
     @Test
-    fun `close match is a caveat - claimed but never unqualified`() {
-        val result = CommandResult.Verified(command, record(VerificationState.CLOSE_MATCH))
+    fun `a close match claims nothing and keeps both values for the badge`() {
+        val result = CommandResult.ExecutedUnverified(command, record(VerificationState.CLOSE_MATCH))
         val state = mapper.map(emptyList(), result)
 
         val outcome = assertIs<UiCommandOutcome.VerifiedOutcome>(state.lastOutcome)
-        assertTrue(outcome.claimed, "CLOSE_MATCH licenses the caveated claim (ADR-017)")
+        assertFalse(outcome.claimed)
+        assertFalse(outcome.verified)
         assertEquals(VerificationState.CLOSE_MATCH, outcome.state)
+        assertEquals("24", outcome.target)
+        assertEquals("24", outcome.observed)
+    }
+
+    @Test
+    fun `a close match wrapped as verified still claims nothing`() {
+        val result = CommandResult.Verified(command, record(VerificationState.CLOSE_MATCH))
+        assertFalse(assertIs<UiCommandOutcome.VerifiedOutcome>(mapper.map(emptyList(), result).lastOutcome).claimed)
     }
 
     @Test

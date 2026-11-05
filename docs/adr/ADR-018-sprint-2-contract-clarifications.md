@@ -1,5 +1,8 @@
 # ADR-018: Sprint 2 contract clarifications (six sub-decisions)
 
+> **D3 extended by ADR-133 (2026-11-04):** a CLOSE_MATCH now also takes the `VERIFYING -> EXECUTION_FAILED` escape,
+> because it is no longer a success.
+
 - **Status:** Accepted (accepted by the project owner, 2026-09-04)
 - **Introduced by:** Sprint 2 implementation (roadmap §20), findings flagged by the implementer,
   tester, and architecture-guardian passes

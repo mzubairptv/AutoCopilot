@@ -1,5 +1,8 @@
 # ADR-022: Sprint 10 system integration — the `:tooling` `CommandExecutor` closes the frozen chain; verification-gated success wording
 
+> **Amended by ADR-133 (2026-11-04):** `CommandResult.Verified` now means MATCHED only, against a baseline read, after
+> bounded settling.
+
 - **Status:** Accepted (Sprint 10 planning, roadmap §14 Phase 10 "System Integration" + §28 "Final
   Demo Scenario Set"; grounded in freeze §8's Frozen Safety Architecture, Phase 0.5 §4/§5/§7/§14,
   Phase 0.2 Part 27's module map, ADR-020 D2's OPEN note, ADR-021 D2's DESIGNED emitter rows,
