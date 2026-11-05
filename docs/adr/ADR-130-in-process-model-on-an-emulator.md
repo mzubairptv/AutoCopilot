@@ -137,21 +137,24 @@ parser, so it scores the model alone and not what a driver would get in the app.
 
 ## The `real-slm-on-emulator` failure in this run
 
-**Root cause: not identified.** The failed step's name and log are in the job's record, which has not been read.
+**Root cause: not identified, but narrowed to the emulator step before the test script started.** The job's step list and
+artifact have been read. The step's log has not.
 
-What the evidence does show:
+What the record shows:
 
-- **It probably stopped before the tests.** The job ended 3.5 minutes in, and its artifact was 1101 bytes, against 1.3 MB to
-  3.4 MB for the emulator jobs that ran. `aaos-instrument.sh` writes `device-getprop.txt` and `logcat.txt` first, so a 1 KB
-  artifact suggests it never got that far, which makes `RealSlmAttemptDeviceTest` itself an unlikely cause. This is inference.
-- **`llama-server.sh` is not broken in general.** `ai-eval` used the same script in the same run and passed.
-- **Nothing shows the model was reached.** No model output can be blamed from this evidence.
-- **It is not a known-bad job.** It passed in run 41477331361 at `120c5e4`. Since then, `51f332b` and `ca86a63` changed the
-  workflow (including this job's cache step), `aaos-instrument.sh` and `aaos-shell/build.gradle.kts`, so a regression from
-  those is possible. The files of `c561f0e` were not read.
+- **The failed step is `Run the selected test classes on the AAOS emulator`.** Checkout, the `LLAMA_SERVER_DEVICE` build, the
+  cache step, `Start llama-server`, the licences and KVM all succeeded, so none of them is the cause.
+- **`aaos-instrument.sh` very probably never started.** Its first commands create `device-getprop.txt`, and the artifact holds
+  only `device-summary.json`, `device-summary.md` ("No test results were found") and `llama-server.log`. So
+  `RealSlmAttemptDeviceTest` did not fail: it did not run. This is inference from a missing file.
+- **The model on the runner was fine.** `llama-server.log` shows the model loaded and listening on port 8083.
+- **The job's definition did not change.** Its matrix entry is identical at `120c5e4`, where it passed, and at `ca86a63`, where
+  it failed. `in-process-model` and `full-1408x792` passed in the same run with the same display preset on AAOS images.
+  The entries differ in RAM: 2560 MB here, against 4608 MB and 3072 MB. That difference passed at `120c5e4`, so it explains
+  nothing by itself.
 
-Candidates, none confirmed: the `LLAMA_SERVER_DEVICE` build, the cache or model fetch, the llama.cpp download, or the
-runner itself (`/dev/kvm`, a lost runner). Nothing has been changed to "fix" it, because no cause is known.
+Candidates, none confirmed: the action's system image install, AVD creation, the emulator failing at launch, or the runner.
+Nothing has been changed to "fix" it, because no cause is known. The step's log would settle it.
 
 ## Evidence
 
