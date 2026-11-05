@@ -132,29 +132,30 @@ parser, so it scores the model alone and not what a driver would get in the app.
 - **The parser was off** (`deterministicCommands = false`), so these latencies are the model's path. A closed command the
   parser claims would not take it.
 - **The model file was pushed by CI.** How a real car receives a 1.7 GB file is not settled by this.
-- **The run as a whole concluded `failure`, and the cause is not identified.** It came from a different job,
+- **The run as a whole concluded `failure`, because the emulator package failed to install.** It came from a different job,
   `Emulator (real-slm-on-emulator)`, which uses a model on the runner, not this path. See below.
 
 ## The `real-slm-on-emulator` failure in this run
 
-**Root cause: not identified, but narrowed to the emulator step before the test script started.** The job's step list and
-artifact have been read. The step's log has not.
+**Cause: the Android emulator package failed to install, so no emulator ever started.** `sdkmanager --install emulator`, run
+by `reactivecircus/android-emulator-runner` before it boots anything, stopped with exit code 1 at 17:00:18, 18 seconds into the step:
 
-What the record shows:
+```
+Warning: An error occurred while preparing SDK package Android Emulator: Error reading Zip content from a SeekableByteChannel.
+```
 
-- **The failed step is `Run the selected test classes on the AAOS emulator`.** Checkout, the `LLAMA_SERVER_DEVICE` build, the
-  cache step, `Start llama-server`, the licences and KVM all succeeded, so none of them is the cause.
-- **`aaos-instrument.sh` very probably never started.** Its first commands create `device-getprop.txt`, and the artifact holds
-  only `device-summary.json`, `device-summary.md` ("No test results were found") and `llama-server.log`. So
-  `RealSlmAttemptDeviceTest` did not fail: it did not run. This is inference from a missing file.
-- **The model on the runner was fine.** `llama-server.log` shows the model loaded and listening on port 8083.
-- **The job's definition did not change.** Its matrix entry is identical at `120c5e4`, where it passed, and at `ca86a63`, where
-  it failed. `in-process-model` and `full-1408x792` passed in the same run with the same display preset on AAOS images.
-  The entries differ in RAM: 2560 MB here, against 4608 MB and 3072 MB. That difference passed at `120c5e4`, so it explains
-  nothing by itself.
+- **Nothing of ours ran in that step.** `avd-display.sh`, `aaos-instrument.sh` and `RealSlmAttemptDeviceTest` all come after this
+  install. The test did not fail: it did not run. The `adb emu kill` error later in the log is the action's cleanup, with no
+  emulator to kill.
+- **The rest of the job was healthy.** The `LLAMA_SERVER_DEVICE` build, the cache and the licences succeeded, and
+  `llama-server.log` shows the model loaded and listening.
+- **It looks like a bad download on that one runner, not a defect in this repository.** The error means the zip could not be read.
+  Four other emulator jobs in the run got past this step at the same commit, and this job passed at `120c5e4` with an identical
+  matrix entry. Why the zip was unreadable is not in the log, and one occurrence cannot prove it was transient.
 
-Candidates, none confirmed: the action's system image install, AVD creation, the emulator failing at launch, or the runner.
-Nothing has been changed to "fix" it, because no cause is known. The step's log would settle it.
+**Nothing was changed for it.** The job has not been rerun since, so no later pass confirms this. Any emulator job can hit the same
+failure, but `fail-fast` is off, so it would cost that one job. If it happens again, the fix to consider is installing the package
+with retries in a step before the action.
 
 ## Evidence
 
