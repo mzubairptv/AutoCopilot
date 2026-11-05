@@ -360,8 +360,8 @@ flowchart TB
   [`INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md`](docs/architecture/INTERFACE_SCHEMA_CONTRACT_SPECIFICATION.md).
 - **Model runtime:** a deterministic scripted model (the default), a loopback `llama-server` for
   development, or `llama.cpp` in-process with a side-loaded GGUF. The in-process engine is an
-  opt-in build that has not yet been run on a device, and its decode parity with the measured
-  transport is unproven. `gemma-2-2b-it` is the measured reference model.
+  opt-in build that has run once on a CI AAOS emulator, at minutes a turn (ADR-130), and never on
+  real hardware. Its decode parity with the measured transport is unproven. `gemma-2-2b-it` is the measured reference model.
 
 ---
 
@@ -417,7 +417,7 @@ for the emulator.
 # Real model for commands AND grounded chat: a llama-server on the host or device loopback
 ./gradlew :aaos-shell:assembleDebug -Paaos.slmBinding=LLAMA_SERVER_DEVICE
 
-# Real model, in-process llama.cpp (side-load the GGUF into files/models/; not yet device-proven)
+# Real model, in-process llama.cpp (side-load the GGUF into files/models/; emulator run only, ADR-130)
 ./gradlew :aaos-shell:assembleDebug -Paaos.slmBinding=IN_PROCESS_GGUF
 ```
 

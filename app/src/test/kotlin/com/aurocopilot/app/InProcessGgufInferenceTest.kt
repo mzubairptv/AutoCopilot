@@ -7,10 +7,12 @@ import com.aurocopilot.app.engine.LlamaServerInference
 import com.aurocopilot.app.engine.NativeGgufEngine
 import com.aurocopilot.app.engine.SlmBinding
 import com.aurocopilot.safety.SecurityEventType
+import com.aurocopilot.tooling.CommandResult
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -107,6 +109,21 @@ class InProcessGgufInferenceTest {
         assertFailsWith<IllegalArgumentException> {
             AuroCopilotGraph(modelScript = DemoSlmScripts.standard(), slmBinding = SlmBinding.IN_PROCESS_GGUF)
         }
+    }
+
+    /** ADR-130 D3: the deterministic path does not depend on any model, so swapping or losing one cannot break it. */
+    @Test
+    fun `a closed command is verified through the parser with no model file and the engine is never loaded`() {
+        val graph = AuroCopilotGraph(
+            modelScript = emptyMap(),
+            slmBinding = SlmBinding.IN_PROCESS_GGUF,
+            slmModelDirectory = modelFile.parent.resolve("no-models-here"),
+        )
+        val outcome = graph.textTurns.process(graph.textTurns.openSession(), "set the temperature to 24")
+        assertIs<CommandResult.Verified>(outcome.result, outcome.response.text)
+        assertEquals(Availability.MODEL_FILE_ABSENT, graph.inProcessEngine?.availability())
+        assertTrue(graph.auditLog.events().none { it.type == SecurityEventType.MODEL_FAILURE })
+        graph.close()
     }
 
     @Test

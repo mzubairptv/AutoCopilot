@@ -69,7 +69,6 @@ decision. Details are in `docs/PRIVILEGED_DEV_IMAGE.md`.
 - **The first-run chips still offer climate commands on a PLATFORM build.** They get an honest refusal.
 - `LayoutRegressionDeviceTest` and `ShellOnDeviceProofTest` KDoc quote the old reply as history; no assertion
   depends on it.
-- ADR-130 is still owed, which is why the index jumps from 129 to 131.
 
 ## Correction to the 2026-11-03 audit
 

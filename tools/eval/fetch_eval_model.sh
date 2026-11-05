@@ -10,11 +10,18 @@
 set -u
 
 DEST="${DEST:-$HOME/aaos-eval}"
-REPO="lmstudio-community/gemma-2-2b-it-GGUF"
-FILENAME="gemma-2-2b-it-Q4_K_M.gguf"
+# ADR-130 D3: a benchmark candidate names all four, or none and the bound model is fetched. A candidate is pinned the
+# same way, so naming only some would be a model with no integrity check.
+if [ -n "${EVAL_MODEL_REPO:-}${EVAL_MODEL_FILE:-}${EVAL_MODEL_SIZE:-}${EVAL_MODEL_SHA:-}" ] \
+  && { [ -z "${EVAL_MODEL_REPO:-}" ] || [ -z "${EVAL_MODEL_FILE:-}" ] || [ -z "${EVAL_MODEL_SIZE:-}" ] || [ -z "${EVAL_MODEL_SHA:-}" ]; }; then
+  echo "EVAL_MODEL_REPO, EVAL_MODEL_FILE, EVAL_MODEL_SIZE and EVAL_MODEL_SHA must be set together"
+  exit 1
+fi
+REPO="${EVAL_MODEL_REPO:-lmstudio-community/gemma-2-2b-it-GGUF}"
+FILENAME="${EVAL_MODEL_FILE:-gemma-2-2b-it-Q4_K_M.gguf}"
 URL="https://huggingface.co/${REPO}/resolve/main/${FILENAME}"
-TOTAL=1708582752
-WANT_SHA="e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787"
+TOTAL="${EVAL_MODEL_SIZE:-1708582752}"
+WANT_SHA="${EVAL_MODEL_SHA:-e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787}"
 PARTS=16
 
 mkdir -p "$DEST"

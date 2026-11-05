@@ -140,6 +140,24 @@ for CLASS in $CLASSES; do
     EXTRA="-Pandroid.testInstrumentationRunnerArguments.inProcessModel=1"
     CLASS_TIMEOUT_S=2400
   fi
+  # ADR-130 D3: one candidate model inside the app, scored on set 5, on the head unit's plain Android image.
+  if [ "$CLASS" = "InProcessModelBenchmarkDeviceTest" ] && [ "${MODEL_BENCH:-0}" = "1" ]; then
+    for VALUE in "${MODEL_BENCH_ID:-}" "${MODEL_BENCH_FILE:-}"; do
+      case "$VALUE" in
+        *[!A-Za-z0-9._-]*|"") echo "::error::Invalid model benchmark value '$VALUE'"; exit 3 ;;
+      esac
+    done
+    # The file sits on /data twice while the test copies it into the app, so show the room there was.
+    adb shell df /data 2>&1 | tee -a "$OUT/model-bench.txt"
+    adb push "$HOME/aaos-eval/$MODEL_BENCH_FILE" /data/local/tmp/ 2>&1 | tail -1 | tee -a "$OUT/model-bench.txt"
+    EXTRA="-Pandroid.testInstrumentationRunnerArguments.modelBench=1"
+    EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.modelBenchFile=$MODEL_BENCH_FILE"
+    EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.modelBenchId=$MODEL_BENCH_ID"
+    EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.evalBuild=${GITHUB_SHA:-unrecorded}"
+    CLASS_TIMEOUT_S=8580
+    ( while sleep 60; do echo "RESOURCES $(date -u +%H:%M) $(free -m | awk '/Mem:/ {print "used=" $3 "MB avail=" $7 "MB"}')"; done ) >> "$OUT/resources.log" 2>&1 &
+    BENCH_RESOURCE_WATCH=$!
+  fi
   # ADR-129: the routing eval, in the app on the emulator, with the model on the runner through the tunnel above.
   # Its own time budget stops it before this limit, so a slow run still writes its report.
   if [ "$CLASS" = "RoutingEvalDeviceTest" ]; then
@@ -177,6 +195,13 @@ for CLASS in $CLASSES; do
     mkdir -p "$OUT/eval"
     adb pull /data/local/tmp/aurocopilot-routing-eval/. "$OUT/eval/" > "$OUT/routing-eval-pull.log" 2>&1 || true
     echo "routing eval reports pulled: $(ls "$OUT/eval" | grep -c '\.json$')"
+  fi
+
+  if [ "$CLASS" = "InProcessModelBenchmarkDeviceTest" ] && [ "${MODEL_BENCH:-0}" = "1" ]; then
+    kill "$BENCH_RESOURCE_WATCH" 2>/dev/null || true
+    mkdir -p "$OUT/eval"
+    adb pull /data/local/tmp/aurocopilot-model-bench/. "$OUT/eval/" > "$OUT/model-bench-pull.log" 2>&1 || true
+    echo "model benchmark files pulled: $(ls "$OUT/eval" | grep -c '\.json$')"
   fi
 
   if [ "$CLASS" = "ScreenTourDeviceTest" ]; then
