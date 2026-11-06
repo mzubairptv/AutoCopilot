@@ -44,6 +44,14 @@ case "$HELP" in *"--parallel"*) MEM_FLAGS="$MEM_FLAGS --parallel 1" ;; esac
 case "$HELP" in *"--cache-ram"*) MEM_FLAGS="$MEM_FLAGS --cache-ram 0" ;; esac
 echo "llama-server memory flags:${MEM_FLAGS:- (none supported)}"
 
+# ADR-134: one closed extra flag. --no-jinja makes the server render with llama.cpp's built-in template, which is what the
+# in-app engine uses, so the two renderings can be compared on one model (ADR-130's control gap). Nothing else is accepted.
+case "${LLAMA_SERVER_TEMPLATE:-jinja}" in
+  jinja) ;;
+  builtin) MEM_FLAGS="$MEM_FLAGS --no-jinja"; echo "chat template: llama.cpp built-in (--no-jinja)" ;;
+  *) echo "::error::LLAMA_SERVER_TEMPLATE must be jinja or builtin"; exit 2 ;;
+esac
+
 # shellcheck disable=SC2086
 nohup "$WORK/llama-server" \
   -m "$MODEL" --host 127.0.0.1 --port "$PORT" $MEM_FLAGS > "$LOG" 2>&1 &

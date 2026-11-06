@@ -611,3 +611,25 @@ A status line, and the word lists that decide whether a question is answered wit
 | state fillers | ka, ki, ke, ko, pe, par, mein, hai, hain, abhi, band, chal, raha, rahi, raftar; کی, کا, کے, کو, پر, میں, ہے, ہیں, ابھی, آن, آف, بند, چل, رہا, رہی, رفتار, سپیڈ, اسپیڈ | carry no meaning the read could get wrong | ☐ |
 | things to read | pankha, pankhe, pankhay, awaz, awaaz, gaari, gari; پنکھا, پنکھے, فین, آواز, والیوم, کلائمیٹ, گاڑی, ٹمپریچر, تمپریچر, تمپریٹر, ٹیمپریٹر | climate, audio, the car | ☐ |
 | "kia" | kia | also "did": "AC band kia" reads the climate | ☐ |
+
+**Sentences to check (ADR-134).** For each, does a native speaker mean what the app does? Tick, or write what it should do.
+
+| Said | What the app does now | Native tick |
+|---|---|---|
+| hvac ka state batao | reads the climate | ☐ |
+| fan speed kitni hai | reads the climate (fan included) | ☐ |
+| pankhe ki raftar kitni hai | reads the climate | ☐ |
+| temperature kya hai | reads the cabin temperature, not the weather | ☐ |
+| AC chal raha hai? | reads the climate | ☐ |
+| kya AC band hai | reads the climate | ☐ |
+| AC band kia | reads the climate, though "kia" may mean "did" (as in "I turned it off") | ☐ |
+| volume kitni hai | reads the audio | ☐ |
+| audio volume check karo | reads the audio | ☐ |
+| gaari ki halat batao | reads the whole car's current state, not its health or faults | ☐ |
+| آواز کتنی ہے | reads the audio | ☐ |
+| درجہ حرارت کتنا ہے | reads the cabin temperature | ☐ |
+| کیا اے سی چل رہا ہے | reads the climate | ☐ |
+| hvac کی حالت بتاؤ | reads the climate | ☐ |
+| AC band hai (no question word) | goes to the model: a statement, not a question | ☐ |
+| meri side ka temperature kya hai | goes to the model: a zone the read-out does not name | ☐ |
+
