@@ -111,6 +111,7 @@ internal fun modelStatusLabel(model: ModelStatus): LabelSpec = when (model) {
     ModelStatus.ON_DEVICE_NOT_LOADED -> LabelSpec(R.string.shell_status_model_not_loaded)
     ModelStatus.ON_DEVICE_MODEL_ABSENT -> LabelSpec(R.string.shell_status_model_absent)
     ModelStatus.ON_DEVICE_ENGINE_ABSENT -> LabelSpec(R.string.shell_status_model_engine_absent)
+    ModelStatus.ON_DEVICE_NOT_ENOUGH_MEMORY -> LabelSpec(R.string.shell_status_model_not_enough_memory)
     ModelStatus.ON_DEVICE_UNAVAILABLE -> LabelSpec(R.string.shell_status_model_unavailable)
 }
 

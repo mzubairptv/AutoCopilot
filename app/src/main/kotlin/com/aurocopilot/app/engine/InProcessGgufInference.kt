@@ -42,10 +42,12 @@ class InProcessGgufInference(
     private val contextTokens: Int = DEFAULT_CONTEXT_TOKENS,
     private val threads: Int = defaultThreads(),
     private val native: NativeGgufEngine = NativeGgufEngine.Jni,
+    /** ADR-134: asked before each load attempt. Null (the default) loads without asking, as measurements must. */
+    private val memoryProbe: (() -> DeviceMemory)? = null,
 ) : OnDeviceLlmInference, AutoCloseable {
 
     /** What the engine can do right now — the System screen's model line. */
-    enum class Availability { MODEL_FILE_ABSENT, NATIVE_ENGINE_ABSENT, NOT_LOADED, READY, LOAD_FAILED, CLOSED }
+    enum class Availability { MODEL_FILE_ABSENT, NATIVE_ENGINE_ABSENT, NOT_ENOUGH_MEMORY, NOT_LOADED, READY, LOAD_FAILED, CLOSED }
 
     // Volatile, so [availability] reads them WITHOUT the lock: the lock is held for a whole decode,
     // and a status line must never wait behind an inference (plan Phase 6, the System surface).
@@ -59,7 +61,20 @@ class InProcessGgufInference(
         loadFailure != null -> Availability.LOAD_FAILED
         !Files.isRegularFile(modelPath) -> Availability.MODEL_FILE_ABSENT
         !native.isAvailable() -> Availability.NATIVE_ENGINE_ABSENT
+        !memoryAllowsLoading() -> Availability.NOT_ENOUGH_MEMORY
         else -> Availability.NOT_LOADED
+    }
+
+    /** ADR-134. A probe that cannot answer has not shown the model fits, so it refuses, and the next attempt asks again. */
+    private fun memoryAllowsLoading(): Boolean {
+        val probe = memoryProbe ?: return true
+        return try {
+            ModelMemoryBudget.fits(Files.size(modelPath), probe())
+        } catch (_: RuntimeException) {
+            false
+        } catch (_: java.io.IOException) {
+            false
+        }
     }
 
     override fun run(prompt: String): String = complete(prompt, jsonSchema)
@@ -99,6 +114,8 @@ class InProcessGgufInference(
         // The file name only — the absolute path names the app's private directory (§22).
         check(Files.isRegularFile(modelPath)) { "model file absent: ${modelPath.fileName}" }
         check(native.isAvailable()) { "native engine library not packaged in this build" }
+        // ADR-134: not recorded as a load failure, because free memory changes and the next turn may fit.
+        check(memoryAllowsLoading()) { "not enough free memory to load ${modelPath.fileName}" }
         val loaded = native.load(modelPath.toString(), contextTokens, threads)
         if (loaded == 0L) {
             loadFailure = "model could not be loaded (${modelPath.fileName})"

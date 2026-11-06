@@ -438,6 +438,8 @@ class AuroCopilotGraph(
     slmModelDirectory: java.nio.file.Path? = null,
     /** Plan Phase 2: a bare model file name overriding the measured default; null/blank = default. */
     slmModelFile: String? = null,
+    /** ADR-134: what the device has free, asked before a side-loaded model loads. Null loads without asking. */
+    modelMemoryProbe: (() -> com.aurocopilot.app.engine.DeviceMemory)? = null,
     /**
      * Dashboard-features rung: where the driver's maintenance schedule persists (null = none). A
      * SIMULATED graph keeps its own `.simulated` file, exactly like the trip history, so demo service
@@ -1089,16 +1091,7 @@ class AuroCopilotGraph(
      */
     fun modelStatus(): ModelStatus {
         if (modelOverridden) return ModelStatus.OVERRIDDEN
-        inProcessEngine?.let { engine ->
-            return when (engine.availability()) {
-                InProcessGgufInference.Availability.READY -> ModelStatus.ON_DEVICE_READY
-                InProcessGgufInference.Availability.NOT_LOADED -> ModelStatus.ON_DEVICE_NOT_LOADED
-                InProcessGgufInference.Availability.MODEL_FILE_ABSENT -> ModelStatus.ON_DEVICE_MODEL_ABSENT
-                InProcessGgufInference.Availability.NATIVE_ENGINE_ABSENT -> ModelStatus.ON_DEVICE_ENGINE_ABSENT
-                InProcessGgufInference.Availability.LOAD_FAILED,
-                InProcessGgufInference.Availability.CLOSED -> ModelStatus.ON_DEVICE_UNAVAILABLE
-            }
-        }
+        inProcessEngine?.let { engine -> return modelStatusFor(engine.availability()) }
         return when (boundSlm) {
             SlmBinding.FAKE -> ModelStatus.DEMO_SCRIPT
             SlmBinding.LLAMA_SERVER_DEVICE, SlmBinding.LLAMA_SERVER_JVM -> ModelStatus.LOCAL_SERVER
@@ -1162,6 +1155,7 @@ class AuroCopilotGraph(
                     slmModelFile?.takeIf { it.isNotBlank() }?.substringAfterLast('/')?.substringAfterLast('\\')
                         ?: InProcessGgufInference.MODEL_FILE_NAME,
                 ),
+                memoryProbe = modelMemoryProbe,
             )
         } else null
 
@@ -1403,6 +1397,8 @@ class AuroCopilotGraph(
             null
         },
         commandParser = if (deterministicCommands) com.aurocopilot.agent.command.CommandPatternParser(ids, clock) else null,
+        // ADR-134: the same switch: a run proving the model must not have its reads answered by rules.
+        stateQuestions = if (deterministicCommands) com.aurocopilot.agent.command.StateQuestionParser(ids, clock) else null,
         toolRouter = toolRouting?.let { com.aurocopilot.agent.routing.ToolRouter(toolRegistry, it, ids, clock) },
     )
 
@@ -1776,8 +1772,22 @@ enum class ModelStatus {
     ON_DEVICE_MODEL_ABSENT,
     /** On-device engine selected, but this build did not package the native library. */
     ON_DEVICE_ENGINE_ABSENT,
+    /** ADR-134: the model is here, but this device does not have the memory free to load it now. */
+    ON_DEVICE_NOT_ENOUGH_MEMORY,
     /** The model failed to load, or the engine was closed. */
     ON_DEVICE_UNAVAILABLE,
+}
+
+/** One status per engine state, closed, so a new state cannot compile without one. */
+internal fun modelStatusFor(availability: InProcessGgufInference.Availability): ModelStatus = when (availability) {
+    InProcessGgufInference.Availability.READY -> ModelStatus.ON_DEVICE_READY
+    InProcessGgufInference.Availability.NOT_LOADED -> ModelStatus.ON_DEVICE_NOT_LOADED
+    InProcessGgufInference.Availability.MODEL_FILE_ABSENT -> ModelStatus.ON_DEVICE_MODEL_ABSENT
+    InProcessGgufInference.Availability.NATIVE_ENGINE_ABSENT -> ModelStatus.ON_DEVICE_ENGINE_ABSENT
+    InProcessGgufInference.Availability.NOT_ENOUGH_MEMORY -> ModelStatus.ON_DEVICE_NOT_ENOUGH_MEMORY
+    InProcessGgufInference.Availability.LOAD_FAILED,
+    InProcessGgufInference.Availability.CLOSED,
+    -> ModelStatus.ON_DEVICE_UNAVAILABLE
 }
 
 /**

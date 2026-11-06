@@ -5,6 +5,7 @@ import com.aurocopilot.agent.language.TextNormalizer
 import com.aurocopilot.agent.respond.TurnResponder
 import com.aurocopilot.agent.respond.TurnResponse
 import com.aurocopilot.agent.command.CommandPatternParser
+import com.aurocopilot.agent.command.StateQuestionParser
 import com.aurocopilot.agent.routing.RoutingDecision
 import com.aurocopilot.agent.routing.RoutingVerdict
 import com.aurocopilot.agent.routing.ToolRouter
@@ -201,6 +202,12 @@ class CommandTurnProcessor(
      * skip a model run; it never reaches policy, confirmation or execution.
      */
     private val toolRouter: ToolRouter? = null,
+    /**
+     * ACR-F2 (ADR-134): the deterministic parser for closed questions about a read tool's own state. Null (the default
+     * at every construction site but the graph) keeps those turns on the model. It runs straight after the command
+     * parser, and a claim goes through the same [route] a decoded read does. It can only name read tools.
+     */
+    private val stateQuestions: StateQuestionParser? = null,
 ) {
 
     /** ADR-129: every MCP call is verified, whether or not model-path routing is bound. No model, so no calibration. */
@@ -540,6 +547,20 @@ class CommandTurnProcessor(
             conversationManager.attachIntent(turn.turnId, intent.intentId)
             val routed = route(intent, replyLanguage, turn.turnId, normalized, spoken, legAsked)
             // A refused claim can still end in a read-only answer: then that leg decided what was said.
+            return if (routed.analytics == null && routed.knowledge == null) {
+                routed.copy(decidedAhead = TurnDecider.RULE_PARSER)
+            } else {
+                routed
+            }
+        }
+        // ADR-134: a question about a state, fully determined by closed words, needs no model, and light models miss
+        // these most. A read holds no authority to act, and a decline runs the model exactly as before.
+        stateQuestions?.let { rules ->
+            val tool = rules.decide(normalized) ?: return@let
+            val replyLanguage = language ?: rules.registerOf(written)
+            val intent = rules.intentFor(tool, normalized, turn.turnId, replyLanguage)
+            conversationManager.attachIntent(turn.turnId, intent.intentId)
+            val routed = route(intent, replyLanguage, turn.turnId, normalized, spoken, legAsked)
             return if (routed.analytics == null && routed.knowledge == null) {
                 routed.copy(decidedAhead = TurnDecider.RULE_PARSER)
             } else {

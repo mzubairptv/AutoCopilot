@@ -139,6 +139,7 @@
     <string name="shell_status_model_not_loaded">Language model: on this device, loads on first use</string>
     <string name="shell_status_model_absent">Language model: model file not installed</string>
     <string name="shell_status_model_engine_absent">Language model: engine not included in this build</string>
+    <string name="shell_status_model_not_enough_memory">Language model: not loaded, not enough free device memory (RAM). Closed commands and state questions don\'t need it.</string>
     <string name="shell_status_model_unavailable">Language model: unavailable</string>
     <string name="shell_status_knowledge">Knowledge: %1$s sections, available offline</string>
     <string name="shell_status_knowledge_unavailable">Knowledge: not loaded</string>

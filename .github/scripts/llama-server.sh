@@ -13,7 +13,8 @@ LLAMA_TAG=b11539
 LLAMA_ASSET="llama-${LLAMA_TAG}-bin-ubuntu-x64.tar.gz"
 LLAMA_SHA256=f2476a4337d2ab2efc4d845f40d362518b74442a4c9833a5e02d219f4c2086fb
 MODEL_DIR="$HOME/aaos-eval"
-MODEL="$MODEL_DIR/gemma-2-2b-it-Q4_K_M.gguf"
+# ADR-134: a candidate named by the same EVAL_MODEL_* variables the fetcher verifies; the bound model otherwise.
+MODEL="$MODEL_DIR/${EVAL_MODEL_FILE:-gemma-2-2b-it-Q4_K_M.gguf}"
 WORK="$HOME/llama"
 LOG="${LLAMA_LOG:-$PWD/ci-artifacts/llama-server.log}"
 mkdir -p "$WORK" "$(dirname "$LOG")"

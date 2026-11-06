@@ -107,6 +107,7 @@
     <string name="shell_status_model_not_loaded">زبان کا ماڈل: اسی آلے پر، پہلی بار استعمال پر لوڈ ہوگا</string>
     <string name="shell_status_model_absent">زبان کا ماڈل: ماڈل فائل انسٹال نہیں</string>
     <string name="shell_status_model_engine_absent">زبان کا ماڈل: یہ انجن اس بلڈ میں شامل نہیں</string>
+    <string name="shell_status_model_not_enough_memory">زبان کا ماڈل: لوڈ نہیں ہوا، ڈیوائس کی خالی میموری (RAM) کافی نہیں۔ طے شدہ کمانڈز اور حالت کے سوالوں کو اس کی ضرورت نہیں۔</string>
     <string name="shell_status_model_unavailable">زبان کا ماڈل: دستیاب نہیں</string>
     <string name="shell_status_knowledge">معلومات: %1$s حصے، آف لائن دستیاب</string>
     <string name="shell_status_knowledge_unavailable">معلومات: لوڈ نہیں</string>

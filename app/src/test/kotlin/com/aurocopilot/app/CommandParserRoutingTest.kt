@@ -173,7 +173,7 @@ class CommandParserRoutingTest {
     @Test
     fun `a declined turn reaches the model exactly once, and its decider says so`() {
         val g = graph()
-        for (said in listOf("fan thora tez kar do", "fan 3 aur temperature 22", "what is the hvac state")) {
+        for (said in listOf("fan thora tez kar do", "fan 3 aur temperature 22", "what is the outside temperature")) {
             val before = modelCalls
             val outcome = g.textTurns.process(g.textTurns.openSession(), said, Language.EN)
             assertEquals(before + 1, modelCalls, said)

@@ -597,3 +597,17 @@ Every string the card adds (35). Not native-reviewed. The custody line says "ک�
 | `analytics_car_title` | آپ کی گاڑی | Your car | |
 | `analytics_car_year` | ماڈل کا سال: %1$d | Model year: %1$d | |
 | `shell_your_car_custody_unavailable` | گاڑی کی تفصیلات محفوظ نہیں کی جاتیں، کیونکہ اس ڈیوائس پر ان کے لیے محفوظ کلید اسٹور نہیں۔ | Your car's details are not kept, because this device has no secure key store for them. | |
+
+### Addendum (ADR-134, 2026-11-06)
+
+A status line, and the word lists that decide whether a question is answered with no model. Not native-reviewed.
+
+| Key | Urdu / Roman Urdu | English | Native tick |
+|---|---|---|---|
+| `shell_status_model_not_enough_memory` | زبان کا ماڈل: لوڈ نہیں ہوا، ڈیوائس کی خالی میموری (RAM) کافی نہیں۔ طے شدہ کمانڈز اور حالت کے سوالوں کو اس کی ضرورت نہیں۔ | Language model: not loaded, not enough free device memory (RAM). Closed commands and state questions don't need it. | ☐ |
+| state question words | kya, kia, kitna, kitni, kitne, kis, batao, bataen, bataiye, bata, dikhao; کیا, کتنا, کتنی, کتنے, کس, بتاؤ, بتائیں, بتایئے, بتا, دکھاؤ, دکھائیں | a question about a state | ☐ |
+| check verbs | check kar, karo, kardo, karen; چیک کر, کرو, کریں, کردو | only after "check" | ☐ |
+| state words | halat; حالت | state, status | ☐ |
+| state fillers | ka, ki, ke, ko, pe, par, mein, hai, hain, abhi, band, chal, raha, rahi, raftar; کی, کا, کے, کو, پر, میں, ہے, ہیں, ابھی, آن, آف, بند, چل, رہا, رہی, رفتار, سپیڈ, اسپیڈ | carry no meaning the read could get wrong | ☐ |
+| things to read | pankha, pankhe, pankhay, awaz, awaaz, gaari, gari; پنکھا, پنکھے, فین, آواز, والیوم, کلائمیٹ, گاڑی, ٹمپریچر, تمپریچر, تمپریٹر, ٹیمپریٹر | climate, audio, the car | ☐ |
+| "kia" | kia | also "did": "AC band kia" reads the climate | ☐ |

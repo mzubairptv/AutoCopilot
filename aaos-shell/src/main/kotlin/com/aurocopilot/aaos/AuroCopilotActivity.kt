@@ -1794,6 +1794,13 @@ class AuroCopilotActivity : ComponentActivity() {
                 // tools/eval/README.md); only the IN_PROCESS_GGUF binding reads it.
                 slmModelDirectory = app.filesDir.toPath().resolve(MODEL_DIRECTORY_NAME),
                 slmModelFile = BuildConfig.SLM_MODEL_FILE,
+                // ADR-134: a model that does not fit is refused, with the status saying so, so it cannot cost the
+                // app. Closed commands and state questions need no model.
+                modelMemoryProbe = {
+                    val info = android.app.ActivityManager.MemoryInfo()
+                    app.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(info)
+                    com.aurocopilot.app.engine.DeviceMemory(info.availMem, info.threshold)
+                },
                 asrBinding = ASR_BINDING,
                 asrServerBaseUrl = ASR_BASE_URL,
                 // ACR-V1 (ADR-086): the on-device recognizer and the language the driver SPEAKS,
