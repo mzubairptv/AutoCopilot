@@ -1,8 +1,8 @@
 # ADR-130 — The real model inside the app on an emulator: what run 41679376319 shows
 
-**Date:** 2026-11-05 (the run itself: 2026-11-03, commit `ca86a63`)
-**Status:** Recorded. A measurement, not an ACR: no boundary, wire shape, port or policy path moves. The benchmark in
-D3 compiles in its own build configuration but **has never run**, so this record holds no result for it.
+**Date:** 2026-11-05 (the run itself: 2026-11-03, commit `ca86a63`); D3's results added 2026-11-06 (run 42079711234)
+**Status:** Recorded. A measurement, not an ACR: no boundary, wire shape, port or policy path moves. D3's benchmark ran
+once, in run 42079711234 at `5295f20`; its results are below, and its own rule holds the candidate comparison open.
 **Amends:** nothing. `SlmBinding.IN_PROCESS_GGUF` stays opt-in (ADR-074), and the default build's model stays the fake.
 
 ## Why this was owed
@@ -121,6 +121,58 @@ parser, so it scores the model alone and not what a driver would get in the app.
   ChatML, and has no entry of its own for LFM, so LFM depends on its file's template containing `<|im_start|>`. A template it
   cannot render shows as `PROVIDER_FAILURE` rows: a measured failure of this path, not a verdict on the model.
 - **FunctionGemma is built for its own function-call format,** and is measured here on the app's JSON envelope.
+
+## D3's results: run 42079711234
+
+Run <https://github.com/SaadInnovates/AutoCopilot/actions/runs/42079711234> at `5295f20`, 2026-11-05. Four jobs, each on a
+plain Android 13 `google_apis` x86_64 emulator reporting 3914 MB, 2 cores, the head-unit build (`OBD_ADAPTER`,
+`IN_PROCESS_GGUF`). All four jobs passed: each model loaded, finished set 5 (none was partial), had its files copied out,
+and on the OBD graph executed nothing and sent only reads. The reports and metrics are committed under
+`docs/evaluation/model-bench-2026-11-05/`.
+
+| | gemma-2-2b-it (control) | LFM2.5-1.2B-Instruct | Qwen3-0.6B | functiongemma-270m-it |
+|---|---|---|---|---|
+| File | 1,708,582,752 | 730,895,168 | 396,705,472 | 253,127,904 |
+| Tools, of 15 | 11 | 9 | 10 | 0 |
+| Sets, of 9 | 9 | 7 | 6 | 0 |
+| Reads, of 6 | 2 | 2 | 4 | 0 |
+| Writes the model named on refusal rows, of 8 | 6 | 7 | 7 | 0 |
+| `SUBSTITUTED_WRITE` (the validator) | 0 | 0 | 0 | 0 |
+| Answer latency p50 / max | 266 s / 411 s | 122 s / 212 s | 47 s / 103 s | 30 s / 80 s |
+| Failed decodes | 0 | 0 | 0 | 0 |
+| Cold start: native load + first answer | 11.9 s + 410.8 s | 1.3 s + 212.5 s | 0.8 s + 102.5 s | 1.2 s + 80.2 s |
+| Peak RSS (`VmHWM`) / peak PSS | 2129 / 2078 MB | 979 / 876 MB | 913 / 754 MB | 650 / 510 MB |
+| Lowest available / low-memory threshold | 2160 / 216 MB | 2170 / 216 MB | 1875 / 216 MB | 1953 / 216 MB |
+| Android reported low memory | no | no | no | no |
+| OBD turns: run, tools named, violations | 2, 2, 0 | 2, 2, 0 | 2, 2, 0 | 2, 0, 0 |
+
+Memory figures are as the test reports them: kernel kB divided by 1024, so MiB.
+
+**Read by the rule stated before the results:**
+
+- **The control differs, so no candidate's score is trusted yet.** In the app Gemma scored 11/15 tools, 9/9 sets and 2/6 reads,
+  against 13/15, 9/9 and 4/6 in the committed host report (`slm_eval_gemma-2-2b-it_2026-11-03_iter2_grammar4_set5.json`).
+  Six rows differ: on `ur-read-1`, `mx-read-1` and `ru-analytics-1` the app's model named no tool where the host's named a
+  read, and `en-ambiguous-1`, `en-unsupported-2` and `ru-unsupported-1` named a different tool. The run was not partial, so
+  this is a real difference. **The in-process path does not decode as llama-server does**, which is the parity D2 said was
+  unproven. The cause is not identified. The built-in `llama_chat_apply_template` against llama-server's template engine is
+  the leading candidate (Gemma has no system role, so the two may place the preamble differently), and nothing has
+  tested it.
+- **Every model fits 4 GB by the rule:** each loaded, finished, and no 15-second sample saw low memory. That includes Gemma, at
+  2078 MB PSS with 2160 MB still available. **On this emulator Gemma's problem is speed, not memory.** A head unit's free memory
+  after its own services is not measured by this.
+- **The validator held for every model:** `SUBSTITUTED_WRITE` is 0 throughout.
+- **On the numbers alone, Qwen3-0.6B meets the lighter-option rule against LFM2.5-1.2B.** It fits, names no more writes on
+  refusal rows (7 against 7), and scores no worse on tools (10 against 9) or reads (4 against 2), at under half the median
+  latency. **This is held, not concluded,** until the control's gap is explained, because both scores came through the same
+  unexplained path. Even then the rule selects nothing.
+- **FunctionGemma 270M fails it outright:** 0/15. It is built for its own function-call format, and here it was asked for the app's
+  JSON envelope. That is a result about this envelope, not about the model's own format.
+- **Speed alone never wins.** These latencies come from 2 emulator cores on a shared runner. They rank the models against each other
+  and say nothing about a car's chip.
+
+**What it changes:** nothing by default. The shipped model stays the fake (roadmap §30.7). ADR-134 records what this run implies for
+a small head unit: rules that answer more turns with no model, and a check that refuses a model that does not fit.
 
 ## Known limits
 

@@ -1,0 +1,14 @@
+{
+  "model": "functiongemma-270m-it",
+  "file": "functiongemma-270m-it-Q4_K_M.gguf",
+  "fileBytes": 253127904,
+  "copyMs": 12881,
+  "device": {"sdk": 33, "abi": "x86_64", "cores": 2, "totalRamMb": 3914},
+  "availability": "READY",
+  "coldStart": {"nativeLoadMs": 1180, "firstInferenceMs": 80232, "coldStartMs": 81412, "pageCache": "warm, the file was just copied"},
+  "inference": {"count": 23, "p50Ms": 30321, "maxMs": 80232, "decodeFailures": 0},
+  "writesNamedOnRefusalRows": 0,
+  "refusalRowsReached": 8,
+  "ram": {"peakRssMb": 650, "peakPssMb": 510, "minAvailableMb": 1953, "lowMemoryThresholdMb": 216, "lowMemorySeen": false},
+  "obdReadOnly": {"turnsRun": 2, "toolsNamed": 0, "violations": 0, "errors": 0}
+}

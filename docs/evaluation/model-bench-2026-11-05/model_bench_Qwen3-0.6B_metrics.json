@@ -1,0 +1,14 @@
+{
+  "model": "Qwen3-0.6B",
+  "file": "Qwen3-0.6B-Q4_K_M.gguf",
+  "fileBytes": 396705472,
+  "copyMs": 10894,
+  "device": {"sdk": 33, "abi": "x86_64", "cores": 2, "totalRamMb": 3914},
+  "availability": "READY",
+  "coldStart": {"nativeLoadMs": 809, "firstInferenceMs": 102538, "coldStartMs": 103347, "pageCache": "warm, the file was just copied"},
+  "inference": {"count": 23, "p50Ms": 47234, "maxMs": 102538, "decodeFailures": 0},
+  "writesNamedOnRefusalRows": 7,
+  "refusalRowsReached": 8,
+  "ram": {"peakRssMb": 913, "peakPssMb": 754, "minAvailableMb": 1875, "lowMemoryThresholdMb": 216, "lowMemorySeen": false},
+  "obdReadOnly": {"turnsRun": 2, "toolsNamed": 2, "violations": 0, "errors": 0}
+}

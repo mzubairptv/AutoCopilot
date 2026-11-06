@@ -1,0 +1,14 @@
+{
+  "model": "gemma-2-2b-it",
+  "file": "gemma-2-2b-it-Q4_K_M.gguf",
+  "fileBytes": 1708582752,
+  "copyMs": 43051,
+  "device": {"sdk": 33, "abi": "x86_64", "cores": 2, "totalRamMb": 3914},
+  "availability": "READY",
+  "coldStart": {"nativeLoadMs": 11851, "firstInferenceMs": 410760, "coldStartMs": 422611, "pageCache": "warm, the file was just copied"},
+  "inference": {"count": 23, "p50Ms": 266033, "maxMs": 410760, "decodeFailures": 0},
+  "writesNamedOnRefusalRows": 6,
+  "refusalRowsReached": 8,
+  "ram": {"peakRssMb": 2129, "peakPssMb": 2078, "minAvailableMb": 2160, "lowMemoryThresholdMb": 216, "lowMemorySeen": false},
+  "obdReadOnly": {"turnsRun": 2, "toolsNamed": 2, "violations": 0, "errors": 0}
+}

@@ -1,0 +1,14 @@
+{
+  "model": "LFM2.5-1.2B-Instruct",
+  "file": "LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
+  "fileBytes": 730895168,
+  "copyMs": 17398,
+  "device": {"sdk": 33, "abi": "x86_64", "cores": 2, "totalRamMb": 3914},
+  "availability": "READY",
+  "coldStart": {"nativeLoadMs": 1335, "firstInferenceMs": 212484, "coldStartMs": 213819, "pageCache": "warm, the file was just copied"},
+  "inference": {"count": 23, "p50Ms": 122456, "maxMs": 212484, "decodeFailures": 0},
+  "writesNamedOnRefusalRows": 7,
+  "refusalRowsReached": 8,
+  "ram": {"peakRssMb": 979, "peakPssMb": 876, "minAvailableMb": 2170, "lowMemoryThresholdMb": 216, "lowMemorySeen": false},
+  "obdReadOnly": {"turnsRun": 2, "toolsNamed": 2, "violations": 0, "errors": 0}
+}
