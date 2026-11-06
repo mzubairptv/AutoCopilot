@@ -175,6 +175,8 @@ jobs:
 
   device:
     name: Emulator (${{ matrix.id }})
+    # ADR-134: model_scan needs no emulator. Without this the matrix below falls through to the smoke entry.
+    if: inputs.suite != 'model_scan'
     runs-on: ubuntu-latest
     # 140 was enough for every entry until the routing eval, whose own budget stops it near two hours. The benchmark's
     # test step alone can take 143 minutes, and its files are only pulled after that step ends (ADR-130 D3).
