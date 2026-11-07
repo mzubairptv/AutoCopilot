@@ -54,7 +54,7 @@ import org.junit.runner.RunWith
 class RealSlmAttemptDeviceTest {
 
     @Test(timeout = 600_000)
-    fun `one turn through the graph with the real model arrives as a decodable envelope`() {
+    fun `one_turn_through_the_graph_with_the_real_model_arrives_as_a_decodable_envelope`() {
         val args = InstrumentationRegistry.getArguments()
         if (args.getString("realSlmAttempt") != "1") {
             // STATED skip, and it asserts NOTHING: this row's green in a default run means "the
@@ -145,7 +145,7 @@ class RealSlmAttemptDeviceTest {
      * device fact.
      */
     @Test(timeout = 600_000)
-    fun `a knowledge question is answered from the bundle through the grounded chat leg`() {
+    fun `a_knowledge_question_is_answered_from_the_bundle_through_the_grounded_chat_leg`() {
         val args = InstrumentationRegistry.getArguments()
         if (args.getString("realSlmAttempt") != "1") {
             android.util.Log.i(TAG, "CHAT_ATTEMPT|SKIPPED|reason=realSlmAttempt=1 not set — deterministic suite stays hermetic")

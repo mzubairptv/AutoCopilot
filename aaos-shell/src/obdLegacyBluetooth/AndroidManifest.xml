@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ACR-H5 (ADR-137): merged into the OBD_ADAPTER build only (aaos-shell/build.gradle.kts). On Android 10 and 11 there is no
+  BLUETOOTH_CONNECT; connecting to a PAIRED adapter and listing paired devices need the legacy BLUETOOTH permission, a normal
+  permission granted at install with no prompt. maxSdkVersion 30, so Android 12 and later never receive it and keep the
+  runtime BLUETOOTH_CONNECT. Still no BLUETOOTH_ADMIN and no scanning: the app never discovers devices.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+</manifest>

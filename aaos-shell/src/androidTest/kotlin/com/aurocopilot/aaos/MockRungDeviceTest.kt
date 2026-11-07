@@ -52,7 +52,7 @@ class MockRungDeviceTest {
         )
 
     @Test(timeout = 120_000)
-    fun `a full command round-trip runs the frozen chain on the device`() {
+    fun `a_full_command_round-trip_runs_the_frozen_chain_on_the_device`() {
         val graph = AuroCopilotGraph(modelScript = DemoSlmScripts.standard(), clock = clock)
         val session = graph.textTurns.openSession()
 
@@ -66,7 +66,7 @@ class MockRungDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `a completed turn maps into the L1 presentation state on the device`() {
+    fun `a_completed_turn_maps_into_the_L1_presentation_state_on_the_device`() {
         val graph = AuroCopilotGraph(modelScript = DemoSlmScripts.standard(), clock = clock)
         val session = graph.textTurns.openSession()
 
@@ -107,7 +107,7 @@ class MockRungDeviceTest {
      * cannot drift with ADR-040 D3's custody half.
      */
     @Test(timeout = 120_000)
-    fun `a revoked scope writes nothing to the device filesystem`() {
+    fun `a_revoked_scope_writes_nothing_to_the_device_filesystem`() {
         val directory = newDirectory()
         val graph = AuroCopilotGraph(
             modelScript = DemoSlmScripts.standard(),
@@ -144,7 +144,7 @@ class MockRungDeviceTest {
      * shell performs, minus the process boundary.
      */
     @Test(timeout = 120_000)
-    fun `a granted conversation scope persists a turn that a rebuilt graph reads back`() {
+    fun `a_granted_conversation_scope_persists_a_turn_that_a_rebuilt_graph_reads_back`() {
         val directory = newDirectory()
         val persistence = MemoryPersistenceSettings().apply {
             setAllowed(MemoryStoreId.CONVERSATION, true)

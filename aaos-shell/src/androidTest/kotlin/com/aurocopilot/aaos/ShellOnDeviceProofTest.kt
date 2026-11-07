@@ -59,7 +59,7 @@ class ShellOnDeviceProofTest {
      * asserting a surface the driver does not have.
      */
     @Test(timeout = 120_000)
-    fun `the persistence control renders with every scope revoked once opened`() {
+    fun `the_persistence_control_renders_with_every_scope_revoked_once_opened`() {
         // Plan Phase 1: "Stored turns: 0" must be the BOUND store's count — before the bind lands
         // the surface reports 0 trivially (no graph), which would pass for the wrong reason.
         composeTestRule.awaitBindSettled()
@@ -82,7 +82,7 @@ class ShellOnDeviceProofTest {
      * `ConfirmationAndLanguageLabelTest`; THIS is the proof that the rule reaches a screen.
      */
     @Test(timeout = 120_000)
-    fun `the language indicator renders its no-turn-yet wording on the device`() {
+    fun `the_language_indicator_renders_its_no-turn-yet_wording_on_the_device`() {
         composeTestRule.onNodeWithText("LANGUAGE — auto (no turn yet)").assertExists()
     }
 
@@ -91,7 +91,7 @@ class ShellOnDeviceProofTest {
      * must not imply otherwise (ADR-017 / spec §8: only MATCHED licenses unqualified success).
      */
     @Test(timeout = 120_000)
-    fun `the badge renders its no-command-yet state before any turn`() {
+    fun `the_badge_renders_its_no-command-yet_state_before_any_turn`() {
         composeTestRule.onNodeWithText("no command yet").assertExists()
     }
 
@@ -132,7 +132,7 @@ class ShellOnDeviceProofTest {
      * the reply's presence is what proves the chain ran end to end.
      */
     @Test(timeout = 120_000)
-    fun `a typed turn reaches the conversation surface on the device`() {
+    fun `a_typed_turn_reaches_the_conversation_surface_on_the_device`() {
         // The field is not rendered until the driving mode is first observed: UNKNOWN is
         // restrictive (ADR-064), so typing at launch races the bind. Run 39939729012 lost that
         // race on the API-35 cloud image ("could not find any node that satisfies SetText").

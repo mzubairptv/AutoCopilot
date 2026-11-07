@@ -1,6 +1,8 @@
 # ADR-100 — The Android head-unit build: `-Paaos.vehicleSource=OBD_ADAPTER` (Android 12+, OBD-II live data)
 
 **Date:** 2026-10-22
+**Amended by:** ADR-137 (ACR-H5, 2026-11-08): this build now runs from Android 10 (minSdk 29), with the legacy BLUETOOTH
+permission below Android 12. The Android 12 figures below are this record's original decision.
 **Status:** ACCEPTED. Implemented, host-built and linted; guardian **CLEAR TO PROCEED**, and its F1 defect is fixed
 (see below). Device
 behaviour is owed to the device session.

@@ -34,7 +34,7 @@ import org.junit.runner.RunWith
 class InProcessModelDeviceTest {
 
     @Test(timeout = 2_100_000)
-    fun `the model runs inside the app and decodes every turn with no server`() {
+    fun `the_model_runs_inside_the_app_and_decodes_every_turn_with_no_server`() {
         if (InstrumentationRegistry.getArguments().getString("inProcessModel") != "1") {
             android.util.Log.i(TAG, "IN_PROCESS|SKIPPED|reason=inProcessModel=1 not set")
             return

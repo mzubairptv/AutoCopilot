@@ -58,7 +58,7 @@ import org.junit.runner.RunWith
 class DemoTranscriptDeviceTest {
 
     @Test(timeout = 900_000)
-    fun `the sixteen demo scenarios run on the device with Keystore-custodied durable memory`() {
+    fun `the_sixteen_demo_scenarios_run_on_the_device_with_Keystore-custodied_durable_memory`() {
         val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
         val clock = { Instant.parse("2026-09-22T00:00:00Z") }
         val persistence = MemoryPersistenceSettings().apply {

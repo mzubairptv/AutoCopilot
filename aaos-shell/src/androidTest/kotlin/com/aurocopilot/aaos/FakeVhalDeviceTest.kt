@@ -27,7 +27,7 @@ import org.junit.runner.RunWith
 class FakeVhalDeviceTest {
 
     @Test(timeout = 120_000)
-    fun `an injected value reaches subscribers and reads back`() {
+    fun `an_injected_value_reaches_subscribers_and_reads_back`() {
         val harness = FakeVhalHarness()
 
         harness.inject(FakeVhalHarness.HVAC_TEMPERATURE, 24.0f)
@@ -39,7 +39,7 @@ class FakeVhalDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `an injected value bypasses the read-only access rule only where the panel would`() {
+    fun `an_injected_value_bypasses_the_read-only_access_rule_only_where_the_panel_would`() {
         val harness = FakeVhalHarness()
         val speed = harness.binding(FakeVhalHarness.VEHICLE_SPEED)
 
@@ -58,7 +58,7 @@ class FakeVhalDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `a supported property with no reported value fails closed instead of defaulting`() {
+    fun `a_supported_property_with_no_reported_value_fails_closed_instead_of_defaulting`() {
         val harness = FakeVhalHarness()
 
         try {
@@ -70,7 +70,7 @@ class FakeVhalDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `a property the vehicle does not expose is NOT_SUPPORTED rather than assumed`() {
+    fun `a_property_the_vehicle_does_not_expose_is_NOT_SUPPORTED_rather_than_assumed`() {
         val harness = FakeVhalHarness()
 
         try {
@@ -83,7 +83,7 @@ class FakeVhalDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `a scripted hardware fault fails closed and is cleared explicitly`() {
+    fun `a_scripted_hardware_fault_fails_closed_and_is_cleared_explicitly`() {
         val harness = FakeVhalHarness(
             initialValues = mapOf(FakeVhalHarness.HVAC_TEMPERATURE to 22.0f),
         )
@@ -106,7 +106,7 @@ class FakeVhalDeviceTest {
      * adapter binds, with a resolvable access mode.
      */
     @Test(timeout = 120_000)
-    fun `the harness is configured from the production AAOS catalog`() {
+    fun `the_harness_is_configured_from_the_production_AAOS_catalog`() {
         val harness = FakeVhalHarness()
 
         val temperature = harness.binding(FakeVhalHarness.HVAC_TEMPERATURE)

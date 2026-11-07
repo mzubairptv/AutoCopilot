@@ -79,7 +79,7 @@ class ConfirmationPressDeviceTest {
     }
 
     @Test(timeout = 180_000)
-    fun `answering yes re-drives the chain to a verified result on the rendered surface`() {
+    fun `answering_yes_re-drives_the_chain_to_a_verified_result_on_the_rendered_surface`() {
         rebindConfirmationGatedGraph()
         submit(SCRIPTED_COMMAND)
 
@@ -121,7 +121,7 @@ class ConfirmationPressDeviceTest {
     }
 
     @Test(timeout = 180_000)
-    fun `answering no acknowledges and executes nothing on the rendered surface`() {
+    fun `answering_no_acknowledges_and_executes_nothing_on_the_rendered_surface`() {
         rebindConfirmationGatedGraph()
         submit(SCRIPTED_COMMAND)
 

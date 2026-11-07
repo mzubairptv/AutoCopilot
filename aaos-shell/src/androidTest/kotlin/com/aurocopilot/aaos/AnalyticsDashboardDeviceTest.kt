@@ -119,7 +119,7 @@ class AnalyticsDashboardDeviceTest {
      * and expands and collapses on the same affordance.
      */
     @Test(timeout = 60_000)
-    fun `the analytics dashboard is collapsed by default and toggles both ways`() {
+    fun `the_analytics_dashboard_is_collapsed_by_default_and_toggles_both_ways`() {
         waitUntilFirstComposition()
         ensureAnalyticsClosed()
 
@@ -150,7 +150,7 @@ class AnalyticsDashboardDeviceTest {
      * composition — a regression there is as much a failure as a missing dashboard lock.
      */
     @Test(timeout = 60_000)
-    fun `DRIVING keeps the dashboard glanceable and adds the lock banner`() {
+    fun `DRIVING_keeps_the_dashboard_glanceable_and_adds_the_lock_banner`() {
         waitUntilFirstComposition()
         forceMode(UxMode.DRIVING)
         ensureAnalyticsClosed()
@@ -177,7 +177,7 @@ class AnalyticsDashboardDeviceTest {
 
     /** PARKED: the whole surface, and no lock banner — a restriction that is not there. */
     @Test(timeout = 60_000)
-    fun `PARKED renders the dashboard with no lock banner and the full shell surface`() {
+    fun `PARKED_renders_the_dashboard_with_no_lock_banner_and_the_full_shell_surface`() {
         waitUntilFirstComposition()
         forceMode(UxMode.PARKED)
         ensureAnalyticsClosed()
@@ -202,7 +202,7 @@ class AnalyticsDashboardDeviceTest {
      * as a parked car.
      */
     @Test(timeout = 60_000)
-    fun `UNKNOWN locks the dashboard exactly like driving`() {
+    fun `UNKNOWN_locks_the_dashboard_exactly_like_driving`() {
         waitUntilFirstComposition()
         forceMode(UxMode.UNKNOWN)
         ensureAnalyticsClosed()

@@ -36,7 +36,7 @@ class CockpitDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `the rail is present and the copilot surface is the launch destination`() {
+    fun `the_rail_is_present_and_the_copilot_surface_is_the_launch_destination`() {
         composeTestRule.awaitBindSettled()
         forceMode(com.aurocopilot.domain.UxMode.PARKED)
         composeTestRule.onNodeWithTag(NAV_RAIL_TEST_TAG).assertIsDisplayed()
@@ -44,7 +44,7 @@ class CockpitDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `the system destination states its status`() {
+    fun `the_system_destination_states_its_status`() {
         composeTestRule.awaitBindSettled()
         forceMode(com.aurocopilot.domain.UxMode.PARKED)
         composeTestRule.activityRule.scenario.onActivity { it.navigateTo(ShellDestination.SYSTEM) }
@@ -53,7 +53,7 @@ class CockpitDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `while driving the rail is gone and the conversation surface is shown even with SYSTEM selected`() {
+    fun `while_driving_the_rail_is_gone_and_the_conversation_surface_is_shown_even_with_SYSTEM_selected`() {
         composeTestRule.awaitBindSettled()
         forceMode(com.aurocopilot.domain.UxMode.PARKED)
         composeTestRule.activityRule.scenario.onActivity { it.navigateTo(ShellDestination.SYSTEM) }
@@ -63,7 +63,7 @@ class CockpitDeviceTest {
     }
 
     @Test(timeout = 180_000)
-    fun `a knowledge answer shows where it came from`() {
+    fun `a_knowledge_answer_shows_where_it_came_from`() {
         composeTestRule.awaitBindSettled()
         composeTestRule.activityRule.scenario.onActivity { it.submitUtterance("how is idle time calculated") }
         composeTestRule.waitUntil(timeoutMillis = 60_000) {
@@ -81,7 +81,7 @@ class CockpitDeviceTest {
     }
 
     @Test(timeout = 180_000)
-    fun `every vehicle destination renders its surface while parked`() {
+    fun `every_vehicle_destination_renders_its_surface_while_parked`() {
         composeTestRule.awaitBindSettled()
         forceMode(com.aurocopilot.domain.UxMode.PARKED)
         showAndAwait(ShellDestination.LIVE, LIVE_SURFACE_TEST_TAG)
@@ -90,7 +90,7 @@ class CockpitDeviceTest {
     }
 
     @Test(timeout = 180_000)
-    fun `a platform build never labels a value as simulated`() {
+    fun `a_platform_build_never_labels_a_value_as_simulated`() {
         // The shipped default (aaos.vehicleSource=PLATFORM). A SIMULATED build is proven by Maestro flow 03.
         org.junit.Assume.assumeTrue(BuildConfig.VEHICLE_SOURCE == "PLATFORM")
         composeTestRule.awaitBindSettled()
@@ -101,7 +101,7 @@ class CockpitDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `while driving a selected vehicle destination yields to the conversation surface`() {
+    fun `while_driving_a_selected_vehicle_destination_yields_to_the_conversation_surface`() {
         composeTestRule.awaitBindSettled()
         forceMode(com.aurocopilot.domain.UxMode.PARKED)
         composeTestRule.activityRule.scenario.onActivity { it.navigateTo(ShellDestination.LIVE) }

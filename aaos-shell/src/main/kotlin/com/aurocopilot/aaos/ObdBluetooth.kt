@@ -61,7 +61,9 @@ internal class BluetoothObdTransport private constructor(private val socket: Blu
                 ?: throw IOException("this head unit offers no Bluetooth adapter")
             // Checked explicitly so a revoked permission is the stated OBD_PERMISSION_NEEDED reason
             // (the source maps SecurityException to it), never an opaque platform failure.
-            if (!hasBluetoothConnect(context)) throw SecurityException("BLUETOOTH_CONNECT is not granted")
+            if (!hasBluetoothConnect(context)) {
+                throw SecurityException("${bluetoothPermissionFor(android.os.Build.VERSION.SDK_INT)} is not granted")
+            }
             val socket = adapter.getRemoteDevice(address).createRfcommSocketToServiceRecord(SPP)
             try {
                 socket.connect()
@@ -113,19 +115,22 @@ internal fun pairedAdapters(context: Context): List<PairedAdapter>? {
     val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
     // A direct checkSelfPermission (not the hasBluetoothConnect wrapper): lint's MissingPermission
     // check only recognises the platform call itself in the same function.
-    if (context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) !=
+    if (context.checkSelfPermission(bluetoothPermissionFor(android.os.Build.VERSION.SDK_INT)) !=
         android.content.pm.PackageManager.PERMISSION_GRANTED
     ) {
-        throw SecurityException("BLUETOOTH_CONNECT is not granted")
+        throw SecurityException("${bluetoothPermissionFor(android.os.Build.VERSION.SDK_INT)} is not granted")
     }
     return adapter.bondedDevices.orEmpty()
         .map { PairedAdapter(it.address, it.name ?: it.address) }
         .sortedBy { it.name.lowercase() }
 }
 
-/** True while this app holds BLUETOOTH_CONNECT (a runtime permission the driver can revoke at any time). */
+/**
+ * True while this app holds the permission that opens a paired adapter: BLUETOOTH_CONNECT on Android 12 and later (runtime,
+ * revocable at any time), the legacy BLUETOOTH below that (install-time, ACR-H5).
+ */
 internal fun hasBluetoothConnect(context: Context): Boolean =
-    context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) ==
+    context.checkSelfPermission(bluetoothPermissionFor(android.os.Build.VERSION.SDK_INT)) ==
         android.content.pm.PackageManager.PERMISSION_GRANTED
 
 /**
@@ -168,3 +173,25 @@ internal fun obdAdapterState(
     chosen != null -> ObdAdapterState.Chosen(chosen, reading)
     else -> ObdAdapterState.Choose(paired)
 }
+
+/** Android 12 (S): the first level with the runtime BLUETOOTH_CONNECT. */
+internal const val ANDROID_12_API = 31
+
+/**
+ * ACR-H5 (ADR-137): the permission that opens a paired adapter on [sdkInt]. Android 12 and later use the runtime
+ * BLUETOOTH_CONNECT; Android 10 and 11 use the legacy BLUETOOTH, granted at install (declared with maxSdkVersion 30, in
+ * the OBD_ADAPTER build only). Never BLUETOOTH_ADMIN or a scan permission.
+ */
+internal fun bluetoothPermissionFor(sdkInt: Int): String =
+    if (sdkInt >= ANDROID_12_API) android.Manifest.permission.BLUETOOTH_CONNECT else android.Manifest.permission.BLUETOOTH
+
+/** ACR-H5: below Android 12 the permission is granted at install and cannot be denied, so there is nothing to ask for. */
+internal fun bluetoothNeedsRuntimeRequest(sdkInt: Int): Boolean = sdkInt >= ANDROID_12_API
+
+/**
+ * ACR-H5 (ADR-137, guardian M1): the protection level of that permission, for the capabilities the adapter reports.
+ * BLUETOOTH_CONNECT is DANGEROUS; the legacy BLUETOOTH below Android 12 is NORMAL, so a missing grant there reads as
+ * "not declared", never "grant it in Settings", which no one could do for a normal permission.
+ */
+internal fun bluetoothProtectionFor(sdkInt: Int): com.aurocopilot.domain.ProtectionLevel =
+    if (sdkInt >= ANDROID_12_API) com.aurocopilot.domain.ProtectionLevel.DANGEROUS else com.aurocopilot.domain.ProtectionLevel.NORMAL

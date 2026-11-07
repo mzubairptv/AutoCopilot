@@ -10,7 +10,7 @@ import kotlinx.coroutines.delay
 
 /**
  * ADR-100 (ACR-H1): the head unit's permission answer. The OBD-II live adapter's capabilities are
- * gated by the one permission that opens the link, BLUETOOTH_CONNECT (DANGEROUS, API 31+), so
+ * gated by the one permission that opens the link, BLUETOOTH_CONNECT (DANGEROUS, API 31+; the legacy BLUETOOTH below that, ACR-H5), so
  * `granted` answers exactly that for the OBD ids and "unknown" (null, never granted) for anything
  * else. No platform signature path exists on a head unit.
  */

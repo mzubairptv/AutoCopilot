@@ -55,8 +55,8 @@
          permission, so the offline guarantee is unchanged. -->
     <!-- ACR-O1 (ADR-086, ADR-091): talk to an OBD-II adapter the driver PAIRED in the car's own
          Bluetooth settings (RFCOMM, read-only codes). Runtime-granted on API 31+; asked only from the
-         Diagnostics card. No BLUETOOTH_SCAN (the app never discovers devices), no legacy BLUETOOTH /
-         BLUETOOTH_ADMIN, and still no INTERNET permission - the offline guarantee is unchanged. -->
+         Diagnostics card. No BLUETOOTH_SCAN (the app never discovers devices), no BLUETOOTH_ADMIN; the legacy
+         BLUETOOTH for Android 10 and 11 is in the OBD build only (src/obdLegacyBluetooth, ACR-H5), and still no INTERNET permission - the offline guarantee is unchanged. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!--
       ACR-D3 (ADR-120): GPS SPEED for the driver's speeding measure, requested at run time ONLY when

@@ -102,12 +102,12 @@ class ShellTransportConfigTest {
      * OBD_ADAPTER at 31. Pinned in the script's text because the mapping is configuration, not code.
      */
     @Test
-    fun `the minSdk follows the vehicle source - INFO_ONLY 29, OBD_ADAPTER 31, everything else 35`() {
+    fun `the minSdk follows the vehicle source - INFO_ONLY and OBD_ADAPTER 29 (ACR-H5), everything else 35`() {
         val mapping = buildScript().substringAfter("minSdk = when (resolvedVehicleSource) {", missingDelimiterValue = "")
             .substringBefore("}")
         assertTrue(mapping.isNotEmpty(), "the per-source minSdk mapping is missing from build.gradle.kts")
         assertTrue(Regex("\"INFO_ONLY\"\\s*->\\s*29").containsMatchIn(mapping), mapping)
-        assertTrue(Regex("\"OBD_ADAPTER\"\\s*->\\s*31").containsMatchIn(mapping), mapping)
+        assertTrue(Regex("\"OBD_ADAPTER\"\\s*->\\s*29").containsMatchIn(mapping), mapping)
         assertTrue(Regex("else\\s*->\\s*35").containsMatchIn(mapping), mapping)
     }
 

@@ -32,13 +32,13 @@ import org.junit.runner.RunWith
 class RoutingEvalDeviceTest {
 
     @Test(timeout = 1_800_000)
-    fun `set 5 runs in the app and its report is copied out`() {
+    fun `set_5_runs_in_the_app_and_its_report_is_copied_out`() {
         if (!optedIn()) return
         runPass(passName = "set5", rows = null, rowSetTag = null, budgetMillis = SET_FIVE_BUDGET_MS)
     }
 
     @Test(timeout = 5_400_000)
-    fun `the routing rows run in the app and their report is copied out`() {
+    fun `the_routing_rows_run_in_the_app_and_their_report_is_copied_out`() {
         if (!optedIn()) return
         val rows = InstrumentationRegistry.getInstrumentation().context.assets.open(ROWS_ASSET)
             .bufferedReader(Charsets.UTF_8)

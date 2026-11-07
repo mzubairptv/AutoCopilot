@@ -66,7 +66,9 @@ class ObdHeadUnitTest {
     }
 
     @Test
-    fun `the head-unit protection level is DANGEROUS (BLUETOOTH_CONNECT on Android 12+)`() {
+    fun `the head-unit protection level follows the permission - DANGEROUS on Android 12+, NORMAL below (ACR-H5)`() {
+        for (sdk in 31..36) assertEquals(ProtectionLevel.DANGEROUS, bluetoothProtectionFor(sdk), "API $sdk")
+        for (sdk in 29..30) assertEquals(ProtectionLevel.NORMAL, bluetoothProtectionFor(sdk), "API $sdk")
         val elm = object : ObdLink {
             override fun send(command: String): String = when (command) {
                 "0100" -> "4100" + "%08X".format(1L shl (31 - (0x0D - 1))) + "\r"

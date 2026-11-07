@@ -50,7 +50,7 @@ class ChromeLanguageDeviceTest {
      * mutates shared state it does not own is how a suite becomes order-dependent.
      */
     @Test(timeout = 60_000)
-    fun `the chrome language toggle re-renders the chrome in urdu`() {
+    fun `the_chrome_language_toggle_re-renders_the_chrome_in_urdu`() {
         composeTestRule.activityRule.scenario.onActivity { activity ->
             activity.installChromeLanguageStore(InMemoryChromeLanguageStore(ChromeLanguage.EN))
         }
@@ -84,7 +84,7 @@ class ChromeLanguageDeviceTest {
      * handle is.
      */
     @Test(timeout = 90_000)
-    fun `an urdu script reply renders right to left under english chrome`() {
+    fun `an_urdu_script_reply_renders_right_to_left_under_english_chrome`() {
         composeTestRule.activityRule.scenario.onActivity { activity ->
             activity.installChromeLanguageStore(InMemoryChromeLanguageStore(ChromeLanguage.EN))
         }

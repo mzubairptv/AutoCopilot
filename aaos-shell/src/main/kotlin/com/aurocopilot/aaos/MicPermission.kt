@@ -13,13 +13,13 @@ import com.aurocopilot.domain.analytics.VehicleDataOrigin
  * an utterance, and only then said recognition was unavailable — a permission prompt and a recording
  * for nothing.
  *
- * Scoped to INFO_ONLY on purpose, so no other build changes. PLATFORM (minSdk 35) can never be below
- * Android 13. OBD_ADAPTER (minSdk 31) keeps its ADR-100 behaviour on Android 12; extending this to it is a
- * separate, recorded choice. A non-platform ASR binding (FAKE fixture, LOCAL_SERVER debug) is unaffected.
+ * Scoped to the two head-unit builds. INFO_ONLY first (ADR-135); OBD_ADAPTER since ACR-H5 (ADR-137) took it to Android
+ * 10, which also means no prompt and no recording on Android 12 there, where the driver used to be asked and then told
+ * voice was unavailable. PLATFORM (minSdk 35) can never be below Android 13. A non-platform ASR binding (FAKE fixture, LOCAL_SERVER debug) is unaffected.
  * Pure, so the JVM tests pin the table.
  */
 internal fun voiceInputUnavailable(origin: VehicleDataOrigin, asrBinding: AsrBinding, sdkInt: Int): Boolean =
-    origin == VehicleDataOrigin.INFO_ONLY && asrBinding == AsrBinding.PLATFORM_ON_DEVICE && sdkInt < ANDROID_13_API
+    (origin == VehicleDataOrigin.INFO_ONLY || origin == VehicleDataOrigin.OBD_ADAPTER) && asrBinding == AsrBinding.PLATFORM_ON_DEVICE && sdkInt < ANDROID_13_API
 
 /** Android 13 (TIRAMISU) — the first level whose recognizer accepts the app's own captured audio. */
 internal const val ANDROID_13_API = 33

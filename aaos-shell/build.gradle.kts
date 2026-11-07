@@ -69,7 +69,7 @@ val resolvedAsrBinding = transportProperty("aaos.asrBinding", asrBindingNames, "
 // A build is one or the other — there is no runtime switch that could quietly turn a simulated
 // value into a claimed measurement.
 // ADR-100 (ACR-H1): OBD_ADAPTER is the Android HEAD-UNIT build — the vehicle is a paired ELM327 OBD-II
-// adapter, no android.car is touched, and the minimum is Android 12 (minSdk 31, BLUETOOTH_CONNECT only).
+// adapter, no android.car is touched, and the minimum is Android 10 since ACR-H5 (ADR-137): BLUETOOTH_CONNECT on 12+, legacy BLUETOOTH below.
 // ADR-135 (ACR-H3): INFO_ONLY is the aftermarket Android-infotainment build — NO vehicle at all (no
 // android.car, no CarService, no VHAL, no CAN bus, no OBD-II adapter). It is not a simulation: it
 // binds InfoOnlyVehicleAdapter, which discovers, reads and controls nothing, and it runs on Android 10
@@ -157,7 +157,9 @@ android {
         // "Android 12+") runs on Android 12 and later; an INFO_ONLY infotainment build (ADR-135) runs on
         // Android 10 and later. PLATFORM and SIMULATED are unchanged at 35.
         minSdk = when (resolvedVehicleSource) {
-            "OBD_ADAPTER" -> 31
+            // ACR-H5 (ADR-137): the OBD head-unit build follows INFO_ONLY down to Android 10, with the legacy
+            // Bluetooth permission below Android 12 (src/obdLegacyBluetooth, merged below).
+            "OBD_ADAPTER" -> 29
             "INFO_ONLY" -> 29
             else -> 35
         }
@@ -472,5 +474,15 @@ val releaseSignsWithDebugKey =
 if (releaseSignsWithDebugKey) {
     tasks.matching { it.name == "validateSigningRelease" }.configureEach {
         dependsOn("validateSigningDebug")
+    }
+}
+
+// ACR-H5 (ADR-137): only the OBD_ADAPTER build declares the legacy BLUETOOTH permission (maxSdkVersion 30), so no other
+// build, INFO_ONLY included, gains a permission it never uses.
+if (resolvedVehicleSource == "OBD_ADAPTER") {
+    androidComponents {
+        onVariants { variant ->
+            variant.sources.manifests.addStaticManifestFile("src/obdLegacyBluetooth/AndroidManifest.xml")
+        }
     }
 }

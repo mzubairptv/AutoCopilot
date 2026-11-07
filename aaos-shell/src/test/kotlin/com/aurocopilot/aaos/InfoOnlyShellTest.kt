@@ -84,15 +84,18 @@ class InfoOnlyShellTest {
     // ---- ADR-135 D4.3: no permission prompt and no recording when voice cannot work ----------------
 
     @Test
-    fun `voice is unavailable only for INFO_ONLY on the platform recognizer below Android 13`() {
-        for (sdk in listOf(29, 30, 31, 32)) {
-            assertTrue(voiceInputUnavailable(VehicleDataOrigin.INFO_ONLY, com.aurocopilot.app.engine.AsrBinding.PLATFORM_ON_DEVICE, sdk), "API $sdk")
+    fun `voice is unavailable for the head-unit builds on the platform recognizer below Android 13`() {
+        // ACR-H5 (ADR-137): the OBD build reaches Android 10 too, so it shares INFO_ONLY's rule.
+        for (origin in listOf(VehicleDataOrigin.INFO_ONLY, VehicleDataOrigin.OBD_ADAPTER)) {
+            for (sdk in listOf(29, 30, 31, 32)) {
+                assertTrue(voiceInputUnavailable(origin, com.aurocopilot.app.engine.AsrBinding.PLATFORM_ON_DEVICE, sdk), "$origin API $sdk")
+            }
+            for (sdk in listOf(33, 34, 35, 36)) {
+                assertFalse(voiceInputUnavailable(origin, com.aurocopilot.app.engine.AsrBinding.PLATFORM_ON_DEVICE, sdk), "$origin API $sdk")
+            }
         }
-        for (sdk in listOf(33, 34, 35, 36)) {
-            assertFalse(voiceInputUnavailable(VehicleDataOrigin.INFO_ONLY, com.aurocopilot.app.engine.AsrBinding.PLATFORM_ON_DEVICE, sdk), "API $sdk")
-        }
-        // Every other build keeps its existing behaviour, at every level.
-        for (origin in listOf(VehicleDataOrigin.PLATFORM, VehicleDataOrigin.SIMULATED, VehicleDataOrigin.OBD_ADAPTER)) {
+        // The vehicle builds start at Android 15 and keep their behaviour at every level.
+        for (origin in listOf(VehicleDataOrigin.PLATFORM, VehicleDataOrigin.SIMULATED)) {
             for (sdk in 29..36) {
                 assertFalse(voiceInputUnavailable(origin, com.aurocopilot.app.engine.AsrBinding.PLATFORM_ON_DEVICE, sdk), "$origin API $sdk")
             }

@@ -340,7 +340,9 @@ class AuroCopilotActivity : ComponentActivity() {
 
     /** ACR-O1 (guardian): asked, denied, and no rationale ⇒ the platform will show no dialog again. */
     private fun bluetoothBlocked(): Boolean =
-        shell.bluetoothRequested && !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)
+        // ACR-H5 (ADR-137): below Android 12 the permission is granted at install, so it can never be blocked.
+        bluetoothNeedsRuntimeRequest(android.os.Build.VERSION.SDK_INT) &&
+            shell.bluetoothRequested && !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)
 
     /**
      * "Allow Bluetooth" — the card's one permission action: ask while the platform would show a
@@ -367,7 +369,7 @@ class AuroCopilotActivity : ComponentActivity() {
                 recorder.requestLaunches++
                 return
             }
-            bluetoothPermissionRequest.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            bluetoothPermissionRequest.launch(bluetoothPermissionFor(android.os.Build.VERSION.SDK_INT))
         }
     }
 
@@ -631,8 +633,8 @@ class AuroCopilotActivity : ComponentActivity() {
     }
 
     /**
-     * ADR-135 D4.3: true (and the line stated) when this build has no usable speech recognizer on this
-     * device. Every build but INFO_ONLY-below-Android-13 answers false and is unchanged.
+     * ADR-135 D4.3, ACR-H5: true (and the line stated) when this build has no usable speech recognizer on this
+     * device: the INFO_ONLY and OBD_ADAPTER builds below Android 13. Every other build answers false.
      */
     private fun voiceInputBlocked(): Boolean {
         if (!voiceInputUnavailable(VEHICLE_SOURCE, ASR_BINDING, android.os.Build.VERSION.SDK_INT)) return false
@@ -1716,13 +1718,15 @@ class AuroCopilotActivity : ComponentActivity() {
             // DECLARES that origin to the graph; a PLATFORM build binds CarService.
             val simulator = simulatorFor(VEHICLE_SOURCE, BuildConfig.SIM_SCENARIO)
             // ADR-100 (ACR-H1): a head-unit build reads the car through the paired OBD-II adapter,
-            // behind ACR-O1's command policy, gated by BLUETOOTH_CONNECT. It never touches android.car.
+            // behind ACR-O1's command policy, gated by BLUETOOTH_CONNECT (the legacy BLUETOOTH below Android 12,
+            // ACR-H5). It never touches android.car.
             val obdLive = if (VEHICLE_SOURCE == VehicleDataOrigin.OBD_ADAPTER) {
                 com.aurocopilot.vehicleintegration.obd.ObdLiveVehicleAdapter(
                     opener = {
                         ObdAdapterPrefs(app).read()?.let { PolicedObdLink(BluetoothObdTransport.open(app, it.address)) }
                     },
                     permissions = HeadUnitPermissionState { hasBluetoothConnect(app) },
+                    linkProtection = bluetoothProtectionFor(android.os.Build.VERSION.SDK_INT),
                 )
             } else {
                 null

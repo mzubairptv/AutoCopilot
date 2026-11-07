@@ -86,7 +86,7 @@ class KeystoreCustodyDeviceTest {
         directory.listDirectoryEntries().single { it.name != AndroidKeystoreKeySource.WRAPPED_KEY_FILE_NAME }
 
     @Test(timeout = 180_000)
-    fun `a full round-trip runs through the encryption path with the Keystore-wrapped key`() {
+    fun `a_full_round-trip_runs_through_the_encryption_path_with_the_Keystore-wrapped_key`() {
         val directory = newDirectory()
         graph(directory).conversationStore.append(turn(spokenText))
 
@@ -131,7 +131,7 @@ class KeystoreCustodyDeviceTest {
     }
 
     @Test(timeout = 180_000)
-    fun `a tampered wrapped blob fails closed and the recovery path restores a working bind`() {
+    fun `a_tampered_wrapped_blob_fails_closed_and_the_recovery_path_restores_a_working_bind`() {
         val directory = newDirectory()
         graph(directory).conversationStore.append(turn(spokenText))
 
@@ -164,7 +164,7 @@ class KeystoreCustodyDeviceTest {
     }
 
     @Test(timeout = 180_000)
-    fun `a tampered payload fails closed while the custody is intact`() {
+    fun `a_tampered_payload_fails_closed_while_the_custody_is_intact`() {
         val directory = newDirectory()
         graph(directory).conversationStore.append(turn(spokenText))
 
@@ -184,7 +184,7 @@ class KeystoreCustodyDeviceTest {
     }
 
     @Test(timeout = 180_000)
-    fun `the erase path removes the wrapped blob with the payloads`() {
+    fun `the_erase_path_removes_the_wrapped_blob_with_the_payloads`() {
         val directory = newDirectory()
         graph(directory).conversationStore.append(turn(spokenText))
         assertTrue(Files.exists(directory.resolve(AndroidKeystoreKeySource.WRAPPED_KEY_FILE_NAME)))
@@ -207,7 +207,7 @@ class KeystoreCustodyDeviceTest {
      * bytes carry no plaintext, and erase deletes chunks and wrapped key together.
      */
     @Test
-    fun `the driving-data archive seals under its own Keystore-wrapped key and erase removes both`() {
+    fun `the_driving-data_archive_seals_under_its_own_Keystore-wrapped_key_and_erase_removes_both`() {
         val directory = newDirectory().resolve("driving-data")
         var now = Instant.parse("2026-10-30T08:00:00Z")
         // Through the composition root, exactly as the shell binds it (its port type: SampleArchive).

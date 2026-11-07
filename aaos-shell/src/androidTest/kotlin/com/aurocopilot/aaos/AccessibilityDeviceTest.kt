@@ -64,7 +64,7 @@ class AccessibilityDeviceTest {
      * spoken label is a separate resource rather than the button's text.
      */
     @Test(timeout = 60_000)
-    fun `the mic control is announced by its action and not by its visible word`() {
+    fun `the_mic_control_is_announced_by_its_action_and_not_by_its_visible_word`() {
         // P4 (ADR-051): the cold-first-boot race — on a fresh emulator this class runs first
         // and `waitForIdle` has returned before the first composition has attached its
         // semantics. Poll like the waitUntil-based siblings instead of asserting directly.
@@ -91,7 +91,7 @@ class AccessibilityDeviceTest {
      * that a driver actually touches unexercised.
      */
     @Test(timeout = 120_000)
-    fun `every wired memory scope switch is announced by its action`() {
+    fun `every_wired_memory_scope_switch_is_announced_by_its_action`() {
         waitUntilFirstComposition()
         // The Memory control is not rendered until the driving mode is first observed (UNKNOWN is
         // restrictive, ADR-064); the mic is. Waiting on the mic alone raced that observation (cloud

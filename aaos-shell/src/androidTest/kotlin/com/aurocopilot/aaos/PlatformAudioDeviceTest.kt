@@ -76,7 +76,7 @@ class PlatformAudioDeviceTest {
      * (ADR-046 D6). The explicit type keeps all four methods void.
      */
     @Test(timeout = 120_000)
-    fun `real capture runs its lifecycle and returns well-formed chunks`() = runBlocking<Unit> {
+    fun `real_capture_runs_its_lifecycle_and_returns_well-formed_chunks`() = runBlocking<Unit> {
         // A ~700 ms press: the window stays open long enough to cross several 100 ms chunks,
         // then closes the way a released button would.
         val pressStart = SystemClock.elapsedRealtime()
@@ -110,7 +110,7 @@ class PlatformAudioDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `fixture PCM runs to completion through the real speaker`() = runBlocking<Unit> {
+    fun `fixture_PCM_runs_to_completion_through_the_real_speaker`() = runBlocking<Unit> {
         val speaker = AndroidAudioTrackSpeaker(AudioTrackPcmFactory())
         val pcm = sinePcm(sampleRateHz = AudioChunk.DEFAULT_SAMPLE_RATE_HZ, seconds = 1.2)
 
@@ -126,7 +126,7 @@ class PlatformAudioDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `the barge-in cut stops mid-flight playback and leaves the speaker usable`() = runBlocking<Unit> {
+    fun `the_barge-in_cut_stops_mid-flight_playback_and_leaves_the_speaker_usable`() = runBlocking<Unit> {
         val speaker = AndroidAudioTrackSpeaker(AudioTrackPcmFactory())
         // ~6 s of speech, played as 100 ms chunks: the cut lands mid-stream by construction.
         val pcm = sinePcm(sampleRateHz = AudioChunk.DEFAULT_SAMPLE_RATE_HZ, seconds = 6.0)
@@ -155,7 +155,7 @@ class PlatformAudioDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `platform TTS produces PCM chunks for a short phrase`() = runBlocking<Unit> {
+    fun `platform_TTS_produces_PCM_chunks_for_a_short_phrase`() = runBlocking<Unit> {
         // Honest probe FIRST: the automotive image may have no TTS engine at all. This test
         // records that as a stated finding (assume → a SKIPPED test whose message says why),
         // never as a fake success.

@@ -68,7 +68,7 @@ class DrivingModeSurfaceDeviceTest {
     }
 
     @Test(timeout = 60_000)
-    fun `DRIVING hides the text input and the memory control and keeps the mic`() {
+    fun `DRIVING_hides_the_text_input_and_the_memory_control_and_keeps_the_mic`() {
         waitUntilFirstComposition()
         forceMode(UxMode.DRIVING)
 
@@ -95,7 +95,7 @@ class DrivingModeSurfaceDeviceTest {
     }
 
     @Test(timeout = 60_000)
-    fun `PARKED offers the whole surface`() {
+    fun `PARKED_offers_the_whole_surface`() {
         waitUntilFirstComposition()
         forceMode(UxMode.PARKED)
 
@@ -113,7 +113,7 @@ class DrivingModeSurfaceDeviceTest {
     }
 
     @Test(timeout = 60_000)
-    fun `UNKNOWN is locked exactly like driving - never an unlocked car`() {
+    fun `UNKNOWN_is_locked_exactly_like_driving_-_never_an_unlocked_car`() {
         waitUntilFirstComposition()
         forceMode(UxMode.UNKNOWN)
 
@@ -137,7 +137,7 @@ class DrivingModeSurfaceDeviceTest {
      * resource proves the MAPPING, and only the semantics tree proves the ATTACHMENT.
      */
     @Test(timeout = 60_000)
-    fun `the badge carries its spoken mode description`() {
+    fun `the_badge_carries_its_spoken_mode_description`() {
         waitUntilFirstComposition()
 
         forceMode(UxMode.UNKNOWN)

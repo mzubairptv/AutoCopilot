@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
  * upward. Everything else in ASCII (`,` `.` `'` `(` `)` `:` `;` `/` `[` `]` …) is refused, and the failure names the
  * file and the offending name.
  *
- * ADR-135: the INFO_ONLY build has minSdk 29, so its device tests (`src/androidTestInfoOnly`) are held to DEX format
+ * ADR-135, ACR-H5: the INFO_ONLY and OBD_ADAPTER builds have minSdk 29, so every device-test folder is held to DEX format
  * 035, which also refuses the space.
  */
 class DeviceTestNameDexGuardTest {
@@ -27,8 +27,8 @@ class DeviceTestNameDexGuardTest {
         .first { Files.exists(it.resolve("settings.gradle.kts")) }
         .resolve("aaos-shell/src/androidTest")
 
-    /** ADR-135: built into every device-test APK, including the minSdk-29 one, so held to the stricter rule. */
-    private val strictRoots: List<Path> = listOf("androidTestInfoOnly", "androidTestShared").map { androidTestRoot.resolveSibling(it) }
+    /** ADR-135, ACR-H5 (ADR-137): the OBD and INFO_ONLY builds are minSdk 29, so every device-test folder is held to DEX 035. */
+    private val strictRoots: List<Path> = listOf("androidTest", "androidTestInfoOnly", "androidTestShared").map { androidTestRoot.resolveSibling(it) }
 
     private val backtickName = Regex("""fun\s+`([^`]+)`""")
 
@@ -51,7 +51,7 @@ class DeviceTestNameDexGuardTest {
 
     /** ADR-135: minSdk 29 means DEX format 035, where a space is not allowed either. */
     @Test
-    fun `INFO_ONLY device test names are representable in dex before API 30`() {
+    fun `every device test name is representable in dex before API 30`() {
         val offenders = strictRoots.flatMap { root ->
             assertTrue(Files.isDirectory(root), "device test sources not found at $root")
             Files.walk(root).use { paths ->
@@ -63,6 +63,6 @@ class DeviceTestNameDexGuardTest {
                 .map { "${file.fileName}: `$it`" }
                 .toList()
         }
-        assertTrue(offenders.isEmpty(), "DEX 035 cannot represent these INFO_ONLY device-test names:\n" + offenders.joinToString("\n"))
+        assertTrue(offenders.isEmpty(), "DEX 035 cannot represent these device-test names:\n" + offenders.joinToString("\n"))
     }
 }

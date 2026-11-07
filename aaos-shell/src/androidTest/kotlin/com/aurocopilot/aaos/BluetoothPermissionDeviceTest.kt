@@ -59,7 +59,7 @@ class BluetoothPermissionDeviceTest {
      * observed state is RECORDED as the device evidence rather than assumed.
      */
     @Test(timeout = 60_000)
-    fun `without a grant helper the derived state never lists or reads an adapter`() {
+    fun `without_a_grant_helper_the_derived_state_never_lists_or_reads_an_adapter`() {
         openParkedDiagnostics()
         var derived: ObdAdapterState? = null
         composeTestRule.activityRule.scenario.onActivity { activity ->
@@ -81,7 +81,7 @@ class BluetoothPermissionDeviceTest {
     /** Not yet asked: the card states the need, and "Allow Bluetooth" ASKS — it never opens settings. */
     @Test(timeout = 60_000)
     // No commas in a device-test name: dex cannot represent them in a method name.
-    fun `a deniable Bluetooth permission is asked for exactly once from the card`() {
+    fun `a_deniable_Bluetooth_permission_is_asked_for_exactly_once_from_the_card`() {
         openParkedDiagnostics()
         val recorder = force(ObdAdapterState.PermissionNeeded)
         composeTestRule.onNodeWithText(OBD_PERMISSION).assertExists()
@@ -103,7 +103,7 @@ class BluetoothPermissionDeviceTest {
      * (`requestLaunches == 0` is the finding) and must route to the one screen that can change it.
      */
     @Test(timeout = 60_000)
-    fun `a permanently denied Bluetooth permission routes to settings and never re-asks`() {
+    fun `a_permanently_denied_Bluetooth_permission_routes_to_settings_and_never_re-asks`() {
         openParkedDiagnostics()
         val recorder = force(ObdAdapterState.PermissionBlocked)
         composeTestRule.onNodeWithText(OBD_BLOCKED).assertExists()

@@ -146,7 +146,7 @@ class DrivingStateDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `the real CarService answers a stationary image with PARKED`() {
+    fun `the_real_CarService_answers_a_stationary_image_with_PARKED`() {
         val adapter = adapter()
         val initial = adapter.drivingState()
 
@@ -173,7 +173,7 @@ class DrivingStateDeviceTest {
     }
 
     @Test(timeout = 180_000)
-    fun `gear injection drives the real UX restrictions through drive then park`() {
+    fun `gear_injection_drives_the_real_UX_restrictions_through_drive_then_park`() {
         val adapter = adapter()
 
         // Probe first: this host's AVD is a user build where every state-changing
@@ -208,7 +208,7 @@ class DrivingStateDeviceTest {
     }
 
     @Test(timeout = 180_000)
-    fun `a park drive park cycle settles on PARKED rather than a stale DRIVING`() {
+    fun `a_park_drive_park_cycle_settles_on_PARKED_rather_than_a_stale_DRIVING`() {
         // The transition half of the proof: the binding is a per-call read (ADR-062 D3), so
         // each observation after a stimulus must eventually reflect the new truth — a binding
         // that cached or that observed a stale manager would strand DRIVING here.

@@ -155,7 +155,7 @@ class LayoutRegressionDeviceTest {
     }
 
     @Test(timeout = 60_000)
-    fun `the conversation list is usable at launch with the first-run card`() {
+    fun `the_conversation_list_is_usable_at_launch_with_the_first-run_card`() {
         // Plan Phase 1: the floor is the BOUND launch surface, not the pre-bind frame.
         composeTestRule.awaitBindSettled()
         // The launch surface is present — this is not measuring an empty slot by accident.
@@ -200,7 +200,7 @@ class LayoutRegressionDeviceTest {
      * exists to measure.
      */
     @Test(timeout = 90_000)
-    fun `the conversation list is usable with the microphone permission card and a turn`() {
+    fun `the_conversation_list_is_usable_with_the_microphone_permission_card_and_a_turn`() {
         composeTestRule.activityRule.scenario.onActivity { activity ->
             activity.installMicTestSeam(MicPermissionState.PERMANENTLY_DENIED, MicActionRecorder())
         }
@@ -227,7 +227,7 @@ class LayoutRegressionDeviceTest {
      * mid-decision, and the state where losing the conversation is most costly.
      */
     @Test(timeout = 120_000)
-    fun `the conversation list is usable with a pending confirmation`() {
+    fun `the_conversation_list_is_usable_with_a_pending_confirmation`() {
         composeTestRule.activityRule.scenario.onActivity { activity ->
             activity.rebindGraphWith {
                 AuroCopilotGraph(
@@ -261,7 +261,7 @@ class LayoutRegressionDeviceTest {
      * newest turn, and (c) a number in the ADR instead of a claim in a comment.
      */
     @Test(timeout = 60_000)
-    fun `opening the memory card costs the list height without collapsing it`() {
+    fun `opening_the_memory_card_costs_the_list_height_without_collapsing_it`() {
         composeTestRule.awaitBindSettled()
         val collapsed = assertListIsUsable(ListState.LAUNCH)
 

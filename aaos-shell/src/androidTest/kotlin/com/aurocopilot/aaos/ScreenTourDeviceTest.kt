@@ -90,7 +90,7 @@ class ScreenTourDeviceTest {
     )
 
     @Test(timeout = 600_000)
-    fun `every shell surface renders and is captured`() {
+    fun `every_shell_surface_renders_and_is_captured`() {
         composeTestRule.awaitBindSettled()
         onActivity { it.installDrivingModeTestSeam(UxMode.PARKED) }
         awaitTag(CONVERSATION_LIST_TEST_TAG)

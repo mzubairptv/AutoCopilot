@@ -114,7 +114,7 @@ jobs:
             && mkdir -p test-apks \
             && cp aaos-shell/build/outputs/apk/androidTest/debug/aaos-shell-debug-androidTest.apk test-apks/headunit-androidTest.apk; } \
             2>&1 | tee ci-artifacts/build-variants.log
-      - name: Platform-API level check (our code vs minSdk 31, the head-unit floor)
+      - name: Platform-API level check (our code vs minSdk 29, the head-unit floor since ACR-H5)
         if: success() || failure()
         run: |
           set -o pipefail
@@ -126,12 +126,12 @@ jobs:
           API_XML=$(ls "$ANDROID_HOME"/platforms/android-3*/data/api-versions.xml | sort -V | tail -1)
           echo "dexdump: $DEXDUMP"; echo "api db: $API_XML"
           python3 tools/qa/api_level_check.py --apk build-variants/headunit-debug.apk \
-            --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 31 \
+            --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 29 \
             --allow android/car/ --allow java/net/http/ 2>&1 | tee ci-artifacts/api-level-check.log
           # The instrumentation APK too: the device suite runs on the Android 13 head unit. The one
           # allowed newer call is SDK_INT-guarded, exact signature, from DrivingStateDeviceTest only.
           python3 tools/qa/api_level_check.py --apk test-apks/headunit-androidTest.apk \
-            --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 31 \
+            --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 29 \
             --allow android/car/ --allow java/net/http/ \
             --allow 'android/app/UiAutomation#executeShellCommandRwe(Ljava/lang/String;)[Landroid/os/ParcelFileDescriptor;@com/aurocopilot/aaos/DrivingStateDeviceTest' \
             2>&1 | tee -a ci-artifacts/api-level-check.log
@@ -197,7 +197,7 @@ jobs:
       # Passed as data through the environment, never interpolated into a shell command.
       TEST_CLASSES: ${{ matrix.classes == 'input' && inputs.test_classes || matrix.classes }}
       EMULATOR_AUDIO: ${{ (matrix.audio == 'true' || (matrix.audio == 'input' && inputs.emulator_audio)) && 'true' || 'false' }}
-      # The head-unit entry builds -Paaos.vehicleSource=OBD_ADAPTER (Android 12+, no android.car) and
+      # The head-unit entry builds -Paaos.vehicleSource=OBD_ADAPTER (Android 10+ since ACR-H5, no android.car) and
       # runs it on a plain Android 13 emulator; it is labelled as such and never counted as AAOS.
       GRADLE_PROPS: ${{ matrix.props || '' }}
       IN_PROCESS_MODEL: ${{ matrix.in_process || '0' }}

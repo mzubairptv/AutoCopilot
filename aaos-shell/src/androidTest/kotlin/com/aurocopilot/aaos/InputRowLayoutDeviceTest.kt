@@ -43,7 +43,7 @@ class InputRowLayoutDeviceTest {
     private fun Float.toDp() = this / composeTestRule.density.density
 
     @Test(timeout = 120_000)
-    fun `every input row control renders on one line inside the window`() {
+    fun `every_input_row_control_renders_on_one_line_inside_the_window`() {
         composeTestRule.awaitBindSettled()
         // Memory and the field are not rendered until the driving mode is first observed (ADR-064),
         // which can land after the bind settles; wait for every control before measuring.
@@ -116,7 +116,7 @@ class InputRowLayoutDeviceTest {
     }
 
     @Test(timeout = 120_000)
-    fun `the text field keeps a usable width`() {
+    fun `the_text_field_keeps_a_usable_width`() {
         composeTestRule.awaitBindSettled()
         composeTestRule.waitUntil(60_000) {
             composeTestRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()

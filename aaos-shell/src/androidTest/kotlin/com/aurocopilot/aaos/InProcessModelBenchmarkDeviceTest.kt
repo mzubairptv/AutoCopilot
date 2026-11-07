@@ -55,7 +55,7 @@ class InProcessModelBenchmarkDeviceTest {
 
     // The eval's budget, one slow row past it, the OBD turns and the copies. The script's limit is above this.
     @Test(timeout = 8_280_000)
-    fun `one model runs set 5 inside the app and its measurements are copied out`() {
+    fun `one_model_runs_set_5_inside_the_app_and_its_measurements_are_copied_out`() {
         val args = InstrumentationRegistry.getArguments()
         if (args.getString("modelBench") != "1") {
             android.util.Log.i(TAG, "MODEL_BENCH|SKIPPED|reason=modelBench=1 not set")

@@ -99,7 +99,7 @@ class PushToTalkDeviceTest {
      * verdict arrives — the press is modelled as held, so the wait is the bound, not a hang.
      */
     @Test(timeout = 180_000)
-    fun `a mic press with the capture window bound states the no-speech outcome`() {
+    fun `a_mic_press_with_the_capture_window_bound_states_the_no-speech_outcome`() {
         rebindGraph(boundCaptureWindow = true)
         pressMic()
 
@@ -119,7 +119,7 @@ class PushToTalkDeviceTest {
      * loop must then stop BY ITSELF and state why — never keep the microphone open for nobody.
      */
     @Test(timeout = 120_000)
-    fun `a hands-free conversation on a silent microphone ends by itself and says why`() {
+    fun `a_hands-free_conversation_on_a_silent_microphone_ends_by_itself_and_says_why`() {
         rebindGraph(boundCaptureWindow = true)
         val startedAt = System.nanoTime()
         composeTestRule.activityRule.scenario.onActivity { activity -> activity.startHandsFreeConversation() }
@@ -138,7 +138,7 @@ class PushToTalkDeviceTest {
      * stay reachable and distinct from "no speech detected".
      */
     @Test(timeout = 60_000)
-    fun `a mic press with no capture window bound states the no-microphone outcome`() {
+    fun `a_mic_press_with_no_capture_window_bound_states_the_no-microphone_outcome`() {
         rebindGraph(boundCaptureWindow = false)
         pressMic()
 
@@ -166,7 +166,7 @@ class PushToTalkDeviceTest {
      * dispatch a capture`); this proof asserts the same decision through the production entry.
      */
     @Test(timeout = 60_000)
-    fun `a deniable mic press asks for the permission and dispatches no capture`() {
+    fun `a_deniable_mic_press_asks_for_the_permission_and_dispatches_no_capture`() {
         rebindGraph(boundCaptureWindow = true)
         val recorder = MicActionRecorder()
         composeTestRule.activityRule.scenario.onActivity { activity ->
@@ -193,7 +193,7 @@ class PushToTalkDeviceTest {
      * actually change the answer.
      */
     @Test(timeout = 60_000)
-    fun `a permanently denied mic press routes to settings and never re-asks`() {
+    fun `a_permanently_denied_mic_press_routes_to_settings_and_never_re-asks`() {
         rebindGraph(boundCaptureWindow = true)
         val recorder = MicActionRecorder()
         composeTestRule.activityRule.scenario.onActivity { activity ->

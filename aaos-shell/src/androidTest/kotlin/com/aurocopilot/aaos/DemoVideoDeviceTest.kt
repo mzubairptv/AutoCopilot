@@ -80,7 +80,7 @@ class DemoVideoDeviceTest {
     }
 
     @Test(timeout = 300_000)
-    fun `a paced walk through the redesigned shell`() {
+    fun `a_paced_walk_through_the_redesigned_shell`() {
         shell("rm -rf $DEMO_DIR")
         shell("mkdir -p $DEMO_DIR")
         // The recording starts HERE, not in the CI script: run 40339991967 spent much of
