@@ -1,7 +1,8 @@
 # ADR-134 — Less model for a small head unit: state questions by rule, a memory check, and a model scan on CI
 
 **Date:** 2026-11-06
-**Status:** Accepted under the owner's standing approval of ACRs (2026-10-26). D1 is an ACR (ACR-F2). D2 and D3 are ADR-level.
+**Status:** Accepted. D1 is an ACR (ACR-F2), first filed under the owner's standing approval of ACRs (2026-10-26). That approval was
+withdrawn for new ACRs on 2026-11-06, and the owner then approved ACR-F2 as written, explicitly, on 2026-11-07. D2 and D3 are ADR-level.
 JVM gates green. Nothing here has run on a device.
 **Amends:** ADR-127 (a second rule parser before the model, and its `confidence` note now covers both).
 
