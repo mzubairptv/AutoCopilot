@@ -142,9 +142,9 @@ jobs:
           "$AAPT2" dump permissions "$APK" > "$OUT/permissions.txt"
           {
             echo "artifact=$ID"; echo "commit=$(git rev-parse HEAD)"; echo "gradle_props=$PROPS"
-            grep -E "^package:|sdkVersion|targetSdkVersion|native-code" "$OUT/badging.txt"
+            grep -E "^package:|^minSdkVersion|^targetSdkVersion|native-code" "$OUT/badging.txt"
           } | tee "$OUT/BUILD-INFO.txt"
-          grep -q "sdkVersion:'29'" "$OUT/badging.txt" || { echo "::error::$ID APK is not minSdk 29"; exit 1; }
+          grep -q "^minSdkVersion:'29'" "$OUT/badging.txt" || { echo "::error::$ID APK is not minSdk 29"; exit 1; }
           if grep -q "android.permission.INTERNET" "$OUT/permissions.txt"; then echo "::error::$ID APK requests INTERNET"; exit 1; fi
           # Evidence of the compiled flag (informational: dexdump's field listing is the record).
           mkdir -p /tmp/dex && unzip -o -q "$APK" 'classes*.dex' -d /tmp/dex
@@ -190,14 +190,20 @@ jobs:
         run: |
           set -euo pipefail
           # shellcheck disable=SC2086
+          # The release signs with the local debug key (ADR-038 D5 fallback); this runner had none at ~/.android.
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            mkdir -p "$HOME/.android"
+            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
           ./gradlew :aaos-shell:assembleRelease $PROPS --stacktrace 2>&1 | tee "ci/logs/$ID-assembleRelease.log"
           AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           OUT="dist-release/$ID"; mkdir -p "$OUT"
           APK="$OUT/AuroCopilot-$ID-release-DEBUG-SIGNED-NOT-DISTRIBUTABLE.apk"
           cp aaos-shell/build/outputs/apk/release/*.apk "$APK"
           ( cd "$OUT" && sha256sum "$(basename "$APK")" > "$(basename "$APK").sha256" )
-          "$AAPT2" dump badging "$APK" | grep -E "^package:|sdkVersion" | tee "$OUT/BUILD-INFO.txt"
-          grep -q "sdkVersion:'29'" "$OUT/BUILD-INFO.txt" || { echo "::error::release APK is not minSdk 29"; exit 1; }
+          "$AAPT2" dump badging "$APK" | grep -E "^package:|^minSdkVersion|^targetSdkVersion" | tee "$OUT/BUILD-INFO.txt"
+          grep -q "^minSdkVersion:'29'" "$OUT/BUILD-INFO.txt" || { echo "::error::release APK is not minSdk 29"; exit 1; }
 
       - name: Summarise
         if: always()
@@ -411,7 +417,12 @@ jobs:
           cat ci-artifacts/device-summary.md >> "$GITHUB_STEP_SUMMARY"
           python3 - <<'PY'
           import json, os, sys
-          t = json.load(open("ci-artifacts/device-summary.json"))["total"]
+          summary = json.load(open("ci-artifacts/device-summary.json"))
+          t = dict(summary["total"])
+          # The runner records an assumption stop as a failure; those are skips by design, every other failure stays one.
+          assumed = sum(1 for f in summary.get("failures", []) if "AssumptionViolatedException" in (f.get("message") or ""))
+          t["failures"] -= assumed
+          t["skipped"] += assumed
           skipped_expected = int(os.environ["EXPECTED_SKIPPED"])
           passed = t["tests"] - t["failures"] - t["errors"] - t["skipped"]
           line = f"tests={t['tests']} passed={passed} failed={t['failures']} errors={t['errors']} skipped={t['skipped']} (expected skipped={skipped_expected})"

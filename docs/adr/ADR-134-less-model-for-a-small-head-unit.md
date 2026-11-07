@@ -179,6 +179,19 @@ rows (87 tool rows and 35 refusal rows). The last column is set 5 then the plain
 1. `scan_set=template_check`: Gemma under both renderings (ADR-130's gap), and Qwen3 under the built-in one.
 2. `bench_set=lighter`: Granite 4.0 H 1B and LFM2-1.2B-Tool inside the app on the 4 GB emulator.
 
+## The owner's decision: Granite 4.0 H 1B is the lead candidate (2026-11-08)
+
+Asked with the scan's evidence, the owner chose Granite 4.0 H 1B as the lead candidate. Its scores on the calibration rows by
+register, against Gemma's: English 28/33 (25), Roman Urdu 14/26 (12), Urdu script 11/22 (13), mixed 3/6 (5). Urdu is not on its
+model card's language list, and it still holds up here. Its licence is Apache 2.0.
+
+**A lead candidate is not a selection** (roadmap §30.7). The shipped default stays the fake script until it passes:
+1. inside the app on the 4 GB emulator (`bench_set=lighter`);
+2. the template check, and the parity fix if the template causes ADR-130's gap;
+3. a real head unit: the TS7's ABI and RAM.
+
+Until then Gemma stays the control. Qwen3 0.6B is the smallest model that still works, and it is not chosen.
+
 ## Recorded, not fixed
 
 - **The System line asks memory on each render** (guardian N4): a binder call and a file-size read on the main thread. It is a snapshot,

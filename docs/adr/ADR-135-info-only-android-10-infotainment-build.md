@@ -189,6 +189,24 @@ API 29, so layout floors, input row, accessibility and push-to-talk are unchecke
 tall after its bars, less than the window the floors were measured on (about 554 dp), and it carries the INFO_ONLY chip.
 The way to close it is to give the shared suites DEX-035-safe names, so one folder serves every build (EXPERIMENT REQUIRED).
 
+## First CI run: 42404670958 (2026-11-07, `fbee995`)
+
+Run <https://github.com/SaadInnovates/AutoCopilot/actions/runs/42404670958> concluded failure. Every failure was in the workflow or
+the infrastructure, none in the app:
+
+- **E, the API 29 emulator: the app ran on Android 10, and every real check passed.** The normal build passed 6 of 6, with 2 skipped
+  by design. The bench build passed 7 of 7, with 1 skipped. The gate miscounted, because the instrumentation runner records an
+  assumption stop as a failure. It now counts `AssumptionViolatedException` as a skip, and only that. Replayed on this run's
+  results, both pass.
+- **B and C, the APK check:** aapt2 writes `minSdkVersion:'29'`, and the check looked for `sdkVersion:'29'`, which never matches.
+  Fixed. The packaged APKs do report minSdk 29.
+- **B, the release APK:** "Keystore file '/home/runner/.android/debug.keystore' not found". That runner had no debug key, so the
+  step now creates one the way the SDK does.
+- **A, default JVM tests:** 2293 of 2293 passed. `:ui-analytics` did not run, because Maven Central answered 429 Too Many Requests
+  for a Robolectric jar. That is infrastructure.
+- **D, release protection:** passed.
+- **The APK carries native code for `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`,** so a 32-bit ARM unit is not refused for its ABI.
+
 ## Owed
 
 - An API 29 emulator run of `InfoOnlyDeviceTest` (workflow job E).
