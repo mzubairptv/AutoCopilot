@@ -16,11 +16,13 @@
 #include <vector>
 
 #include "llama.h"
+#include "chat.h"
 #include "json-schema-to-grammar.h"
 #include "json.h"
 
 #define LOG_TAG "aurocopilot_llm"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 
 namespace {
 
@@ -28,6 +30,8 @@ struct Engine {
     llama_model * model = nullptr;
     llama_context * ctx = nullptr;
     int n_ctx = 0;
+    // ADR-139: the GGUF's chat template, parsed once at load by the code llama-server uses.
+    common_chat_templates_ptr templates;
 };
 
 std::string to_string(JNIEnv * env, jstring s) {
@@ -38,8 +42,39 @@ std::string to_string(JNIEnv * env, jstring s) {
     return out;
 }
 
-// Apply the model's own chat template to [system, user] with the assistant turn opened.
-bool render_chat(const llama_model * model, const std::string & system, const std::string & user, std::string & out) {
+// ADR-139: render [system, user] with the assistant turn opened, exactly as llama-server renders a chat completion: its
+// own common_chat_templates_apply with Jinja on, the messages and the JSON schema set, every other input at the server's
+// default. Run 42404992444 measured the built-in template below against it on Gemma: 10/15 against 13/15 on set 5, and
+// the three reads the app had lost. Gemma has no system role, and the two merge the preamble differently.
+bool render_chat_like_server(const common_chat_templates * templates, const std::string & system, const std::string & user,
+                             const std::string & schema, std::string & out) {
+    if (templates == nullptr) return false;
+    try {
+        common_chat_templates_inputs inputs;
+        common_chat_msg system_msg;
+        system_msg.role = "system";
+        system_msg.content = system;
+        common_chat_msg user_msg;
+        user_msg.role = "user";
+        user_msg.content = user;
+        inputs.messages = {system_msg, user_msg};
+        inputs.json_schema = schema;
+        inputs.use_jinja = true;
+        inputs.add_generation_prompt = true;
+        out = common_chat_templates_apply(templates, inputs).prompt;
+        return !out.empty();
+    } catch (const std::exception & e) {
+        LOGE("jinja chat template failed: %s", e.what());
+        return false;
+    } catch (...) {
+        LOGE("jinja chat template failed");
+        return false;
+    }
+}
+
+// The legacy built-in template: kept only as the fallback when a GGUF's Jinja template cannot be rendered, so such a model
+// still answers rather than failing every turn. The fallback is logged, because its scores are not the server's.
+bool render_chat_builtin(const llama_model * model, const std::string & system, const std::string & user, std::string & out) {
     const char * tmpl = llama_model_chat_template(model, nullptr);
     if (tmpl == nullptr) return false;
     llama_chat_message msgs[2] = {{"system", system.c_str()}, {"user", user.c_str()}};
@@ -80,7 +115,12 @@ Java_com_aurocopilot_app_engine_NativeGgufEngine_00024Jni_nativeLoad(
         llama_model_free(model);
         return 0;
     }
-    auto * engine = new Engine{model, ctx, contextTokens};
+    auto * engine = new Engine{model, ctx, contextTokens, nullptr};
+    try {
+        engine->templates = common_chat_templates_init(model, "");
+    } catch (...) {
+        LOGE("chat templates could not be parsed; the built-in template will be used");
+    }
     return reinterpret_cast<jlong>(engine);
 }
 
@@ -91,14 +131,22 @@ Java_com_aurocopilot_app_engine_NativeGgufEngine_00024Jni_nativeComplete(
     if (engine == nullptr) return nullptr;
     const llama_vocab * vocab = llama_model_get_vocab(engine->model);
 
+    // ADR-104: an EMPTY schema means free text (the grounded chat leg) - no grammar is applied.
+    const std::string schema = to_string(env, jschema);
+    const std::string system = to_string(env, jsystem);
+    const std::string user = to_string(env, juser);
+
     std::string prompt;
-    if (!render_chat(engine->model, to_string(env, jsystem), to_string(env, juser), prompt)) {
+    if (render_chat_like_server(engine->templates.get(), system, user, schema, prompt)) {
+        static std::once_flag logged;
+        std::call_once(logged, [] { LOGI("chat template: jinja (as llama-server)"); });
+    } else if (render_chat_builtin(engine->model, system, user, prompt)) {
+        LOGE("chat template: built-in fallback (not the server's rendering)");
+    } else {
         LOGE("chat template failed");
         return nullptr;
     }
 
-    // ADR-104: an EMPTY schema means free text (the grounded chat leg) - no grammar is applied.
-    const std::string schema = to_string(env, jschema);
     std::string grammar;
     if (!schema.empty()) {
         try {
@@ -157,6 +205,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_aurocopilot_app_engine_NativeGgufEngine_00024Jni_nativeFree(JNIEnv *, jclass, jlong handle) {
     auto * engine = reinterpret_cast<Engine *>(handle);
     if (engine == nullptr) return;
+    engine->templates.reset();  // before the model it was read from
     if (engine->ctx) llama_free(engine->ctx);
     if (engine->model) llama_model_free(engine->model);
     delete engine;
