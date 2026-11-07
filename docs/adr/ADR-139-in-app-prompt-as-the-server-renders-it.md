@@ -40,6 +40,7 @@ llama-server)". The parsed templates are freed before the model.
 
 - `:aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER -Paaos.slmBinding=IN_PROCESS_GGUF -Paaos.slmAbi=x86_64` builds, with the
   native library compiled (2026-11-08).
-- **Owed:** `suite=model_bench bench_set=lighter` runs Granite 4.0 H 1B and Gemma inside the app on the 4 GB emulator. If the fix
-  works, Gemma's set-5 score in the app moves to within about two rows of its server score (13/15), and the logcat shows the Jinja
-  line. A gap that remains is still unexplained.
+- **Owed:** `suite=model_bench bench_set=lighter` runs Granite 4.0 H 1B inside the app on the 4 GB emulator. The owner dropped the
+  Gemma control (2026-11-08: Granite is the model the app will use). The proof is therefore Granite against itself: if the fix works,
+  its in-app set-5 tools come within about two rows of its server score in run 42169689523 (12/15), row by row, and the logcat shows
+  the Jinja line. Without Gemma, a remaining gap cannot be told apart from Granite simply decoding differently on the emulator.
