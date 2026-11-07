@@ -168,6 +168,15 @@ Memory figures are as the test reports them: kernel kB divided by 1024, so MiB.
   unexplained path. Even then the rule selects nothing.
 - **FunctionGemma 270M fails it outright:** 0/15. It is built for its own function-call format, and here it was asked for the app's
   JSON envelope. That is a result about this envelope, not about the model's own format.
+- **The control's gap is explained (run 42404992444, 2026-11-07).** Gemma was served twice in one run, differing only in the chat
+template. With the server's Jinja rendering it scored 13/15 tools, 4/6 reads and 57/87 on the calibration rows. With llama.cpp's
+built-in template, which the app uses, it scored 10/15, 2/6 and 50/87. The built-in rendering lost exactly the three reads the app
+lost (`ur-read-1`, `mx-read-1`, `ru-analytics-1`), and matched the app's tool on 20 of 23 rows, against 18 for Jinja. **So most of the
+gap is the prompt.** For Gemma, which has no system role, the built-in template trims the preamble and joins it with a blank line;
+the server joins it untrimmed with one newline. The rest looks like rounding between CPUs: Qwen3 under the same template matched the
+app on 17 of 23 rows exactly, and Gemma's Jinja score moved from 55 to 57 between runs. **The fix is to render the prompt in the
+app the way the server does,** with llama.cpp's own Jinja chat templates, and it is owed. Until it lands, every in-app score
+understates the model.
 - **Speed alone never wins.** These latencies come from 2 emulator cores on a shared runner. They rank the models against each other
   and say nothing about a car's chip.
 
