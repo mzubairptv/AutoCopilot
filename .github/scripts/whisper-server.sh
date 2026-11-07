@@ -15,9 +15,15 @@ PORT="${1:?port}"
 WHISPER_TAG=v1.9.2
 WHISPER_ASSET="whisper-bin-ubuntu-x64.tar.gz"
 WHISPER_SHA256=46811a3ecf584307480a220b9ef5ff81b7b22dc41577cbc274ce3afc61f753b1
-MODEL_NAME=ggml-small-q5_1.bin
-# The sha256 Hugging Face's LFS pointer records for this file (190,085,487 bytes), 2026-10-30.
-MODEL_SHA256=ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb
+# ADR-115: small-q5_1 is the reference. ADR-138 (asr_scan) may name tiny or base instead, from this closed table only,
+# each pinned to the sha256 Hugging Face's LFS pointer records (sizes 32,152,673 / 59,707,625 / 190,085,487; 2026-11-08).
+case "${WHISPER_MODEL:-small-q5_1}" in
+  tiny-q5_1)  MODEL_SHA256=818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7 ;;
+  base-q5_1)  MODEL_SHA256=422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898 ;;
+  small-q5_1) MODEL_SHA256=ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb ;;
+  *) echo "::error::WHISPER_MODEL must be tiny-q5_1, base-q5_1 or small-q5_1"; exit 2 ;;
+esac
+MODEL_NAME="ggml-${WHISPER_MODEL:-small-q5_1}.bin"
 DIR="$HOME/aaos-asr"
 LOG="${WHISPER_LOG:-$PWD/ci-artifacts/whisper-server.log}"
 mkdir -p "$DIR" "$(dirname "$LOG")"

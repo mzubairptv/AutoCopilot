@@ -23,6 +23,9 @@ name: AAOS cloud instrumentation test
 #               bench_set=lighter (model_bench) runs Granite 4.0 H 1B and LFM2-1.2B-Tool, the best new candidates of the scan.
 #               scan_set=template_check runs only Gemma, twice: the server's Jinja rendering and llama.cpp's built-in one,
 #               which is what the in-app engine uses (ADR-130's control gap).
+#  suite=asr_scan     three runner jobs, no emulator: the spoken corpus (clean and 15 dB) and the 37-clip hold-out heard by
+#               whisper tiny, base and small (q5_1), with the bound model on llama-server, so only the recognizer differs
+#               (ADR-138). It chooses the in-app offline voice model; it measures a runner CPU, not a head unit.
 #  suite=model_bench  four emulator jobs, one per candidate model, inside the app on a 4 GB plain Android
 #               image (ADR-130 D3). Up to 200 minutes each, so about 13 runner hours at worst: dispatch it deliberately.
 on:
@@ -31,7 +34,7 @@ on:
       suite:
         description: 'smoke = one emulator job running test_classes; full = the whole test plan; demo = README video; model_bench = four models on a 4 GB emulator (ADR-130)'
         type: choice
-        options: [smoke, full, demo, model_bench, model_scan]
+        options: [smoke, full, demo, model_bench, model_scan, asr_scan]
         default: smoke
       test_classes:
         description: 'smoke only: space-separated androidTest classes in com.aurocopilot.aaos'
@@ -182,7 +185,7 @@ jobs:
   device:
     name: Emulator (${{ matrix.id }})
     # ADR-134: model_scan needs no emulator. Without this the matrix below falls through to the smoke entry.
-    if: inputs.suite != 'model_scan'
+    if: inputs.suite != 'model_scan' && inputs.suite != 'asr_scan'
     runs-on: ubuntu-latest
     # 140 was enough for every entry until the routing eval, whose own budget stops it near two hours. The benchmark's
     # test step alone can take 143 minutes, and its files are only pulled after that step ends (ADR-130 D3).
@@ -386,6 +389,74 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: model-scan-${{ matrix.id }}
+          path: ci-artifacts
+          if-no-files-found: warn
+          retention-days: 14
+
+  # ADR-138: which whisper model the in-app offline engine should carry. Same steps as ai-eval's spoken-corpus eval, with
+  # one recognizer per job; the language model stays the bound Gemma so task success compares across jobs and runs.
+  asr-scan:
+    name: ASR scan (${{ matrix.model }})
+    if: inputs.suite == 'asr_scan'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [tiny-q5_1, base-q5_1, small-q5_1]
+    env:
+      WHISPER_MODEL: ${{ matrix.model }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Cache the reference model
+        uses: actions/cache@v4
+        with:
+          path: ~/aaos-eval
+          key: gguf-gemma-2-2b-it-Q4_K_M-e0aee850
+      - name: Start llama-server (127.0.0.1:8082)
+        run: |
+          mkdir -p ci-artifacts/eval
+          chmod +x .github/scripts/*.sh
+          .github/scripts/llama-server.sh 8082
+      - name: Cache the speech recognizer
+        uses: actions/cache@v4
+        with:
+          path: ~/aaos-asr
+          key: whisper-v1.9.2-${{ matrix.model }}
+      - name: Start whisper-server (127.0.0.1:8084)
+        run: .github/scripts/whisper-server.sh 8084
+      - name: Build the eval harness
+        run: ./gradlew :app:installDist --stacktrace
+      - name: Spoken corpus, clean and 15 dB
+        timeout-minutes: 60
+        run: |
+          set -o pipefail
+          ( while sleep 60; do echo "RESOURCES $(date -u +%H:%M) $(free -m | awk '/Mem:/ {print "used=" $3 "MB avail=" $7 "MB"}') $(ps -C whisper-server,llama-server -o comm=,rss= --no-headers | tr '\n' ' ')"; done ) >> ci-artifacts/resources.log 2>&1 &
+          WATCH=$!
+          trap 'kill $WATCH 2>/dev/null || true' EXIT
+          java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.VoiceAudioEvalMainKt \
+            --asr-url=http://127.0.0.1:8084 --asr-model=ggml-${{ matrix.model }} --slm-url=http://127.0.0.1:8082 --corpus=eval/audio \
+            --noise-snr-db=15 --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/audio-eval.log
+      - name: Hold-out and the parser on what was heard (reported, not gated)
+        if: success() || failure()
+        run: |
+          AUDIO=$(ls ci-artifacts/eval/audio_eval_*.json 2>/dev/null | head -1)
+          java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.ParserShadowKt \
+            --corpus=eval/audio --audio-report="$AUDIO" \
+            --holdout=eval/audio-holdout --asr-url=http://127.0.0.1:8084 --noise-snr-db=15 \
+            --out=ci-artifacts/parser-shadow.md > ci-artifacts/parser-shadow.log 2>&1 || true
+          head -20 ci-artifacts/parser-shadow.md || true
+          grep -E "VmHWM|VmRSS" /proc/$(cat "$HOME/aaos-asr/whisper-server-8084.pid")/status | tee ci-artifacts/whisper-memory.txt || true
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: asr-scan-${{ matrix.model }}
           path: ci-artifacts
           if-no-files-found: warn
           retention-days: 14
