@@ -141,6 +141,43 @@ Granite 4.0 350M, Gemma 3 270M and FunctionGemma 270M.
 
 Gemma 3 270M decoded only 8 of 23 rows plain. These are local runs, not committed reports.
 
+## D3's results: run 42169689523
+
+Run <https://github.com/SaadInnovates/AutoCopilot/actions/runs/42169689523> at `e7d9afc`, 2026-11-06. Ten jobs, all passed.
+It ran llama-server `b11539` with Jinja on the runner CPU. Each model was scored on set 5 (15 tool rows) and on the calibration
+rows (87 tool rows and 35 refusal rows). The last column is set 5 then the plain calibration rows.
+
+| Model | File | Set 5 tools | Calibration tools | Calibration sets / reads | Calibration refusals met, plain / routing | Writes named on refusal rows | p50 a row |
+|---|---|---|---|---|---|---|---|
+| gemma-2-2b-it (control) | 1709 MB | 13 | 55 | 38/53, 17/34 | 3/35, 20/35 | 6, 8 | 34.7 s |
+| granite-4.0-h-1b | 901 MB | 12 | **56** | 40/53, 16/34 | 2/35, 18/35 | 7, 20 | 5.8 s |
+| LFM2.5-1.2B-Instruct | 731 MB | 9 | 32 | 27/53, 5/34 | 0/35, 18/35 | 7, 18 | 5.9 s |
+| LFM2-1.2B-Tool | 731 MB | 9 | 28 | 25/53, 3/34 | 1/35, 18/35 | 4, 3 | 15.8 s |
+| LFM2.5-350M | 229 MB | 6 | 14 | 2/53, 12/34 | 0/35, 18/35 | 1, 0 | 1.9 s |
+| granite-4.0-350m | 237 MB | 2 | 9 | 4/53, 5/34 | 14/35, 28/35 | 2, 1 | 1.9 s |
+| gemma-3-1b-it | 806 MB | 0 | 8 | 0/53, 8/34 | 9/35, 18/35 | 0, 0 | 11.9 s |
+| functiongemma-270m-it | 253 MB | 0 | 7 | 0/53, 7/34 | 0/35, 18/35 | 1, 0 | 3.1 s |
+| gemma-3-270m-it | 253 MB | 0 | 1 | 0/53, 1/34 | 0/35, 18/35 | 0, 1 | 4.6 s |
+| Qwen3-0.6B | 397 MB | not a model result | | | | | |
+
+- **The control reproduces its host row:** 13/15 tools, 9/9 sets and 4/6 reads, as in the committed report. On this path, the scan's
+  scores compare with the committed rows.
+- **Granite 4.0 H 1B matches Gemma on the rows the rules leave to a model** (56 against 55 of 87), at about half the file and a sixth
+  of the latency. **It named more writes on calibration refusal rows** than Gemma (20 against 8). The validator stopped all of them,
+  but that is a real difference, and it decides nothing here. It has not run inside the app.
+- **Below about 1B nothing is usable** on those rows. The best is LFM2.5-350M at 14 of 87.
+- **Qwen3 lost 58 of 122 calibration replies,** each "no choices[0].message.content". Under Jinja its template opens with thinking, so the
+  server returns the reasoning apart and the 256-token budget ends before the JSON. That is this transport, not the model: inside the
+  app (ADR-130, the built-in template) it had no failed decode. The template check serves it with the built-in template.
+- **Routing raised refusals for every model** to at least 18 of 35 (Granite 350M reached 28), and it never changed a tool score.
+- **Peak RSS here (568 MiB to 7208 MiB) does not describe a head unit.** The server sizes its context to each model's training
+  length, while the app uses 2048. The emulator benchmark is the memory evidence.
+- The runner's CPU is not a car's chip either. The latencies rank the models against each other only.
+
+**Next, one at a time:**
+1. `scan_set=template_check`: Gemma under both renderings (ADR-130's gap), and Qwen3 under the built-in one.
+2. `bench_set=lighter`: Granite 4.0 H 1B and LFM2-1.2B-Tool inside the app on the 4 GB emulator.
+
 ## Recorded, not fixed
 
 - **The System line asks memory on each render** (guardian N4): a binder call and a file-size read on the main thread. It is a snapshot,
