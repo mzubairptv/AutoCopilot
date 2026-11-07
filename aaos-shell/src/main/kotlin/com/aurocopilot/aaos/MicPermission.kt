@@ -1,5 +1,29 @@
 package com.aurocopilot.aaos
 
+import com.aurocopilot.app.engine.AsrBinding
+import com.aurocopilot.domain.analytics.VehicleDataOrigin
+
+/**
+ * ADR-135 D4.3 (2026-11-06 review): whether this build, on this device, has NO usable speech recognizer —
+ * an INFO_ONLY build on the platform's on-device recognizer, below Android 13 (handing the recognizer our
+ * captured audio needs API 33; below it [AndroidSpeechRecognitionEngine] always reports unavailable).
+ *
+ * When true, a mic press asks for NO permission and opens NO AudioRecord: it states
+ * `shell_mic_voice_unavailable` instead. Before this, an Android 10 unit asked for RECORD_AUDIO, recorded
+ * an utterance, and only then said recognition was unavailable — a permission prompt and a recording
+ * for nothing.
+ *
+ * Scoped to INFO_ONLY on purpose, so no other build changes. PLATFORM (minSdk 35) can never be below
+ * Android 13. OBD_ADAPTER (minSdk 31) keeps its ADR-100 behaviour on Android 12; extending this to it is a
+ * separate, recorded choice. A non-platform ASR binding (FAKE fixture, LOCAL_SERVER debug) is unaffected.
+ * Pure, so the JVM tests pin the table.
+ */
+internal fun voiceInputUnavailable(origin: VehicleDataOrigin, asrBinding: AsrBinding, sdkInt: Int): Boolean =
+    origin == VehicleDataOrigin.INFO_ONLY && asrBinding == AsrBinding.PLATFORM_ON_DEVICE && sdkInt < ANDROID_13_API
+
+/** Android 13 (TIRAMISU) — the first level whose recognizer accepts the app's own captured audio. */
+internal const val ANDROID_13_API = 33
+
 /**
  * P1 (ADR-048): the microphone's ANDROID RUNTIME permission state, as a CLOSED set.
  *

@@ -398,7 +398,8 @@ fun DtcRow(
     code: TroubleCode,
     origin: VehicleDataOrigin,
     modifier: Modifier = Modifier,
-    status: DataStatus = if (origin == VehicleDataOrigin.SIMULATED) DataStatus.SIMULATED else DataStatus.LIVE,
+    // ADR-135 (guardian N7): no default. One read "LIVE" for any origin but SIMULATED, INFO_ONLY included; callers pass dtcStatus.
+    status: DataStatus,
 ) {
     Card(
         modifier = modifier.fillMaxWidth().testTag(dtcTestTag(code)),
@@ -527,6 +528,8 @@ fun dtcStatus(origin: VehicleDataOrigin, readAt: java.time.Instant, now: java.ti
     VehicleDataOrigin.SIMULATED -> DataStatus.SIMULATED
     VehicleDataOrigin.OBD_ADAPTER -> if (isStale(readAt, now)) DataStatus.STALE else DataStatus.LIVE
     VehicleDataOrigin.PLATFORM -> DataStatus.LIVE
+    // ADR-135: an INFO_ONLY graph has no diagnostics source, so no code carries this origin; never LIVE.
+    VehicleDataOrigin.INFO_ONLY -> DataStatus.UNAVAILABLE
 }
 
 /** ACR-O1 (ADR-091): the words for each reason a source has no codes to give. */

@@ -5,6 +5,7 @@ import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.analytics.VehicleDataOrigin
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Plan Phase 6: the System surface's status lines and the cockpit's destinations. */
@@ -76,6 +77,16 @@ class SystemStatusLabelTest {
             R.string.shell_status_vehicle_obd,
             systemStatusLines(status(origin = VehicleDataOrigin.OBD_ADAPTER), UxMode.PARKED).first().id,
         )
+    }
+
+    /** ADR-135 (ACR-H3): bound to no vehicle — stated as unavailable, never as connected, simulated or live. */
+    @Test
+    fun `an INFO_ONLY origin is stated as vehicle data unavailable, with its own resource`() {
+        val line = systemStatusLines(status(origin = VehicleDataOrigin.INFO_ONLY), UxMode.UNKNOWN).first().id
+        assertEquals(R.string.shell_status_vehicle_info_only, line)
+        val others = listOf(null, VehicleDataOrigin.PLATFORM, VehicleDataOrigin.SIMULATED, VehicleDataOrigin.OBD_ADAPTER)
+            .map { systemStatusLines(status(origin = it), UxMode.UNKNOWN).first().id }
+        assertFalse(line in others, "INFO_ONLY shares a status line with another origin")
     }
 
     @Test

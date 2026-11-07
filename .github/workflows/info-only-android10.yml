@@ -1,0 +1,438 @@
+name: INFO_ONLY Android 10 verification
+
+# Verifies ADR-135 (INFO_ONLY, minSdk 29, no vehicle) and ADR-136 (the debug-only bench test mode) on
+# GitHub-hosted runners only — nothing here needs the developer's PC (≈1 GB free RAM, no emulator).
+#
+#  A  jvm-default         ./gradlew test --continue on the default build (every module).
+#  B  build (normal)      INFO_ONLY debug APK + release APK, lint (:aaos-shell, :ui-analytics), :aaos-shell unit
+#                         tests, packaged-APK checks (minSdk 29, no INTERNET) and the platform-API check at minSdk 29.
+#  C  build (bench)       the same for INFO_ONLY + bench test mode (debug only; no release is attempted).
+#  D  release-protection  every ADR-136 refusal. A refused command counts ONLY if its log carries the expected
+#                         ADR-136 message; a failure for any other reason is a FAILED check, never a pass.
+#  E  emulator            InfoOnlyDeviceTest on an API 29 google_apis x86_64 emulator, 1024x600 (7in WSVGA tablet,
+#                         head-unit-like), once per build; passed/failed/skipped are gated, skipped against the
+#                         exact number the build must skip (so a wrong APK that skips everything cannot look green).
+#
+# Reuses .github/scripts/aaos-instrument.sh (EXPECT_AUTOMOTIVE=false: refuses an automotive image),
+# .github/scripts/junit_summary.py and tools/qa/api_level_check.py unchanged.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch, tag or SHA to verify (blank = the branch chosen in "Use workflow from")'
+        type: string
+        default: ''
+      run_emulator:
+        description: 'Run the two API 29 emulator jobs (E, about 30-60 min each)'
+        type: boolean
+        default: true
+  # A push to the dedicated verification branch runs everything too. This also registers the workflow on
+  # GitHub before it reaches the default branch (a workflow_dispatch-only file may not be listed until then).
+  push:
+    branches: ['verify/info-only-android10']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: info-only-android10-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # --------------------------------------------------------------------------------------------------- A
+  jvm-default:
+    name: A - default JVM tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Accept SDK licences
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: ./gradlew test --continue (default build, every module)
+        run: |
+          chmod +x gradlew
+          mkdir -p ci/logs
+          set -o pipefail
+          ./gradlew test --continue --stacktrace 2>&1 | tee ci/logs/A-test.log
+      - name: Summarise
+        if: always()
+        run: |
+          shopt -s nullglob
+          mkdir -p ci/jvm-results ci/jvm-reports
+          for d in */build/test-results; do m="${d%%/*}"; mkdir -p "ci/jvm-results/$m"; cp -r "$d/." "ci/jvm-results/$m/"; done
+          for d in */build/reports/tests; do m="${d%%/*}"; mkdir -p "ci/jvm-reports/$m"; cp -r "$d/." "ci/jvm-reports/$m/"; done
+          python3 .github/scripts/junit_summary.py --title "A - default JVM tests" \
+            --json ci/A-summary.json --md ci/A-summary.md ci/jvm-results
+          cat ci/A-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: A-jvm-default-reports
+          path: ci/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # --------------------------------------------------------------------------------------------- B and C
+  build:
+    name: ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: INFO_ONLY-NORMAL
+            label: B - INFO_ONLY build, lint, unit tests, release
+            props: -Paaos.vehicleSource=INFO_ONLY
+            bench: 'false'
+          - id: INFO_ONLY-BENCH-NOT-FOR-DRIVING
+            label: C - INFO_ONLY + bench build, lint, unit tests
+            props: -Paaos.vehicleSource=INFO_ONLY -Paaos.benchMode=true
+            bench: 'true'
+    env:
+      # Workflow-defined values (never user input), passed through the environment, word-split on purpose.
+      PROPS: ${{ matrix.props }}
+      ID: ${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Accept SDK licences
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Build the debug APK
+        run: |
+          chmod +x gradlew
+          mkdir -p ci/logs
+          set -o pipefail
+          # shellcheck disable=SC2086
+          ./gradlew :aaos-shell:assembleDebug $PROPS --stacktrace 2>&1 | tee "ci/logs/$ID-assembleDebug.log"
+
+      # ADR-135 (guardian N2): the device-test APK too, so a run without the emulator still proves InfoOnlyDeviceTest
+      # builds at minSdk 29, where DEX refuses spaces in names.
+      - name: Build the device-test APK
+        run: |
+          set -o pipefail
+          # shellcheck disable=SC2086
+          ./gradlew :aaos-shell:assembleDebugAndroidTest $PROPS --stacktrace 2>&1 | tee "ci/logs/$ID-assembleDebugAndroidTest.log"
+
+      - name: Name, hash and check the packaged APK (minSdk 29, no INTERNET, the build's BENCH_MODE)
+        run: |
+          set -euo pipefail
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
+          OUT="dist/$ID"; mkdir -p "$OUT"
+          APK="$OUT/AuroCopilot-$ID-debug.apk"
+          cp aaos-shell/build/outputs/apk/debug/aaos-shell-debug.apk "$APK"
+          ( cd "$OUT" && sha256sum "$(basename "$APK")" > "$(basename "$APK").sha256" )
+          "$AAPT2" dump badging "$APK" > "$OUT/badging.txt"
+          "$AAPT2" dump permissions "$APK" > "$OUT/permissions.txt"
+          {
+            echo "artifact=$ID"; echo "commit=$(git rev-parse HEAD)"; echo "gradle_props=$PROPS"
+            grep -E "^package:|sdkVersion|targetSdkVersion|native-code" "$OUT/badging.txt"
+          } | tee "$OUT/BUILD-INFO.txt"
+          grep -q "sdkVersion:'29'" "$OUT/badging.txt" || { echo "::error::$ID APK is not minSdk 29"; exit 1; }
+          if grep -q "android.permission.INTERNET" "$OUT/permissions.txt"; then echo "::error::$ID APK requests INTERNET"; exit 1; fi
+          # Evidence of the compiled flag (informational: dexdump's field listing is the record).
+          mkdir -p /tmp/dex && unzip -o -q "$APK" 'classes*.dex' -d /tmp/dex
+          for d in /tmp/dex/classes*.dex; do "$DEXDUMP" "$d" 2>/dev/null; done \
+            | grep -B1 -A3 "name *: 'BENCH_MODE'" > "$OUT/BuildConfig-BENCH_MODE.txt" || true
+          cat "$OUT/BuildConfig-BENCH_MODE.txt"
+
+      - name: Platform-API check of our code against minSdk 29
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
+          API_XML=$(ls "$ANDROID_HOME"/platforms/android-3*/data/api-versions.xml | sort -V | tail -1)
+          # Allowed, by design (each stated in the caller):
+          #  - android/car/ — the AAOS platform library, never bound on INFO_ONLY;
+          #  - java/net/http/ — the JVM-only eval transport;
+          #  - the two API 31 recognizer calls, ONLY from AndroidSpeechRecognitionEngine, where both sit behind
+          #    an Android 13 SDK_INT guard (ADR-135 D4.1, pinned by InfoOnlyShellTest).
+          python3 tools/qa/api_level_check.py --apk "dist/$ID/AuroCopilot-$ID-debug.apk" \
+            --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 29 \
+            --allow android/car/ --allow java/net/http/ \
+            --allow 'android/speech/SpeechRecognizer#createOnDeviceSpeechRecognizer(Landroid/content/Context;)Landroid/speech/SpeechRecognizer;@com/aurocopilot/aaos/AndroidSpeechRecognitionEngine' \
+            --allow 'android/speech/SpeechRecognizer#isOnDeviceRecognitionAvailable(Landroid/content/Context;)Z@com/aurocopilot/aaos/AndroidSpeechRecognitionEngine' \
+            2>&1 | tee "ci/logs/$ID-api-level-check-29.log"
+
+      - name: Lint (:aaos-shell and :ui-analytics)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          # shellcheck disable=SC2086
+          ./gradlew :aaos-shell:lintDebug :ui-analytics:lintDebug $PROPS --continue --stacktrace 2>&1 | tee "ci/logs/$ID-lint.log"
+
+      - name: :aaos-shell unit tests on this configuration
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          # Configuration-aware since ADR-136's CI rung: none is expected to fail on a correct configuration.
+          # shellcheck disable=SC2086
+          ./gradlew :aaos-shell:testDebugUnitTest $PROPS --continue --stacktrace 2>&1 | tee "ci/logs/$ID-unit.log"
+
+      - name: INFO_ONLY release APK (no bench mode) — must build
+        if: matrix.bench == 'false' && (success() || failure())
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          ./gradlew :aaos-shell:assembleRelease $PROPS --stacktrace 2>&1 | tee "ci/logs/$ID-assembleRelease.log"
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          OUT="dist-release/$ID"; mkdir -p "$OUT"
+          APK="$OUT/AuroCopilot-$ID-release-DEBUG-SIGNED-NOT-DISTRIBUTABLE.apk"
+          cp aaos-shell/build/outputs/apk/release/*.apk "$APK"
+          ( cd "$OUT" && sha256sum "$(basename "$APK")" > "$(basename "$APK").sha256" )
+          "$AAPT2" dump badging "$APK" | grep -E "^package:|sdkVersion" | tee "$OUT/BUILD-INFO.txt"
+          grep -q "sdkVersion:'29'" "$OUT/BUILD-INFO.txt" || { echo "::error::release APK is not minSdk 29"; exit 1; }
+
+      - name: Summarise
+        if: always()
+        run: |
+          shopt -s nullglob
+          mkdir -p ci/unit-results ci/unit-report ci/lint
+          cp -r aaos-shell/build/test-results/testDebugUnitTest/. ci/unit-results/ 2>/dev/null || true
+          cp -r aaos-shell/build/reports/tests/testDebugUnitTest/. ci/unit-report/ 2>/dev/null || true
+          for m in aaos-shell ui-analytics; do
+            mkdir -p "ci/lint/$m"
+            find "$m/build" -maxdepth 3 -name 'lint-results-debug.*' -exec cp {} "ci/lint/$m/" \; 2>/dev/null || true
+          done
+          python3 .github/scripts/junit_summary.py --title "${{ matrix.label }} - :aaos-shell unit tests" \
+            --json ci/unit-summary.json --md ci/unit-summary.md ci/unit-results
+          { cat ci/unit-summary.md; echo; echo '```'; cat "dist/$ID/BUILD-INFO.txt" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # Separately named artifacts: the normal and the bench APK can never share a folder or a name.
+      - name: Upload the debug APK
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: apk-${{ matrix.id }}-debug
+          path: dist/${{ matrix.id }}/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload the release APK (normal only; debug-signed, not distributable)
+        if: always() && matrix.bench == 'false'
+        uses: actions/upload-artifact@v5
+        with:
+          name: apk-${{ matrix.id }}-release-DEBUG-SIGNED-NOT-DISTRIBUTABLE
+          path: dist-release/${{ matrix.id }}/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload reports and logs
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: reports-${{ matrix.id }}
+          path: ci/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # --------------------------------------------------------------------------------------------------- D
+  release-protection:
+    name: D - ADR-136 release protection
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Accept SDK licences
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Refusals and controls
+        run: |
+          chmod +x gradlew
+          mkdir -p ci/logs
+          # --dry-run configures the project and resolves the task graph — exactly where ADR-136's walls act —
+          # without executing tasks. A wall that did not fire therefore shows as exit 0, which FAILS the check.
+          # (Job B builds the INFO_ONLY release for real.)
+          fail=0
+          echo "| check | expected | result | verdict |" > ci/D-summary.md
+          echo "|---|---|---|---|" >> ci/D-summary.md
+          check() {
+            name="$1"; expect="$2"; message="$3"; shift 3
+            set +e
+            ./gradlew "$@" --dry-run --stacktrace > "ci/logs/$name.log" 2>&1
+            code=$?
+            set -e
+            if [ "$expect" = "succeed" ]; then
+              if [ "$code" -eq 0 ]; then verdict=PASS; else verdict=FAIL; fail=1; echo "::error::$name must succeed (exit $code)"; fi
+              echo "| $name | succeed | exit $code | $verdict |" >> ci/D-summary.md
+            else
+              if [ "$code" -eq 0 ]; then
+                verdict=FAIL; fail=1; echo "::error::$name SUCCEEDED but must be refused"
+              elif grep -qF "ADR-136" "ci/logs/$name.log" && grep -qF "$message" "ci/logs/$name.log"; then
+                verdict=PASS
+              else
+                verdict=FAIL; fail=1; echo "::error::$name failed (exit $code) WITHOUT the expected ADR-136 message - not a valid refusal"
+              fi
+              echo "| $name | refused with \`$message\` | exit $code | $verdict |" >> ci/D-summary.md
+            fi
+          }
+          # Controls: the refusals below are caused by the bench flag and nothing else.
+          check control-info-only-release      succeed "" :aaos-shell:assembleRelease -Paaos.vehicleSource=INFO_ONLY
+          check control-info-only-bundle       succeed "" :aaos-shell:bundleRelease -Paaos.vehicleSource=INFO_ONLY
+          check control-bench-debug            succeed "" :aaos-shell:assembleDebug -Paaos.vehicleSource=INFO_ONLY -Paaos.benchMode=true
+          check control-platform-release       succeed "" :aaos-shell:assembleRelease
+          # Refusals (wall 1: requested names; wall 2: the resolved task graph).
+          check bench-assembleRelease  refuse "cannot produce a release artifact (assembleRelease)" \
+            :aaos-shell:assembleRelease -Paaos.vehicleSource=INFO_ONLY -Paaos.benchMode=true
+          check bench-bundleRelease    refuse "cannot produce a release artifact (bundleRelease)" \
+            :aaos-shell:bundleRelease -Paaos.vehicleSource=INFO_ONLY -Paaos.benchMode=true
+          check bench-installRelease   refuse "cannot produce a release artifact (installRelease)" \
+            :aaos-shell:installRelease -Paaos.vehicleSource=INFO_ONLY -Paaos.benchMode=true
+          check bench-assemble-aggregate refuse "cannot produce a release artifact (" \
+            :aaos-shell:assemble -Paaos.vehicleSource=INFO_ONLY -Paaos.benchMode=true
+          check bench-build-aggregate  refuse "cannot produce a release artifact (" \
+            :aaos-shell:build -Paaos.vehicleSource=INFO_ONLY -Paaos.benchMode=true
+          check bench-on-platform      refuse "allowed only with aaos.vehicleSource=INFO_ONLY" \
+            :aaos-shell:assembleDebug -Paaos.benchMode=true
+          check bench-on-obd-adapter   refuse "allowed only with aaos.vehicleSource=INFO_ONLY" \
+            :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER -Paaos.benchMode=true
+          check bench-on-simulated     refuse "allowed only with aaos.vehicleSource=INFO_ONLY" \
+            :aaos-shell:assembleDebug -Paaos.vehicleSource=SIMULATED -Paaos.benchMode=true
+          cat ci/D-summary.md | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$fail"
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: reports-D-release-protection
+          path: ci/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # --------------------------------------------------------------------------------------------------- E
+  emulator:
+    name: E - API 29 emulator (${{ matrix.id }})
+    if: github.event_name == 'push' || inputs.run_emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # InfoOnlyDeviceTest skips by assumption: the two bench cases on a normal build, the "stays locked"
+          # case on a bench build. The gate below requires EXACTLY this many skips, so an APK of the wrong
+          # configuration (which would skip more) cannot pass.
+          - id: INFO_ONLY-NORMAL
+            props: -Paaos.vehicleSource=INFO_ONLY
+            expected_skipped: '2'
+          - id: INFO_ONLY-BENCH-NOT-FOR-DRIVING
+            props: -Paaos.vehicleSource=INFO_ONLY -Paaos.benchMode=true
+            expected_skipped: '1'
+    env:
+      GRADLE_PROPS: ${{ matrix.props }}
+      TEST_CLASSES: InfoOnlyDeviceTest
+      # aaos-instrument.sh refuses an automotive image when this is false: INFO_ONLY is plain Android.
+      EXPECT_AUTOMOTIVE: 'false'
+      DISPLAY_PRESET: default
+      EMULATOR_AUDIO: 'false'
+      REAL_SLM: '0'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Accept SDK licences
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Build app and instrumentation APKs
+        run: |
+          chmod +x gradlew .github/scripts/*.sh
+          # shellcheck disable=SC2086
+          ./gradlew :aaos-shell:assembleDebug :aaos-shell:assembleDebugAndroidTest $GRADLE_PROPS --stacktrace
+          # Free memory for the emulator; the connected task starts a fresh daemon.
+          ./gradlew --stop
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::/dev/kvm is not available on this runner - the x86_64 emulator cannot be accelerated."
+            exit 1
+          fi
+          ls -l /dev/kvm; nproc; free -h
+      - name: InfoOnlyDeviceTest on Android 10 (API 29, google_apis, x86_64, 1024x600)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: 7in WSVGA (Tablet)
+          cores: 2
+          ram-size: 3072M
+          disk-size: 6G
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          pre-emulator-launch-script: ./.github/scripts/avd-display.sh
+          script: ./.github/scripts/aaos-instrument.sh
+      - name: Record the emulator configuration
+        if: always()
+        run: |
+          mkdir -p ci-artifacts
+          { echo "image=system-images;android-29;google_apis;x86_64"; echo "profile=7in WSVGA (Tablet)"
+            echo "ram=3072M cores=2 disk=6G"; echo "gradle_props=$GRADLE_PROPS"; } > ci-artifacts/emulator-config.txt
+          find "$HOME/.android" "$HOME/.config/.android" -path '*test.avd/config.ini' -exec cp {} ci-artifacts/avd-config.ini \; 2>/dev/null || true
+      - name: Summarise and gate the counts
+        if: always()
+        env:
+          EXPECTED_SKIPPED: ${{ matrix.expected_skipped }}
+        run: |
+          mkdir -p ci-artifacts/test-results
+          python3 .github/scripts/junit_summary.py --title "E - API 29 emulator: ${{ matrix.id }}" \
+            --json ci-artifacts/device-summary.json --md ci-artifacts/device-summary.md ci-artifacts/test-results
+          cat ci-artifacts/device-summary.md >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          import json, os, sys
+          t = json.load(open("ci-artifacts/device-summary.json"))["total"]
+          skipped_expected = int(os.environ["EXPECTED_SKIPPED"])
+          passed = t["tests"] - t["failures"] - t["errors"] - t["skipped"]
+          line = f"tests={t['tests']} passed={passed} failed={t['failures']} errors={t['errors']} skipped={t['skipped']} (expected skipped={skipped_expected})"
+          print(line)
+          with open("ci-artifacts/device-counts.txt", "w") as f:
+              f.write(line + "\n")
+          problems = []
+          if t["tests"] == 0: problems.append("no test ran")
+          if t["failures"] or t["errors"]: problems.append("failures or errors")
+          if t["skipped"] != skipped_expected: problems.append("skipped count differs - wrong build configuration?")
+          if passed < 1: problems.append("nothing passed")
+          if problems:
+              print("::error::" + "; ".join(problems)); sys.exit(1)
+          PY
+          grep -q "ro.build.version.sdk=29" ci-artifacts/device-summary.txt \
+            || { echo "::error::the emulator is not API 29"; exit 1; }
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: device-${{ matrix.id }}
+          path: ci-artifacts/
+          if-no-files-found: warn
+          retention-days: 14

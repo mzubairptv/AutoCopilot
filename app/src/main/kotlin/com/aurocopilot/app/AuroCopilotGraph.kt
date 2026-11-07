@@ -545,6 +545,24 @@ class AuroCopilotGraph(
         require(permissions !== GrantAllPermissions || dataOrigin != VehicleDataOrigin.PLATFORM) {
             "GrantAllPermissions bound with dataOrigin=PLATFORM — a real vehicle's grants come from the platform"
         }
+        // ACR-H3 (ADR-135): INFO_ONLY is a graph's origin exactly when its vehicle binding IS the
+        // vehicle-less adapter — both ways, so a real or simulated vehicle can never hide under the
+        // "no vehicle data" label, and the no-vehicle adapter can never be presented as a car.
+        require(dataOrigin != VehicleDataOrigin.INFO_ONLY || adapter is com.aurocopilot.vehicleintegration.InfoOnlyVehicleAdapter) {
+            "dataOrigin=INFO_ONLY needs InfoOnlyVehicleAdapter as the vehicle binding"
+        }
+        require(adapter !is com.aurocopilot.vehicleintegration.InfoOnlyVehicleAdapter || dataOrigin == VehicleDataOrigin.INFO_ONLY) {
+            "InfoOnlyVehicleAdapter bound with dataOrigin=$dataOrigin — a device with no vehicle must be declared " +
+                "VehicleDataOrigin.INFO_ONLY"
+        }
+        // No vehicle, no grants: the deny-all gate is the second wall behind the empty capability set.
+        require(dataOrigin != VehicleDataOrigin.INFO_ONLY || permissions !== GrantAllPermissions) {
+            "GrantAllPermissions bound with dataOrigin=INFO_ONLY — a device with no vehicle grants nothing"
+        }
+        // No OBD-II adapter path either: an INFO_ONLY build has no Bluetooth vehicle link of any kind.
+        require(dataOrigin != VehicleDataOrigin.INFO_ONLY || obdAdapters == null) {
+            "an INFO_ONLY graph has no OBD-II adapter path — obdAdapters must be null"
+        }
     }
 
     /**
@@ -801,6 +819,8 @@ class AuroCopilotGraph(
             fallback = { DiagnosticsReading.NotAvailable(DiagnosticsUnavailableReason.OBD_ADAPTER_UNREACHABLE) },
             clock = clock,
         )
+        // ACR-H3 (ADR-135): no vehicle, so no stored codes — no diagnostics surface, exactly as undeclared.
+        VehicleDataOrigin.INFO_ONLY -> null
         null -> null
     }
 
@@ -1254,9 +1274,11 @@ class AuroCopilotGraph(
     // ---- L3 components ----
     // ADR-111: the head unit's OBD-II link reads the engine and controls nothing.
     // ADR-131: a verified reply from a simulated vehicle says so in its own words.
+    // ADR-135 (ACR-H3): an INFO_ONLY device has no vehicle connection at all, and says so.
     val responder = TurnResponder(
         readOnlyConnection = dataOrigin == VehicleDataOrigin.OBD_ADAPTER,
         simulatedVehicle = dataOrigin == VehicleDataOrigin.SIMULATED,
+        noVehicleConnection = dataOrigin == VehicleDataOrigin.INFO_ONLY,
     )
     val parser = StructuredGenerationParser(toolRegistry, ids, clock)
     val executor = CommandExecutor(

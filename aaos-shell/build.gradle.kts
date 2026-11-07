@@ -70,13 +70,71 @@ val resolvedAsrBinding = transportProperty("aaos.asrBinding", asrBindingNames, "
 // value into a claimed measurement.
 // ADR-100 (ACR-H1): OBD_ADAPTER is the Android HEAD-UNIT build — the vehicle is a paired ELM327 OBD-II
 // adapter, no android.car is touched, and the minimum is Android 12 (minSdk 31, BLUETOOTH_CONNECT only).
-val vehicleSourceNames = setOf("PLATFORM", "SIMULATED", "OBD_ADAPTER")
+// ADR-135 (ACR-H3): INFO_ONLY is the aftermarket Android-infotainment build — NO vehicle at all (no
+// android.car, no CarService, no VHAL, no CAN bus, no OBD-II adapter). It is not a simulation: it
+// binds InfoOnlyVehicleAdapter, which discovers, reads and controls nothing, and it runs on Android 10
+// (minSdk 29).
+val vehicleSourceNames = setOf("PLATFORM", "SIMULATED", "OBD_ADAPTER", "INFO_ONLY")
 val resolvedVehicleSource = transportProperty("aaos.vehicleSource", vehicleSourceNames, "PLATFORM")
 
 // OBD-UI warnings: the simulator's demo scenario (same closed, build-validated seam). Meaningful only
 // with aaos.vehicleSource=SIMULATED; the simulator is a debug instrument, so release ignores it.
 val simScenarioNames = setOf("STANDARD", "LOW_FUEL", "LOW_OIL")
 val resolvedSimScenario = transportProperty("aaos.simScenario", simScenarioNames, "STANDARD")
+
+// ADR-136 (ACR-H4, accepted by the owner 2026-11-06): the INFO_ONLY BENCH TEST MODE. A DEBUG-only,
+// build-time opt-in for controlled stationary testing on a unit that has no driving-state source. It
+// opens the shell's UI gates (text input, the rail, the memory control) while the OBSERVED driving state
+// stays UNKNOWN everywhere it is shown or used, under a persistent "BENCH TEST MODE — NOT FOR DRIVING"
+// banner. It adds no capability, grants nothing and executes nothing.
+//
+// Closed and fail-closed like every other seam: only "true"/"false"; true is refused for any vehicle
+// source but INFO_ONLY. A bench build refuses to PRODUCE a release artifact by three independent walls:
+//  1. the requested task names (early, clear message);
+//  2. the resolved task graph — catches what names alone miss: aggregates (`assemble`, `build`, `bundle`,
+//     `assembleRelease` reached through another task) and abbreviations (`aR`);
+//  3. a release BuildConfig always pins BENCH_MODE=false, and the runtime also requires a DEBUG build.
+// The release VARIANT itself is kept (removing it would change every other build's configuration); release
+// unit tests and lint, which produce no artifact, are not refused.
+val benchModeRaw = ((findProperty("aaos.benchMode") as String?) ?: "false").trim()
+if (benchModeRaw != "true" && benchModeRaw != "false") {
+    throw GradleException("aaos.benchMode='$benchModeRaw' is not a valid value — expected true or false.")
+}
+val benchMode = benchModeRaw == "true"
+if (benchMode && resolvedVehicleSource != "INFO_ONLY") {
+    throw GradleException(
+        "aaos.benchMode=true is allowed only with aaos.vehicleSource=INFO_ONLY (was $resolvedVehicleSource) — " +
+            "a build with a vehicle keeps its real driving-state gate (ADR-136).",
+    )
+}
+
+/**
+ * ADR-136: whether a task (by its own name, without the project path) produces or ships a RELEASE artifact —
+ * the APK (`assembleRelease`, `packageRelease`), the AAB (`bundleRelease`, `signReleaseBundle`,
+ * `packageReleaseBundle`), APKs from the bundle, an install, or a publication. Listed exactly rather than as
+ * a prefix: `bundleReleaseClassesToCompileJar` (pulled in by an ordinary `test` run) is not an artifact.
+ */
+fun producesReleaseArtifact(taskName: String): Boolean =
+    Regex(
+        "^(assemble\\w*Release|bundleRelease|packageRelease(Bundle|UniversalApk)?|installRelease|" +
+            "signRelease\\w*|extractApksForRelease|makeApkFromBundleForRelease|publish\\w*Release\\w*)$",
+    ).matches(taskName)
+
+fun benchReleaseRefusal(what: String) = GradleException(
+    "aaos.benchMode=true cannot produce a release artifact ($what) — bench test mode is debug-only and " +
+        "NOT FOR DRIVING (ADR-136). Build without -Paaos.benchMode for a release.",
+)
+
+if (benchMode) {
+    // Wall 1: what was typed on the command line (or sent by the IDE), path stripped.
+    val requested = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }
+    requested.firstOrNull { producesReleaseArtifact(it) }?.let { throw benchReleaseRefusal(it) }
+    // Wall 2: what will actually run, after aggregates and abbreviations are resolved.
+    gradle.taskGraph.whenReady {
+        val releaseTasks = allTasks.filter { it.project.path == project.path && producesReleaseArtifact(it.name) }
+        if (releaseTasks.isNotEmpty()) throw benchReleaseRefusal(releaseTasks.joinToString { it.name })
+    }
+}
 
 android {
     namespace = "com.aurocopilot.aaos"
@@ -96,8 +154,13 @@ android {
     defaultConfig {
         applicationId = "com.aurocopilot.aaos"
         // The Automotive API-35 image is the dev rung (ADR-029); a head-unit build (ADR-100, the user's
-        // "Android 12+") runs on Android 12 and later.
-        minSdk = if (resolvedVehicleSource == "OBD_ADAPTER") 31 else 35
+        // "Android 12+") runs on Android 12 and later; an INFO_ONLY infotainment build (ADR-135) runs on
+        // Android 10 and later. PLATFORM and SIMULATED are unchanged at 35.
+        minSdk = when (resolvedVehicleSource) {
+            "OBD_ADAPTER" -> 31
+            "INFO_ONLY" -> 29
+            else -> 35
+        }
         targetSdk = 35
         // Rung 22 (ADR-038): the version stops being the Sprint-16 placeholder and becomes
         // sprint-derived. versionCode tracks the sprint number so an upgrade is monotonic and
@@ -119,6 +182,8 @@ android {
         buildConfigField("String", "ASR_BINDING", "\"$resolvedAsrBinding\"")
         buildConfigField("String", "VEHICLE_SOURCE", "\"$resolvedVehicleSource\"")
         buildConfigField("String", "SIM_SCENARIO", "\"$resolvedSimScenario\"")
+        // ADR-136: the bench test mode opt-in (debug only — the release block pins it false).
+        buildConfigField("boolean", "BENCH_MODE", "$benchMode")
         // Plan Phase 2: the side-loaded model FILE NAME for IN_PROCESS_GGUF (blank = the engine's
         // measured default). A bare file name only — it always resolves under files/models/.
         buildConfigField("String", "SLM_MODEL_FILE", "\"${(findProperty("aaos.slmModelFile") as String? ?: "").substringAfterLast('/').substringAfterLast('\\')}\"")
@@ -202,11 +267,19 @@ android {
                         "the release variant reads the real vehicle (PLATFORM).",
                 )
             }
-            val releaseSource = if (resolvedVehicleSource == "OBD_ADAPTER") "OBD_ADAPTER" else "PLATFORM"
+            // ADR-135: an INFO_ONLY release stays INFO_ONLY — it reads no vehicle and simulates nothing, so
+            // there is no real vehicle for it to be overridden to (a PLATFORM release cannot run on its
+            // Android 10 target anyway: minSdk 35 and no CarService).
+            val releaseSource = when (resolvedVehicleSource) {
+                "OBD_ADAPTER", "INFO_ONLY" -> resolvedVehicleSource
+                else -> "PLATFORM"
+            }
             buildConfigField("String", "VEHICLE_SOURCE", "\"$releaseSource\"")
             // Guardian (2026-10-11): the scenario is inert without the simulator; pinned anyway so
             // the release BuildConfig states nothing a release cannot do.
             buildConfigField("String", "SIM_SCENARIO", "\"STANDARD\"")
+            // ADR-136: a release never carries bench test mode, whatever was asked.
+            buildConfigField("boolean", "BENCH_MODE", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -251,6 +324,17 @@ android {
 
     // ADR-107: the spoken corpus (eval/audio) rides in the TEST apk only, for PlatformAsrAudioDeviceTest.
     sourceSets.getByName("androidTest") {
+        // ADR-135: an INFO_ONLY build has minSdk 29, where DEX cannot hold the spaces in the shared device tests'
+        // names. So its device-test APK is built from its own folder only, whose names are DEX-035-safe
+        // (DeviceTestNameDexGuardTest checks both rules). Every other build keeps the shared folder.
+        // Helpers both use (no spaced names) live in src/androidTestShared.
+        val deviceTestDirs = if (resolvedVehicleSource == "INFO_ONLY") {
+            listOf("src/androidTestInfoOnly/kotlin", "src/androidTestShared/kotlin")
+        } else {
+            listOf("src/androidTest/kotlin", "src/androidTestShared/kotlin")
+        }
+        java.setSrcDirs(deviceTestDirs)
+        kotlin.setSrcDirs(deviceTestDirs)
         assets.srcDir("../eval/audio")
         // ADR-129: the rows RoutingEvalDeviceTest measures on the emulator.
         assets.srcDir("../eval/routing")
@@ -271,6 +355,14 @@ android {
         // result"; it never proves a test was hung rather than merely slow, and it is never
         // a pass.
         animationsDisabled = true
+        // ADR-136 (CI verification): the JVM tests learn which vehicle source and bench flag THIS build was
+        // asked for, so they assert "BuildConfig is exactly what was requested" in every configuration —
+        // instead of a default-build assertion that fails by design on an INFO_ONLY or bench run and so
+        // trains everyone to ignore a red test. Test JVM only: nothing here reaches the app.
+        unitTests.all {
+            it.systemProperty("aaos.test.vehicleSourceRequested", (findProperty("aaos.vehicleSource") as String?) ?: "")
+            it.systemProperty("aaos.test.benchModeRequested", (findProperty("aaos.benchMode") as String?) ?: "")
+        }
     }
 
     // Plan Phase 2 (J-1): the in-process engine's native library — llama.cpp (third_party/

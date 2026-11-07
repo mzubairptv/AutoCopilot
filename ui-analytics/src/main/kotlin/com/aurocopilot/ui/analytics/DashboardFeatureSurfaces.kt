@@ -81,6 +81,7 @@ private fun originLabelRes(origin: VehicleDataOrigin?): Int = when (origin) {
     VehicleDataOrigin.PLATFORM -> R.string.analytics_detail_source_platform
     VehicleDataOrigin.SIMULATED -> R.string.analytics_detail_source_simulated
     VehicleDataOrigin.OBD_ADAPTER -> R.string.analytics_detail_source_obd
+    VehicleDataOrigin.INFO_ONLY -> R.string.analytics_detail_source_info_only
     null -> R.string.analytics_detail_source_undeclared
 }
 

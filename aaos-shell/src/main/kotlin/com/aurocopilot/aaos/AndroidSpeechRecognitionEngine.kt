@@ -35,52 +35,72 @@ internal class AndroidSpeechRecognitionEngine(private val context: Context) : Sp
 
     @Volatile private var pipe: Array<ParcelFileDescriptor>? = null
 
-    // Obsolete on the AAOS build (minSdk 35), needed on the head-unit build (minSdk 31): one source, two minSdks.
+    // Obsolete on the AAOS build (minSdk 35), needed on the head-unit (minSdk 31) and INFO_ONLY (minSdk 29)
+    // builds: one source, three minSdks.
     @android.annotation.SuppressLint("ObsoleteSdkInt")
-    override fun unavailableReason(): String? = when {
+    override fun unavailableReason(): String? {
         // ADR-100: a head-unit build runs on Android 12+, but handing the recognizer OUR captured audio
         // (EXTRA_AUDIO_SOURCE) needs Android 13. Below it the extra is ignored and the recognizer would
         // open the microphone itself, outside push-to-talk — so voice is stated unavailable instead.
-        android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ->
-            "on-device voice input needs Android 13 or later"
-        SpeechRecognizer.isOnDeviceRecognitionAvailable(context) -> null
-        else -> "this system image has no on-device speech recognizer"
+        // ADR-135: an early return rather than a `when` branch, so the API 31 call below is
+        // unreachable on Android 10/11/12 by a guard lint's NewApi check recognises.
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+            return UNAVAILABLE_BELOW_ANDROID_13
+        }
+        return if (SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) null else "this system image has no on-device speech recognizer"
     }
 
     // The EXTRA_AUDIO_SOURCE extras are API 33: below it [unavailableReason] answers first, and the
     // inference never reaches this method (PlatformOnDeviceAsrInference checks it before recognize).
-    @android.annotation.SuppressLint("InlinedApi")
+    // ADR-135: checked here AGAIN, so a caller that skipped that check gets a stated error on Android 10
+    // instead of a NoSuchMethodError from createOnDeviceSpeechRecognizer (API 31) on the main thread.
+    @android.annotation.SuppressLint("InlinedApi", "ObsoleteSdkInt")
     override fun recognize(pcm16Mono: ByteArray, sampleRateHz: Int, languageTag: String, callback: RecognitionCallback) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+            callback.onError(UNAVAILABLE_BELOW_ANDROID_13, noSpeech = false)
+            return
+        }
         main.post {
-            try {
-                val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe().also { pipe = it }
-                // The writer runs off the main thread: a pipe holds far less than one utterance,
-                // so a blocking write here would deadlock the recognizer that drains it.
-                Thread({
-                    try {
-                        ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { it.write(pcm16Mono) }
-                    } catch (_: IOException) {
-                        // The recognizer closed its end (cancel or error); its callback reports why.
-                    }
-                }, "asr-pcm-writer").start()
-                val engine = SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also { recognizer = it }
-                engine.setRecognitionListener(Listener(callback))
-                engine.startListening(
-                    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
-                        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                        putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, readEnd)
-                        putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
-                        putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
-                        putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, sampleRateHz)
-                    },
-                )
-            } catch (e: RuntimeException) {
-                // Exception class only: a platform message can carry device detail (ADR-081 rule).
-                callback.onError("the recognizer could not start (${e.javaClass.simpleName})", noSpeech = false)
+            // Repeated inside the posted block so the API 33 call is lexically guarded (lint NewApi).
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                startRecognizer(pcm16Mono, sampleRateHz, languageTag, callback)
+            } else {
+                callback.onError(UNAVAILABLE_BELOW_ANDROID_13, noSpeech = false)
             }
+        }
+    }
+
+    /** API 33+ only — [recognize] is the one caller and guards it. Runs on the main looper. */
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.TIRAMISU)
+    private fun startRecognizer(pcm16Mono: ByteArray, sampleRateHz: Int, languageTag: String, callback: RecognitionCallback) {
+        try {
+            val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe().also { pipe = it }
+            // The writer runs off the main thread: a pipe holds far less than one utterance,
+            // so a blocking write here would deadlock the recognizer that drains it.
+            Thread({
+                try {
+                    ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { it.write(pcm16Mono) }
+                } catch (_: IOException) {
+                    // The recognizer closed its end (cancel or error); its callback reports why.
+                }
+            }, "asr-pcm-writer").start()
+            val engine = SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also { recognizer = it }
+            engine.setRecognitionListener(Listener(callback))
+            engine.startListening(
+                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, readEnd)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, sampleRateHz)
+                },
+            )
+        } catch (e: RuntimeException) {
+            // Exception class only: a platform message can carry device detail (ADR-081 rule).
+            callback.onError("the recognizer could not start (${e.javaClass.simpleName})", noSpeech = false)
         }
     }
 
@@ -125,6 +145,9 @@ internal class AndroidSpeechRecognitionEngine(private val context: Context) : Sp
     }
 
     companion object {
+        /** ADR-100 / ADR-135: the stated reason below Android 13 (INFO_ONLY on Android 10 always gets this). */
+        const val UNAVAILABLE_BELOW_ANDROID_13: String = "on-device voice input needs Android 13 or later"
+
         /** The recognizer heard audio but no words — the driver's "said nothing", not a failure. */
         private val NO_SPEECH_ERRORS = setOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
 

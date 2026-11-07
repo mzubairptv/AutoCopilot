@@ -84,7 +84,12 @@ internal data class UiSystemStatus(
 )
 
 /** The status lines, in order. Pure, so the JVM tests pin every mapping. */
-internal fun systemStatusLines(status: UiSystemStatus, drivingMode: UxMode): List<LabelSpec> = listOfNotNull(
+internal fun systemStatusLines(
+    status: UiSystemStatus,
+    drivingMode: UxMode,
+    /** ADR-136: bench test mode states the OBSERVED unknown and why text input is open anyway. */
+    benchMode: Boolean = false,
+): List<LabelSpec> = listOfNotNull(
     when (status.vehicle) {
         VehicleLink.CONNECTING -> LabelSpec(R.string.shell_status_vehicle_connecting)
         VehicleLink.NOT_CONNECTED -> LabelSpec(R.string.shell_status_vehicle_not_connected)
@@ -93,10 +98,13 @@ internal fun systemStatusLines(status: UiSystemStatus, drivingMode: UxMode): Lis
             VehicleDataOrigin.SIMULATED -> LabelSpec(R.string.shell_status_vehicle_simulated)
             // ACR-H1 (ADR-099): a head unit's whole graph reads the car through the OBD-II adapter.
             VehicleDataOrigin.OBD_ADAPTER -> LabelSpec(R.string.shell_status_vehicle_obd)
+            // ADR-135 (ACR-H3): bound, but to no vehicle — said as "unavailable", never as "connected".
+            VehicleDataOrigin.INFO_ONLY -> LabelSpec(R.string.shell_status_vehicle_info_only)
             null -> LabelSpec(R.string.shell_status_vehicle_connected)
         }
     },
-    drivingModeLabel(drivingMode),
+    // ADR-136: only an observed UNKNOWN gates open in bench mode, so only that line changes — and it still says unknown.
+    if (benchMode && drivingMode == UxMode.UNKNOWN) LabelSpec(R.string.shell_status_bench_mode) else drivingModeLabel(drivingMode),
     status.model?.let(::modelStatusLabel),
     status.knowledgeSections?.let { LabelSpec(R.string.shell_status_knowledge, listOf(it.toString())) }
         ?: LabelSpec(R.string.shell_status_knowledge_unavailable),
@@ -202,8 +210,16 @@ internal fun CockpitScreen(
     systemControls: @Composable () -> Unit,
     /** ACR-D3 (ADR-120): the motion-and-speed card on the System surface (null = no motion source). */
     motionCard: (@Composable () -> Unit)? = null,
+    /**
+     * ADR-136 (ACR-H4): INFO_ONLY bench test mode (debug only). Only the rail and the shown destination are
+     * gated on [uiGateMode]; [drivingMode] stays the OBSERVED mode for everything that reports or uses it —
+     * the System status line, each page header (where the bench banner replaces the badge), the motion
+     * switch, and every vehicle surface, which keep their own fail-closed gates.
+     */
+    benchMode: Boolean = false,
 ) {
-    val shown = effectiveDestination(destination, drivingMode, needsAttention)
+    val gateMode = uiGateMode(drivingMode, benchMode)
+    val shown = effectiveDestination(destination, gateMode, needsAttention)
     // ADR-102: the frame's own motion switch (the dashboards set theirs in DrivingModeLayout).
     androidx.compose.runtime.CompositionLocalProvider(
         com.aurocopilot.ui.analytics.theme.LocalAuroMotion provides com.aurocopilot.ui.analytics.liveShowsFullView(drivingMode),
@@ -216,7 +232,7 @@ internal fun CockpitScreen(
             // ADR-090/102: icon-over-label items on a quiet surface, the selection a pill behind the glyph.
             // The 76 dp touch floor is kept and the rail SCROLLS: the measured AAOS window is ~554 dp tall
             // (1408x792 px at density ~1.43), which no ten-item rail at that floor can fit.
-            if (railOffered(drivingMode, needsAttention)) Column(
+            if (railOffered(gateMode, needsAttention)) Column(
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(NAV_RAIL_WIDTH)
@@ -234,7 +250,7 @@ internal fun CockpitScreen(
                 when (shown) {
                     ShellDestination.COPILOT -> copilot()
                     ShellDestination.HOME -> Column(Modifier.fillMaxSize()) {
-                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
+                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin, benchMode)
                         if (analyticsUiState != null) {
                             com.aurocopilot.ui.analytics.OverviewSurface(
                                 uiState = analyticsUiState,
@@ -255,14 +271,14 @@ internal fun CockpitScreen(
                         }
                     }
                     ShellDestination.LIVE, ShellDestination.GRAPHS, ShellDestination.DIAGNOSTICS, ShellDestination.TRIPS -> Column(Modifier.fillMaxSize()) {
-                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
+                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin, benchMode)
                         if (shown == ShellDestination.DIAGNOSTICS && obdCard != null) {
                             Box(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)) { obdCard() }
                         }
                         VehicleSurface(shown, analyticsUiState, systemStatus.vehicle, maintenance, pins)
                     }
                     ShellDestination.SERVICE -> Column(Modifier.fillMaxSize()) {
-                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
+                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin, benchMode)
                         if (maintenance != null) {
                             MaintenanceSurface(maintenance, analyticsUiState, Modifier.fillMaxSize().padding(24.dp))
                         } else {
@@ -270,7 +286,7 @@ internal fun CockpitScreen(
                         }
                     }
                     ShellDestination.ACTIVITY -> Column(Modifier.fillMaxSize()) {
-                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
+                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin, benchMode)
                         val activity = profiles?.activity
                         if (activity != null) {
                             com.aurocopilot.ui.analytics.ActivitySurface(activity, profiles.roster, drivingMode, Modifier.fillMaxSize().padding(24.dp))
@@ -280,7 +296,7 @@ internal fun CockpitScreen(
                         }
                     }
                     ShellDestination.DRIVERS -> Column(Modifier.fillMaxSize()) {
-                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
+                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin, benchMode)
                         val roster = profiles?.roster
                         if (roster != null) {
                             com.aurocopilot.ui.analytics.DriversSurface(roster, profiles.activity, drivingMode, Modifier.fillMaxSize().padding(24.dp)) {
@@ -296,8 +312,8 @@ internal fun CockpitScreen(
                         }
                     }
                     ShellDestination.SYSTEM -> Column(Modifier.fillMaxSize()) {
-                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin)
-                        SystemSurface(systemStatus, drivingMode) {
+                        FrameHeader(shown, drivingMode, systemStatus.dataOrigin, benchMode)
+                        SystemSurface(systemStatus, drivingMode, benchMode) {
                             AgentGraphCard(contextProbe)
                             systemControls()
                             motionCard?.invoke()
@@ -326,7 +342,7 @@ internal fun CockpitScreen(
  * passes for real values on the full-height dashboard.
  */
 @Composable
-private fun FrameHeader(destination: ShellDestination, drivingMode: UxMode, dataOrigin: VehicleDataOrigin?) {
+private fun FrameHeader(destination: ShellDestination, drivingMode: UxMode, dataOrigin: VehicleDataOrigin?, benchMode: Boolean) {
     // ADR-102: the destination's name heads the page, the ambient facts sit beside it as before.
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp),
@@ -340,8 +356,11 @@ private fun FrameHeader(destination: ShellDestination, drivingMode: UxMode, data
             modifier = Modifier.weight(1f).semantics { heading() },
             maxLines = 1,
         )
-        DrivingModeBadge(drivingMode)
+        // ADR-136: on every page in bench test mode, the warning replaces the badge (never "parked").
+        if (benchMode) BenchModeBanner() else DrivingModeBadge(drivingMode)
         if (dataOrigin == VehicleDataOrigin.SIMULATED) SimulatedDataChip()
+        // ADR-135: an INFO_ONLY build states on every page that no vehicle data exists here.
+        if (dataOrigin == VehicleDataOrigin.INFO_ONLY) InfoOnlyChip()
     }
 }
 
@@ -377,7 +396,7 @@ private fun VehicleSurface(
 }
 
 @Composable
-private fun SystemSurface(status: UiSystemStatus, drivingMode: UxMode, controls: @Composable () -> Unit) {
+private fun SystemSurface(status: UiSystemStatus, drivingMode: UxMode, benchMode: Boolean, controls: @Composable () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -390,7 +409,7 @@ private fun SystemSurface(status: UiSystemStatus, drivingMode: UxMode, controls:
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(labelText(LabelSpec(R.string.shell_status_title)), style = MaterialTheme.typography.titleMedium)
-                systemStatusLines(status, drivingMode).forEach { line ->
+                systemStatusLines(status, drivingMode, benchMode).forEach { line ->
                     Text(labelText(line), style = MaterialTheme.typography.bodyLarge)
                 }
             }

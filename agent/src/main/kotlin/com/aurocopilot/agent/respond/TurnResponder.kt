@@ -70,6 +70,12 @@ class TurnResponder(
      * own words, because a spoken sentence has no chrome beside it to carry the SIMULATED DATA chip.
      */
     private val simulatedVehicle: Boolean = false,
+    /**
+     * ADR-135 (ACR-H3): the device has no vehicle connection at all (an INFO_ONLY infotainment build).
+     * A vehicle read or control is then refused as exactly that — nothing can be read or changed —
+     * instead of a sentence that implies this car exists and merely lacks the control.
+     */
+    private val noVehicleConnection: Boolean = false,
 ) {
 
     /** Repeat-request reply for low-confidence / inaudible audio (§30: "request repetition"). */
@@ -285,6 +291,8 @@ class TurnResponder(
         // ADR-111: a Denied result never executed, so "nothing was changed" is the truth.
         val explicit = when {
             capability == null -> null
+            // ADR-135: checked first — with no vehicle connection there is nothing to read OR control.
+            decision.denyReason == ErrorType.CAPABILITY_ERROR && noVehicleConnection -> NO_VEHICLE_CONNECTION
             decision.denyReason == ErrorType.CAPABILITY_ERROR && readOnlyConnection -> READ_ONLY_CONNECTION
             // ADR-131: the same plain refusal for a control this car or this install does not allow.
             decision.denyReason == ErrorType.CAPABILITY_ERROR -> CONTROL_NOT_OFFERED
@@ -476,6 +484,16 @@ class TurnResponder(
             Language.EN to "This app can't control %s on this car, so nothing was changed.",
             Language.ROMAN_UR to "Ye app is gaari mein %s control nahi kar sakti — kuch nahi badla.",
             Language.UR_SCRIPT to "یہ ایپ اس گاڑی میں %s کنٹرول نہیں کر سکتی — کچھ نہیں بدلا۔",
+        )
+
+        /**
+         * ADR-135 (ACR-H3): an INFO_ONLY device — no vehicle data source of any kind. `%s` is [controlledArea]'s
+         * noun phrase. Says it can neither read nor control, and that nothing changed. Not native-reviewed.
+         */
+        private val NO_VEHICLE_CONNECTION: Map<Language, String> = mapOf(
+            Language.EN to "This device isn't connected to the car's data, so I can't read or control %s — nothing was changed.",
+            Language.ROMAN_UR to "Ye device gaari ke data se connected nahi, is liye main %s parh ya control nahi kar sakta — kuch nahi badla.",
+            Language.UR_SCRIPT to "یہ ڈیوائس گاڑی کے ڈیٹا سے منسلک نہیں، اس لیے میں %s پڑھ یا کنٹرول نہیں کر سکتا — کچھ نہیں بدلا۔",
         )
 
         /** ADR-131: a classified permission refusal. Not native-reviewed. */

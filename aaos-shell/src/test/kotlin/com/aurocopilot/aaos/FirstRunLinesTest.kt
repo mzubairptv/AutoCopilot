@@ -25,6 +25,22 @@ class FirstRunLinesTest {
         )
     }
 
+    /** ADR-135 (ACR-H3): no vehicle — no control, no reading, not even "read capabilities and state". */
+    @Test
+    fun `an INFO_ONLY build promises no control and no vehicle reading, only questions`() {
+        assertEquals(
+            listOf(R.string.shell_first_run_info_only, R.string.shell_first_run_ask),
+            firstRunLines(VehicleDataOrigin.INFO_ONLY),
+        )
+        val vehicleLines = setOf(
+            R.string.shell_first_run_climate,
+            R.string.shell_first_run_climate_where_allowed,
+            R.string.shell_first_run_audio,
+            R.string.shell_first_run_vehicle,
+        )
+        assertTrue(firstRunLines(VehicleDataOrigin.INFO_ONLY).none { it in vehicleLines })
+    }
+
     @Test
     fun `the simulator keeps the whole card and every build answers questions`() {
         val simulated = firstRunLines(VehicleDataOrigin.SIMULATED)

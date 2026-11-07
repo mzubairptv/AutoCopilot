@@ -76,4 +76,13 @@ enum class VehicleDataOrigin {
      * the OBD-II live adapter. The graph enforces the pairing both ways.
      */
     OBD_ADAPTER,
+
+    /**
+     * ACR-H3 (ADR-135): no vehicle at all — an aftermarket Android infotainment unit with no
+     * `android.car`, no VHAL, no CAN bus and no OBD-II adapter. The binding is
+     * `InfoOnlyVehicleAdapter`, which discovers nothing, reads nothing and controls nothing, so every
+     * vehicle surface states that vehicle data is unavailable. It is NOT a simulation: no value is
+     * ever produced under this origin, real or synthetic. The graph enforces the pairing both ways.
+     */
+    INFO_ONLY,
 }

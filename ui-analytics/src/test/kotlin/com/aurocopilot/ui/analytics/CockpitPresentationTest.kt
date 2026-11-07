@@ -92,6 +92,19 @@ class CockpitPresentationTest {
         assertEquals(DataStatus.CURRENT, dataStatusOf(true, fresh, null, now))
     }
 
+    /**
+     * ADR-135 (ACR-H3): an INFO_ONLY binding discovers nothing, so none of this should ever be asked — and if
+     * a reading appeared anyway it is never drawn: not LIVE (there is no car), not SIMULATED (nothing simulates).
+     */
+    @Test
+    fun `an INFO_ONLY origin never yields a drawable value`() {
+        assertEquals(DataStatus.UNSUPPORTED, dataStatusOf(false, fresh, VehicleDataOrigin.INFO_ONLY, now))
+        assertEquals(DataStatus.UNAVAILABLE, dataStatusOf(true, fresh, VehicleDataOrigin.INFO_ONLY, now))
+        assertFalse(dataStatusOf(true, fresh, VehicleDataOrigin.INFO_ONLY, now).hasValue())
+        assertEquals(DataStatus.UNAVAILABLE, dtcStatus(VehicleDataOrigin.INFO_ONLY, now, now))
+        assertFalse(dtcStatus(VehicleDataOrigin.INFO_ONLY, now, now).hasValue())
+    }
+
     @Test
     fun `the staleness boundary is the shared STALE_AFTER`() {
         val atBoundary = MetricValue.Success(Value.NumberValue(1.0), now.minus(STALE_AFTER))

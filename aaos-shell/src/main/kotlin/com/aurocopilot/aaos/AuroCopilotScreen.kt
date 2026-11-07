@@ -118,6 +118,9 @@ internal const val TURN_SOURCES_TEST_TAG = "turn-sources"
 /** Plan Phase 5: the simulated-data chip, for the device proof that it renders on a SIMULATED build. */
 internal const val SIMULATED_DATA_CHIP_TEST_TAG = "simulated-data-chip"
 
+/** ADR-135: the INFO_ONLY chip's tag — its own, so a proof can tell it from the simulated chip. */
+internal const val INFO_ONLY_CHIP_TEST_TAG = "info-only-chip"
+
 /**
  * Sprint 16 (ADR-029 D4): the Compose-for-Automotive shell — deliberately THIN. AAOS
  * constraints honored: glanceable cards, large touch target (~76dp button height),
@@ -172,6 +175,12 @@ internal fun AuroCopilotScreen(
     onResetMemory: () -> Unit,
     onRetryVehicleBind: () -> Unit,
     onDismissTurnFailure: () -> Unit,
+    /**
+     * ADR-136 (ACR-H4): INFO_ONLY bench test mode (debug only). [drivingMode] stays the OBSERVED mode and is
+     * what the surface reports; only the lock below is computed from [uiGateMode], and the bench banner
+     * replaces the driving badge so an opened gate is never presented as a parked car.
+     */
+    benchMode: Boolean = false,
 ) {
     var input by remember { mutableStateOf("") }
 
@@ -189,7 +198,8 @@ internal fun AuroCopilotScreen(
     // Port-ladder rung 2 (ADR-064): what this mode offers. The mapping is PURE and lives in `:ui`
     // (`DrivingSurfaceLockTest` asserts the whole table exhaustively), so this surface only has to
     // render it — there is no second place a restriction could be decided.
-    val surfaceLock = drivingSurfaceLockFor(drivingMode)
+    // ADR-136: the GATE mode — identical to drivingMode unless bench test mode is on and the mode is UNKNOWN.
+    val surfaceLock = drivingSurfaceLockFor(uiGateMode(drivingMode, benchMode))
     fun sendInput() {
         if (input.isNotBlank()) {
             onSend(input.trim())
@@ -226,11 +236,15 @@ internal fun AuroCopilotScreen(
             ) {
                 // The badge is never weighted: the mode is the load-bearing half, so the language
                 // indicator takes the remaining width and is the one that may ellipsize.
-                DrivingModeBadge(drivingMode)
+                // ADR-136: in bench test mode the warning takes the badge's place — the badge would say
+                // "text input locked" above an open text field, and nothing may say "parked".
+                if (benchMode) BenchModeBanner() else DrivingModeBadge(drivingMode)
                 // Plan Phase 5: the simulated-data chip SHARES this row, for the measured reason the
                 // badge does (an extra row costs conversation height under the device floors). Like
                 // the badge it is never weighted, so the language indicator is the one that ellipsizes.
                 if (dataOrigin == VehicleDataOrigin.SIMULATED) SimulatedDataChip()
+                // ADR-135 (ACR-H3): same row, same reason — an INFO_ONLY build has no vehicle data at all.
+                if (dataOrigin == VehicleDataOrigin.INFO_ONLY) InfoOnlyChip()
                 // Response-language indicator: which register the car is answering in, derived from the
                 // last reply because the pipeline picks the register per turn.
                 Text(
@@ -1270,6 +1284,48 @@ internal fun SimulatedDataChip() {
 }
 
 /**
+ * ADR-136 (ACR-H4): the bench test mode banner — shown IN PLACE of the driving-mode badge whenever bench
+ * mode is on, on the conversation surface and on every cockpit page. The error role (it is a warning, not
+ * a status), and it states the observed truth too: the driving state is unknown. It is never hidden and
+ * never collapsible; it is the only thing that tells a person why typing works on a unit that cannot
+ * observe whether the car is moving.
+ */
+@Composable
+internal fun BenchModeBanner() {
+    val description = labelText(LabelSpec(R.string.shell_a11y_bench_mode))
+    Text(
+        labelText(LabelSpec(R.string.shell_bench_mode)),
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+        color = MaterialTheme.colorScheme.onError,
+        maxLines = 2,
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.error, androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .testTag(BENCH_MODE_BANNER_TEST_TAG)
+            .semantics { contentDescription = description },
+    )
+}
+
+/**
+ * ADR-135 (ACR-H3): the INFO_ONLY chip — "INFO ONLY · VEHICLE DATA UNAVAILABLE". Built like
+ * [SimulatedDataChip] (same typography, same row, never collapsible) so the badge row's measured height
+ * is unchanged, with its own resources and test tag: "no vehicle data" must never read as "simulated".
+ */
+@Composable
+internal fun InfoOnlyChip() {
+    val description = labelText(LabelSpec(R.string.shell_a11y_data_info_only))
+    Text(
+        labelText(LabelSpec(R.string.shell_data_info_only)),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.tertiary,
+        maxLines = 1,
+        modifier = Modifier
+            .testTag(INFO_ONLY_CHIP_TEST_TAG)
+            .semantics { contentDescription = description },
+    )
+}
+
+/**
  * The badge's visible wording: three modes, three DIFFERENT resources.
  *
  * The distinctness is the same structural rule ADR-017 / ADR-050 D3 apply to the verification
@@ -1475,6 +1531,11 @@ internal fun firstRunLines(origin: VehicleDataOrigin): List<Int> = when (origin)
     )
     VehicleDataOrigin.OBD_ADAPTER -> listOf(
         R.string.shell_first_run_vehicle,
+        R.string.shell_first_run_ask,
+    )
+    // ADR-135 (ACR-H3): no vehicle — the card promises no control and no reading, only questions.
+    VehicleDataOrigin.INFO_ONLY -> listOf(
+        R.string.shell_first_run_info_only,
         R.string.shell_first_run_ask,
     )
 }

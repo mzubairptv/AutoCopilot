@@ -181,6 +181,8 @@
     <string name="analytics_detail_source_platform">Source: the car\'s vehicle property service</string>
     <string name="analytics_detail_source_simulated">Source: the built-in drive simulator (demo data)</string>
     <string name="analytics_detail_source_undeclared">Source: not stated by this build</string>
+    <!-- ADR-135 (ACR-H3): INFO_ONLY — no vehicle data source exists on this device. -->
+    <string name="analytics_detail_source_info_only">Source: none — this info-only device has no vehicle connection</string>
     <string name="analytics_detail_window">Last 5 minutes — min %1$s · average %2$s · max %3$s · readings: %4$d</string>
     <string name="analytics_detail_window_none">No 5-minute history recorded for this signal yet.</string>
     <string name="analytics_report_title">Health report</string>

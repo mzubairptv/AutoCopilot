@@ -14,9 +14,11 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        // 31, not 35 (ADR-100): the head-unit build of :aaos-shell runs on Android 12+; the AAOS build
-        // still sets 35 itself. A library minSdk may not exceed its consumer's.
-        minSdk = 31
+        // 29 (ADR-135, ACR-H3): the INFO_ONLY infotainment build of :aaos-shell runs on Android 10+;
+        // the head-unit build sets 31 and the AAOS build 35 themselves. A library minSdk may not exceed
+        // its consumer's. Inspected before lowering: this module's main sources import no android.*
+        // platform class (Compose/androidx only, BOM 2026.09), and its host tests pin sdk = [35].
+        minSdk = 29
         // No targetSdk: AGP 9 libraries have no targetSdk (the consuming app declares it;
         // :aaos-shell sets 35). Only minSdk applies to a library.
     }

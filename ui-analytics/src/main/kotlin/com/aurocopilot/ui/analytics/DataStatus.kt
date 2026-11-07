@@ -62,6 +62,9 @@ fun dataStatusOf(
         VehicleDataOrigin.SIMULATED -> DataStatus.SIMULATED
         // ACR-O1: read from the car's own OBD-II port — measured, like the platform's values.
         VehicleDataOrigin.OBD_ADAPTER -> DataStatus.LIVE
+        // ADR-135 (ACR-H3): an INFO_ONLY binding discovers nothing, so this is unreachable — and if a
+        // reading ever arrived anyway it is not drawn as a value: there is no vehicle it could be from.
+        VehicleDataOrigin.INFO_ONLY -> DataStatus.UNAVAILABLE
         null -> DataStatus.CURRENT
     }
 }

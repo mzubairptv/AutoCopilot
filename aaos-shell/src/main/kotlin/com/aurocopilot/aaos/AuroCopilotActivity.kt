@@ -606,6 +606,8 @@ class AuroCopilotActivity : ComponentActivity() {
      *    that can change the answer.
      */
     internal fun onMicPressed() {
+        // ADR-135 D4.3: no usable recognizer on this build/device — ask for nothing, record nothing, say so.
+        if (voiceInputBlocked()) return
         when (micPressAction(micPermission)) {
             MicPressAction.CAPTURE -> startMicInteraction()
             MicPressAction.REQUEST -> requestMicPermission()
@@ -618,6 +620,9 @@ class AuroCopilotActivity : ComponentActivity() {
      * control; otherwise VOICE mode starts a conversation and TEXT mode takes one request.
      */
     private fun startMicInteraction() {
+        // ADR-135 D4.3: checked again here — the permission-result callback also lands here, and a
+        // permission granted from outside the app (system settings, `adb pm grant`) must not open a capture.
+        if (voiceInputBlocked()) return
         when {
             handsFreePhase != null -> stopHandsFreeConversation()
             conversationMode == com.aurocopilot.ui.ConversationMode.VOICE -> startHandsFreeConversation()
@@ -626,11 +631,24 @@ class AuroCopilotActivity : ComponentActivity() {
     }
 
     /**
+     * ADR-135 D4.3: true (and the line stated) when this build has no usable speech recognizer on this
+     * device. Every build but INFO_ONLY-below-Android-13 answers false and is unchanged.
+     */
+    private fun voiceInputBlocked(): Boolean {
+        if (!voiceInputUnavailable(VEHICLE_SOURCE, ASR_BINDING, android.os.Build.VERSION.SDK_INT)) return false
+        if (handsFreePhase != null) stopHandsFreeConversation()
+        pushToTalkStatusLabel = LabelSpec(R.string.shell_mic_voice_unavailable)
+        return true
+    }
+
+    /**
      * P1 (ADR-048): the affordance the screen renders beside the permission label. Same two
      * actions as a press in the same states — a control that offered a re-request where a press
      * opened settings (or the reverse) would be two sources of truth for one decision.
      */
     internal fun onMicPermissionAction() {
+        // ADR-135 D4.3 (guardian N1): where voice is unavailable, the card's button asks for nothing either.
+        if (voiceInputBlocked()) return
         when (micPressAction(micPermission)) {
             MicPressAction.REQUEST -> requestMicPermission()
             MicPressAction.OPEN_SETTINGS -> openAppSettings()
@@ -902,7 +920,11 @@ class AuroCopilotActivity : ComponentActivity() {
                         onResetMemory = { resetStoredMemory() },
                         onRetryVehicleBind = { retryVehicleBind() },
                         onDismissTurnFailure = { turnFailure = null },
+                        // ADR-136: the observed mode above is unchanged; only the surface's gate reads this.
+                        benchMode = BENCH_MODE_ACTIVE,
                     ) },
+                        // ADR-136 (ACR-H4): INFO_ONLY debug bench test mode — opens the rail only, observes nothing new.
+                        benchMode = BENCH_MODE_ACTIVE,
                     )
                 }
             }
@@ -1182,7 +1204,8 @@ class AuroCopilotActivity : ComponentActivity() {
     private fun SystemControls() {
         val state = screenState
         // Port-ladder rung 2 (ADR-064): the §20 controls stay unavailable while restrictive.
-        if (com.aurocopilot.ui.drivingSurfaceLockFor(drivingMode).memoryControl) {
+        // ADR-136: gated on the bench-aware gate mode, like every other shell control.
+        if (com.aurocopilot.ui.drivingSurfaceLockFor(uiGateMode(drivingMode, BENCH_MODE_ACTIVE)).memoryControl) {
             MemoryControlSection(
                 scopes = state?.memoryPersistence ?: emptyList(),
                 storedTurns = state?.storedTurns ?: 0,
@@ -1704,6 +1727,9 @@ class AuroCopilotActivity : ComponentActivity() {
             } else {
                 null
             }
+            // ADR-135 (ACR-H3): an INFO_ONLY build has no vehicle at all. It binds the vehicle-less
+            // adapter and never reaches CarService, android.car, Bluetooth or the simulator.
+            val infoOnly = infoOnlyAdapterFor(VEHICLE_SOURCE)
             // ADR-095: car permissions gate CAR data. The simulated vehicle is not the car and needs
             // none, so a SIMULATED build states that explicitly instead of relying on the old
             // "unknown means granted" default that no longer exists.
@@ -1711,12 +1737,14 @@ class AuroCopilotActivity : ComponentActivity() {
                 when {
                     simulator != null -> com.aurocopilot.app.GrantAllPermissions
                     obdLive != null -> HeadUnitPermissionState { hasBluetoothConnect(app) }
+                    // ADR-135: no vehicle, no grants — the second wall behind the empty capability set.
+                    infoOnly != null -> com.aurocopilot.app.DenyAllPermissions
                     else -> PlatformShellPermissionState(app)
                 }
-            val adapter = simulator ?: obdLive ?: aaosVehicleAdapterFromContext(app, permissions)
+            val adapter = simulator ?: obdLive ?: infoOnly ?: aaosVehicleAdapterFromContext(app, permissions)
             // A3: wait out the cold-boot window BEFORE the first construction attempt — bounded,
             // and on a background thread now, so the sleep blocks nothing the driver sees.
-            for (attempt in 1..(if (simulator != null || obdLive != null) 0 else CONNECTION_RETRY_COUNT)) {
+            for (attempt in 1..(if (simulator != null || obdLive != null || infoOnly != null) 0 else CONNECTION_RETRY_COUNT)) {
                 try {
                     adapter.getCapabilities()
                     break
@@ -1969,6 +1997,14 @@ class AuroCopilotActivity : ComponentActivity() {
         val VEHICLE_SOURCE: VehicleDataOrigin = VehicleDataOrigin.valueOf(BuildConfig.VEHICLE_SOURCE)
 
         /**
+         * ADR-136 (ACR-H4): INFO_ONLY bench test mode — true only when the build opted in, the build is
+         * DEBUG, and the origin is INFO_ONLY. Read by the shell's UI gates ONLY: it never reaches the graph,
+         * the adapter, the analytics state, policy or execution. Declared after [VEHICLE_SOURCE] on purpose
+         * (companion initialisation order).
+         */
+        val BENCH_MODE_ACTIVE: Boolean = benchModeActive(BuildConfig.BENCH_MODE, BuildConfig.DEBUG, VEHICLE_SOURCE)
+
+        /**
          * The loopback endpoints, when the build names them. Blank means "use the transport's
          * own default". These are the ONLY place the shell touches an endpoint, and they are
          * build facts rather than source literals — `SlmEngineBoundaryTest` (ADR-046 D8)
@@ -2089,3 +2125,11 @@ internal fun simulatorFor(source: VehicleDataOrigin, scenarioName: String): Scri
     if (source == VehicleDataOrigin.SIMULATED) {
         ScriptedDriveVehicleAdapter(scenario = com.aurocopilot.vehicleintegration.DriveScenario.valueOf(scenarioName))
     } else null
+
+/**
+ * ADR-135 (ACR-H3): the vehicle-less adapter for an INFO_ONLY build, or null for every other build. Only
+ * INFO_ONLY constructs it, so no build with a vehicle can bind "no vehicle", and an INFO_ONLY build never
+ * constructs the simulator (see [simulatorFor]). Pure, so the JVM tests pin it.
+ */
+internal fun infoOnlyAdapterFor(source: VehicleDataOrigin): com.aurocopilot.vehicleintegration.InfoOnlyVehicleAdapter? =
+    if (source == VehicleDataOrigin.INFO_ONLY) com.aurocopilot.vehicleintegration.InfoOnlyVehicleAdapter() else null

@@ -62,9 +62,26 @@ internal class AndroidMotionSensorSource(
         listOfNotNull(linear, gravity, gyro).forEach { manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_GAME, handler) }
 
         // Speed and accuracy only — the fix's position is deliberately never read.
-        val gpsListener = LocationListener { fix: Location ->
-            latest.gpsSpeed = if (fix.hasSpeed()) fix.speed.toDouble() else null
-            latest.gpsAccuracy = if (fix.hasAccuracy()) fix.accuracy.toDouble() else null
+        //
+        // ADR-135 (Android 10): an OBJECT implementing all four callbacks, not a SAM lambda. The SDK this
+        // compiles against gives onStatusChanged / onProviderEnabled / onProviderDisabled default bodies
+        // (API 30+), so a lambda compiles to a class implementing only onLocationChanged; on API 29 and
+        // below those three are ABSTRACT on the device, and the platform calling one (the driver turning
+        // GPS off while GPS speed is on) throws AbstractMethodError inside the location callback.
+        val gpsListener = object : LocationListener {
+            override fun onLocationChanged(fix: Location) {
+                latest.gpsSpeed = if (fix.hasSpeed()) fix.speed.toDouble() else null
+                latest.gpsAccuracy = if (fix.hasAccuracy()) fix.accuracy.toDouble() else null
+            }
+
+            @Deprecated("Deprecated in API 29; still called by Android 10 and earlier")
+            @Suppress("OVERRIDE_DEPRECATION")
+            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
+
+            override fun onProviderEnabled(provider: String) = Unit
+
+            // A disabled provider sends no more fixes; the 10 Hz tick already emits null speed then.
+            override fun onProviderDisabled(provider: String) = Unit
         }
         var gpsOn = false
         fun refreshGps() {
