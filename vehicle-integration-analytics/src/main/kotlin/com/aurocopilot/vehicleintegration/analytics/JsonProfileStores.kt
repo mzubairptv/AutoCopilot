@@ -8,6 +8,8 @@ import com.aurocopilot.domain.analytics.ActivityOutcome
 import com.aurocopilot.domain.analytics.DriverProfile
 import com.aurocopilot.domain.analytics.DriverRoster
 import com.aurocopilot.domain.analytics.DriverRosterStore
+import com.aurocopilot.domain.analytics.DrivingSignalGroup
+import com.aurocopilot.domain.analytics.DrivingSignalLimit
 import com.aurocopilot.domain.analytics.MAX_ACTIVITY_ENTRIES
 import com.aurocopilot.domain.analytics.ProfileLanguage
 import com.aurocopilot.domain.analytics.RetentionLoadResult
@@ -31,6 +33,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * ADR-089: the driver roster as one local JSON file — `{ formatVersion, activeId, profiles[] }`.
@@ -179,6 +182,9 @@ class JsonRetentionPolicyStore(file: Path) : RetentionPolicyStore {
                     conversation = requiredEnum<RetentionPeriod>(read.root, "conversation"),
                     // ACR-D1: absent (every file written before ADR-118) or null = off.
                     drivingData = optionalEnum<RetentionPeriod>(read.root, "drivingData"),
+                    // ACR-D5: absent in every file written before ADR-141.
+                    drivingDataAfterOff = optionalEnum<RetentionPeriod>(read.root, "drivingDataAfterOff"),
+                    drivingSignalLimits = signalLimits(read.root),
                 ),
                 problem = null,
             )
@@ -196,9 +202,22 @@ class JsonRetentionPolicyStore(file: Path) : RetentionPolicyStore {
                     "activity" to JsonPrimitive(policy.activity.name),
                     "conversation" to JsonPrimitive(policy.conversation.name),
                     "drivingData" to (policy.drivingData?.let { JsonPrimitive(it.name) } ?: JsonNull),
+                    "drivingDataAfterOff" to (policy.drivingDataAfterOff?.let { JsonPrimitive(it.name) } ?: JsonNull),
+                    "drivingSignalLimits" to JsonObject(policy.drivingSignalLimits.entries.associate { (g, l) -> g.name to JsonPrimitive(l.name) }),
                 ),
             ),
         )
+    }
+
+    /** Strict: an unknown group or limit fails the whole load, and a policy that could not be read prunes nothing. */
+    private fun signalLimits(root: JsonObject): Map<DrivingSignalGroup, DrivingSignalLimit> {
+        val element = root["drivingSignalLimits"] ?: return emptyMap()
+        if (element is JsonNull) return emptyMap()
+        return element.jsonObject.entries.associate { (group, limit) ->
+            val name = limit.jsonPrimitive
+            require(name.isString) { "a signal limit is not a string" }
+            enumValueOf<DrivingSignalGroup>(group) to enumValueOf<DrivingSignalLimit>(name.content)
+        }
     }
 
     private companion object {

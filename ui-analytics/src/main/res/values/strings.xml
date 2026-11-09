@@ -468,7 +468,18 @@
         <item quantity="one">Driving data erased: %1$d minute.</item>
         <item quantity="other">Driving data erased: %1$d minutes.</item>
     </plurals>
-    <string name="analytics_driving_data_off_kept">Off: nothing new is kept. What was kept stays on this device until you erase it.</string>
+    <string name="analytics_driving_data_off_kept">Off: nothing new is kept. What was kept is deleted as it ages. Days kept: %1$d. Erase removes it now.</string>
+    <!-- ACR-D5 (ADR-141) -->
+    <string name="analytics_driving_signal_title">Keep some readings for less time</string>
+    <string name="analytics_driving_signal_explain">Each limit removes only those readings from the saved driving data, at the next cleanup (when the app starts, and every 6 hours). If the period above is shorter, it applies instead. Trip summaries do not change.</string>
+    <string name="analytics_driving_signal_same">Same as above</string>
+    <string name="analytics_driving_signal_movement">Speed, gear and distance</string>
+    <string name="analytics_driving_signal_engine">Engine and pedals</string>
+    <string name="analytics_driving_signal_fuel">Fuel, charge and range</string>
+    <string name="analytics_driving_signal_cabin">Climate and audio</string>
+    <string name="analytics_driving_signal_other">Everything else</string>
+    <string name="analytics_data_last_sweep_signals">Readings past their own limit were removed. Minutes changed: %1$d.</string>
+    <string name="analytics_data_sweep_signals_unreadable">Some readings could not be removed. Minutes that could not be opened: %1$d. They go when the period above ends.</string>
     <plurals name="analytics_driving_data_set_aside">
         <item quantity="one">%1$d minute could not be read and was set aside (it is removed with the rest).</item>
         <item quantity="other">%1$d minutes could not be read and were set aside (they are removed with the rest).</item>

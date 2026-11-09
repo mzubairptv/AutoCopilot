@@ -19,6 +19,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.UxMode
@@ -283,6 +285,42 @@ class ProfileSurfacesHostTest {
         override fun exportCsv(from: Instant, to: Instant, out: java.io.Writer) = com.aurocopilot.domain.analytics.ArchiveExportResult(0)
         override fun status() = com.aurocopilot.domain.analytics.ArchiveStatus(sizeBytes = chunks * 1_600L, chunks = chunks, oldest = null, evictedForCap = 0)
         override fun removeBefore(cutoff: Instant): Int = 0
+        override fun removeSignalsBefore(cutoffs: Map<com.aurocopilot.domain.analytics.DrivingSignalGroup, Instant>) =
+            com.aurocopilot.domain.analytics.SignalPruneResult(0, 0)
+    }
+
+    /** ACR-D5 (ADR-141). */
+    @Test
+    fun `a signal limit is saved and cleared without deleting anything yet, and off says how long what was kept stays`() {
+        val store = Retention(RetentionLoadResult(RetentionPolicy(drivingData = RetentionPeriod.DAYS_30), null))
+        val book = RetentionBook(store)
+        var passes = 0
+        val sweeper = com.aurocopilot.domain.analytics.RetentionSweeper(
+            book, trips = null, activity = null, conversation = null,
+            drivingSignals = com.aurocopilot.domain.analytics.SignalRetentionTarget { passes++; com.aurocopilot.domain.analytics.SignalPruneResult(0, 0) },
+        )
+        render {
+            DataPrivacyCard(
+                book, sweeper = sweeper, onEraseTrips = null, activity = null, drivingMode = UxMode.PARKED,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                drivingData = FakeArchive(chunks = 90),
+                drivingDataExport = DrivingDataExport({ _, _ -> }, kotlinx.coroutines.flow.MutableStateFlow(null)),
+            )
+        }
+        val movement = com.aurocopilot.domain.analytics.DrivingSignalGroup.MOVEMENT
+        compose.onNodeWithTag("driving-signal-MOVEMENT-1").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(0, passes, "a tap saves the limit; the next cleanup removes the readings")
+        assertEquals(mapOf(movement to com.aurocopilot.domain.analytics.DrivingSignalLimit.DAY_1), store.saved?.drivingSignalLimits)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/data_privacy_signal_limits.png")
+        compose.onNodeWithTag("driving-signal-MOVEMENT-same").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(true, store.saved?.drivingSignalLimits?.isEmpty())
+
+        compose.onNodeWithTag("driving-data-off").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(RetentionPeriod.DAYS_30, store.saved?.drivingDataAfterOff)
+        compose.onNodeWithText(str(R.string.analytics_driving_data_off_kept, 30)).assertExists()
     }
 
     @Test
@@ -332,6 +370,7 @@ class ProfileSurfacesHostTest {
             )
         }
         compose.onNodeWithTag("driving-data-30").assertIsNotEnabled()
+        compose.onNodeWithTag("driving-signal-MOVEMENT-1").assertIsNotEnabled()
         compose.onNodeWithTag("driving-data-erase").assertDoesNotExist()
         compose.onNodeWithTag("driving-data-export-all").assertDoesNotExist()
     }

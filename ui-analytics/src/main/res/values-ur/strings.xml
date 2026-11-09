@@ -461,7 +461,18 @@
         <item quantity="one">ڈرائیونگ ڈیٹا مٹا دیا گیا: %1$d منٹ۔</item>
         <item quantity="other">ڈرائیونگ ڈیٹا مٹا دیا گیا: %1$d منٹ۔</item>
     </plurals>
-    <string name="analytics_driving_data_off_kept">بند: اب کچھ نیا محفوظ نہیں ہوگا۔ جو پہلے محفوظ ہوا وہ مٹانے تک اسی ڈیوائس پر رہے گا۔</string>
+    <string name="analytics_driving_data_off_kept">بند: اب کچھ نیا محفوظ نہیں ہوگا۔ جو پہلے محفوظ ہوا وہ پرانا ہونے پر خود مٹ جائے گا۔ رکھنے کے دن: %1$d۔ مٹانے کا بٹن اسے ابھی ہٹا دیتا ہے۔</string>
+    <!-- ACR-D5 (ADR-141) -->
+    <string name="analytics_driving_signal_title">کچھ ریڈنگز کم وقت کے لیے رکھیں</string>
+    <string name="analytics_driving_signal_explain">ہر حد محفوظ ڈرائیونگ ڈیٹا میں سے صرف یہی ریڈنگز اگلی صفائی میں ہٹاتی ہے (ایپ کھلنے پر اور ہر 6 گھنٹے بعد)۔ اگر اوپر والی مدت کم ہو تو وہی لاگو ہوگی۔ سفر کے خلاصے نہیں بدلتے۔</string>
+    <string name="analytics_driving_signal_same">اوپر والی مدت</string>
+    <string name="analytics_driving_signal_movement">رفتار، گیئر اور فاصلہ</string>
+    <string name="analytics_driving_signal_engine">انجن اور پیڈل</string>
+    <string name="analytics_driving_signal_fuel">ایندھن، چارج اور رینج</string>
+    <string name="analytics_driving_signal_cabin">اے سی اور آواز</string>
+    <string name="analytics_driving_signal_other">باقی سب</string>
+    <string name="analytics_data_last_sweep_signals">اپنی حد سے پرانی ریڈنگز ہٹا دی گئیں۔ بدلے گئے منٹ: %1$d۔</string>
+    <string name="analytics_data_sweep_signals_unreadable">کچھ ریڈنگز ہٹائی نہیں جا سکیں۔ نہ کھلنے والے منٹ: %1$d۔ یہ اوپر والی مدت ختم ہونے پر مٹ جائیں گے۔</string>
     <plurals name="analytics_driving_data_set_aside">
         <item quantity="one">%1$d منٹ پڑھا نہیں جا سکا اور الگ رکھا گیا (باقی کے ساتھ مٹ جائے گا)۔</item>
         <item quantity="other">%1$d منٹ پڑھے نہیں جا سکے اور الگ رکھے گئے (باقی کے ساتھ مٹ جائیں گے)۔</item>

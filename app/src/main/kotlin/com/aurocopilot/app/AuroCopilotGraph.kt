@@ -1466,6 +1466,7 @@ class AuroCopilotGraph(
             },
             clock = clock,
             drivingData = drivingDataArchive,
+            drivingSignals = drivingDataArchive,
         )
     }
 

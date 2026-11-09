@@ -40,7 +40,7 @@ persistent store of driving telemetry. **No new module edge.**
     half-written, and nothing is written unencrypted.
 - **D3 — Retention.** `RetentionSweeper` prunes the archive with the driver's period, every 6 h and
   at bind, as for the other stores (ADR-089). Whole minutes are removed only when they end before the
-  cutoff. When the archive is off it is not swept; it is erased by the driver.
+  cutoff. When the archive is off it is not swept; it is erased by the driver. **Reversed by ADR-141 (ACR-D5):** it is swept while off, at the period last chosen.
 - **D4 — The trip file is sealed.**
   - `JsonTripHistoryStore(…, cipher)` writes `analytics_trips.json.sealed`.
   - A plaintext `analytics_trips.json` from an earlier version is migrated once: read, sealed, read
@@ -93,7 +93,7 @@ also strengthened: no plaintext file is written, and the vehicle build's sealed 
 | Test | Cases | Covers |
 |---|---|---|
 | `SealedChunkSampleArchiveTest` | 9 | round trip with no invented values and a sealed file; the three downsampling rules; one chunk per minute and merge on restart; relocated, tampered and truncated chunks disclosed, not dropped; retention removes whole minutes only; the cap evicts the oldest first; erase deletes files and the next write gets a fresh key; an unreadable same-minute chunk is set aside byte-for-byte; CSV header, units, observed rows only, no temp or plaintext file |
-| `TripFileSealingTest` | 5 | verified migration; a partly unreadable plaintext is never migrated or deleted; a tampered sealed file is disclosed and kept aside; `maxTrips`; drivingData off when absent, persisted, swept only while on |
+| `TripFileSealingTest` | 5 | verified migration; a partly unreadable plaintext is never migrated or deleted; a tampered sealed file is disclosed and kept aside; `maxTrips`; drivingData off when absent, persisted, swept only while on (ADR-141: swept after off too) |
 | `DrivingDataOptInTest` | 3 | through the composition root: off means no directory and no key; opted in gives sealed chunks with the capability's units, CSV and erase, and turning it off writes nothing again; an unreadable retention policy means off |
 | `ProfileSurfacesHostTest` | +2 | opt in, kept line, export range (24 h), erase; while driving, chips disabled and no export or erase. Render: `build/outputs/roborazzi/data_privacy_driving_data.png` |
 | `KeystoreCustodyDeviceTest` | +1 (device) | the archive under its own AndroidKeyStore-wrapped key; no plaintext in the chunk; erase removes chunks and wrapped key |
@@ -115,7 +115,7 @@ CI run (`KeystoreCustodyDeviceTest` is in the full-1408x792 job). The export pic
 |---|---|---|---|
 | G1 | A set-aside chunk was invisible to status, retention and Erase; a second failure overwrote the first; a key failure could set a good chunk aside | Set-aside chunks get unique names (`.unreadable`, `.unreadable.1`, …). They are counted in `ArchiveStatus.setAside` and stated on the card, swept by retention and erased. Erase is offered whenever anything is on disk. The key is opened BEFORE the existing chunk is decoded, so a key failure fails the write (`lastWriteFailure`) and never sets a good chunk aside | `SealedChunkSampleArchiveTest` G1 ×2 |
 | G2 | The trip migration could throw out of `load()`, so the graph failed to build on every launch; an un-migrated plaintext dropped out of view | Every failure in `migratePlaintext` becomes a disclosed problem, and the trips are still shown. A plaintext file still present beside the sealed one is disclosed on every load | `TripFileSealingTest` G2 ×2 |
-| G3 | Turning the archive off could still write the minute being collected, and even create a key | `SampleArchive.discardPending()` runs when Off is chosen. With data still kept while off, the card says it stays until erased | `SealedChunkSampleArchiveTest` G3 |
+| G3 | Turning the archive off could still write the minute being collected, and even create a key | `SampleArchive.discardPending()` runs when Off is chosen. With data still kept while off, the card says it stays until erased (ADR-141: it now ages out) | `SealedChunkSampleArchiveTest` G3 |
 | G4 | Derived figures were archived as vehicle observations | The sink receives the snapshot's RAW readings only | `ArchiveSinkTest` |
 | G6 | The sink's sealing and disk I/O ran under the repository lock; export held the archive lock while writing to the document | The sink runs after the repository lock is released. Export takes the file list under the lock, decrypts each chunk under it, and writes outside it | `ArchiveSinkTest` (it fails if the sink is put back under the lock, which was checked) |
 | G7 | Units were read once and frozen empty if discovery failed | They are cached only after discovery answers, and re-read for an unlisted metric | (covered by `DrivingDataOptInTest` units) |
@@ -128,7 +128,7 @@ CI run (`KeystoreCustodyDeviceTest` is in the full-1408x792 job). The export pic
 - **G8.** The device custody case and the `CreateDocument` path are proven only when the next full CI
   run passes.
 - **D3 confirmed as decided.** While off, kept data is not aged out; it stays until the driver erases
-  it, and the card now says exactly that.
+  it, and the card now says exactly that. **Reversed by ADR-141 (ACR-D5).**
 
 Full JVM suite after the follow-ups: 2,079 tests, 0 failures, 3 skipped.
 

@@ -22,10 +22,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.aurocopilot.domain.analytics.ActivityBook
 import com.aurocopilot.domain.analytics.ActivityKind
 import com.aurocopilot.domain.analytics.ArchiveStatus
 import com.aurocopilot.domain.analytics.DRIVING_DATA_CHOICES
+import com.aurocopilot.domain.analytics.DrivingSignalGroup
+import com.aurocopilot.domain.analytics.DrivingSignalLimit
 import com.aurocopilot.domain.analytics.RetentionBook
 import com.aurocopilot.domain.analytics.RetentionPeriod
 import com.aurocopilot.domain.analytics.RetentionSweeper
@@ -118,9 +122,12 @@ internal fun DrivingDataSection(
                 muted = true,
                 modifier = Modifier.testTag("driving-data-kept"),
             )
-            // Guardian G3: turned off with data still kept — say it stays until erased.
+            // ACR-D5 (ADR-141): turned off with data still kept — say how long it stays.
             if (policy.drivingData == null) {
-                Line(stringResource(R.string.analytics_driving_data_off_kept), modifier = Modifier.testTag("driving-data-off-kept"))
+                Line(
+                    stringResource(R.string.analytics_driving_data_off_kept, policy.drivingDataKeptFor.days.toInt()),
+                    modifier = Modifier.testTag("driving-data-off-kept"),
+                )
             }
         } else {
             Line(stringResource(R.string.analytics_driving_data_none), muted = true, modifier = Modifier.testTag("driving-data-kept"))
@@ -169,6 +176,59 @@ internal fun DrivingDataSection(
         }
         Line(text, modifier = Modifier.testTag("driving-data-exported"))
     }
+    // ACR-D5 (ADR-141): last, so the common actions above stay near the top of the card.
+    if (policy.drivingData != null || status?.anythingKept == true) {
+        Line(stringResource(R.string.analytics_driving_signal_title), strong = true)
+        Line(stringResource(R.string.analytics_driving_signal_explain), muted = true)
+        DrivingSignalGroup.entries.forEach { group ->
+            SignalLimitRow(group, policy.drivingSignalLimits[group], controlsAllowed) { limit ->
+                scope.launch(io) {
+                    val current = retention.policy.value
+                    val limits = if (limit == null) current.drivingSignalLimits - group else current.drivingSignalLimits + (group to limit)
+                    // Guardian F2: saved only. Deletion cannot be undone, so a mistaken tap can be changed back until the next cleanup.
+                    if (retention.set(current.copy(drivingSignalLimits = limits))) refresh++
+                }
+            }
+        }
+    }
+}
+
+/** ACR-D5: one signal group's limit. "Same as above" is the absence of a limit, not a period of its own. */
+@Composable
+private fun SignalLimitRow(
+    group: DrivingSignalGroup,
+    selected: DrivingSignalLimit?,
+    enabled: Boolean,
+    choose: (DrivingSignalLimit?) -> Unit,
+) {
+    val groupLabel = stringResource(signalGroupLabel(group))
+    Line(groupLabel)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+        FilterChip(
+            selected = selected == null,
+            enabled = enabled,
+            onClick = { choose(null) },
+            label = { Text(stringResource(R.string.analytics_driving_signal_same)) },
+            modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driving-signal-${group.name}-same").semantics { contentDescription = groupLabel },
+        )
+        DrivingSignalLimit.entries.forEach { limit ->
+            FilterChip(
+                selected = selected == limit,
+                enabled = enabled,
+                onClick = { choose(limit) },
+                label = { Text(pluralStringResource(R.plurals.analytics_data_days, limit.days, limit.days)) },
+                modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driving-signal-${group.name}-${limit.days}").semantics { contentDescription = groupLabel },
+            )
+        }
+    }
+}
+
+private fun signalGroupLabel(group: DrivingSignalGroup): Int = when (group) {
+    DrivingSignalGroup.MOVEMENT -> R.string.analytics_driving_signal_movement
+    DrivingSignalGroup.ENGINE -> R.string.analytics_driving_signal_engine
+    DrivingSignalGroup.FUEL -> R.string.analytics_driving_signal_fuel
+    DrivingSignalGroup.CABIN -> R.string.analytics_driving_signal_cabin
+    DrivingSignalGroup.OTHER -> R.string.analytics_driving_signal_other
 }
 
 /** Bytes as the driver reads them (decimal KB/MB, one decimal for MB). */

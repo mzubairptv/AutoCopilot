@@ -1,6 +1,8 @@
 package com.aurocopilot.vehicleintegration.analytics
 
 import com.aurocopilot.domain.analytics.ArchivedSample
+import com.aurocopilot.domain.analytics.DrivingSignalGroup
+import com.aurocopilot.domain.analytics.SignalPruneResult
 import com.aurocopilot.domain.analytics.StoreCipher
 import java.io.StringWriter
 import java.nio.file.Files
@@ -38,6 +40,17 @@ class SealedChunkSampleArchiveTest {
         }
     }
 
+    /** Runs one action just before the next open, to put a write in the middle of a pass. */
+    private class HookCipher(private val inner: StoreCipher, var beforeOpen: (() -> Unit)? = null) : StoreCipher {
+        override fun seal(plaintext: ByteArray): ByteArray = inner.seal(plaintext)
+        override fun open(sealed: ByteArray): ByteArray {
+            val hook = beforeOpen
+            beforeOpen = null
+            hook?.invoke()
+            return inner.open(sealed)
+        }
+    }
+
     private val t0 = Instant.parse("2026-10-30T08:00:00Z")
     private fun at(ms: Long) = t0.plusMillis(ms)
     private fun s(id: String, v: Double, ms: Long, unit: String? = "m/s") = ArchivedSample(id, v, unit, at(ms), "OBD_ADAPTER")
@@ -46,6 +59,102 @@ class SealedChunkSampleArchiveTest {
         SealedChunkSampleArchive(root, "default_vehicle", cipherFactory = { cipher }, maxBytes = maxBytes)
 
     private fun chunks(root: Path): List<Path> = Files.walk(root).use { s -> s.filter { it.toString().endsWith(".chunk") }.toList() }
+
+    private val noSpeedBefore2Min = mapOf(DrivingSignalGroup.MOVEMENT to t0.plusSeconds(120))
+
+    /** Two minutes of speed before the cutoff, one after; coolant in the first and last. */
+    private fun SealedChunkSampleArchive.record() {
+        append(listOf(s("VEHICLE_SPEED", 8.0, 0), s("COOLANT_TEMP", 90.0, 1_000, "°C"), s("VEHICLE_SPEED", 9.0, 61_000), s("VEHICLE_SPEED", 7.0, 121_000), s("COOLANT_TEMP", 91.0, 121_000, "°C")))
+        flush()
+    }
+
+    @Test
+    fun `a signal limit removes only that group, only from minutes past it, and leaves the rest sealed`() {
+        val root = Files.createTempDirectory("archive")
+        val a = archive(root)
+        a.record()
+        assertEquals(SignalPruneResult(chunksChanged = 2, unreadable = 0), a.removeSignalsBefore(noSpeedBefore2Min))
+        val left = a.read(t0, t0.plusSeconds(180))
+        assertEquals(listOf(), left.problems)
+        assertEquals(setOf("COOLANT_TEMP" to 90.0, "COOLANT_TEMP" to 91.0, "VEHICLE_SPEED" to 7.0), left.samples.map { it.metricId to it.value }.toSet())
+        assertEquals(2, chunks(root).size, "the minute that held only speed is gone")
+        for (chunk in chunks(root)) assertFalse("COOLANT_TEMP" in String(Files.readAllBytes(chunk), Charsets.ISO_8859_1), "re-sealed, not plaintext")
+    }
+
+    @Test
+    fun `minutes already cleaned are not opened again, even after a restart, and bad progress only costs work`() {
+        val root = Files.createTempDirectory("archive")
+        val cipher = GcmCipher()
+        val a = archive(root, cipher)
+        a.record()
+        a.removeSignalsBefore(noSpeedBefore2Min)
+        val opened = cipher.opened
+        assertEquals(SignalPruneResult(0, 0), a.removeSignalsBefore(noSpeedBefore2Min))
+        assertEquals(SignalPruneResult(0, 0), archive(root, cipher).removeSignalsBefore(noSpeedBefore2Min))
+        assertEquals(opened, cipher.opened)
+
+        Files.writeString(root.resolve(SealedChunkSampleArchive.SIGNAL_PROGRESS_FILE), "not progress")
+        assertEquals(SignalPruneResult(0, 0), archive(root, cipher).removeSignalsBefore(noSpeedBefore2Min))
+        assertTrue(cipher.opened > opened, "unreadable progress starts again from the oldest minute")
+    }
+
+    @Test
+    fun `a minute that cannot be opened keeps its signals, is counted, and is tried again`() {
+        val root = Files.createTempDirectory("archive")
+        val cipher = GcmCipher()
+        val a = archive(root, cipher)
+        a.record()
+        val first = chunks(root).sorted().first()
+        Files.write(first, ByteArray(64))
+        assertEquals(SignalPruneResult(chunksChanged = 1, unreadable = 1), a.removeSignalsBefore(noSpeedBefore2Min))
+        val opened = cipher.opened
+        assertEquals(SignalPruneResult(chunksChanged = 0, unreadable = 1), a.removeSignalsBefore(noSpeedBefore2Min))
+        assertTrue(cipher.opened > opened, "no progress was recorded past a minute that was not cleaned")
+    }
+
+    @Test
+    fun `a minute written behind the progress after the clock went back is cleaned`() {
+        val a = archive()
+        a.record()
+        a.removeSignalsBefore(noSpeedBefore2Min)
+        a.append(listOf(s("VEHICLE_SPEED", 5.0, 30_000)))
+        a.flush()
+        assertEquals(SignalPruneResult(chunksChanged = 1, unreadable = 0), a.removeSignalsBefore(noSpeedBefore2Min))
+        assertEquals(listOf(), a.read(t0, t0.plusSeconds(60)).samples.filter { it.metricId == "VEHICLE_SPEED" })
+    }
+
+    /** Guardian F3. */
+    @Test
+    fun `a minute written behind the progress during a pass is not skipped by that pass`() {
+        val cipher = HookCipher(GcmCipher())
+        val a = archive(cipher = cipher)
+        a.record()
+        a.removeSignalsBefore(noSpeedBefore2Min)
+        val later = mapOf(DrivingSignalGroup.MOVEMENT to t0.plusSeconds(180))
+        cipher.beforeOpen = {
+            a.append(listOf(s("VEHICLE_SPEED", 5.0, 30_000)))
+            a.flush()
+        }
+        a.removeSignalsBefore(later)
+        assertEquals(SignalPruneResult(chunksChanged = 1, unreadable = 0), a.removeSignalsBefore(later))
+        assertEquals(listOf(), a.read(t0, t0.plusSeconds(60)).samples.filter { it.metricId == "VEHICLE_SPEED" })
+    }
+
+    @Test
+    fun `with nothing kept a signal pass opens no key and makes no directory, and erase takes the progress too`() {
+        val empty = Files.createTempDirectory("archive").resolve("none")
+        val untouched = SealedChunkSampleArchive(empty, "default_vehicle", cipherFactory = { error("no key may be opened") })
+        assertEquals(SignalPruneResult(0, 0), untouched.removeSignalsBefore(noSpeedBefore2Min))
+        assertFalse(Files.exists(empty))
+
+        val root = Files.createTempDirectory("archive")
+        val a = archive(root)
+        a.record()
+        a.removeSignalsBefore(noSpeedBefore2Min)
+        assertTrue(Files.exists(root.resolve(SealedChunkSampleArchive.SIGNAL_PROGRESS_FILE)))
+        a.erase()
+        assertFalse(Files.exists(root))
+    }
 
     @Test
     fun `a round trip keeps observed values and never invents unobserved ones`() {

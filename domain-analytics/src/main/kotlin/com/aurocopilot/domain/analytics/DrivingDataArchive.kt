@@ -56,9 +56,10 @@ data class ArchiveStatus(
  * - an unreadable chunk is reported in [ArchiveReadResult.problems], never presented as "no data";
  * - [erase] removes the key and every file, so nothing kept before can be read again.
  *
- * It is also a [RetentionTarget]: the ADR-089 sweep calls [removeBefore] with the driver's period.
+ * It is also a [RetentionTarget]: the ADR-089 sweep calls [removeBefore] with the driver's period, and a
+ * [SignalRetentionTarget]: ACR-D5 removes the signals the driver limited, up to each limit's cutoff.
  */
-interface SampleArchive : RetentionTarget {
+interface SampleArchive : RetentionTarget, SignalRetentionTarget {
     /** Adds observations (they are downsampled and sealed by the implementation). */
     fun append(samples: List<ArchivedSample>)
 

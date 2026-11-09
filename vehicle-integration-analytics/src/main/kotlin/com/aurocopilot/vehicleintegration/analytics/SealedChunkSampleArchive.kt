@@ -4,7 +4,9 @@ import com.aurocopilot.domain.analytics.ArchiveExportResult
 import com.aurocopilot.domain.analytics.ArchiveReadResult
 import com.aurocopilot.domain.analytics.ArchiveStatus
 import com.aurocopilot.domain.analytics.ArchivedSample
+import com.aurocopilot.domain.analytics.DrivingSignalGroup
 import com.aurocopilot.domain.analytics.SampleArchive
+import com.aurocopilot.domain.analytics.SignalPruneResult
 import com.aurocopilot.domain.analytics.StoreCipher
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -63,6 +65,16 @@ class SealedChunkSampleArchive(
     private var evictedForCap = 0
     private var lastWriteFailure: String? = null
     private var setAside = 0
+
+    /**
+     * ACR-D5: for each signal group, the minute below which it has been removed. A sealed chunk must be
+     * opened to know what it holds, so this keeps a sweep from reopening every minute every six hours.
+     */
+    private var signalProgress: MutableMap<DrivingSignalGroup, Long>? = null
+    private var eraseGeneration = 0
+    private var progressLoweredDuringPass = false
+
+    private enum class ChunkPrune { CHANGED, UNCHANGED, UNREADABLE }
 
     private data class SeriesKey(val metricId: String, val unit: String?, val source: String)
 
@@ -129,6 +141,7 @@ class SealedChunkSampleArchive(
     }
 
     private fun writeMinute(minute: Long) {
+        lowerSignalProgressLocked(minute)
         val path = chunkPath(minute)
         // A chunk for this minute may already exist (the app restarted inside the minute, or the
         // clock went back): merge, never overwrite what was kept.
@@ -159,10 +172,14 @@ class SealedChunkSampleArchive(
         Files.createDirectories(path.parent)
         val temp = path.resolveSibling(path.fileName.toString() + ".tmp")
         Files.write(temp, cipher().seal(plain))
+        moveIntoPlace(temp, path)
+    }
+
+    private fun moveIntoPlace(temp: Path, target: Path) {
         try {
-            Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } catch (e: AtomicMoveNotSupportedException) {
-            Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING)
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING)
         }
     }
 
@@ -247,10 +264,106 @@ class SealedChunkSampleArchive(
         removed
     }
 
+    /**
+     * ACR-D5 (ADR-141): removes each listed group's readings from minutes that ended at or before its
+     * cutoff. The remaining signals of a minute are sealed again under the same path; a minute left
+     * empty is deleted. One chunk per hold of the lock, so recording never waits for the whole pass.
+     *
+     * A minute that cannot be opened keeps its signals and is counted. The pass then records no progress
+     * and the next sweep tries again; the archive's own period still removes that minute whole.
+     */
+    override fun removeSignalsBefore(cutoffs: Map<DrivingSignalGroup, Instant>): SignalPruneResult {
+        if (cutoffs.isEmpty()) return SignalPruneResult(chunksChanged = 0, unreadable = 0)
+        val ends = cutoffs.mapValues { minuteOf(it.value) }
+        val (files, generation) = synchronized(lock) {
+            flushLocked()
+            progressLoweredDuringPass = false
+            val progress = signalProgressLocked()
+            chunkFiles().filter { file -> minuteOfPath(file)?.let { dueGroups(it, ends, progress).isNotEmpty() } == true } to eraseGeneration
+        }
+        if (files.isEmpty()) return SignalPruneResult(chunksChanged = 0, unreadable = 0)
+        var changed = 0
+        var unreadable = 0
+        for (file in files) {
+            when (synchronized(lock) { pruneChunkLocked(file, ends, generation) }) {
+                ChunkPrune.CHANGED -> changed++
+                ChunkPrune.UNREADABLE -> unreadable++
+                ChunkPrune.UNCHANGED -> Unit
+            }
+        }
+        synchronized(lock) {
+            if (generation == eraseGeneration) {
+                pruneEmptyDirectories()
+                // Guardian F3: a minute written behind the progress during this pass was not cleaned by it.
+                if (unreadable == 0 && !progressLoweredDuringPass) {
+                    val progress = signalProgressLocked()
+                    // Never lowered here: a limit made longer cannot bring back what was removed.
+                    for ((group, end) in ends) progress[group] = maxOf(progress[group] ?: Long.MIN_VALUE, end)
+                    writeSignalProgressLocked()
+                }
+            }
+        }
+        return SignalPruneResult(chunksChanged = changed, unreadable = unreadable)
+    }
+
+    private fun pruneChunkLocked(file: Path, ends: Map<DrivingSignalGroup, Long>, generation: Int): ChunkPrune {
+        // Erased, evicted or aged out since the list was taken: there is nothing left to clean.
+        if (generation != eraseGeneration || !Files.exists(file)) return ChunkPrune.UNCHANGED
+        val minute = minuteOfPath(file) ?: return ChunkPrune.UNCHANGED
+        val due = dueGroups(minute, ends, signalProgressLocked())
+        if (due.isEmpty()) return ChunkPrune.UNCHANGED
+        val chunk = decodeChunk(file).getOrElse { return ChunkPrune.UNREADABLE }
+        val kept = chunk.filterNot { DrivingSignalGroup.of(it.metricId) in due }
+        if (kept.size == chunk.size) return ChunkPrune.UNCHANGED
+        if (kept.isEmpty()) Files.delete(file) else writeChunk(file, minute, kept)
+        return ChunkPrune.CHANGED
+    }
+
+    private fun dueGroups(
+        minute: Long,
+        ends: Map<DrivingSignalGroup, Long>,
+        progress: Map<DrivingSignalGroup, Long>,
+    ): Set<DrivingSignalGroup> = ends.filter { (group, end) -> minute < end && minute >= (progress[group] ?: Long.MIN_VALUE) }.keys
+
+    private fun signalProgressLocked(): MutableMap<DrivingSignalGroup, Long> =
+        signalProgress ?: readSignalProgress().also { signalProgress = it }
+
+    /** Absent or unreadable means "start from the oldest minute": more work, never less deletion. */
+    private fun readSignalProgress(): MutableMap<DrivingSignalGroup, Long> = try {
+        val lines = Files.readAllLines(root.resolve(SIGNAL_PROGRESS_FILE))
+        require(lines.first() == SIGNAL_PROGRESS_HEADER) { "unknown progress format" }
+        lines.drop(1).associateTo(HashMap<DrivingSignalGroup, Long>()) { line ->
+            val (group, minute) = line.split('=')
+            enumValueOf<DrivingSignalGroup>(group) to minute.toLong()
+        }
+    } catch (e: Exception) {
+        HashMap<DrivingSignalGroup, Long>()
+    }
+
+    /** Holds group names and minute numbers only: how far cleaning has got, nothing the car reported. */
+    private fun writeSignalProgressLocked() {
+        val target = root.resolve(SIGNAL_PROGRESS_FILE)
+        val temp = target.resolveSibling("$SIGNAL_PROGRESS_FILE.tmp")
+        val lines = listOf(SIGNAL_PROGRESS_HEADER) + signalProgressLocked().map { (group, minute) -> "${group.name}=$minute" }
+        Files.write(temp, lines.joinToString("\n").toByteArray(Charsets.UTF_8))
+        moveIntoPlace(temp, target)
+    }
+
+    /** The clock went back: a minute already passed may hold limited signals again, so it must be looked at again. */
+    private fun lowerSignalProgressLocked(minute: Long) {
+        val progress = signalProgressLocked()
+        if (progress.values.none { it > minute }) return
+        progress.replaceAll { _, done -> minOf(done, minute) }
+        progressLoweredDuringPass = true
+        writeSignalProgressLocked()
+    }
+
     override fun erase(): Int = synchronized(lock) {
         buffer.clear()
         bufferMinute = null
         lastChangeOnly.clear()
+        signalProgress = null
+        eraseGeneration++
         val chunks = chunkFiles().size
         if (Files.exists(root)) {
             Files.walk(root).use { stream -> stream.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) } }
@@ -436,6 +549,8 @@ class SealedChunkSampleArchive(
         const val FORMAT_VERSION: Int = 1
         const val CHUNK_SUFFIX: String = ".chunk"
         const val UNREADABLE_SUFFIX: String = ".unreadable"
+        const val SIGNAL_PROGRESS_FILE: String = "signal-progress.txt"
+        private const val SIGNAL_PROGRESS_HEADER = "v1"
         private const val MINUTE_MS = 60_000L
         private const val NO_UNIT = 0xFF
         private val PATH_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy/MM/dd/HHmm").withZone(ZoneOffset.UTC)

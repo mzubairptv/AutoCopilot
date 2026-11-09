@@ -180,7 +180,13 @@ class RetentionBook(private val store: RetentionPolicyStore) {
      */
     val prunable: Boolean get() = !loadFailed
 
-    fun set(policy: RetentionPolicy): Boolean = synchronized(lock) {
+    fun set(requested: RetentionPolicy): Boolean = synchronized(lock) {
+        // ACR-D5: every path that turns the archive off remembers the period, so what it kept still ages out.
+        val policy = if (requested.drivingData == null) {
+            requested.copy(drivingDataAfterOff = _policy.value.drivingData ?: requested.drivingDataAfterOff)
+        } else {
+            requested
+        }
         try {
             store.save(policy)
             _policy.value = policy
@@ -199,6 +205,19 @@ fun interface RetentionTarget {
     fun removeBefore(cutoff: Instant): Int
 }
 
+/** ACR-D5 (ADR-141): what one pass over the per-signal limits did. */
+data class SignalPruneResult(
+    /** Minutes that lost at least one signal (including those left empty and deleted). */
+    val chunksChanged: Int,
+    /** Minutes that could not be opened, so their signals could not be removed. */
+    val unreadable: Int,
+)
+
+/** ACR-D5: a store that can remove some signals only, each up to its own cutoff. */
+fun interface SignalRetentionTarget {
+    fun removeSignalsBefore(cutoffs: Map<DrivingSignalGroup, Instant>): SignalPruneResult
+}
+
 /**
  * The retention sweep: applies the driver's policy to every bound store and records what it
  * removed (counts only) in the activity log. A store that throws is reported by class name and
@@ -210,8 +229,10 @@ class RetentionSweeper(
     private val activity: ActivityBook?,
     private val conversation: RetentionTarget?,
     private val clock: () -> Instant = { Instant.now() },
-    /** ACR-D1 (ADR-118): the driving-data archive; pruned only while the driver keeps it on. */
+    /** ACR-D1 (ADR-118): the driving-data archive; pruned whether or not it is still recording (ACR-D5, ADR-141). */
     private val drivingData: RetentionTarget? = null,
+    /** ACR-D5 (ADR-141): the same archive, for the shorter per-signal limits. */
+    private val drivingSignals: SignalRetentionTarget? = null,
 ) {
     private val _lastReport = MutableStateFlow<RetentionSweepReport?>(null)
 
@@ -229,12 +250,29 @@ class RetentionSweeper(
             failures += e.javaClass.simpleName
             0
         }
+        fun pruneSignals(): SignalPruneResult {
+            val none = SignalPruneResult(chunksChanged = 0, unreadable = 0)
+            val target = drivingSignals ?: return none
+            if (chosen.drivingSignalLimits.isEmpty()) return none
+            return try {
+                target.removeSignalsBefore(chosen.drivingSignalLimits.mapValues { it.value.cutoff(now) })
+            } catch (e: Exception) {
+                failures += e.javaClass.simpleName
+                none
+            }
+        }
+        // Whole minutes first: a minute about to go need not be opened and sealed again.
+        val drivingDataRemoved = prune(drivingData, chosen.drivingDataKeptFor)
+        val signals = pruneSignals()
         val report = RetentionSweepReport(
             at = now,
             tripsRemoved = prune(trips, chosen.trips),
             activityRemoved = prune(activity?.let { book -> RetentionTarget(book::removeBefore) }, chosen.activity),
             conversationTurnsRemoved = prune(conversation, chosen.conversation),
-            drivingDataChunksRemoved = chosen.drivingData?.let { prune(drivingData, it) } ?: 0,
+            // ACR-D5: also while off. Turning recording off does not make what was kept permanent.
+            drivingDataChunksRemoved = drivingDataRemoved,
+            drivingSignalChunksChanged = signals.chunksChanged,
+            drivingSignalMinutesUnreadable = signals.unreadable,
             failures = failures,
         )
         if (report.removedAnything) {

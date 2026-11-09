@@ -227,6 +227,78 @@ class ProfileBooksTest {
         assertEquals(ActivityKind.DATA_PRUNED, activity.entries.value.first().kind, "the sweep is itself recorded")
     }
 
+    /** ACR-D5 (ADR-141): turning recording off does not make what was kept permanent. */
+    @Test
+    fun `an archive turned off still ages out at the period last chosen`() {
+        val book = RetentionBook(MemoryRetentionStore())
+        assertTrue(book.set(RetentionPolicy(drivingData = RetentionPeriod.DAYS_30)))
+        assertTrue(book.set(book.policy.value.copy(drivingData = null)))
+        assertEquals(RetentionPeriod.DAYS_30, book.policy.value.drivingDataAfterOff)
+        var cutoff: Instant? = null
+        val sweeper = RetentionSweeper(book, null, null, null, { t0 }, drivingData = RetentionTarget { cutoff = it; 3 })
+        assertEquals(3, sweeper.sweep()!!.drivingDataChunksRemoved)
+        assertEquals(t0.minus(RetentionPeriod.DAYS_30.duration), cutoff)
+
+        // On again at another period and off again: the newer choice is the one remembered.
+        assertTrue(book.set(book.policy.value.copy(drivingData = RetentionPeriod.DAYS_7)))
+        assertTrue(book.set(book.policy.value.copy(drivingData = null)))
+        assertEquals(RetentionPeriod.DAYS_7, book.policy.value.drivingDataKeptFor)
+        // Saving something unrelated while off keeps it.
+        assertTrue(book.set(book.policy.value.copy(trips = RetentionPeriod.DAYS_365)))
+        assertEquals(RetentionPeriod.DAYS_7, book.policy.value.drivingDataKeptFor)
+    }
+
+    @Test
+    fun `an archive turned off before the period was remembered falls back to the longest choice`() {
+        var cutoff: Instant? = null
+        val sweeper = RetentionSweeper(RetentionBook(MemoryRetentionStore()), null, null, null, { t0 }, drivingData = RetentionTarget { cutoff = it; 0 })
+        sweeper.sweep()
+        assertEquals(t0.minus(DRIVING_DATA_CHOICES.maxOf { it.days }.let { java.time.Duration.ofDays(it) }), cutoff)
+    }
+
+    @Test
+    fun `each limited signal group gets its own cutoff, and the change is reported and recorded`() {
+        val limits = mapOf(DrivingSignalGroup.MOVEMENT to DrivingSignalLimit.DAY_1, DrivingSignalGroup.FUEL to DrivingSignalLimit.DAYS_7)
+        val book = RetentionBook(MemoryRetentionStore(RetentionLoadResult(RetentionPolicy(drivingData = RetentionPeriod.DAYS_30, drivingSignalLimits = limits), null)))
+        var seen: Map<DrivingSignalGroup, Instant>? = null
+        val activity = ActivityBook(MemoryActivityStore(), { t0 }, ::id)
+        val report = RetentionSweeper(book, null, activity, null, { t0 }, drivingSignals = SignalRetentionTarget { seen = it; SignalPruneResult(4, 0) }).sweep()!!
+        assertEquals(
+            mapOf(DrivingSignalGroup.MOVEMENT to t0.minus(java.time.Duration.ofDays(1)), DrivingSignalGroup.FUEL to t0.minus(java.time.Duration.ofDays(7))),
+            seen,
+        )
+        assertEquals(4, report.drivingSignalChunksChanged)
+        assertEquals(ActivityKind.DATA_PRUNED, activity.entries.value.first().kind)
+    }
+
+    @Test
+    fun `no limit means no pass, and minutes that cannot be cleaned are stated`() {
+        var called = false
+        val none = RetentionSweeper(RetentionBook(MemoryRetentionStore()), null, null, null, { t0 }, drivingSignals = SignalRetentionTarget { called = true; SignalPruneResult(0, 0) })
+        assertEquals(emptyList(), none.sweep()!!.failures)
+        assertFalse(called)
+
+        val limits = mapOf(DrivingSignalGroup.CABIN to DrivingSignalLimit.DAY_1)
+        val book = RetentionBook(MemoryRetentionStore(RetentionLoadResult(RetentionPolicy(drivingSignalLimits = limits), null)))
+        val partial = RetentionSweeper(book, null, null, null, { t0 }, drivingSignals = SignalRetentionTarget { SignalPruneResult(1, 2) }).sweep()!!
+        assertEquals(1, partial.drivingSignalChunksChanged)
+        assertEquals(2, partial.drivingSignalMinutesUnreadable)
+        val failed = RetentionSweeper(book, null, null, null, { t0 }, drivingSignals = SignalRetentionTarget { throw IOException("/path/leak") }).sweep()!!
+        assertEquals(listOf("IOException"), failed.failures)
+    }
+
+    @Test
+    fun `signals fall into one group, and a signal nothing names is everything else`() {
+        assertEquals(DrivingSignalGroup.MOVEMENT, DrivingSignalGroup.of(MetricIds.VEHICLE_SPEED))
+        assertEquals(DrivingSignalGroup.ENGINE, DrivingSignalGroup.of(MetricIds.THROTTLE_POSITION))
+        assertEquals(DrivingSignalGroup.FUEL, DrivingSignalGroup.of(MetricIds.EV_BATTERY_LEVEL))
+        assertEquals(DrivingSignalGroup.CABIN, DrivingSignalGroup.of(MetricIds.HVAC_TEMPERATURE))
+        assertEquals(DrivingSignalGroup.OTHER, DrivingSignalGroup.of(MetricIds.BAROMETRIC_PRESSURE))
+        assertEquals(DrivingSignalGroup.OTHER, DrivingSignalGroup.of("SOMETHING_NEW"))
+        val named = DrivingSignalGroup.entries.flatMap { it.metricIds }
+        assertEquals(named.size, named.toSet().size, "no signal is in two groups")
+    }
+
     @Test
     fun `one failing store does not stop the others and is reported by class name`() {
         val sweeper = RetentionSweeper(

@@ -2,6 +2,7 @@
 
 **Date:** 2026-10-17
 **Status:** ACCEPTED — implemented, JVM + host-render tested; device floors owed to the Firebase batch
+**Amended by:** ADR-141 (the sweep covers the driving-data archive while off, and per-signal limits)
 **Depends on:** ADR-079/080 (the store convention), ADR-035/037 (§20 memory and consent), ADR-064 (the driving lock), ADR-017 (CLOSE_MATCH), ADR-088 D4 (the ASR locale)
 
 ## Context

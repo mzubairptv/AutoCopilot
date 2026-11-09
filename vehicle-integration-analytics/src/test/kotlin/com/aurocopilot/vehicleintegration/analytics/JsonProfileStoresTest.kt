@@ -177,4 +177,28 @@ class JsonProfileStoresTest {
         Files.writeString(file, """{"formatVersion":1,"trips":"DAYS_9999","activity":"DAYS_7","conversation":"DAYS_30"}""")
         assertEquals(StoreProblem.UNREADABLE, JsonRetentionPolicyStore(file).load().kind)
     }
+
+    /** ACR-D5 (ADR-141): the new fields are optional for an older file and strict once present. */
+    @Test
+    fun `a period remembered after off and signal limits round-trip, and an unknown one is a stated problem`() {
+        val file = dir.resolve("retention-signals.json")
+        val store = JsonRetentionPolicyStore(file)
+        val chosen = RetentionPolicy(
+            drivingDataAfterOff = RetentionPeriod.DAYS_30,
+            drivingSignalLimits = mapOf(
+                com.aurocopilot.domain.analytics.DrivingSignalGroup.MOVEMENT to com.aurocopilot.domain.analytics.DrivingSignalLimit.DAY_1,
+                com.aurocopilot.domain.analytics.DrivingSignalGroup.OTHER to com.aurocopilot.domain.analytics.DrivingSignalLimit.DAYS_30,
+            ),
+        )
+        store.save(chosen)
+        assertEquals(chosen, store.load().policy)
+
+        val base = """"formatVersion":1,"trips":"DAYS_90","activity":"DAYS_30","conversation":"DAYS_30""""
+        Files.writeString(file, "{$base}")
+        assertEquals(RetentionPolicy(), JsonRetentionPolicyStore(file).load().policy, "a file from before ADR-141")
+        for (bad in listOf("""{"MOVEMENT":"DAYS_9999"}""", """{"NO_SUCH_GROUP":"DAY_1"}""", """{"MOVEMENT":1}""", "[]")) {
+            Files.writeString(file, "{$base,\"drivingSignalLimits\":$bad}")
+            assertEquals(StoreProblem.UNREADABLE, JsonRetentionPolicyStore(file).load().kind, bad)
+        }
+    }
 }

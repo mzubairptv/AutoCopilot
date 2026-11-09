@@ -24,7 +24,75 @@ data class RetentionPolicy(
      * nothing is written until the driver chooses a period ([DRIVING_DATA_CHOICES]).
      */
     val drivingData: RetentionPeriod? = null,
-)
+    /**
+     * ACR-D5 (ADR-141): the period the driver last chose, remembered when the archive is turned off, so
+     * what was already kept still ages out. Null only when no period was ever saved with this field.
+     */
+    val drivingDataAfterOff: RetentionPeriod? = null,
+    /** ACR-D5: shorter limits for some signals only. A group not listed follows [drivingDataKeptFor]. */
+    val drivingSignalLimits: Map<DrivingSignalGroup, DrivingSignalLimit> = emptyMap(),
+) {
+    /** ACR-D5: how long what the archive holds is kept, whether or not it is still recording. */
+    val drivingDataKeptFor: RetentionPeriod get() = drivingData ?: drivingDataAfterOff ?: DRIVING_DATA_OFF_FALLBACK
+}
+
+/**
+ * ACR-D5: the period for an archive turned off before this field existed. It is the longest choice the
+ * driver could have made, so no minute goes sooner than any choice would have removed it.
+ */
+val DRIVING_DATA_OFF_FALLBACK: RetentionPeriod = RetentionPeriod.DAYS_90
+
+/**
+ * ACR-D5 (ADR-141): the groups of signals the driver can limit separately, a closed set a car screen can
+ * show. A signal not named here belongs to [OTHER], which the screen labels "Everything else".
+ */
+enum class DrivingSignalGroup(internal val metricIds: Set<String>) {
+    MOVEMENT(
+        setOf(
+            MetricIds.VEHICLE_SPEED, MetricIds.GEAR_SELECTION, MetricIds.IGNITION_STATE, MetricIds.ODOMETER,
+            MetricIds.RUN_TIME_SINCE_START, MetricIds.DISTANCE_WITH_MIL_ON,
+        ),
+    ),
+    ENGINE(
+        setOf(
+            MetricIds.ENGINE_RPM, MetricIds.THROTTLE_POSITION, MetricIds.ENGINE_LOAD, MetricIds.COOLANT_TEMP,
+            MetricIds.ENGINE_OIL_LEVEL, MetricIds.ENGINE_OIL_TEMP, MetricIds.SHORT_FUEL_TRIM_B1, MetricIds.LONG_FUEL_TRIM_B1,
+            MetricIds.SHORT_FUEL_TRIM_B2, MetricIds.LONG_FUEL_TRIM_B2, MetricIds.INTAKE_MANIFOLD_PRESSURE,
+            MetricIds.TIMING_ADVANCE, MetricIds.INTAKE_AIR_TEMP, MetricIds.MAF_AIR_FLOW,
+        ),
+    ),
+    FUEL(
+        setOf(
+            MetricIds.FUEL_LEVEL, MetricIds.FUEL_LEVEL_LOW, MetricIds.RANGE_REMAINING, MetricIds.ENGINE_FUEL_RATE,
+            MetricIds.EV_BATTERY_LEVEL, MetricIds.EV_CHARGE_PORT_CONNECTED, MetricIds.EV_BATTERY_CAPACITY,
+            MetricIds.EV_INSTANTANEOUS_CHARGE_RATE,
+        ),
+    ),
+    CABIN(
+        setOf(
+            MetricIds.HVAC_TEMPERATURE, MetricIds.HVAC_POWER, MetricIds.HVAC_FAN_SPEED, MetricIds.AUDIO_VOLUME,
+            MetricIds.AMBIENT_TEMP,
+        ),
+    ),
+    OTHER(emptySet()),
+    ;
+
+    companion object {
+        /** The group [metricId] belongs to. This is a classification of an open id, not a decode of a closed value. */
+        fun of(metricId: String): DrivingSignalGroup = entries.firstOrNull { metricId in it.metricIds } ?: OTHER
+    }
+}
+
+/** ACR-D5: the limits a group may have. There is no "forever": the archive's own period still applies. */
+enum class DrivingSignalLimit(val days: Int) {
+    DAY_1(1),
+    DAYS_7(7),
+    DAYS_30(30),
+    ;
+
+    /** Readings in minutes that ended at or before this instant are past the limit at [now]. */
+    fun cutoff(now: Instant): Instant = now.minus(Duration.ofDays(days.toLong()))
+}
 
 /** ACR-D1: the periods the driver may keep driving data for (no year: raw time series is the heaviest store). */
 val DRIVING_DATA_CHOICES: List<RetentionPeriod> = listOf(RetentionPeriod.DAYS_7, RetentionPeriod.DAYS_30, RetentionPeriod.DAYS_90)
@@ -60,8 +128,13 @@ data class RetentionSweepReport(
     val failures: List<String> = emptyList(),
     /** ACR-D1: driving-data chunks (one minute each) past the driver's period. */
     val drivingDataChunksRemoved: Int = 0,
+    /** ACR-D5: driving-data minutes that lost one or more signals to a shorter limit. */
+    val drivingSignalChunksChanged: Int = 0,
+    /** ACR-D5: minutes that could not be opened, so their limited signals are still there. */
+    val drivingSignalMinutesUnreadable: Int = 0,
 ) {
-    val removedAnything: Boolean get() = tripsRemoved + activityRemoved + conversationTurnsRemoved + drivingDataChunksRemoved > 0
+    val removedAnything: Boolean
+        get() = tripsRemoved + activityRemoved + conversationTurnsRemoved + drivingDataChunksRemoved + drivingSignalChunksChanged > 0
 }
 
 /** A load that may have recovered only part of the file — the store convention. */

@@ -398,6 +398,12 @@ fun DataPrivacyCard(
             muted = true,
             modifier = Modifier.testTag("retention-last-sweep"),
         )
+        report?.drivingSignalChunksChanged?.takeIf { it > 0 }?.let {
+            Line(stringResource(R.string.analytics_data_last_sweep_signals, it), muted = true, modifier = Modifier.testTag("retention-last-sweep-signals"))
+        }
+        report?.drivingSignalMinutesUnreadable?.takeIf { it > 0 }?.let {
+            ProblemLine(stringResource(R.string.analytics_data_sweep_signals_unreadable, it), "retention-sweep-signals-unreadable")
+        }
         report?.failures?.takeIf { it.isNotEmpty() }?.let {
             ProblemLine(stringResource(R.string.analytics_data_sweep_failed, it.joinToString()), "retention-sweep-failed")
         }

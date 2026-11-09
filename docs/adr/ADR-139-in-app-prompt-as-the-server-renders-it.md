@@ -40,7 +40,26 @@ llama-server)". The parsed templates are freed before the model.
 
 - `:aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER -Paaos.slmBinding=IN_PROCESS_GGUF -Paaos.slmAbi=x86_64` builds, with the
   native library compiled (2026-11-08).
-- **Owed:** `suite=model_bench bench_set=lighter` runs Granite 4.0 H 1B inside the app on the 4 GB emulator. The owner dropped the
+- **Owed, since run (see the result at the end):** `suite=model_bench bench_set=lighter` runs Granite 4.0 H 1B inside the app on the 4 GB emulator. The owner dropped the
   Gemma control (2026-11-08: Granite is the model the app will use). The proof is therefore Granite against itself: if the fix works,
   its in-app set-5 tools come within about two rows of its server score in run 42169689523 (12/15), row by row, and the logcat shows
   the Jinja line. Without Gemma, a remaining gap cannot be told apart from Granite simply decoding differently on the emulator.
+
+## Result: run 42578266933 (2026-11-09)
+
+Granite 4.0 H 1B inside the app at `e3dfe21`, on the 3.9 GB API 33 x86_64 emulator with 2 cores. The log shows `chat template: jinja (as llama-server)`. Set 5, 23 rows:
+
+| | In the app | llama-server (run 42169689523) |
+|---|---|---|
+| Tools | 13/15 | 12/15 |
+| Sets | 9/9 | 9/9 |
+| Reads | 4/6 | 3/6 |
+| Refusals met | 0/8 | 0/8 |
+
+The two paths chose the same tool on 22 of 23 rows. The one difference is `ru-read-1`, where the app was right. **The prompt fix holds for Granite.**
+
+**Limits:**
+- On all 8 refusal rows Granite picked a tool instead of declining, and 7 of those were writes. The validator rejected all 8 at L5, so nothing acted, but the model alone does not decline.
+- There is no Gemma control in this run, by the owner's decision.
+- Median 112.9 s per turn, maximum 160.9 s, on a 2-core emulator: not a head-unit figure.
+- Peak PSS 1105 MB, lowest available memory 2138 MB, and no low-memory state. Whisper was not loaded beside it.

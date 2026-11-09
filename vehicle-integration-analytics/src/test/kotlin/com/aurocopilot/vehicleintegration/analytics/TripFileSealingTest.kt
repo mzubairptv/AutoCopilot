@@ -107,7 +107,7 @@ class TripFileSealingTest {
     }
 
     @Test
-    fun `driving data is off unless chosen, survives the store, and is swept only while on`() {
+    fun `driving data is off unless chosen, survives the store, and still ages out after off`() {
         val dir = Files.createTempDirectory("retention")
         val file = dir.resolve("retention.json")
         // A file written before ADR-118 has no drivingData field: off.
@@ -128,7 +128,8 @@ class TripFileSealingTest {
         book.set(RetentionPolicy(drivingData = null))
         cutoffs = mutableListOf()
         RetentionSweeper(book, trips = null, activity = null, conversation = null, clock = { now }, drivingData = target).sweep()
-        assertTrue(cutoffs.isEmpty(), "off: the archive is not swept (it is erased by the driver, not aged)")
+        // ACR-D5 (ADR-141) reversed ADR-118 D3: what was kept ages out at the period last chosen.
+        assertEquals(listOf(now.minusSeconds(7 * 86_400)), cutoffs, "off is not forever")
     }
 
     // ---- guardian follow-ups (ADR-118) ----

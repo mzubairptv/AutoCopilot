@@ -90,6 +90,35 @@ class DrivingDataOptInTest {
         assertFalse(Files.exists(dir.resolve("driving-data")))
     }
 
+    /** ACR-D5 (ADR-141), through the composition root and the real sealed archive. */
+    @Test
+    fun `a signal limit removes that signal, and turning off still ages out the rest`() {
+        val dir = Files.createTempDirectory("drivingdata")
+        val g = graph(dir)
+        val book = assertNotNull(g.retentionPolicy)
+        assertTrue(book.set(RetentionPolicy(drivingData = RetentionPeriod.DAYS_7)))
+        drive(g, 130)
+        val archive = assertNotNull(g.drivingDataArchive)
+        archive.flush()
+        val sweeper = assertNotNull(g.retentionSweeper)
+        assertTrue(archive.read(Instant.EPOCH, now.plusSeconds(1)).samples.any { it.metricId == "HVAC_TEMPERATURE_CONTROL" })
+
+        val limit = mapOf(com.aurocopilot.domain.analytics.DrivingSignalGroup.CABIN to com.aurocopilot.domain.analytics.DrivingSignalLimit.DAY_1)
+        assertTrue(book.set(book.policy.value.copy(drivingSignalLimits = limit)))
+        now = now.plus(java.time.Duration.ofDays(2))
+        val limited = assertNotNull(sweeper.sweep())
+        assertEquals(emptyList(), limited.failures)
+        assertTrue(limited.drivingSignalChunksChanged > 0, "minutes lost the limited signal: $limited")
+        val after = archive.read(Instant.EPOCH, now.plusSeconds(1))
+        assertEquals(emptyList(), after.problems)
+        assertTrue(after.samples.none { it.metricId == "HVAC_TEMPERATURE_CONTROL" })
+
+        assertTrue(book.set(book.policy.value.copy(drivingData = null)))
+        now = now.plus(java.time.Duration.ofDays(8))
+        assertEquals(emptyList(), assertNotNull(sweeper.sweep()).failures)
+        assertEquals(0, archive.status().chunks, "off is not forever")
+    }
+
     @Test
     fun `no readable retention policy means off`() {
         val dir = Files.createTempDirectory("drivingdata")
