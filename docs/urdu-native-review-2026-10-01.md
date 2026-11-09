@@ -650,3 +650,5 @@ The driving-data screen: how long saved readings stay. Not native-reviewed.
 | `analytics_driving_signal_other` | باقی سب | Everything else | ☐ |
 | `analytics_data_last_sweep_signals` | اپنی حد سے پرانی ریڈنگز ہٹا دی گئیں۔ بدلے گئے منٹ: %1$d۔ | Readings past their own limit were removed. Minutes changed: N. | ☐ |
 | `analytics_data_sweep_signals_unreadable` | کچھ ریڈنگز ہٹائی نہیں جا سکیں۔ نہ کھلنے والے منٹ: %1$d۔ یہ اوپر والی مدت ختم ہونے پر مٹ جائیں گے۔ | Some readings could not be removed. Minutes that could not be opened: %1$d. They go when the period above ends. | ☐ |
+| `analytics_data_sweep_clock_hold` | خودکار صفائی رکی ہوئی ہے کیونکہ اس ڈیوائس کی تاریخ کی تصدیق نہیں ہو سکی۔ دکھائی گئی تاریخ: %1$s۔ تاریخ کی تصدیق تک خودکار طور پر کچھ نہیں مٹے گا۔ | Automatic cleanup is paused because this device's date could not be confirmed. Date shown: %1$s. Nothing is cleaned up automatically until the date is confirmed. | ☐ |
+| `analytics_data_sweep_clock_confirm` | یہ تاریخ درست ہے | This date is correct | ☐ |

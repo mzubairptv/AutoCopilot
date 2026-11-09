@@ -365,6 +365,7 @@ fun DataPrivacyCard(
     val policy by retention.policy.collectAsState()
     val issue by retention.issue.collectAsState()
     val report = sweeper?.lastReport?.collectAsState()?.value
+    val clockHold = sweeper?.clockHold?.collectAsState()?.value
     val controlsAllowed = drivingSurfaceLockFor(drivingMode ?: UxMode.UNKNOWN).textInput
     val scope = rememberCoroutineScope()
     val io = LocalStoreDispatcher.current
@@ -403,6 +404,17 @@ fun DataPrivacyCard(
         }
         report?.drivingSignalMinutesUnreadable?.takeIf { it > 0 }?.let {
             ProblemLine(stringResource(R.string.analytics_data_sweep_signals_unreadable, it), "retention-sweep-signals-unreadable")
+        }
+        // ACR-D5 (ADR-141 D3): the date is shown so the driver can judge it. Confirming follows the driving lock.
+        clockHold?.let { hold ->
+            val shown = hold.clock.atZone(ZoneId.systemDefault()).toLocalDate().toString()
+            ProblemLine(stringResource(R.string.analytics_data_sweep_clock_hold, shown), "retention-clock-hold")
+            if (controlsAllowed) {
+                OutlinedButton(
+                    onClick = { scope.launch(io) { sweeper?.confirmClock(hold.clock) } },
+                    modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("retention-clock-confirm"),
+                ) { Text(stringResource(R.string.analytics_data_sweep_clock_confirm)) }
+            }
         }
         report?.failures?.takeIf { it.isNotEmpty() }?.let {
             ProblemLine(stringResource(R.string.analytics_data_sweep_failed, it.joinToString()), "retention-sweep-failed")

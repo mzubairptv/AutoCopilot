@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -225,6 +226,115 @@ class ProfileBooksTest {
         assertEquals(1, report.activityRemoved)
         assertEquals(5, report.conversationTurnsRemoved)
         assertEquals(ActivityKind.DATA_PRUNED, activity.entries.value.first().kind, "the sweep is itself recorded")
+    }
+
+    private class MemoryClockStore(var last: Instant? = null, val kind: StoreProblem? = null, val failSave: Boolean = false) : SweepClockStore {
+        override fun load() = SweepClockLoadResult(last, kind)
+        override fun save(at: Instant) {
+            if (failSave) throw IOException("/path/leak")
+            last = at
+        }
+    }
+
+    private fun clockSweeper(store: SweepClockStore, clockNow: () -> Instant, removed: MutableList<Instant>) = RetentionSweeper(
+        RetentionBook(MemoryRetentionStore()),
+        trips = RetentionTarget { removed += it; 1 },
+        activity = null,
+        conversation = null,
+        clock = clockNow,
+        clockStore = store,
+    )
+
+    /** ACR-D5 (ADR-141 D3). */
+    @Test
+    fun `the clock rule - no record, behind, within a year, and past it`() {
+        assertNull(sweepClockProblem(t0, null), "a first cleanup has nothing to compare with")
+        assertEquals(SweepClockProblem.BEHIND_LAST_CLEANUP, sweepClockProblem(Instant.parse("2020-01-01T00:00:00Z"), null), "a clock from before this feature")
+        assertNull(sweepClockProblem(t0, t0))
+        assertEquals(SweepClockProblem.BEHIND_LAST_CLEANUP, sweepClockProblem(t0.minusSeconds(1), t0))
+        assertNull(sweepClockProblem(t0.plus(MAX_SWEEP_CLOCK_JUMP), t0))
+        assertEquals(SweepClockProblem.TOO_FAR_AHEAD, sweepClockProblem(t0.plus(MAX_SWEEP_CLOCK_JUMP).plusSeconds(1), t0))
+    }
+
+    @Test
+    fun `a clock far ahead deletes nothing, keeps the reference, and resumes when the date is good again`() {
+        val store = MemoryClockStore(last = t0)
+        val removed = mutableListOf<Instant>()
+        var clockNow = t0.plus(java.time.Duration.ofDays(4000))
+        val sweeper = clockSweeper(store, { clockNow }, removed)
+        assertNull(sweeper.sweep())
+        assertEquals(emptyList(), removed)
+        assertEquals(t0, store.last)
+        assertEquals(SweepClockHold(SweepClockProblem.TOO_FAR_AHEAD, clockNow), sweeper.clockHold.value)
+
+        clockNow = t0.plusSeconds(3600)
+        assertNotNull(sweeper.sweep())
+        assertNull(sweeper.clockHold.value)
+        assertEquals(clockNow, store.last)
+        assertEquals(1, removed.size)
+    }
+
+    @Test
+    fun `a clock behind the last cleanup deletes nothing, and the driver can confirm a date`() {
+        val store = MemoryClockStore(last = t0)
+        val removed = mutableListOf<Instant>()
+        val clockNow = t0.plus(java.time.Duration.ofDays(500))
+        val ahead = clockSweeper(store, { clockNow }, removed)
+        assertNull(ahead.sweep())
+        assertNotNull(ahead.confirmClock(clockNow), "a car parked for over a year is not stuck")
+        assertNull(ahead.clockHold.value)
+        assertEquals(clockNow, store.last)
+        assertEquals(1, removed.size)
+
+        val behind = clockSweeper(MemoryClockStore(last = t0), { t0.minusSeconds(60) }, removed)
+        assertNull(behind.sweep())
+        assertEquals(SweepClockProblem.BEHIND_LAST_CLEANUP, behind.clockHold.value?.problem)
+        assertEquals(1, removed.size)
+    }
+
+    /** Guardian: the driver confirmed the date on the card, so a clock that moved since then was not confirmed. */
+    @Test
+    fun `a clock that moved after the card was drawn deletes nothing and updates the card`() {
+        val store = MemoryClockStore(last = t0)
+        val removed = mutableListOf<Instant>()
+        var clockNow = t0.plus(java.time.Duration.ofDays(500))
+        val sweeper = clockSweeper(store, { clockNow }, removed)
+        assertNull(sweeper.sweep())
+        val shown = clockNow
+
+        clockNow = clockNow.plus(java.time.Duration.ofDays(3000))
+        assertNull(sweeper.confirmClock(shown))
+        assertEquals(emptyList(), removed)
+        assertEquals(t0, store.last)
+        assertEquals(clockNow, sweeper.clockHold.value?.clock)
+
+        // A card some hours old is the normal case.
+        clockNow = clockNow.plusSeconds(6 * 3600)
+        assertNotNull(sweeper.confirmClock(clockNow.minusSeconds(6 * 3600)))
+        assertEquals(clockNow, store.last)
+        assertEquals(1, removed.size)
+    }
+
+    @Test
+    fun `an unreadable record holds the cleanup, and a confirmation that cannot be saved keeps the hold`() {
+        val removed = mutableListOf<Instant>()
+        val unreadable = clockSweeper(MemoryClockStore(kind = StoreProblem.UNREADABLE), { t0 }, removed)
+        assertNull(unreadable.sweep())
+        assertEquals(SweepClockProblem.RECORD_UNREADABLE, unreadable.clockHold.value?.problem)
+
+        val failing = clockSweeper(MemoryClockStore(kind = StoreProblem.UNREADABLE, failSave = true), { t0 }, removed)
+        failing.sweep()
+        assertNull(failing.confirmClock(t0))
+        assertEquals(SweepClockProblem.RECORD_UNREADABLE, failing.clockHold.value?.problem)
+        assertEquals(emptyList(), removed)
+    }
+
+    @Test
+    fun `a cleanup whose time cannot be saved still runs and says so`() {
+        val removed = mutableListOf<Instant>()
+        val report = clockSweeper(MemoryClockStore(last = t0, failSave = true), { t0.plusSeconds(60) }, removed).sweep()!!
+        assertEquals(listOf("IOException"), report.failures)
+        assertEquals(1, report.tripsRemoved)
     }
 
     /** ACR-D5 (ADR-141): turning recording off does not make what was kept permanent. */

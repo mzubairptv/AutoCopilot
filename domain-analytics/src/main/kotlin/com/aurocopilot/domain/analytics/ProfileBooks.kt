@@ -1,5 +1,6 @@
 package com.aurocopilot.domain.analytics
 
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -233,17 +234,66 @@ class RetentionSweeper(
     private val drivingData: RetentionTarget? = null,
     /** ACR-D5 (ADR-141): the same archive, for the shorter per-signal limits. */
     private val drivingSignals: SignalRetentionTarget? = null,
+    /** ACR-D5 (ADR-141 D3): null only where no cleanup is persisted, such as a test of the pruning alone. */
+    private val clockStore: SweepClockStore? = null,
 ) {
     private val _lastReport = MutableStateFlow<RetentionSweepReport?>(null)
 
     /** The last sweep's report; null before the first sweep (or when pruning is suspended). */
     val lastReport: StateFlow<RetentionSweepReport?> get() = _lastReport
 
+    private val _clockHold = MutableStateFlow<SweepClockHold?>(null)
+
+    /** Set while cleanups are stopped because the date cannot be believed; the driver can confirm it. */
+    val clockHold: StateFlow<SweepClockHold?> get() = _clockHold
+
+    /** ACR-D5: true when this cleanup must not run. Nothing is recorded, so a good date later resumes on its own. */
+    private fun clockHeldAt(now: Instant): Boolean {
+        val store = clockStore ?: return false
+        val loaded = try {
+            store.load()
+        } catch (e: Exception) {
+            SweepClockLoadResult(lastSweepAt = null, kind = StoreProblem.UNREADABLE)
+        }
+        val problem = if (loaded.kind != null) SweepClockProblem.RECORD_UNREADABLE else sweepClockProblem(now, loaded.lastSweepAt)
+        _clockHold.value = problem?.let { SweepClockHold(it, now) }
+        return problem != null
+    }
+
+    /**
+     * ACR-D5: the driver says the date on the card, [shown], is right (a car parked for over a year, say).
+     * It becomes the new reference and the cleanup runs. If the clock has since moved by more than the
+     * card can have aged, the driver did not confirm this date: the card is updated and nothing is
+     * deleted. If it cannot be saved the hold stays.
+     */
+    fun confirmClock(shown: Instant): RetentionSweepReport? {
+        val store = clockStore ?: return null
+        val now = clock()
+        if (Duration.between(shown, now).abs() > CLOCK_CONFIRMATION_TOLERANCE) {
+            _clockHold.value = _clockHold.value?.copy(clock = now)
+            return null
+        }
+        try {
+            store.save(now)
+        } catch (e: Exception) {
+            return null
+        }
+        _clockHold.value = null
+        return sweep()
+    }
+
     fun sweep(): RetentionSweepReport? {
         if (!policy.prunable) return null
         val now = clock()
+        if (clockHeldAt(now)) return null
         val chosen = policy.policy.value
         val failures = mutableListOf<String>()
+        // Before anything is removed. A failed save leaves the older reference, or none, and the failure is stated.
+        try {
+            clockStore?.save(now)
+        } catch (e: Exception) {
+            failures += e.javaClass.simpleName
+        }
         fun prune(target: RetentionTarget?, period: RetentionPeriod): Int = try {
             target?.removeBefore(period.cutoff(now)) ?: 0
         } catch (e: Exception) {
@@ -280,5 +330,10 @@ class RetentionSweeper(
         }
         _lastReport.value = report
         return report
+    }
+
+    private companion object {
+        /** A held card is refreshed by the six-hourly sweep, so a day covers its age and is finer than the date it shows. */
+        val CLOCK_CONFIRMATION_TOLERANCE: Duration = Duration.ofDays(1)
     }
 }

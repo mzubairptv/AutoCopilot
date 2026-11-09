@@ -169,6 +169,12 @@ for CLASS in $CLASSES; do
   if [ "$CLASS" = "RoutingEvalDeviceTest" ]; then
     EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.routingEval=1"
     EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.routingEvalNarrow=${ROUTING_EVAL_NARROW:-0}"
+    if [ -n "${ROUTING_EVAL_MODEL_ID:-}" ]; then
+      EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.routingEvalModelId=$ROUTING_EVAL_MODEL_ID"
+      EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.routingEvalModelFile=$ROUTING_EVAL_MODEL_FILE"
+      EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.routingEvalModelSize=$ROUTING_EVAL_MODEL_SIZE"
+      EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.routingEvalModelSha=$ROUTING_EVAL_MODEL_SHA"
+    fi
     EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.evalBuild=${GITHUB_SHA:-unrecorded}"
     CLASS_TIMEOUT_S=7500
     # A long job with the emulator, llama-server and Gradle held together: earlier runners were lost to memory

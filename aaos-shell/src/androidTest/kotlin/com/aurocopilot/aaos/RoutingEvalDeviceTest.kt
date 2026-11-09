@@ -57,6 +57,7 @@ class RoutingEvalDeviceTest {
         val host = args.getString("realSlmHost")?.takeIf { it.isNotBlank() } ?: DEFAULT_HOST
         require(host in ALLOWED_HOSTS) { "realSlmHost must be one of $ALLOWED_HOSTS, was '$host'" }
         val narrow = args.getString("routingEvalNarrow") == "1"
+        val servedId = args.getString("routingEvalModelId")?.takeIf { it.isNotBlank() }
         args.getString("evalBuild")?.let { System.setProperty("aaos.eval.build", it) }
 
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -70,6 +71,14 @@ class RoutingEvalDeviceTest {
             reportsDir = reports.toPath(),
             baseUrl = host,
             limit = null,
+            // The model served, not the bound default: another model's numbers must never carry Gemma's name or file (ADR-034 D2).
+            modelId = servedId ?: com.aurocopilot.app.engine.LlamaServerInference.MODEL_ID,
+            quantization = servedId?.let {
+                val file = requireNotNull(args.getString("routingEvalModelFile")) { "routingEvalModelId needs routingEvalModelFile" }
+                val size = requireNotNull(args.getString("routingEvalModelSize")) { "routingEvalModelId needs routingEvalModelSize" }
+                val sha = requireNotNull(args.getString("routingEvalModelSha")) { "routingEvalModelId needs routingEvalModelSha" }
+                "Q4_K_M ($file, $size bytes, sha256 ${sha.take(8)}...)"
+            } ?: com.aurocopilot.app.eval.RealSlmEvalMain.DEFAULT_QUANTIZATION,
             toolRouting = ToolRoutingConfig(narrowGrammar = narrow),
             rowsOverride = rows,
             rowSetTag = rowSetTag,

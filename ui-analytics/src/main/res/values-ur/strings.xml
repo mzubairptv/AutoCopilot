@@ -473,6 +473,8 @@
     <string name="analytics_driving_signal_other">باقی سب</string>
     <string name="analytics_data_last_sweep_signals">اپنی حد سے پرانی ریڈنگز ہٹا دی گئیں۔ بدلے گئے منٹ: %1$d۔</string>
     <string name="analytics_data_sweep_signals_unreadable">کچھ ریڈنگز ہٹائی نہیں جا سکیں۔ نہ کھلنے والے منٹ: %1$d۔ یہ اوپر والی مدت ختم ہونے پر مٹ جائیں گے۔</string>
+    <string name="analytics_data_sweep_clock_hold">خودکار صفائی رکی ہوئی ہے کیونکہ اس ڈیوائس کی تاریخ کی تصدیق نہیں ہو سکی۔ دکھائی گئی تاریخ: %1$s۔ تاریخ کی تصدیق تک خودکار طور پر کچھ نہیں مٹے گا۔</string>
+    <string name="analytics_data_sweep_clock_confirm">یہ تاریخ درست ہے</string>
     <plurals name="analytics_driving_data_set_aside">
         <item quantity="one">%1$d منٹ پڑھا نہیں جا سکا اور الگ رکھا گیا (باقی کے ساتھ مٹ جائے گا)۔</item>
         <item quantity="other">%1$d منٹ پڑھے نہیں جا سکے اور الگ رکھے گئے (باقی کے ساتھ مٹ جائیں گے)۔</item>

@@ -144,6 +144,46 @@ data class RetentionLoadResult(
     val kind: StoreProblem? = problem?.let { StoreProblem.UNREADABLE },
 )
 
+/**
+ * ACR-D5 (ADR-141 D3): why a cleanup would not trust the device's clock. Age-based deletion cannot be
+ * undone, and it is only as right as the date, so a date that cannot be believed stops it.
+ */
+enum class SweepClockProblem {
+    /** Earlier than the last cleanup, or before this feature existed: a unit that lost its time, for example. */
+    BEHIND_LAST_CLEANUP,
+
+    /** More than [MAX_SWEEP_CLOCK_JUMP] after the last cleanup: a wrong date, or a car unused for over a year. */
+    TOO_FAR_AHEAD,
+
+    /** The record of the last cleanup could not be read, so the date cannot be compared with anything. */
+    RECORD_UNREADABLE,
+}
+
+/** ACR-D5: the longest gap between cleanups taken on trust. Longer than the longest period (a year) by design. */
+val MAX_SWEEP_CLOCK_JUMP: Duration = Duration.ofDays(366)
+
+/** ACR-D5: with no record to compare with, a date before this is taken as wrong; no cleanup can have run before it. */
+val EARLIEST_PLAUSIBLE_SWEEP_CLOCK: Instant = Instant.parse("2026-01-01T00:00:00Z")
+
+/** The pure rule: null when a cleanup may trust [now]. With no record the only check possible is the floor. */
+fun sweepClockProblem(now: Instant, lastSweepAt: Instant?): SweepClockProblem? = when {
+    now.isBefore(lastSweepAt ?: EARLIEST_PLAUSIBLE_SWEEP_CLOCK) -> SweepClockProblem.BEHIND_LAST_CLEANUP
+    lastSweepAt != null && now.isAfter(lastSweepAt.plus(MAX_SWEEP_CLOCK_JUMP)) -> SweepClockProblem.TOO_FAR_AHEAD
+    else -> null
+}
+
+/** ACR-D5: a cleanup held back, and the date it would not trust, which the card shows the driver. */
+data class SweepClockHold(val problem: SweepClockProblem, val clock: Instant)
+
+/** A load that may have failed: the store convention. */
+data class SweepClockLoadResult(val lastSweepAt: Instant?, val kind: StoreProblem? = null)
+
+/** ACR-D5: when the last cleanup ran. */
+interface SweepClockStore {
+    fun load(): SweepClockLoadResult
+    fun save(at: Instant)
+}
+
 /** Persistence port for the driver's retention choices. */
 interface RetentionPolicyStore {
     fun load(): RetentionLoadResult

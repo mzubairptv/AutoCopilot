@@ -289,6 +289,46 @@ class ProfileSurfacesHostTest {
             com.aurocopilot.domain.analytics.SignalPruneResult(0, 0)
     }
 
+    private class ClockRecord(var last: Instant?) : com.aurocopilot.domain.analytics.SweepClockStore {
+        override fun load() = com.aurocopilot.domain.analytics.SweepClockLoadResult(last)
+        override fun save(at: Instant) { last = at }
+    }
+
+    private val heldNow: Instant = Instant.parse("2031-05-01T10:00:00Z")
+
+    private fun heldSweeper(record: ClockRecord) = com.aurocopilot.domain.analytics.RetentionSweeper(
+        RetentionBook(Retention()), trips = null, activity = null, conversation = null, clock = { heldNow }, clockStore = record,
+    ).also { assertEquals(null, it.sweep()) }
+
+    /** ACR-D5 (ADR-141 D3): the date is stated, and confirming it clears the hold. */
+    @Test
+    fun `a cleanup held for its date is stated, and the driver can confirm the date`() {
+        val record = ClockRecord(Instant.parse("2026-11-09T09:00:00Z"))
+        val sweeper = heldSweeper(record)
+        render {
+            DataPrivacyCard(
+                RetentionBook(Retention()), sweeper = sweeper, onEraseTrips = null, activity = null, drivingMode = UxMode.PARKED,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        }
+        val shown = heldNow.atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+        compose.onNodeWithText(str(R.string.analytics_data_sweep_clock_hold, shown)).assertExists()
+        compose.onNodeWithTag("retention-clock-confirm").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(heldNow, record.last)
+        compose.onNodeWithTag("retention-clock-hold").assertDoesNotExist()
+    }
+
+    @Test
+    fun `while driving a held cleanup is still stated but the date cannot be confirmed`() {
+        val sweeper = heldSweeper(ClockRecord(Instant.parse("2026-11-09T09:00:00Z")))
+        render {
+            DataPrivacyCard(RetentionBook(Retention()), sweeper = sweeper, onEraseTrips = null, activity = null, drivingMode = UxMode.DRIVING)
+        }
+        compose.onNodeWithTag("retention-clock-hold").assertExists()
+        compose.onNodeWithTag("retention-clock-confirm").assertDoesNotExist()
+    }
+
     /** ACR-D5 (ADR-141). */
     @Test
     fun `a signal limit is saved and cleared without deleting anything yet, and off says how long what was kept stays`() {

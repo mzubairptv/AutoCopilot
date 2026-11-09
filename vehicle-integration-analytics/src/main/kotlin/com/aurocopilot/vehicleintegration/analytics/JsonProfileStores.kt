@@ -19,6 +19,8 @@ import com.aurocopilot.domain.analytics.RetentionPolicyStore
 import com.aurocopilot.domain.analytics.RosterLoadResult
 import com.aurocopilot.domain.analytics.StoreCipher
 import com.aurocopilot.domain.analytics.StoreProblem
+import com.aurocopilot.domain.analytics.SweepClockLoadResult
+import com.aurocopilot.domain.analytics.SweepClockStore
 import com.aurocopilot.vehicleintegration.analytics.VersionedJsonFile.Companion.optionalEnum
 import com.aurocopilot.vehicleintegration.analytics.VersionedJsonFile.Companion.optionalString
 import com.aurocopilot.vehicleintegration.analytics.VersionedJsonFile.Companion.requiredEnum
@@ -154,6 +156,31 @@ class JsonActivityLogStore(file: Path, cipher: StoreCipher? = null) : ActivityLo
         outcome = optionalEnum<ActivityOutcome>(o, "outcome"),
         subject = optionalString(o, "subject"),
     )
+
+    private companion object {
+        const val FORMAT_VERSION = 1
+    }
+}
+
+/** ACR-D5 (ADR-141 D3): when the last cleanup ran. An unreadable file holds cleanups back; it is never read as "no record". */
+class JsonSweepClockStore(file: Path) : SweepClockStore {
+
+    private val json = VersionedJsonFile(file, FORMAT_VERSION, "retention clock")
+
+    override fun load(): SweepClockLoadResult = when (val read = json.read()) {
+        VersionedJsonFile.Read.Missing -> SweepClockLoadResult(lastSweepAt = null)
+        is VersionedJsonFile.Read.Failed -> SweepClockLoadResult(lastSweepAt = null, kind = read.kind)
+        is VersionedJsonFile.Read.Root -> try {
+            SweepClockLoadResult(Instant.parse(requiredString(read.root, "lastSweepAt")))
+        } catch (e: Exception) {
+            json.markEntriesLost()
+            SweepClockLoadResult(lastSweepAt = null, kind = StoreProblem.UNREADABLE)
+        }
+    }
+
+    override fun save(at: Instant) {
+        json.write(JsonObject(mapOf("lastSweepAt" to JsonPrimitive(at.toString()))))
+    }
 
     private companion object {
         const val FORMAT_VERSION = 1

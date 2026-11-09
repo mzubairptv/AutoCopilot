@@ -178,6 +178,23 @@ class JsonProfileStoresTest {
         assertEquals(StoreProblem.UNREADABLE, JsonRetentionPolicyStore(file).load().kind)
     }
 
+    /** ACR-D5 (ADR-141 D3): no file is "no record"; a bad file must never be. */
+    @Test
+    fun `the last cleanup time round-trips, and a bad file is a stated problem, never no record`() {
+        val file = dir.resolve("retention-clock.json")
+        val store = JsonSweepClockStore(file)
+        assertEquals(com.aurocopilot.domain.analytics.SweepClockLoadResult(null, null), store.load())
+        val at = java.time.Instant.parse("2026-11-09T09:00:00Z")
+        store.save(at)
+        assertEquals(at, JsonSweepClockStore(file).load().lastSweepAt)
+        for (bad in listOf("""{"formatVersion":1,"lastSweepAt":"yesterday"}""", """{"formatVersion":1}""", "not json")) {
+            Files.writeString(file, bad)
+            val loaded = JsonSweepClockStore(file).load()
+            assertEquals(null, loaded.lastSweepAt, bad)
+            assertEquals(true, loaded.kind != null, bad)
+        }
+    }
+
     /** ACR-D5 (ADR-141): the new fields are optional for an older file and strict once present. */
     @Test
     fun `a period remembered after off and signal limits round-trip, and an unknown one is a stated problem`() {

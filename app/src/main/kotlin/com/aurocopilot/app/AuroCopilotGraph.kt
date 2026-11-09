@@ -1467,6 +1467,9 @@ class AuroCopilotGraph(
             clock = clock,
             drivingData = drivingDataArchive,
             drivingSignals = drivingDataArchive,
+            clockStore = retentionPolicyFile?.let {
+                com.aurocopilot.vehicleintegration.analytics.JsonSweepClockStore(it.resolveSibling("retention-clock.json"))
+            },
         )
     }
 

@@ -124,7 +124,7 @@ refuses it for every caller, and `LocalMcpServer` refuses it earlier. This is th
 The owner asked for the evals on the emulator after the 7.6 GB dev host killed the 122-row run. `RoutingEvalDeviceTest` runs the
 eval's own harness inside the app on an AAOS emulator: normalizer, retrieval, validator and critic on Android, the model on the
 CI runner through the `adb reverse` tunnel. `routing-eval` measures the shell's setting and `routing-eval-narrowed` the narrowed
-grammar, in two jobs because each may take two hours. They join `suite=full` only with `routing_eval=true`. **This does not
+grammar, in two jobs because each may take two hours, on Granite 4.0 H 1B since 2026-11-09. They run alone as `suite=routing`, and join `suite=full` with `routing_eval=true`. **This does not
 measure a model running on the device,** and it measures, never gates. `ToolRoutingDeviceTest` is written to check the MCP write path
 and the Urdu word matching on Android with no model, in every full run, because Android's regex engine has differed from the JVM's.
 
@@ -155,7 +155,7 @@ whatever was not uploaded.
 
 ## To do
 
-1. Run `suite=full` with `routing_eval=true` (D8), then `CalibrationEvalMainKt --reports=…` on the reports it pulls. Bind a
+1. Run `suite=routing` (D8; added 2026-11-09 and run on Granite 4.0 H 1B at the owner's instruction, since Gemma is no longer the model the app will use), then `CalibrationEvalMainKt --model-id=granite-4.0-h-1b --reports=…` on the reports it pulls. A table made from Granite may only be bound where Granite is the model served: `ToolRouter` does not compare a calibration's `modelId` with the model in use. Bind a
    calibration only if the held-out ECE beats raw and the table is acceptable.
 2. Decide narrowing in the shell from those two jobs.
 3. Connect a third-party MCP client. The session below used a script of ours speaking the protocol over real stdio.

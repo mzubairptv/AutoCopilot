@@ -119,6 +119,30 @@ class DrivingDataOptInTest {
         assertEquals(0, archive.status().chunks, "off is not forever")
     }
 
+    /** ACR-D5 (ADR-141 D3), through the composition root: the reference survives in its own file. */
+    @Test
+    fun `a clock years ahead deletes nothing until the driver confirms the date`() {
+        val dir = Files.createTempDirectory("drivingdata")
+        val g = graph(dir)
+        assertTrue(assertNotNull(g.retentionPolicy).set(RetentionPolicy(drivingData = RetentionPeriod.DAYS_7)))
+        drive(g, 130)
+        val archive = assertNotNull(g.drivingDataArchive)
+        archive.flush()
+        val sweeper = assertNotNull(g.retentionSweeper)
+        assertNotNull(sweeper.sweep())
+        assertTrue(Files.exists(dir.resolve("retention-clock.json")))
+        val kept = archive.status().chunks
+        assertTrue(kept >= 2)
+
+        now = now.plus(java.time.Duration.ofDays(1500))
+        assertEquals(null, sweeper.sweep())
+        assertEquals(kept, archive.status().chunks, "a wrong date removed nothing")
+        assertEquals(now, assertNotNull(sweeper.clockHold.value).clock)
+
+        assertNotNull(sweeper.confirmClock(assertNotNull(sweeper.clockHold.value).clock))
+        assertEquals(0, archive.status().chunks, "confirmed: the driver's period applies")
+    }
+
     @Test
     fun `no readable retention policy means off`() {
         val dir = Files.createTempDirectory("drivingdata")
