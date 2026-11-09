@@ -19,6 +19,10 @@ set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 # Portable CPU code for every ABI the APK ships (no host-specific -march=native).
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+# ADR-140: the llamafile speed-up uses half-precision NEON intrinsics (vld1q_f16) that 32-bit ARM does not have (CI 42580218349).
+if(ANDROID_ABI STREQUAL "armeabi-v7a")
+    set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
+endif()
 
 add_subdirectory("${LLAMA_DIR}" llama-build EXCLUDE_FROM_ALL)
 

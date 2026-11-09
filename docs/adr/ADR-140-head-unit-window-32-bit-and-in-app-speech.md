@@ -20,6 +20,8 @@ first. It has not been seen on an Android 15 or 16 screen: no CI job runs a head
 The native ABI list gains `armeabi-v7a`, for both engines, so a 32-bit head unit can load them if the TS7 proves to be one. CI's new
 job F builds both for that ABI and checks they are packaged.
 
+CI run 42580218349's first 32-bit build failed in ggml's optional llamafile speed-up, whose half-precision NEON intrinsics (`vld1q_f16`) do not exist on 32-bit ARM. `GGML_LLAMAFILE` is now off for `armeabi-v7a` only, in both engines. Inference on 32-bit ARM is slower without it.
+
 **Limits:** a 32-bit process has about 3 GB of address space, and the mapped model and the speech model share it. Whisper and llama.cpp
 are slower on 32-bit ARM. Neither has run on such a unit, and the TS7's `abilist` and RAM are still unknown.
 
