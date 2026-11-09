@@ -326,6 +326,35 @@ jobs:
           retention-days: 14
 
   # --------------------------------------------------------------------------------------------------- E
+  native-32bit:
+    name: F - both native engines for 32-bit ARM (ADR-140)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+          submodules: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Install the native toolchain
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.31.6" > /dev/null
+      - name: Build for armeabi-v7a and check the packaged libraries
+        run: |
+          chmod +x gradlew
+          ./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER -Paaos.slmBinding=IN_PROCESS_GGUF \
+            -Paaos.asrBinding=IN_PROCESS_WHISPER -Paaos.slmAbi=armeabi-v7a --stacktrace
+          APK=aaos-shell/build/outputs/apk/debug/aaos-shell-debug.apk
+          unzip -l "$APK" | grep 'lib/armeabi-v7a/' | tee native-libs.txt
+          for lib in libaurocopilot_llm.so libaurocopilot_asr.so libc++_shared.so; do
+            grep -q "lib/armeabi-v7a/$lib" native-libs.txt || { echo "::error::$lib is missing for armeabi-v7a"; exit 1; }
+          done
+
   emulator:
     name: E - API 29 emulator (${{ matrix.id }})
     if: github.event_name == 'push' || inputs.run_emulator
@@ -344,9 +373,15 @@ jobs:
           - id: INFO_ONLY-BENCH-NOT-FOR-DRIVING
             props: -Paaos.vehicleSource=INFO_ONLY -Paaos.benchMode=true
             expected_skipped: '1'
+          # ACR-H6 (ADR-140): the real whisper.cpp engine and model, inside the app, on Android 10. x86_64 only, for the emulator.
+          - id: INFO_ONLY-WHISPER
+            props: -Paaos.vehicleSource=INFO_ONLY -Paaos.asrBinding=IN_PROCESS_WHISPER -Paaos.slmAbi=x86_64
+            expected_skipped: '0'
+            classes: InProcessWhisperDeviceTest
+            native: '1'
     env:
       GRADLE_PROPS: ${{ matrix.props }}
-      TEST_CLASSES: InfoOnlyDeviceTest
+      TEST_CLASSES: ${{ matrix.classes || 'InfoOnlyDeviceTest' }}
       # aaos-instrument.sh refuses an automotive image when this is false: INFO_ONLY is plain Android.
       EXPECT_AUTOMOTIVE: 'false'
       DISPLAY_PRESET: default
@@ -356,6 +391,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref }}
+          submodules: ${{ matrix.native == '1' }}
       - name: Free runner disk space
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL
@@ -367,6 +403,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - name: Accept SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Install the native toolchain and fetch the speech model (ADR-140)
+        if: matrix.native == '1'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.31.6" > /dev/null
+          mkdir -p "$HOME/aaos-asr"
+          curl -fsSL --retry 4 -o "$HOME/aaos-asr/ggml-small-q5_1.bin" \
+            https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
+          echo "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb  $HOME/aaos-asr/ggml-small-q5_1.bin" | sha256sum -c -
       - name: Build app and instrumentation APKs
         run: |
           chmod +x gradlew .github/scripts/*.sh

@@ -43,6 +43,12 @@ enum class AsrBinding {
      * language ⇒ a stated ASR failure — never the fixture, never a network recognizer.
      */
     PLATFORM_ON_DEVICE,
+
+    /**
+     * ACR-H6 (ADR-140): whisper.cpp inside the app over JNI ([InProcessWhisperInference]), with a side-loaded model. For Android 10
+     * to 12 and head units with no on-device recognizer. An absent model or library is a stated ASR failure, never another recognizer.
+     */
+    IN_PROCESS_WHISPER,
     ;
 
     companion object {

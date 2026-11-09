@@ -23,4 +23,7 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
+    <!-- ADR-140: the theme of the head-unit builds. Its Android 15 form is in values-v35. -->
+    <style name="Theme.AuroCopilot.HeadUnit" parent="Theme.AuroCopilot" />
+
 </resources>

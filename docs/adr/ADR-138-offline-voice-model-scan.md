@@ -1,7 +1,8 @@
 # ADR-138 — Offline voice on Android 10–12: choosing the whisper model first
 
 **Date:** 2026-11-08
-**Status:** In progress. This records the owner's two decisions and the measurement that comes first. It holds no result yet.
+**Status:** Scan done (run 42413480910, 2026-11-07). By the rule stated first, **whisper small-q5_1** is the model to build around. The
+engine itself is not built.
 **Kind:** a measurement record. The engine itself, whisper.cpp inside the app, is a later ACR in its own ADR.
 
 ## Why
@@ -40,9 +41,38 @@ Gemma, so only the recognizer differs between jobs and task success compares wit
   on a device, not here.
 - If nothing smaller qualifies, small stays the choice.
 
+## Result: run 42413480910
+
+Run <https://github.com/SaadInnovates/AutoCopilot/actions/runs/42413480910> at `076308e`. All three jobs passed. Task success counts the
+whole app (recognizer, rules and the bound Gemma) on 19 clips:
+
+| | tiny-q5_1 (32 MB) | base-q5_1 (60 MB) | small-q5_1 (190 MB) |
+|---|---|---|---|
+| Transcribed, clean | 19/19 | 19/19 | 19/19 |
+| Wrong actions, clean and 15 dB | 0, 0 | 0, 0 | 0, 0 |
+| **Task success, clean** | 9/19 | 13/19 | **17/19** |
+| Task success, 15 dB | 10/19 | 14/19 | 17/19 |
+| English, clean | 6/6 | 6/6 | 6/6 |
+| **Urdu script, clean** | 1/7 | 3/7 | **6/7** |
+| **Roman Urdu, clean** | 2/3 | 3/3 | 3/3 |
+| Mixed, clean | 0/3 | 1/3 | 2/3 |
+| Character error, Urdu script | 0.272 | 0.288 | 0.167 |
+| Hold-out and corpus, parser correct / missed / wrong | 42 / 38 / 0 | 44 / 38 / 0 | 56 / 25 / 0 |
+| Recognizer peak RSS on the runner | 137 MiB | 194 MiB | 423 MiB |
+
+**By the rule:** all three transcribe every clean clip and cause no wrong action. On Urdu script, small scores 6/7. Base (3/7) and tiny
+(1/7) are each more than one clip worse, so neither qualifies. **Small stays the choice.** ADR-115's expectation that base is much
+weaker on Urdu is now measured.
+
+**Limits:**
+- These are a runner's CPU and synthetic clips.
+- The mixed clips' character error is high for every model (0.68 to 0.78), and task success there is 2/3 at best.
+- The latency in these reports is not the recognizer's: a clip the recognizer mishears falls through to the language model on the
+  runner, which is why tiny looks slowest (81 s median against small's 7 s). It says nothing about recognizer speed.
+- Memory beside a language model has not been measured in the app. Granite's in-app run (ADR-134) gives the other half.
+
 ## Owed
 
-- The scan's results, and the choice they give.
 - The whisper.cpp engine in the app, with its own ACR: the native build, the model file, memory beside the language model, and its
   binding next to `PLATFORM_ON_DEVICE` for Android 10–12.
 - Speed and memory on a real head unit.

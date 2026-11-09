@@ -28,7 +28,7 @@ val buildLogger = logger
  * bans (spec §0; the closed-enum rule).
  */
 val slmBindingNames = setOf("FAKE", "LLAMA_SERVER_DEVICE", "LLAMA_SERVER_JVM", "IN_PROCESS_GGUF")
-val asrBindingNames = setOf("FAKE", "LOCAL_SERVER", "PLATFORM_ON_DEVICE")
+val asrBindingNames = setOf("FAKE", "LOCAL_SERVER", "PLATFORM_ON_DEVICE", "IN_PROCESS_WHISPER")
 fun transportProperty(name: String, allowed: Set<String>, default: String): String {
     val raw = (findProperty(name) as String?) ?: default
     // A value may be supplied as either the bare member name or the fully-qualified form a
@@ -164,6 +164,11 @@ android {
             else -> 35
         }
         targetSdk = 35
+        // ADR-140: the head-unit builds opt out of Android 15's enforced edge-to-edge (see values-v35/themes.xml).
+        manifestPlaceholders["shellTheme"] = when (resolvedVehicleSource) {
+            "OBD_ADAPTER", "INFO_ONLY" -> "@style/Theme.AuroCopilot.HeadUnit"
+            else -> "@style/Theme.AuroCopilot"
+        }
         // Rung 22 (ADR-038): the version stops being the Sprint-16 placeholder and becomes
         // sprint-derived. versionCode tracks the sprint number so an upgrade is monotonic and
         // a bug report names the rung it came from; the app is still pre-1.0 by design (no
@@ -377,7 +382,7 @@ android {
         ndkVersion = "28.2.13676358"
         defaultConfig {
             // ADR-130: CI builds only the emulator's ABI, because llama.cpp is minutes per ABI.
-            ndk { abiFilters += (findProperty("aaos.slmAbi") as String?)?.let(::listOf) ?: listOf("arm64-v8a", "x86_64") }
+            ndk { abiFilters += (findProperty("aaos.slmAbi") as String?)?.let(::listOf) ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
             externalNativeBuild {
                 cmake {
                     arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release")
@@ -389,6 +394,13 @@ android {
                 path = file("src/main/cpp/CMakeLists.txt")
                 version = "3.31.6"
             }
+        }
+    }
+
+    // ACR-H6 (ADR-140): both native engines ship libc++_shared from the same NDK; one copy is packaged.
+    packaging {
+        jniLibs {
+            pickFirsts += "**/libc++_shared.so"
         }
     }
 
@@ -413,6 +425,10 @@ dependencies {
     // The portable composition root (ADR-029 D1): the shell CONSTRUCTS AuroCopilotGraph
     // with the real AAOS rung; every frozen layer comes through :app's transitive deps.
     implementation(project(":app"))
+    // ACR-H6 (ADR-140): the native speech engine, only for the build that selects it.
+    if (resolvedAsrBinding == "IN_PROCESS_WHISPER") {
+        implementation(project(":whisper-native"))
+    }
     implementation(project(":vehicle-integration"))
     implementation(project(":ui"))
     // Sprint 30: UI analytics module — Compose-for-Automotive vehicle telemetry cards

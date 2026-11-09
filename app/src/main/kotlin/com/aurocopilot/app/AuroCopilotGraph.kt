@@ -908,6 +908,7 @@ class AuroCopilotGraph(
         motion?.let { runCatching { it.stop() } }
         (adapter as? AutoCloseable)?.let { runCatching { it.close() } }
         inProcessEngine?.let { runCatching { it.close() } }
+        inProcessAsr?.let { runCatching { it.close() } }
     }
 
     /** L3 conversation lifecycle (spec §10). */
@@ -1511,8 +1512,23 @@ class AuroCopilotGraph(
      * are mutually exclusive by construction — a real binding never composes with the fixture,
      * so there is no path on which a broken engine silently reads a script instead.
      */
+    /** ACR-H6 (ADR-140): kept as a field so [close] can free the native model. */
+    private val inProcessAsr: com.aurocopilot.app.engine.InProcessWhisperInference? =
+        if (asrBinding == AsrBinding.IN_PROCESS_WHISPER) {
+            com.aurocopilot.app.engine.InProcessWhisperInference(
+                modelPath = requireNotNull(slmModelDirectory) {
+                    "AsrBinding.IN_PROCESS_WHISPER needs slmModelDirectory: side-loaded models live there"
+                }.resolve(com.aurocopilot.app.engine.InProcessWhisperInference.MODEL_FILE_NAME),
+                language = { if (asrLanguage() == com.aurocopilot.domain.Language.UR_SCRIPT) "ur" else "en" },
+                memoryProbe = modelMemoryProbe,
+            )
+        } else {
+            null
+        }
+
     private val resolvedAsr: com.aurocopilot.voice.StreamingAsrProvider = when (asrBinding) {
         AsrBinding.FAKE -> FakeStreamingAsrProvider()
+        AsrBinding.IN_PROCESS_WHISPER -> OnDeviceAsrProvider(inference = requireNotNull(inProcessAsr))
         AsrBinding.LOCAL_SERVER -> OnDeviceAsrProvider(
             inference = LocalAsrServerInference(
                 baseUrl = asrServerBaseUrl ?: LocalAsrServerInference.DEFAULT_BASE_URL,

@@ -45,7 +45,7 @@ class ShellTransportConfigTest {
         // Must stay equal to the `slmBindingNames` / `asrBindingNames` sets in
         // build.gradle.kts: those are what the build validates against.
         setOf("FAKE", "LLAMA_SERVER_DEVICE", "LLAMA_SERVER_JVM", "IN_PROCESS_GGUF").forEach { SlmBinding.parseWire(it) }
-        setOf("FAKE", "LOCAL_SERVER", "PLATFORM_ON_DEVICE").forEach { AsrBinding.parseWire(it) }
+        setOf("FAKE", "LOCAL_SERVER", "PLATFORM_ON_DEVICE", "IN_PROCESS_WHISPER").forEach { AsrBinding.parseWire(it) }
     }
 
     @Test

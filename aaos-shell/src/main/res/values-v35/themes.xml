@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      ADR-140: an app targeting API 35 is drawn edge to edge on Android 15 and later, and this shell handles no window insets, so on a
+      plain Android head unit the top and bottom of the screen would sit under the status and navigation bars. The head-unit builds
+      opt out. This attribute stops working once the app targets API 36, so raising targetSdk must add real inset handling first.
+      The Automotive builds keep Theme.AuroCopilot: their layout floors were measured with it.
+    -->
+    <style name="Theme.AuroCopilot.HeadUnit" parent="Theme.AuroCopilot">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>

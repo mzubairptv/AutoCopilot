@@ -140,6 +140,12 @@ for CLASS in $CLASSES; do
     EXTRA="-Pandroid.testInstrumentationRunnerArguments.inProcessModel=1"
     CLASS_TIMEOUT_S=2400
   fi
+  # ACR-H6 (ADR-140): whisper.cpp inside the app, hearing the corpus, with the model pushed as a car would receive it.
+  if [ "$CLASS" = "InProcessWhisperDeviceTest" ]; then
+    adb push "$HOME/aaos-asr/ggml-small-q5_1.bin" /data/local/tmp/ 2>&1 | tail -1 | tee -a "$OUT/in-process-whisper.txt"
+    EXTRA="-Pandroid.testInstrumentationRunnerArguments.inProcessWhisper=1"
+    CLASS_TIMEOUT_S=1800
+  fi
   # ADR-130 D3: one candidate model inside the app, scored on set 5, on the head unit's plain Android image.
   if [ "$CLASS" = "InProcessModelBenchmarkDeviceTest" ] && [ "${MODEL_BENCH:-0}" = "1" ]; then
     for VALUE in "${MODEL_BENCH_ID:-}" "${MODEL_BENCH_FILE:-}"; do

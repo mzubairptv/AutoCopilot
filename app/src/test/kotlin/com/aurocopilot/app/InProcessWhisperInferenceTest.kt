@@ -1,0 +1,146 @@
+package com.aurocopilot.app
+
+import com.aurocopilot.app.engine.DeviceMemory
+import com.aurocopilot.app.engine.InProcessWhisperInference
+import com.aurocopilot.app.engine.NativeWhisperEngine
+import com.aurocopilot.voice.AudioChunk
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * ACR-H6 (ADR-140): the in-process recognizer's contract through a fake native seam, because the real library exists only in a
+ * device build. Every absence is a stated failure, never an empty transcript, and the driver's language reaches the engine.
+ */
+class InProcessWhisperInferenceTest {
+
+    private val mb = 1024L * 1024L
+
+    private class FakeNative(
+        private val reply: ByteArray? = "fan speed 3".toByteArray(),
+        private val available: Boolean = true,
+        private val handleToReturn: Long = 7,
+    ) : NativeWhisperEngine {
+        var loads = 0
+        var lastLanguage: String? = null
+        var lastSamples: FloatArray? = null
+        var freed = 0
+        override fun isAvailable() = available
+        override fun load(modelPath: String): Long { loads++; return handleToReturn }
+        override fun transcribe(handle: Long, samples: FloatArray, language: String?, threads: Int): ByteArray? {
+            lastLanguage = language
+            lastSamples = samples
+            return reply
+        }
+        override fun free(handle: Long) { freed++ }
+    }
+
+    private fun modelFile(): Path = Files.createTempFile("ggml", ".bin").also { Files.write(it, ByteArray(1024)) }
+
+    private val speech = listOf(AudioChunk(byteArrayOf(0, 0, 0, 64)))
+
+    @Test
+    fun `it transcribes, loads once, and passes the driver's language`() {
+        val native = FakeNative()
+        val engine = InProcessWhisperInference(modelFile(), language = { "ur" }, native = native)
+        assertEquals("fan speed 3", engine.transcribe(speech))
+        engine.transcribe(speech)
+        assertEquals(1, native.loads)
+        assertEquals("ur", native.lastLanguage)
+    }
+
+    @Test
+    fun `16-bit little-endian samples become floats in range`() {
+        val samples = InProcessWhisperInference.pcm16ToFloat(listOf(AudioChunk(byteArrayOf(0, 0, 0, 64, 0, -128, -1, 127))))
+        assertContentEquals(floatArrayOf(0f, 0.5f, -1f, 32767f / 32768f), samples)
+    }
+
+    @Test
+    fun `a sample split across two chunks is rejoined`() {
+        val samples = InProcessWhisperInference.pcm16ToFloat(listOf(AudioChunk(byteArrayOf(0)), AudioChunk(byteArrayOf(64))))
+        assertContentEquals(floatArrayOf(0.5f), samples)
+    }
+
+    @Test
+    fun `half a sample, no audio, or the wrong rate is refused and reaches no engine`() {
+        val native = FakeNative()
+        val engine = InProcessWhisperInference(modelFile(), native = native)
+        assertFailsWith<IllegalStateException> { engine.transcribe(listOf(AudioChunk(byteArrayOf(1, 2, 3)))) }
+        assertFailsWith<IllegalStateException> { engine.transcribe(emptyList()) }
+        assertFailsWith<IllegalStateException> { engine.transcribe(listOf(AudioChunk(byteArrayOf(0, 0), sampleRateHz = 8_000))) }
+        assertFailsWith<IllegalStateException> {
+            engine.transcribe(listOf(AudioChunk(byteArrayOf(0, 0)), AudioChunk(byteArrayOf(0, 0), sampleRateHz = 8_000)))
+        }
+        assertEquals(0, native.loads)
+        assertNull(native.lastSamples)
+    }
+
+    @Test
+    fun `a blank or missing transcript is a failure, never silence`() {
+        for (reply in listOf(null, ByteArray(0), "   ".toByteArray())) {
+            val engine = InProcessWhisperInference(modelFile(), native = FakeNative(reply = reply))
+            assertFailsWith<IllegalStateException> { engine.transcribe(speech) }
+        }
+    }
+
+    @Test
+    fun `an absent file or library is stated, and a failed load is remembered`() {
+        val absent = assertFailsWith<IllegalStateException> {
+            InProcessWhisperInference(Files.createTempDirectory("m").resolve("none.bin"), native = FakeNative()).transcribe(speech)
+        }
+        assertTrue("absent" in absent.message.orEmpty(), absent.message)
+        val noLibrary = assertFailsWith<IllegalStateException> {
+            InProcessWhisperInference(modelFile(), native = FakeNative(available = false)).transcribe(speech)
+        }
+        assertTrue("not packaged" in noLibrary.message.orEmpty(), noLibrary.message)
+
+        val native = FakeNative(handleToReturn = 0)
+        val engine = InProcessWhisperInference(modelFile(), native = native)
+        assertFailsWith<IllegalStateException> { engine.transcribe(speech) }
+        assertFailsWith<IllegalStateException> { engine.transcribe(speech) }
+        assertEquals(1, native.loads, "a failed load is not retried")
+    }
+
+    @Test
+    fun `too little memory refuses without loading, and a later turn can still load`() {
+        val native = FakeNative()
+        var free = 10 * mb
+        val engine = InProcessWhisperInference(modelFile(), native = native, memoryProbe = { DeviceMemory(free, 0) })
+        val refused = assertFailsWith<IllegalStateException> { engine.transcribe(speech) }
+        assertTrue("not enough free memory" in refused.message.orEmpty(), refused.message)
+        assertEquals(0, native.loads)
+        free = 4000 * mb
+        assertEquals("fan speed 3", engine.transcribe(speech))
+        assertEquals(1, native.loads)
+    }
+
+    @Test
+    fun `a probe that cannot answer has not shown the model fits`() {
+        val native = FakeNative()
+        val engine = InProcessWhisperInference(modelFile(), native = native, memoryProbe = { error("no answer") })
+        assertFailsWith<IllegalStateException> { engine.transcribe(speech) }
+        assertEquals(0, native.loads)
+    }
+
+    @Test
+    fun `close frees the model once, and use after close is refused`() {
+        val native = FakeNative()
+        val engine = InProcessWhisperInference(modelFile(), native = native)
+        engine.transcribe(speech)
+        engine.close()
+        engine.close()
+        assertEquals(1, native.freed)
+        assertFailsWith<IllegalStateException> { engine.transcribe(speech) }
+    }
+
+    /** The real library is absent on the JVM: the binding states it, and nothing crashes. */
+    @Test
+    fun `the JNI binding reports an absent library as a state`() {
+        assertEquals(false, NativeWhisperEngine.Jni.isAvailable())
+    }
+}

@@ -92,3 +92,7 @@ include(":app")
 // the :ui presentation state in Compose. Two-tier composition: :aaos-shell -> :app ->
 // everything; no production module depends on :aaos-shell. AGP is applied ONLY here.
 include(":aaos-shell")
+
+// ACR-H6 (ADR-140): whisper.cpp's native library, alone in its module because it bundles a different ggml from llama.cpp under the
+// same CMake target names. No Kotlin. Consumed by :aaos-shell only when aaos.asrBinding=IN_PROCESS_WHISPER.
+include(":whisper-native")
