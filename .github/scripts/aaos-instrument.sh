@@ -168,6 +168,9 @@ for CLASS in $CLASSES; do
   # Its own time budget stops it before this limit, so a slow run still writes its report.
   if [ "$CLASS" = "RoutingEvalDeviceTest" ]; then
     EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.routingEval=1"
+    # In the job log, not a file: a lost runner uploads nothing (run 42639982330).
+    free -m || true
+    ps -eo rss,comm --sort=-rss | head -6 || true
     EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.routingEvalNarrow=${ROUTING_EVAL_NARROW:-0}"
     if [ -n "${ROUTING_EVAL_MODEL_ID:-}" ]; then
       EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.routingEvalModelId=$ROUTING_EVAL_MODEL_ID"

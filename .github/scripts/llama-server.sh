@@ -53,8 +53,18 @@ case "${LLAMA_SERVER_TEMPLATE:-jinja}" in
 esac
 
 # shellcheck disable=SC2086
+# Without --ctx-size the server takes the context the model declares. Granite 4.0 H 1B declares enough for n_ctx_slot = 748544
+# (run 42169689523), which left an emulator job 681 MB and lost the runner (run 42639982330). Only a number is accepted; unset keeps the
+# server's own default, so every other job is unchanged.
+CTX_FLAGS=""
+case "${LLAMA_SERVER_CTX:-}" in
+  "") ;;
+  *[!0-9]*) echo "::error::LLAMA_SERVER_CTX must be a number"; exit 1 ;;
+  *) CTX_FLAGS="--ctx-size $LLAMA_SERVER_CTX" ;;
+esac
+
 nohup "$WORK/llama-server" \
-  -m "$MODEL" --host 127.0.0.1 --port "$PORT" $MEM_FLAGS > "$LOG" 2>&1 &
+  -m "$MODEL" --host 127.0.0.1 --port "$PORT" $MEM_FLAGS $CTX_FLAGS > "$LOG" 2>&1 &
 echo $! > "$WORK/llama-server-$PORT.pid"
 
 for _ in $(seq 1 120); do
