@@ -1,8 +1,11 @@
 package com.aurocopilot.app
 
+import com.aurocopilot.app.engine.AsrBinding
 import com.aurocopilot.app.engine.DeviceMemory
 import com.aurocopilot.app.engine.InProcessWhisperInference
 import com.aurocopilot.app.engine.NativeWhisperEngine
+import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.analytics.ProfileLanguage
 import com.aurocopilot.voice.AudioChunk
 import java.nio.file.Files
 import java.nio.file.Path
@@ -10,6 +13,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -85,6 +89,39 @@ class InProcessWhisperInferenceTest {
         for (reply in listOf(null, ByteArray(0), "   ".toByteArray())) {
             val engine = InProcessWhisperInference(modelFile(), native = FakeNative(reply = reply))
             assertFailsWith<IllegalStateException> { engine.transcribe(speech) }
+        }
+    }
+
+    /** Guardian M1: as the server binding does. Noise must never become a turn whose words are the tag. */
+    @Test
+    fun `non-speech markers are removed, and a transcript of nothing else is a failure`() {
+        val mixed = FakeNative(reply = "[MUSIC] fan speed 3 [BLANK_AUDIO]".toByteArray())
+        assertEquals("fan speed 3", InProcessWhisperInference(modelFile(), native = mixed).transcribe(speech))
+        for (noise in listOf("[BLANK_AUDIO]", " [MUSIC]  [NOISE] ")) {
+            val engine = InProcessWhisperInference(modelFile(), native = FakeNative(reply = noise.toByteArray()))
+            assertFailsWith<IllegalStateException>(noise) { engine.transcribe(speech) }
+        }
+        val kept = FakeNative(reply = "fan [on] please".toByteArray())
+        assertEquals("fan [on] please", InProcessWhisperInference(modelFile(), native = kept).transcribe(speech))
+    }
+
+    /** Guardian M3: a driver set to Urdu is heard in Urdu, whatever the screen language is. */
+    @Test
+    fun `the selected driver's language wins over the screen language`() {
+        val dir = Files.createTempDirectory("whisper-language")
+        val g = AuroCopilotGraph(
+            modelScript = emptyMap(),
+            asrBinding = AsrBinding.IN_PROCESS_WHISPER,
+            slmModelDirectory = dir,
+            asrLanguage = { Language.EN },
+            driverRosterFile = dir.resolve("drivers.json"),
+        )
+        try {
+            assertEquals(Language.EN, g.spokenLanguage(), "no driver yet: the screen language")
+            assertNull(assertNotNull(g.driverRoster).add("Ayesha", ProfileLanguage.UR))
+            assertEquals(Language.UR_SCRIPT, g.spokenLanguage())
+        } finally {
+            g.close()
         }
     }
 

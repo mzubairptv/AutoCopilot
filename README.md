@@ -408,7 +408,7 @@ for the emulator.
 # A deterministic simulated drive: moving gauges and graphs with no car (debug only)
 ./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=SIMULATED
 
-# Android 10+ head unit with an ELM327 OBD-II adapter (no android.car; voice needs Android 13)
+# Android 10+ head unit with an ELM327 OBD-II adapter (no android.car; voice needs Android 13, or the in-app engine: -Paaos.asrBinding=IN_PROCESS_WHISPER)
 ./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER
 
 # Speech: the platform's on-device recognizer is the default; the scripted fixture is one flag away

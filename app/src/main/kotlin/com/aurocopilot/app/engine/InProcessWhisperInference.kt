@@ -12,11 +12,12 @@ import java.nio.file.Path
  *
  * The model is ADR-138's choice, whisper small-q5_1. It is side-loaded beside the language model and never ships in the APK.
  *
- * ## Fail-closed, never a crash
+ * ## Fail-closed
  *
- * An absent model file, an absent native library, too little free memory, a load failure, audio it cannot interpret, and a blank
- * transcript each THROW, and the provider maps that onto a stated ASR failure: "the engine could not hear" and "the driver said
- * nothing" must not be the same outcome. There is no fall-back to any other recognizer.
+ * An absent model file, an absent native library, too little free memory, a load failure, audio it cannot interpret, a C++ exception
+ * in the engine (the bridge catches them all), and a blank transcript each THROW, and the provider maps that onto a stated ASR
+ * failure: "the engine could not hear" and "the driver said nothing" must not be the same outcome. There is no fall-back to any
+ * other recognizer. One limit: ggml's own hard aborts (`GGML_ABORT`, `WHISPER_ASSERT`) end the process and no JNI code can catch them.
  *
  * Loading is lazy and happens once. A memory refusal is not recorded as a failed load, because free memory changes.
  */
@@ -43,7 +44,8 @@ class InProcessWhisperInference(
         val samples = pcm16ToFloat(chunks)
         val engine = loadedHandle()
         val bytes = native.transcribe(engine, samples, language?.invoke(), threads)
-        val text = bytes?.toString(Charsets.UTF_8)?.trim()
+        // ADR-140 (guardian M1): as the server binding does, so noise is never a turn whose words are "[BLANK_AUDIO]".
+        val text = bytes?.toString(Charsets.UTF_8)?.let(::withoutNonSpeechMarkers)
         check(!text.isNullOrBlank()) { "InProcessWhisperInference: the engine produced no transcript" }
         return text
     }

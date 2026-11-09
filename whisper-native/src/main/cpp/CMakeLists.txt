@@ -11,10 +11,6 @@ set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
-# ADR-140: the llamafile speed-up uses half-precision NEON intrinsics (vld1q_f16) that 32-bit ARM does not have (CI 42580218349).
-if(ANDROID_ABI STREQUAL "armeabi-v7a")
-    set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
-endif()
 
 add_subdirectory("${WHISPER_DIR}" whisper-build EXCLUDE_FROM_ALL)
 

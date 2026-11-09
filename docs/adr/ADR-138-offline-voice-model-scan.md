@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-08
 **Status:** Scan done (run 42413480910, 2026-11-07). By the rule stated first, **whisper small-q5_1** is the model to build around. The
-engine itself is not built.
+engine is built in ADR-140 (ACR-H6) and has run on an Android 10 emulator, not on a head unit.
 **Kind:** a measurement record. The engine itself, whisper.cpp inside the app, is a later ACR in its own ADR.
 
 ## Why
@@ -73,6 +73,4 @@ weaker on Urdu is now measured.
 
 ## Owed
 
-- The whisper.cpp engine in the app, with its own ACR: the native build, the model file, memory beside the language model, and its
-  binding next to `PLATFORM_ON_DEVICE` for Android 10–12.
-- Speed and memory on a real head unit.
+- Speed, and memory beside the language model, on a real head unit. The engine itself is ADR-140.

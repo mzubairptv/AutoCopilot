@@ -159,7 +159,7 @@ sequenceDiagram
 | Endpointer | `voice/.../SpeechEndpointer.kt` |
 | VAD | `voice/.../EnergyVoiceActivityDetector.kt` (`maxPauseChunks` is 8 for a real mic, 0 for fixtures; selected at `AuroCopilotGraph.kt:1331`) |
 | Session | `VoiceSession`: `interaction` (`:153`), `runAsrTurn` (`:325`, where spoken confirmations route), `speak` (`:373`), `bargeIn` (`:275`), `awaitSpeechEnd` (`:242`) |
-| ASR binding | `AuroCopilotGraph.kt:1301`. PLATFORM_ON_DEVICE (default) uses `PlatformOnDeviceAsrInference` and `aaos-shell/.../AndroidSpeechRecognitionEngine.kt` (on-device recognizer, PCM through EXTRA_AUDIO_SOURCE, API 33+). LOCAL_SERVER uses `LocalAsrServerInference` (multipart WAV plus `language`). FAKE uses the text fixture |
+| ASR binding | `AuroCopilotGraph.kt:1301`. PLATFORM_ON_DEVICE (default) uses `PlatformOnDeviceAsrInference` and `aaos-shell/.../AndroidSpeechRecognitionEngine.kt` (on-device recognizer, PCM through EXTRA_AUDIO_SOURCE, API 33+). LOCAL_SERVER uses `LocalAsrServerInference` (multipart WAV plus `language`). IN_PROCESS_WHISPER (ADR-140, opt-in) uses `InProcessWhisperInference` over JNI. FAKE uses the text fixture |
 
 ## 6. Vehicle command authorisation
 
@@ -189,4 +189,4 @@ SLM's text never becomes a command: only the validated `Intent` can.
 | Memory: conversation, preference, vehicle, agentic | Encrypted under an AndroidKeyStore key (ADR-040). Every scope starts revoked (§20) |
 | Trip history, maintenance, dashboard pins, drivers, retention | JSON files in `filesDir`. The activity log is sealed (ADR-092) |
 | Preferences | Chrome language, conversation mode (`aurocopilot.voice`/`conversation_mode`), OBD adapter |
-| Build bindings | `-Paaos.slmBinding`, `-Paaos.asrBinding` (default `PLATFORM_ON_DEVICE` since ADR-105), `-Paaos.vehicleSource` (PLATFORM / SIMULATED / OBD_ADAPTER) |
+| Build bindings | `-Paaos.slmBinding`, `-Paaos.asrBinding` (default `PLATFORM_ON_DEVICE` since ADR-105), `-Paaos.vehicleSource` (PLATFORM / SIMULATED / OBD_ADAPTER / INFO_ONLY) |

@@ -137,6 +137,6 @@ Build it with `./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAP
 4. Pull the adapter's power. The lock re-engages within 5 s (a 4 s gap plus one 1 s watchdog
    tick; the pass bound is 5 s or less), and the tiles go stale after 10 s.
 5. Read the stored codes. They arrive over the shared link, and the live tiles keep updating.
-6. On Android 12 (API 31/32), voice says "on-device voice input needs Android 13 or later". Typed
-   turns work.
+6. On Android 12 (API 31/32), voice says "on-device voice input needs Android 13 or later", unless the build
+   uses `-Paaos.asrBinding=IN_PROCESS_WHISPER` (ADR-140). Typed turns work.
 7. Measure the PID round time. If it is regularly above 3 s, revisit `DEFAULT_MAX_READING_GAP` (4 s).

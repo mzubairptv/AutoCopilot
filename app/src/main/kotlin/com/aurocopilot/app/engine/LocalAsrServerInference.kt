@@ -126,7 +126,7 @@ class LocalAsrServerInference(
      * that was nothing but markers is blank, which this transport reports as a stated failure.
      */
     internal fun withoutNonSpeechMarkers(text: String): String =
-        text.replace(NON_SPEECH_MARKER, " ").replace(Regex("\\s+"), " ").trim()
+        com.aurocopilot.app.engine.withoutNonSpeechMarkers(text)
 
     /** The OpenAI-compatible transcription response subset this transport consumes. */
     @Serializable
@@ -211,6 +211,5 @@ class LocalAsrServerInference(
         const val READ_TIMEOUT_MS: Int = 60_000
 
         /** A bracketed upper-case non-speech tag: "[BLANK_AUDIO]", "[MUSIC]", "[ NOISE ]". */
-        private val NON_SPEECH_MARKER = Regex("""\[\s*[A-Z][A-Z_ ]*\s*]""")
     }
 }

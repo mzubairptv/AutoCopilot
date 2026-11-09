@@ -104,8 +104,10 @@ split at the first silent chunk.
   recognizer on the image; otherwise the result is a stated failure.
 - LOCAL_SERVER (whisper.cpp) is told "ur" or "en". Non-speech tags like `[BLANK_AUDIO]` are stripped
   (added in this pass).
-- **Neither reports a calibrated confidence:** every real transcript carries 1.0
-  (`OnDeviceAsrProvider.DEFAULT_CONFIDENCE`, `voice/.../OnDeviceAsrProvider.kt:117`).
+- IN_PROCESS_WHISPER (ADR-140, opt-in) runs whisper.cpp inside the app for Android 10 to 12 and units with no recognizer. It is
+  told the selected driver's language first, and strips the same tags.
+- **None of them reports a calibrated confidence:** a real transcript carries none. Only the test fixture
+  (`FakeStreamingAsrProvider.DEFAULT_CONFIDENCE`) carries 1.0.
 
 **Language ID:** `LanguageIdentifier` tags transcripts EN, ROMAN_UR, UR_SCRIPT or MIXED, by script plus
 Roman-Urdu markers.

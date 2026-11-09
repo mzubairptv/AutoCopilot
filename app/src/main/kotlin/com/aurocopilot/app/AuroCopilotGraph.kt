@@ -1512,6 +1512,15 @@ class AuroCopilotGraph(
      * are mutually exclusive by construction — a real binding never composes with the fixture,
      * so there is no path on which a broken engine silently reads a script instead.
      */
+    /** ADR-089: the language the driver speaks: the selected driver's when one is set, the shell's choice otherwise. */
+    internal val spokenLanguage: () -> com.aurocopilot.domain.Language = {
+        when (driverRoster?.active?.language) {
+            com.aurocopilot.domain.analytics.ProfileLanguage.EN -> com.aurocopilot.domain.Language.EN
+            com.aurocopilot.domain.analytics.ProfileLanguage.UR -> com.aurocopilot.domain.Language.UR_SCRIPT
+            null -> asrLanguage()
+        }
+    }
+
     /** ACR-H6 (ADR-140): kept as a field so [close] can free the native model. */
     private val inProcessAsr: com.aurocopilot.app.engine.InProcessWhisperInference? =
         if (asrBinding == AsrBinding.IN_PROCESS_WHISPER) {
@@ -1519,7 +1528,8 @@ class AuroCopilotGraph(
                 modelPath = requireNotNull(slmModelDirectory) {
                     "AsrBinding.IN_PROCESS_WHISPER needs slmModelDirectory: side-loaded models live there"
                 }.resolve(com.aurocopilot.app.engine.InProcessWhisperInference.MODEL_FILE_NAME),
-                language = { if (asrLanguage() == com.aurocopilot.domain.Language.UR_SCRIPT) "ur" else "en" },
+                // ADR-140 (guardian M3): the same rule as the platform recognizer.
+                language = { if (spokenLanguage() == com.aurocopilot.domain.Language.UR_SCRIPT) "ur" else "en" },
                 memoryProbe = modelMemoryProbe,
             )
         } else {
@@ -1542,15 +1552,7 @@ class AuroCopilotGraph(
                     "AuroCopilotGraph: asrBinding=PLATFORM_ON_DEVICE needs a platformAsrFactory — the shell supplies it"
                 },
                 // ADR-089: the selected driver's language wins; the shell's choice otherwise.
-                languageTag = {
-                    val driverLanguage = driverRoster?.active?.language?.let {
-                        when (it) {
-                            com.aurocopilot.domain.analytics.ProfileLanguage.EN -> com.aurocopilot.domain.Language.EN
-                            com.aurocopilot.domain.analytics.ProfileLanguage.UR -> com.aurocopilot.domain.Language.UR_SCRIPT
-                        }
-                    }
-                    com.aurocopilot.app.engine.asrLocaleTagFor(driverLanguage ?: asrLanguage())
-                },
+                languageTag = { com.aurocopilot.app.engine.asrLocaleTagFor(spokenLanguage()) },
             ),
             // No defaultLanguage: the session's LanguageIdentifier labels the transcript.
         )

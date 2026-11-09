@@ -90,7 +90,7 @@ include(":app")
 // Sprint 16 (ADR-029): the AAOS shell rung — a thin Android ENTRY module that constructs
 // AuroCopilotGraph (the portable factory in :app) on the REAL CarService rung and renders
 // the :ui presentation state in Compose. Two-tier composition: :aaos-shell -> :app ->
-// everything; no production module depends on :aaos-shell. AGP is applied ONLY here.
+// everything; no production module depends on :aaos-shell.
 include(":aaos-shell")
 
 // ACR-H6 (ADR-140): whisper.cpp's native library, alone in its module because it bundles a different ggml from llama.cpp under the
