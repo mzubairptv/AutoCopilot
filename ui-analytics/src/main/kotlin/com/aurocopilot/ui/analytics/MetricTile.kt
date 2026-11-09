@@ -1,5 +1,6 @@
 package com.aurocopilot.ui.analytics
 
+import com.aurocopilot.ui.analytics.theme.AuroAlpha
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +42,7 @@ fun DataStatusChip(status: DataStatus, modifier: Modifier = Modifier) {
     val color = statusColor(status)
     Row(
         modifier = modifier
-            .background(color.copy(alpha = 0.16f), CircleShape)
+            .background(color.copy(alpha = AuroAlpha.TINT), CircleShape)
             .padding(horizontal = 10.dp, vertical = 3.dp)
             .testTag(dataStatusTestTag(status)),
         verticalAlignment = Alignment.CenterVertically,

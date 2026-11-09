@@ -248,7 +248,7 @@ private fun reportJson(
 
 /** CLI entry: --base-url=... --reports-dir=... --bundle=... --model-id=... */
 fun main(args: Array<String>) {
-    var baseUrl = "http://127.0.0.1:8082"
+    var baseUrl = EvalDefaults.SLM_BASE_URL
     var reportsDir: Path = Paths.get("build", "eval")
     var bundle: Path = Paths.get("aaos-shell", "src", "main", "assets", "okf", "knowledge.okf.json")
     var model = "gemma-2-2b-it-Q4_K_M"

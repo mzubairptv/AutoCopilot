@@ -204,9 +204,9 @@ fun downsample(points: List<MetricPoint>, maxPoints: Int): List<MetricPoint> {
 
 /** Score bands, stated once: ≥85 EXCELLENT, ≥70 GOOD, ≥50 FAIR, below POOR. */
 fun scoreBand(score: Double): ScoreBand = when {
-    score >= 85.0 -> ScoreBand.EXCELLENT
-    score >= 70.0 -> ScoreBand.GOOD
-    score >= 50.0 -> ScoreBand.FAIR
+    score >= SCORE_BAND_EXCELLENT_FROM -> ScoreBand.EXCELLENT
+    score >= SCORE_BAND_GOOD_FROM -> ScoreBand.GOOD
+    score >= SCORE_BAND_FAIR_FROM -> ScoreBand.FAIR
     else -> ScoreBand.POOR
 }
 
@@ -260,3 +260,8 @@ fun oilLevelLabelRes(code: Long): Int? = when (code) {
     4L -> R.string.analytics_oil_error
     else -> null
 }
+
+/** The score at which each band starts; below the last is POOR. */
+private const val SCORE_BAND_EXCELLENT_FROM: Double = 85.0
+private const val SCORE_BAND_GOOD_FROM: Double = 70.0
+private const val SCORE_BAND_FAIR_FROM: Double = 50.0

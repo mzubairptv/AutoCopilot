@@ -174,13 +174,13 @@ class ContextAssembler(
         var chars = 0
         pack.conversationContext?.turns?.forEach { chars += it.utteranceSummary.length + 16 }
         pack.vehicleContext?.properties?.forEach { (id, state) ->
-            chars += id.length + state.current.toString().length + 16
+            chars += id.length + state.current.toString().length + PROPERTY_OVERHEAD_CHARS
         }
-        pack.vehicleContext?.capabilities?.forEach { chars += it.id.length + it.category.length + 24 }
-        pack.userContext?.preferences?.keys?.forEach { chars += it.length + 24 }
-        pack.knowledgeContext?.chunks?.forEach { chars += it.text.length + 32 }
-        pack.temporalContext?.let { chars += 32 }
-        pack.drivingContext?.let { chars += 32 }
+        pack.vehicleContext?.capabilities?.forEach { chars += it.id.length + it.category.length + ENTRY_OVERHEAD_CHARS }
+        pack.userContext?.preferences?.keys?.forEach { chars += it.length + ENTRY_OVERHEAD_CHARS }
+        pack.knowledgeContext?.chunks?.forEach { chars += it.text.length + BLOCK_OVERHEAD_CHARS }
+        pack.temporalContext?.let { chars += BLOCK_OVERHEAD_CHARS }
+        pack.drivingContext?.let { chars += BLOCK_OVERHEAD_CHARS }
         return (chars + TOKEN_CHARS_PER_TOKEN - 1) / TOKEN_CHARS_PER_TOKEN
     }
 
@@ -188,10 +188,10 @@ class ContextAssembler(
         val zoned = now.atZone(TIME_ZONE)
         val hour = zoned.hour
         val timeOfDay = when {
-            hour < 5 -> "night"
-            hour < 12 -> "morning"
-            hour < 17 -> "afternoon"
-            hour < 21 -> "evening"
+            hour < NIGHT_ENDS_HOUR -> "night"
+            hour < MORNING_ENDS_HOUR -> "morning"
+            hour < AFTERNOON_ENDS_HOUR -> "afternoon"
+            hour < EVENING_ENDS_HOUR -> "evening"
             else -> "night"
         }
         return TemporalContext(
@@ -209,3 +209,14 @@ class ContextAssembler(
         private val TIME_ZONE = java.time.ZoneOffset.UTC
     }
 }
+
+/** Allowance in the token estimate for what surrounds each item in the prompt. */
+private const val PROPERTY_OVERHEAD_CHARS: Int = 16
+private const val ENTRY_OVERHEAD_CHARS: Int = 24
+private const val BLOCK_OVERHEAD_CHARS: Int = 32
+
+/** Local hours at which each part of the day ends. */
+private const val NIGHT_ENDS_HOUR: Int = 5
+private const val MORNING_ENDS_HOUR: Int = 12
+private const val AFTERNOON_ENDS_HOUR: Int = 17
+private const val EVENING_ENDS_HOUR: Int = 21

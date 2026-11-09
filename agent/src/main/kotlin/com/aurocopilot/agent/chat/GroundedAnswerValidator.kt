@@ -223,7 +223,7 @@ object GroundedAnswerValidator {
             .filter { negates(it) }
             .any { negated ->
                 val tokens = RagTokenizer.tokenize(negated).toHashSet()
-                words.count { supported(it, tokens) }.toDouble() / words.size >= 0.5
+                words.count { supported(it, tokens) }.toDouble() / words.size >= NEGATED_SENTENCE_MATCH_SHARE
             }
     }
 
@@ -265,3 +265,6 @@ object GroundedAnswerValidator {
         return if (end >= MAX_ANSWER_CHARS / 3) window.substring(0, end + 1) else window.substringBeforeLast(' ') + " …"
     }
 }
+
+/** The share of a claim's words a negating source sentence must contain for that sentence to count against the claim. */
+private const val NEGATED_SENTENCE_MATCH_SHARE: Double = 0.5

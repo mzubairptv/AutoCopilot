@@ -1,5 +1,6 @@
 package com.aurocopilot.ui.analytics
 
+import com.aurocopilot.ui.analytics.theme.AuroAlpha
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -148,7 +149,7 @@ fun RadialGauge(
                             )
                             // Soft glow under the fill.
                             drawArc(
-                                color = accent.copy(alpha = 0.16f),
+                                color = accent.copy(alpha = AuroAlpha.TINT),
                                 startAngle = 0f,
                                 sweepAngle = SWEEP_ANGLE * drawn,
                                 useCenter = false,

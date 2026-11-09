@@ -353,7 +353,7 @@ class DeterministicAnalyticsEngine(
         if (mean <= 0.0 || config.speedConsistencyTargetCv <= 0.0) return null
         val variance = moving.sumOf { (it.value - mean) * (it.value - mean) } / moving.size
         val cv = sqrt(variance) / mean
-        return (100.0 - (cv / config.speedConsistencyTargetCv) * 50.0).coerceIn(0.0, 100.0)
+        return (100.0 - (cv / config.speedConsistencyTargetCv) * config.speedConsistencyLossAtTarget).coerceIn(0.0, 100.0)
     }
 
     /**
@@ -483,7 +483,7 @@ class DeterministicAnalyticsEngine(
         val share = seconds.toDouble() / moving
         return DrivingScoreComponent(
             id = ScoreComponentIds.SPEEDING, label = "Speed limit", weight = config.speedingWeight,
-            score = (100.0 - 400.0 * share).coerceIn(0.0, 100.0), available = true, unavailableReason = null,
+            score = (100.0 - config.speedingLossPerShare * share).coerceIn(0.0, 100.0), available = true, unavailableReason = null,
             formula = formula, detail = "$seconds s above your limit in $moving s moving",
         )
     }
@@ -521,7 +521,7 @@ class DeterministicAnalyticsEngine(
             id = id,
             label = label,
             weight = weight,
-            score = (100.0 - rate * 25.0).coerceIn(0.0, 100.0),
+            score = (100.0 - rate * config.eventLossPerHourlyEvent).coerceIn(0.0, 100.0),
             available = true,
             unavailableReason = null,
             formula = formula,
@@ -578,7 +578,7 @@ class DeterministicAnalyticsEngine(
             id = ScoreComponentIds.IDLE_TIME,
             label = "Idle time",
             weight = weight,
-            score = (100.0 - ratio * 200.0).coerceIn(0.0, 100.0),
+            score = (100.0 - ratio * config.idleLossPerShare).coerceIn(0.0, 100.0),
             available = true,
             unavailableReason = null,
             formula = formula,
@@ -675,7 +675,7 @@ class DeterministicAnalyticsEngine(
                 category = MetricCategory.TRIP,
                 unit = "score",
                 value = overall,
-                confidence = if (score.coverage >= 0.75) {
+                confidence = if (score.coverage >= config.highConfidenceCoverage) {
                     ConfidenceLevel.HIGH
                 } else {
                     ConfidenceLevel.MEDIUM

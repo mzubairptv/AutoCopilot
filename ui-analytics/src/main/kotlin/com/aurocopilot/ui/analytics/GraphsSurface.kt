@@ -1,5 +1,6 @@
 package com.aurocopilot.ui.analytics
 
+import com.aurocopilot.ui.analytics.theme.AuroAlpha
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -389,7 +390,7 @@ private fun LiveChart(
     var marker by remember { mutableStateOf<Float?>(null) }
     val labelStyle = TextStyle(color = AuroColors.Outline, fontSize = 11.sp)
     val tickLabels = timeTickLabels(window)
-    val gridColor = AuroColors.Outline.copy(alpha = 0.16f)
+    val gridColor = AuroColors.Outline.copy(alpha = AuroAlpha.TINT)
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
     val valueStyle = TextStyle(color = AuroColors.OnSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
 
@@ -576,7 +577,7 @@ private fun SignalChip(descriptor: MetricDescriptor, color: Color?, selected: Bo
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(SEGMENT_HEIGHT / 2),
-        color = if (selected) accent.copy(alpha = 0.16f) else AuroColors.Surface,
+        color = if (selected) accent.copy(alpha = AuroAlpha.TINT) else AuroColors.Surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) accent.copy(alpha = 0.7f) else AuroColors.Hairline),
         modifier = Modifier
             .heightIn(min = SEGMENT_HEIGHT)

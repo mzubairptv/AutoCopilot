@@ -221,14 +221,14 @@ private fun summaryJson(rows: List<AudioRowResult>): String {
 }
 
 fun main(args: Array<String>) {
-    var asrUrl = "http://127.0.0.1:8084"
-    var slmUrl = "http://127.0.0.1:8082"
+    var asrUrl = EvalDefaults.ASR_BASE_URL
+    var slmUrl = EvalDefaults.SLM_BASE_URL
     var corpus: Path = Paths.get("eval", "audio")
     var reportsDir: Path = Paths.get("build", "eval")
     var bundle: Path = Paths.get("aaos-shell", "src", "main", "assets", "okf", "knowledge.okf.json")
     var snr: Double? = null
     // ADR-115: the CI reference recognizer (whisper-server.sh); a label in the report, not a setting.
-    var asrModel = "ggml-small-q5_1"
+    var asrModel = EvalDefaults.ASR_MODEL
     var oracle = false
     for (arg in args) {
         when {

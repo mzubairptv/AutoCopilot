@@ -74,7 +74,7 @@ class AnalyticsQueries(
     fun getCurrentTrip(): Map<String, Value> {
         val current = repository.getCurrentTrip()
         if (current != null) return tripAnswer(current, isCurrent = true)
-        val recent = repository.getTrips(clock().minus(Duration.ofDays(7)), clock()).firstOrNull()
+        val recent = repository.getTrips(clock().minus(Duration.ofDays(RECENT_TRIP_LOOKBACK_DAYS)), clock()).firstOrNull()
             ?: return unavailable("no trip recorded in the last 7 days")
         return tripAnswer(recent, isCurrent = false)
     }
@@ -450,3 +450,6 @@ class AnalyticsQueries(
         const val MAX_TRIP_LIST: Int = 50
     }
 }
+
+/** How far back "my last trip" looks when no trip is in progress. */
+private const val RECENT_TRIP_LOOKBACK_DAYS: Long = 7L

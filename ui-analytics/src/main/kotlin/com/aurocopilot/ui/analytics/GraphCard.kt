@@ -166,7 +166,7 @@ fun GraphCard(
                 }
                 val minutes = (
                     (displayPoints.last().timestampEpochMs - displayPoints.first().timestampEpochMs) /
-                        60_000L
+                        MILLIS_PER_MINUTE
                     ).toInt().coerceAtLeast(1)
                 Text(
                     text = stringResource(R.string.analytics_chart_range, minutes),
@@ -190,3 +190,5 @@ internal fun displayPointsOf(series: MetricSeries, sourceUnit: String?): List<Me
             value = displayNumber(point.value, sourceUnit).value,
         )
     }
+
+private const val MILLIS_PER_MINUTE: Long = 60_000L

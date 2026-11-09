@@ -47,7 +47,7 @@ import kotlin.io.path.writeText
  */
 class JsonTripHistoryStore(
     private val file: Path,
-    private val maxTrips: Int = 200,
+    private val maxTrips: Int = com.aurocopilot.domain.analytics.DEFAULT_MAX_STORED_TRIPS,
     /**
      * ACR-D1 (ADR-118): with a cipher the trips are sealed at rest in `<file>.sealed`. A plaintext
      * [file] left by an earlier version is migrated ONCE: read, sealed, the sealed file read back and

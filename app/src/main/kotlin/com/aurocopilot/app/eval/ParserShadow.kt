@@ -460,7 +460,7 @@ fun main(args: Array<String>) {
     fun existing(name: String) = arg(name)?.let { Paths.get(it) }?.takeIf { Files.isRegularFile(it) }
     val corpus = Paths.get(arg("corpus") ?: "eval/audio")
     val holdout = arg("holdout")?.let { dir ->
-        ParserShadow.holdoutTranscripts(Paths.get(dir), arg("asr-url") ?: "http://127.0.0.1:8084", arg("noise-snr-db")?.toDouble())
+        ParserShadow.holdoutTranscripts(Paths.get(dir), arg("asr-url") ?: EvalDefaults.ASR_BASE_URL, arg("noise-snr-db")?.toDouble())
     }.orEmpty()
     val cases = ParserShadow.setFive(existing("slm-report")) +
         ParserShadow.corpusScripts(corpus) +

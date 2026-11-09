@@ -81,7 +81,7 @@ class ScriptedDriveVehicleAdapter(
     private var current: Map<String, Value> = emptyMap()
 
     private val telemetryFlows: Map<String, MutableSharedFlow<Value>> =
-        TELEMETRY_CAPABILITIES.associate { it.id to MutableSharedFlow<Value>(replay = 1, extraBufferCapacity = 64) }
+        TELEMETRY_CAPABILITIES.associate { it.id to MutableSharedFlow<Value>(replay = 1, extraBufferCapacity = TELEMETRY_BUFFER_CAPACITY) }
 
     private val _drivingStateUpdates = MutableStateFlow(UxMode.PARKED)
 
@@ -352,3 +352,6 @@ class DriveProfile(val segments: List<Segment>) {
         )
     }
 }
+
+/** Readings a slow subscriber may fall behind by. */
+private const val TELEMETRY_BUFFER_CAPACITY: Int = 64

@@ -150,3 +150,9 @@ fun scoreBandColor(band: ScoreBand): Color = when (band) {
     ScoreBand.FAIR -> Color(0xFFEF6C00)
     ScoreBand.POOR -> Color(0xFFC62828)
 }
+
+/** Opacities used across the cockpit. */
+object AuroAlpha {
+    /** The faint wash behind an icon, a selected chip, or a grid line. */
+    const val TINT: Float = 0.16f
+}

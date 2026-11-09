@@ -39,6 +39,10 @@ data class MotionConfig(
     val newDriveAfterParked: Duration = Duration.ofMinutes(3),
     /** A gap between speed readings longer than this does not count toward speeding time. */
     val maxSpeedingStep: Duration = Duration.ofSeconds(2),
+    /** At or below this speed (m/s) the car counts as parked, for mounting calibration and for ending a drive. */
+    val parkedSpeedMps: Double = 0.3,
+    /** Calibration accepts parked gravity readings this close to their mean (m/s²). */
+    val parkedGravitySpreadMps2: Double = 0.5,
 )
 
 /**
@@ -113,7 +117,7 @@ class MotionAnalytics(private val config: MotionConfig = MotionConfig()) {
     // ---- calibration ----
 
     private fun calibrateDown(at: Instant, gravity: Vec3?, speed: Double?) {
-        if (gravity == null || speed == null || speed > 0.3) {
+        if (gravity == null || speed == null || speed > config.parkedSpeedMps) {
             parkedSince = null
             parkedGravity.clear()
             return
@@ -123,7 +127,7 @@ class MotionAnalytics(private val config: MotionConfig = MotionConfig()) {
         if (Duration.between(parkedSince, at) >= config.parkedHold && parkedGravity.size >= 3) {
             val mean = parkedGravity.reduce(Vec3::plus) * (1.0 / parkedGravity.size)
             // Steady: every sample within 0.5 m/s² of the mean (a parked car, not a hand-held phone).
-            if (parkedGravity.all { (it - mean).length < 0.5 }) up = mean.unit()
+            if (parkedGravity.all { (it - mean).length < config.parkedGravitySpreadMps2 }) up = mean.unit()
             parkedSince = null
             parkedGravity.clear()
         }
@@ -222,7 +226,7 @@ class MotionAnalytics(private val config: MotionConfig = MotionConfig()) {
     }
 
     private fun trackSpeeding(at: Instant, source: MotionSpeedSource, speed: Double, settings: MotionSettings) {
-        val limitMps = settings.speedLimitKph?.div(3.6)
+        val limitMps = settings.speedLimitKph?.div(com.aurocopilot.domain.analytics.KPH_PER_MPS)
         val previous = lastSpeedingAt
         lastSpeedingAt = at
         if (limitMps == null) {
@@ -239,7 +243,7 @@ class MotionAnalytics(private val config: MotionConfig = MotionConfig()) {
     }
 
     private fun trackDrive(at: Instant, speed: Double) {
-        if (speed > 0.3) {
+        if (speed > config.parkedSpeedMps) {
             val since = parkedForDrive
             if (since != null && Duration.between(since, at) >= config.newDriveAfterParked) {
                 harshBraking = 0

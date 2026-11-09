@@ -149,8 +149,8 @@ class ObdLiveVehicleAdapter(
     private val samples = HashMap<String, Pair<Value, Instant>>()
     private val failing = HashSet<String>()
     private val flows: Map<String, MutableSharedFlow<Value>> =
-        (PIDS + ADAPTER_VOLTAGE).associate { it.capabilityId to MutableSharedFlow(replay = 0, extraBufferCapacity = 64) }
-    private val errors = MutableSharedFlow<VehicleError>(extraBufferCapacity = 64)
+        (PIDS + ADAPTER_VOLTAGE).associate { it.capabilityId to MutableSharedFlow(replay = 0, extraBufferCapacity = EVENT_BUFFER_CAPACITY) }
+    private val errors = MutableSharedFlow<VehicleError>(extraBufferCapacity = EVENT_BUFFER_CAPACITY)
 
     @Volatile var linkState: ObdLinkState = ObdLinkState.NO_ADAPTER_CHOSEN
         private set
@@ -653,3 +653,6 @@ object PidDecoder {
         return if (masks.isEmpty()) null else masks.reduce { a, b -> a or b }
     }
 }
+
+/** Readings and errors a slow subscriber may fall behind by. */
+private const val EVENT_BUFFER_CAPACITY: Int = 64

@@ -438,6 +438,8 @@ class AuroCopilotGraph(
     slmModelDirectory: java.nio.file.Path? = null,
     /** Plan Phase 2: a bare model file name overriding the measured default; null/blank = default. */
     slmModelFile: String? = null,
+    /** ACR-H6 (ADR-140): the side-loaded whisper model's file name; null or blank = the measured default. */
+    asrModelFile: String? = null,
     /** ADR-134: what the device has free, asked before a side-loaded model loads. Null loads without asking. */
     modelMemoryProbe: (() -> com.aurocopilot.app.engine.DeviceMemory)? = null,
     /**
@@ -660,7 +662,7 @@ class AuroCopilotGraph(
     }
 
     /** §23 security audit — the composition root's single audit instance (ADR-021 D2). */
-    val auditLog = InMemoryBoundedAuditLog(capacity = 256)
+    val auditLog = InMemoryBoundedAuditLog(capacity = AUDIT_LOG_CAPACITY)
 
     /** Deterministic capability truth (freeze principle 2), from the adapter's discovery. */
     val capabilityRegistry = CapabilityRegistry().apply { refresh(adapter.getCapabilities()) }
@@ -680,7 +682,7 @@ class AuroCopilotGraph(
                 config = AnalyticsEngineConfig(
                     vehicleType = vehicleType,
                     // ACR-D3: the driver's own limit, read when a trip is finalized (null = not measured).
-                    speedLimitMps = { motionSettings?.settings?.value?.speedLimitKph?.let { it / 3.6 } },
+                    speedLimitMps = { motionSettings?.settings?.value?.speedLimitKph?.let { it / com.aurocopilot.domain.analytics.KPH_PER_MPS } },
                 ),
             )
         } else null
@@ -1468,7 +1470,7 @@ class AuroCopilotGraph(
             drivingData = drivingDataArchive,
             drivingSignals = drivingDataArchive,
             clockStore = retentionPolicyFile?.let {
-                com.aurocopilot.vehicleintegration.analytics.JsonSweepClockStore(it.resolveSibling("retention-clock.json"))
+                com.aurocopilot.vehicleintegration.analytics.JsonSweepClockStore(it.resolveSibling(RETENTION_CLOCK_FILE_NAME))
             },
         )
     }
@@ -1531,7 +1533,10 @@ class AuroCopilotGraph(
             com.aurocopilot.app.engine.InProcessWhisperInference(
                 modelPath = requireNotNull(slmModelDirectory) {
                     "AsrBinding.IN_PROCESS_WHISPER needs slmModelDirectory: side-loaded models live there"
-                }.resolve(com.aurocopilot.app.engine.InProcessWhisperInference.MODEL_FILE_NAME),
+                }.resolve(
+                    asrModelFile?.takeIf { it.isNotBlank() }?.substringAfterLast('/')?.substringAfterLast('\\')
+                        ?: com.aurocopilot.app.engine.InProcessWhisperInference.MODEL_FILE_NAME,
+                ),
                 // ADR-140 (guardian M3): the same rule as the platform recognizer.
                 language = { if (spokenLanguage() == com.aurocopilot.domain.Language.UR_SCRIPT) "ur" else "en" },
                 memoryProbe = modelMemoryProbe,
@@ -1842,3 +1847,9 @@ private class LiveLinkTransport(private val link: ObdLink) : com.aurocopilot.dom
     override fun send(command: String): String = link.send(command)
     override fun close() = link.close()
 }
+
+/** Security events kept in memory (oldest dropped first). */
+private const val AUDIT_LOG_CAPACITY: Int = 256
+
+/** Beside the retention file. Renaming it loses the reference, so the next cleanup is treated as a first one. */
+private const val RETENTION_CLOCK_FILE_NAME: String = "retention-clock.json"

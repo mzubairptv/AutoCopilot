@@ -361,3 +361,6 @@ data class DerivedMetric(
         }
     }
 }
+
+/** Kilometres per hour in one metre per second. A physical constant, named so it is written once. */
+const val KPH_PER_MPS: Double = 3.6

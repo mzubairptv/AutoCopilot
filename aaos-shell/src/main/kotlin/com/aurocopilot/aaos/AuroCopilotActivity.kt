@@ -1698,6 +1698,15 @@ class AuroCopilotActivity : ComponentActivity() {
     }
 
     private companion object {
+        // The files this device has saved. Renaming one abandons what was saved under the old name.
+        const val TRIPS_FILE_NAME = "analytics_trips.json"
+        const val MAINTENANCE_FILE_NAME = "maintenance.json"
+        const val DASHBOARD_PINS_FILE_NAME = "dashboard_pins.json"
+        const val DRIVERS_FILE_NAME = "drivers.json"
+        const val ACTIVITY_FILE_NAME = "activity.json"
+        const val VEHICLE_PROFILE_FILE_NAME = "vehicle_profile.json"
+        const val MOTION_SETTINGS_FILE_NAME = "motion_settings.json"
+        const val RETENTION_FILE_NAME = "retention.json"
         /** Plan I-13: the crash surface is installed once per process. */
         @Volatile
         var crashSurfaceInstalled: Boolean = false
@@ -1777,7 +1786,7 @@ class AuroCopilotActivity : ComponentActivity() {
             // referenced an Activity scope would deadlock the guarantee this function exists for
             // (the graph must not hold a screen the retained session outlives).
             val knowledgeBundle = app.assets.open(KNOWLEDGE_BUNDLE_ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val tripFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "analytics_trips.json")
+            val tripFile = java.nio.file.Paths.get(app.filesDir.absolutePath, TRIPS_FILE_NAME)
             // ADR-092: the activity log is sealed under a Keystore-wrapped key in its own directory,
             // resolved ONCE before either attempt so a Keystore refusal costs the activity log only —
             // never the bind, and never a plaintext log (stated on the Activity surface).
@@ -1826,6 +1835,7 @@ class AuroCopilotActivity : ComponentActivity() {
                 // tools/eval/README.md); only the IN_PROCESS_GGUF binding reads it.
                 slmModelDirectory = app.filesDir.toPath().resolve(MODEL_DIRECTORY_NAME),
                 slmModelFile = BuildConfig.SLM_MODEL_FILE,
+                asrModelFile = BuildConfig.ASR_MODEL_FILE,
                 // ADR-134: a model that does not fit is refused, with the status saying so, so it cannot cost the
                 // app. Closed commands and state questions need no model.
                 modelMemoryProbe = {
@@ -1851,14 +1861,14 @@ class AuroCopilotActivity : ComponentActivity() {
                 enableAnalytics = true,
                 analyticsTripHistoryFile = tripFile,
                 dataOrigin = VEHICLE_SOURCE,
-                maintenanceFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "maintenance.json"),
-                dashboardPreferencesFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "dashboard_pins.json"),
+                maintenanceFile = java.nio.file.Paths.get(app.filesDir.absolutePath, MAINTENANCE_FILE_NAME),
+                dashboardPreferencesFile = java.nio.file.Paths.get(app.filesDir.absolutePath, DASHBOARD_PINS_FILE_NAME),
                 // ADR-089: on-device only — the roster, the activity log, the retention choices.
-                driverRosterFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "drivers.json"),
-                activityLogFile = activityKey?.let { java.nio.file.Paths.get(app.filesDir.absolutePath, "activity.json") },
+                driverRosterFile = java.nio.file.Paths.get(app.filesDir.absolutePath, DRIVERS_FILE_NAME),
+                activityLogFile = activityKey?.let { java.nio.file.Paths.get(app.filesDir.absolutePath, ACTIVITY_FILE_NAME) },
                 activityKeySource = activityKey,
                 // ACR-D4 (ADR-128): no secure custody, no file: the card says so instead.
-                vehicleProfileFile = activityKey?.let { java.nio.file.Paths.get(app.filesDir.absolutePath, "vehicle_profile.json") },
+                vehicleProfileFile = activityKey?.let { java.nio.file.Paths.get(app.filesDir.absolutePath, VEHICLE_PROFILE_FILE_NAME) },
                 // ACR-D1 (ADR-118): the trips are sealed under the activity log's Keystore custody. A
                 // Keystore refusal leaves the pure-JVM file key beside the trips (stated in ADR-118),
                 // never a plaintext file.
@@ -1868,8 +1878,8 @@ class AuroCopilotActivity : ComponentActivity() {
                 drivingDataDirectory = java.nio.file.Paths.get(app.filesDir.absolutePath, DRIVING_DATA_DIRECTORY),
                 drivingDataKeySource = { custody -> AndroidKeystoreKeySource(custody) },
                 motionSource = motionSource,
-                motionSettingsFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "motion_settings.json"),
-                retentionPolicyFile = java.nio.file.Paths.get(app.filesDir.absolutePath, "retention.json"),
+                motionSettingsFile = java.nio.file.Paths.get(app.filesDir.absolutePath, MOTION_SETTINGS_FILE_NAME),
+                retentionPolicyFile = java.nio.file.Paths.get(app.filesDir.absolutePath, RETENTION_FILE_NAME),
                 // ACR-O1 (ADR-091): a PLATFORM build may read stored codes through the paired adapter the
                 // driver chose; a SIMULATED build keeps its labelled demo codes. Null from the factory = none chosen.
                 obdAdapters = if (VEHICLE_SOURCE == VehicleDataOrigin.PLATFORM) {

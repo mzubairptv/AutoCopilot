@@ -120,7 +120,7 @@ data class VehicleRepositoryConfig(
     /** Metric read for trip detection (the movement signal). */
     val speedMetricId: String = MetricIds.VEHICLE_SPEED,
     /** Completed trips retained (oldest dropped first). */
-    val maxStoredTrips: Int = 200,
+    val maxStoredTrips: Int = DEFAULT_MAX_STORED_TRIPS,
     /** A trip still open after this long is force-finalized (bounds runaway trips). */
     val maxTripDuration: Duration = Duration.ofHours(2),
     /** A trip ends after the vehicle stays below [startSpeedMps] this long. */
@@ -168,3 +168,6 @@ enum class TripHistoryProblem {
     /** A completed trip could not be written to the file. */
     SAVE_FAILED,
 }
+
+/** Completed trips kept: the repository and its file store share this one limit. */
+const val DEFAULT_MAX_STORED_TRIPS: Int = 200

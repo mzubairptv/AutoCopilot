@@ -137,4 +137,14 @@ data class AnalyticsEngineConfig(
     val fuelRateMetricId: String = "ENGINE_FUEL_RATE",
     /** Metric read as battery power (kW) when the vehicle exposes one. */
     val batteryPowerMetricId: String = "HV_BATTERY_POWER_KW",
+    /** Points the speed-consistency component loses at [speedConsistencyTargetCv]. */
+    val speedConsistencyLossAtTarget: Double = 50.0,
+    /** Points the speeding component loses per unit of the moving time spent above the driver's limit. */
+    val speedingLossPerShare: Double = 400.0,
+    /** Points a hard-acceleration or hard-braking component loses per event per hour. */
+    val eventLossPerHourlyEvent: Double = 25.0,
+    /** Points the idle component loses per unit of the trip spent idling. */
+    val idleLossPerShare: Double = 200.0,
+    /** The share of the score's weight that must be measured for the score to be stated with high confidence. */
+    val highConfidenceCoverage: Double = 0.75,
 )
