@@ -107,10 +107,10 @@ Deeper references: [architecture](ARCHITECTURE_AND_DATA_FLOWS.md) · [features a
 
 ## 7. Top known issues (full list in the roadmap)
 
-1. **S1 (safety).** Real recognizers report no confidence, so every transcript carries 1.0 and the ASR
-   gate never fires. A misheard in-range value executes without confirmation; the reply does state the
-   read-back value. Needs a product decision: wire `CONFIDENCE_SCORES`, or confirm voice-originated
-   writes.
+1. **S1 — CLOSED.** Every spoken write now asks first and states the value it heard (ADR-112); an
+   unreported confidence is unknown and never waives that question, and only a calibrated one could
+   (ADR-117 / ACR-S1; the calibration table ships empty). Still open: audio evidence for the spoken
+   yes/no (S2).
 2. **S3 — CLOSED (2026-11-15).** The gate failed on A2, not A1: large-v3-turbo could not encode a
    clip inside the 60 s timeout (38/38 requests aborted, A2 = 0/19, A1 = 0). ADR-115 moved CI to
    small-q5_1; run 41186831297 measured A1 = 0, A2 = 19/19.
@@ -144,8 +144,8 @@ Deeper references: [architecture](ARCHITECTURE_AND_DATA_FLOWS.md) · [features a
    - Commit, push with `99f7cff`, and run `suite=full`.
 2. **Read the evidence:** logcat `ASR_AUDIO|…` from `PlatformAsrAudioDeviceTest` (V4). The audio gate
    itself is closed (run 41186831297: A1 = 0, A2 = 19/19).
-3. **Decide S1** (confidence or confirmation for voice writes), then implement it with tests and
-   confirmation clips (S2).
+3. **S2:** add spoken yes/no confirmation clips to the corpus and gate them. S1 itself is closed
+   (ADR-112, ADR-117).
 4. **Fix V2/V1** with eval-gated changes (an explanation-rule extension; Urdu command rows in the SLM eval).
 5. **U1** display names in replies and the badge (touches the pinned wording tests; do it as its own rung).
 6. Get the human native review (V5), device-prove the in-process engine (L2), and capture screenshots of
@@ -164,5 +164,5 @@ Deeper references: [architecture](ARCHITECTURE_AND_DATA_FLOWS.md) · [features a
   Do not call anything "passing" without a recorded run.
 - Respect the frozen architecture. Never let model output bypass the validator, policy and verification
   chain, and never weaken a confirmation or a gate to improve a metric.
-- Work the highest-impact unresolved items first: V4 (read the real-recognition evidence), then S1
-  (the safety decision), then V1/V2 and A1. S3 is closed; do not reopen it.
+- Work the highest-impact unresolved items first: V4 (read the real-recognition evidence), then S2
+  (spoken confirmation clips), then V1/V2 and A1. S1 and S3 are closed; do not reopen them.

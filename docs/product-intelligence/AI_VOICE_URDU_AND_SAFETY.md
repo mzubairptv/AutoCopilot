@@ -139,15 +139,14 @@ cut a reply in progress; the conversation ends after it.
 | LLM output cannot bypass checks | Deterministic: an Intent passes through validator, policy, executor and verification |
 | "Done" only after verification | Deterministic: TurnResponder wording keys off the VerificationRecord |
 | Simulation is never presented as real | Deterministic: SIMULATED DATA on every frame; replies say simulated |
-| **ASR-confidence gate for spoken commands and confirmations** | **Ineffective on real recognizers.** Confidence is always 1.0, so the 0.5 gate never fires. A misheard number ("20" for "22") executes within range without confirmation; the reply states the value read back, so the driver hears it. A misheard *answer* must still be exactly a closed-table yes/no word to confirm. See roadmap item S1 |
+| **Spoken writes and recognizer confidence** | Deterministic: every voice-channel COMFORT / INFOTAINMENT / CONVENIENCE write asks first and states the value heard (ADR-112). An unreported confidence is null, never 1.0, and never waives the question; only a calibrated confidence could, and none is recorded (ADR-117). A misheard *answer* must still be exactly a closed-table yes/no word. The spoken yes/no has no audio evidence yet (roadmap S2) |
 | Driving-state lock | Deterministic: text input is hidden while driving or in an unknown state |
 
 ## 6. Failure chains worth knowing
 
-1. **Misheard value.** Speech "22" is transcribed as "20", with confidence 1.0, so the gate passes. The
-   model emits a set-20 intent, which is in range and needs no confirmation for COMFORT. It executes,
-   reads back 20, and the reply says "Done — … 20".
-   - The place to stop it is at confirmation policy or recognizer confidence (roadmap S1).
+1. **Misheard value (closed by ADR-112 / ADR-117).** Speech "22" is transcribed as "20". Before
+   ADR-112 it executed with no question. Now the spoken write asks "Set the temperature to 20? Say yes
+   or no.", so the driver hears the wrong value and can say no; nothing changes until a yes.
    - The CI audio gate's A1 "wrong action" check exists precisely to measure this chain on real
      recognition.
 2. **Urdu question misread as a state read.** "کیا یہ انٹرنیٹ کے بغیر کام کرتا ہے؟" is read by the SLM

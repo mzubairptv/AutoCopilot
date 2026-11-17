@@ -4,28 +4,31 @@
 offline and latency → usability → maintainability → cosmetics. **Status: FIXED (this pass, unverified —
 no tests run) / PROPOSED / AWAITING-VALIDATION / CLOSED.***
 
-*S3 closed 2026-11-15 from the recorded CI evidence; docs only, no product code changed.*
+*S3 closed 2026-11-15 from the recorded CI evidence; S1 marked closed 2026-11-17 from ADR-112 and
+ADR-117, already in the code. Docs only; no product code changed.*
 
 ## 1. Safety
 
-### S1 — The ASR-confidence gate is inert on real recognizers. HIGH — PROPOSED
+### S1 — The ASR-confidence gate was inert on real recognizers. **CLOSED** — every spoken write confirms
 
-- **Evidence.** Every real transcript gets confidence 1.0
-  (`voice/.../OnDeviceAsrProvider.kt:117`, stated in its KDoc). The gate is
-  `VoiceTurnProcessor.DEFAULT_MIN_ASR_CONFIDENCE = 0.5` (`agent/.../VoiceTurnProcessor.kt:193`).
-- **Impact.**
-  - A misheard value executes when it is in range and its class needs no confirmation (COMFORT).
-  - Spoken confirmations (ADR-105 D5) lean on this same gate. A misheard answer must still be exactly
-    a closed-table yes/no word, which limits but does not remove the risk.
-  - The reply states the value read back, so the error is audible, not silent.
-- **Recommendation (a product decision, not made silently here):**
-  1. Wire the platform recognizer's `SpeechRecognizer.CONFIDENCE_SCORES` (available on the
-     `onResults` bundle) into `Transcription.confidence`.
-  2. Until a calibrated confidence exists, require confirmation for **voice-originated** writes, or at
-     least for spoken confirmations. The policy has a confirmation-class override
-     (`PolicyConfiguration.confirmationRequiredOverrides`).
-- **Validation.** The CI audio gate's A1 (wrong actions under noise); new real-speech clips with near
-  numbers (20 vs 22).
+Found by the 2026-10-28 review: every real transcript carried confidence 1.0, so the 0.5 gate never
+fired and a misheard in-range value ("20" for "22") executed without a question.
+
+Closed by two ADRs (this file was not updated at the time):
+- **ADR-112** (accepted 2026-10-28, commit `47feb4b`). A voice-channel write is evaluated with
+  COMFORT / INFOTAINMENT / CONVENIENCE confirmation on, through the policy's frozen
+  `confirmationRequiredOverrides` knob; `PolicyEngine` is unchanged. The question states the value
+  heard: "Set the temperature to 20? Say yes or no.", in three registers. The recognizer's
+  `SpeechRecognizer.CONFIDENCE_SCORES` is carried when reported.
+- **ADR-117 / ACR-S1** (accepted by the owner 2026-10-30, commit `1d54045`). An unreported confidence
+  is `null` (unknown), never 1.0; null is not a repeat request and never waives a confirmation. Only a
+  **calibrated** confidence at or above its measured gate (`AsrCalibrations.RECORDED`) may waive the
+  question, and that table ships **empty**, so today every spoken write confirms.
+
+What stays open, tracked elsewhere:
+- The spoken yes/no answer itself has no audio evidence (S2).
+- Calibrating a recognizer, which would let a confident transcript skip the question, needs real-speech
+  measurements (V4). Until then the extra question is the cost of safety.
 
 ### S2 — No confirmation clips in the spoken corpus. MEDIUM — PROPOSED
 
