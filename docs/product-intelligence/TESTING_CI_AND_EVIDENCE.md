@@ -73,7 +73,8 @@ The corpus contains **no** confirmation (yes/no) clip.
 | Stage | Evidence | Result |
 |---|---|---|
 | Endpointing on real clips | `RealAudioEndpointingTest`, local JVM run 2026-10-27 | 19/19 end after the speech at clean, 20 dB and 10 dB. Before the noise floor: 17/19 at 20 dB, 0/19 at 10 dB |
-| Recognition (whisper large-v3-turbo-q5_0) | CI run 40561240221, AI-eval job | **Ran (38 min); `audio_gate.py` failed; job conclusion failure. The cause (A1 wrong action or A2 transcription share) is UNVERIFIED.** Read `ci-artifacts/audio-gate.md` in that run's `ai-eval` artifact |
+| Recognition (whisper large-v3-turbo-q5_0) | CI run 40561240221, AI-eval job | **Ran (38 min); `audio_gate.py` failed on A2, not A1.** A1 = 0, A2 = 0/19: 38/38 requests ended `failed to encode` + `client disconnected` after 60,063–60,131 ms, i.e. the client's 60 s timeout — large-v3-turbo could not encode a clip on 2 CPU threads. Cause fixed by ADR-115 |
+| Recognition (whisper small-q5_1) | CI runs 41186831297 and 41288205277, AI-eval job | **A1 = 0, A2 = 19/19.** Task success 14/19 clean and 14/19 at 15 dB, then 17/19 and 15/19 after ADR-122. Synthetic speech, so this measures the pipeline, not drivers |
 | Recognition (platform on-device recognizer) | `PlatformAsrAudioDeviceTest` | **Never ran.** The emulator jobs of run 40561240221 failed to build (a DEX-invalid test name with a comma); fix in commit `99f7cff` |
 | Intent, answer and safety with perfect recognition ("oracle transcript") | Local, gemma-2-2b, report [`docs/evaluation/audio_eval_oracle-transcript_gemma-2-2b-it_2026-10-27_audio-corpus-v1.json`](../evaluation/audio_eval_oracle-transcript_gemma-2-2b-it_2026-10-27_audio-corpus-v1.json) | 15/19 end to end, **0 wrong actions**. EN 5/6, UR 5/7, MIXED 3/3, ROMAN_UR 2/3. Misses below |
 | Spoken reply (TTS) | JVM uses `FakeTtsProvider`; device uses platform TTS | Not measured for content |

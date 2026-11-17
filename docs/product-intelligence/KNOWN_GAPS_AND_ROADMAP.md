@@ -2,7 +2,9 @@
 
 *Reviewed 2026-10-28. Ordered by the priority rule: safety → wrong answers → voice and Urdu → crashes →
 offline and latency → usability → maintainability → cosmetics. **Status: FIXED (this pass, unverified —
-no tests run) / PROPOSED / AWAITING-VALIDATION.***
+no tests run) / PROPOSED / AWAITING-VALIDATION / CLOSED.***
+
+*S3 closed 2026-11-15 from the recorded CI evidence; docs only, no product code changed.*
 
 ## 1. Safety
 
@@ -31,15 +33,26 @@ The spoken yes/no path is JVM-tested with text fixtures only (`HandsFreeVoiceTes
 "جی ہاں", "no", "nahin" and near-misses ("yes, no, wait") to `eval/audio`, with a gated policy in
 `VoiceAudioEvalMain`.
 
-### S3 — The CI spoken-corpus gate failed (run 40561240221). HIGH — AWAITING-VALIDATION
+### S3 — The CI spoken-corpus gate failed (run 40561240221). **CLOSED** — A2, never A1
 
-The cause is UNVERIFIED:
-- A1 would mean a real wrong action;
-- A2 would mean whisper transcribed under 80 %.
+Cause, read from the `ai-eval` artifacts of runs 40561240221 and 40683683022 (recorded in
+`docs/review-pack/PHASE1_REPORT.md` §"Audio-gate cause: A2, not A1"):
+- **A1 = 0.** No clip caused a vehicle change it did not ask for, so this was never the S1 chain in
+  practice.
+- **A2 = 0/19.** `whisper-server.log` ends all 38 requests with `failed to encode` then
+  `client disconnected, aborted processing`, and every row's latency is 60,063–60,131 ms — the
+  client's 60 s `LocalAsrServerInference.READ_TIMEOUT_MS`. ggml-large-v3-turbo-q5_0 (573 MB, 32
+  encoder layers) on the runner's 2 CPU threads could not encode one clip's 30 s window inside the
+  timeout. The transcripts are empty, so CER is 1.0 and language detection played no part.
 
-Next: read `audio-gate.md` and `audio-eval.log` from that run's `ai-eval` artifact. If A1, it is the S1
-chain in practice. If A2, check whisper-server's `language` handling and the `[BLANK_AUDIO]` output
-(now stripped; see V3).
+Fixed by **ADR-115** (the CI reference recognizer is sha256-pinned ggml-small-q5_1) and re-verified by
+real gate results: run **41186831297** (2026-10-31) was the first full result — **A1 = 0, A2 = 19/19**,
+task success 14/19 clean and 14/19 at 15 dB; run **41288205277** (ADR-122) measured the same
+transcripts at 17/19 clean and 15/19 at 15 dB, A1 still 0.
+
+What this does *not* claim: A2 measures that the recognizer produced a transcript, not its accuracy.
+Task success per register and condition stays reported, not gated, and the remaining clip failures
+(`ur-cmd-fan`, `mix-q-score`, `ur-q-offline` at 15 dB) are tracked under V1/V2 and A1.
 
 ## 2. Wrong or misleading answers
 

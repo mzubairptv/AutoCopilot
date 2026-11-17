@@ -111,8 +111,9 @@ Deeper references: [architecture](ARCHITECTURE_AND_DATA_FLOWS.md) · [features a
    gate never fires. A misheard in-range value executes without confirmation; the reply does state the
    read-back value. Needs a product decision: wire `CONFIDENCE_SCORES`, or confirm voice-originated
    writes.
-2. **S3.** The CI spoken-corpus gate failed; read the `ai-eval` artifact (`audio-gate.md`) of run
-   40561240221.
+2. **S3 — CLOSED (2026-11-15).** The gate failed on A2, not A1: large-v3-turbo could not encode a
+   clip inside the 60 s timeout (38/38 requests aborted, A2 = 0/19, A1 = 0). ADR-115 moved CI to
+   small-q5_1; run 41186831297 measured A1 = 0, A2 = 19/19.
 3. **V1/V2.** The SLM misreads Urdu commands and yes/no questions as state reads (read-only, so nothing
    wrong changes).
 4. **A1.** Faithful-looking misreadings pass the validator (en-change-confirmed, ur-hard-brake).
@@ -141,8 +142,8 @@ Deeper references: [architecture](ARCHITECTURE_AND_DATA_FLOWS.md) · [features a
      especially `ExplanationRoutingTest`'s mixed-question test, which relies on retrieval ranking
      across both bundles, and `KnowledgeAnswerEvalTest` (floors 0.74 and 1.0).
    - Commit, push with `99f7cff`, and run `suite=full`.
-2. **Read the evidence:** the audio gate (S3), and logcat `ASR_AUDIO|…` from `PlatformAsrAudioDeviceTest`
-   (V4). Freeze the audio quality floors in `TEST_PLAN.md` §6.3 from that measurement.
+2. **Read the evidence:** logcat `ASR_AUDIO|…` from `PlatformAsrAudioDeviceTest` (V4). The audio gate
+   itself is closed (run 41186831297: A1 = 0, A2 = 19/19).
 3. **Decide S1** (confidence or confirmation for voice writes), then implement it with tests and
    confirmation clips (S2).
 4. **Fix V2/V1** with eval-gated changes (an explanation-rule extension; Urdu command rows in the SLM eval).
@@ -163,5 +164,5 @@ Deeper references: [architecture](ARCHITECTURE_AND_DATA_FLOWS.md) · [features a
   Do not call anything "passing" without a recorded run.
 - Respect the frozen architecture. Never let model output bypass the validator, policy and verification
   chain, and never weaken a confirmation or a gate to improve a metric.
-- Work the highest-impact unresolved items first: S3/V4 (read the real-recognition evidence), then S1
-  (the safety decision), then V1/V2 and A1.
+- Work the highest-impact unresolved items first: V4 (read the real-recognition evidence), then S1
+  (the safety decision), then V1/V2 and A1. S3 is closed; do not reopen it.
