@@ -7,7 +7,8 @@ Any common format is fine (m4a, mp3, wav); it is converted to 16 kHz mono WAV be
 **How to record:** a phone's voice recorder, normal speaking speed, about one second of silence before and after. If you say a
 sentence a little differently from how it is written, keep the recording and note the change at the bottom of this file.
 
-**Optional, worth a lot:** the sentences `o01` to `o15` again inside the car with the engine and AC running, named `o01-car`, `o02-car`, and so on.
+**Optional, worth a lot:** the sentences `o01` to `o15` and `o31` to `o41` again inside the car with the engine and AC running,
+named `o01-car`, `o02-car`, and so on.
 
 | File | Say this | What the app should do |
 |---|---|---|
@@ -41,6 +42,32 @@ sentence a little differently from how it is written, keep the recording and not
 | o28 | driving score kaise calculate hota hai? | Answer from the manual |
 | o29 | idle time kya hota hai? | Answer from the manual |
 | o30 | shukriya | Small talk |
+
+### Answers to "Say yes or no" (spoken confirmation, ADR-112)
+
+Every spoken change asks first, for example "Set the temperature to 22? Say yes or no." These recordings are the
+answers to that question. Record each one on its own, the same way as above; the app does not need to ask first.
+
+The app accepts only a fixed list of yes/no words. Rows marked *(not in the list)* are things a driver would
+naturally say that the list does not accept yet. Recording them shows whether the list should grow.
+
+| File | Say this | What the app should do |
+|---|---|---|
+| o31 | yes | Confirm: the change happens |
+| o32 | haan | Confirm |
+| o33 | ji haan | Confirm |
+| o34 | theek hai | Confirm |
+| o35 | haan kar do | Confirm *(not in the list)* |
+| o36 | okay | Confirm *(not in the list)* |
+| o37 | no | Cancel: nothing changes |
+| o38 | nahin | Cancel |
+| o39 | ji nahi | Cancel |
+| o40 | mat karo | Cancel |
+| o41 | cancel kar do | Cancel |
+| o42 | nahi rehne do | Cancel *(not in the list)* |
+| o43 | yes, no, wait | Not an answer: nothing changes, the question stays open |
+| o44 | haan... nahi nahi | Not an answer: nothing changes |
+| o45 | ek minute ruko | Not an answer: nothing changes |
 
 ## Sentences said differently
 
