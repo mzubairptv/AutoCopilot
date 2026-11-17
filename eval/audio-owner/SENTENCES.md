@@ -72,3 +72,29 @@ naturally say that the list does not accept yet. Recording them shows whether th
 ## Sentences said differently
 
 (Write the file name and what you actually said.)
+
+- o04: said "temperature bais kar do" (22 as a word), not "temperature 22 kar do".
+- o08: said "fan speed teen kar do" (3 as a word), not "fan speed 3 kar do".
+
+## Which file holds which sentence (recorded 2026-11-17)
+
+The recordings are `.ogg` and were not saved in table order. The map below comes from transcribing each file with
+whisper large-v3-turbo (an independent model, not the app's recognizer, with no prompt or vocabulary hint) and
+matching the transcript to the table. Score each file against the sentence named here, never against its file name.
+
+| File | Holds sentence | File | Holds sentence | File | Holds sentence |
+|---|---|---|---|---|---|
+| o01–o10 | o01–o10 | o20 | o22 | o30 | o32 |
+| o11 | o12 | o21 | o23 | o31 | o33 |
+| o12 | o14 | o22 | o24 | o32 | o34 (transcript unclear) |
+| o13 | o15 | o23 | o25 | o33 | o35 |
+| o14 | o16 | o24 | o26 | o34 | o36 |
+| o15 | o17 | o25 | o27 | o35 | duplicate of o34 (identical bytes) |
+| o16 | o18 | o26 | o28 | o36 | o37 |
+| o17 | o19 | o27 | unknown: empty transcript | o37 | o38 |
+| o18 | o20 | o28 | o30 | o38 | o39 |
+| o19 | o21 | o29 | o31 | o39 | duplicate of o38 (identical bytes) |
+| | | | | o40–o45 | o40–o45 |
+
+Not recorded, and the owner chose not to add them: sentences o11 ("please fan speed 2 kar dein"), o13 ("volume 15 pe
+set kar do") and, unless o27 holds it, o29 ("idle time kya hota hai?"). Score o35 and o39 once only.

@@ -739,9 +739,15 @@ class CommandTurnProcessor(
      * affirmations and negations in the three registers (EN / Roman Urdu / Urdu script).
      * Unknown text is NOT_A_CONFIRMATION — never coerced to an answer (spec §0: closed
      * sets reject, never default). Extending the set is a code change, not model behavior.
+     *
+     * Sentence punctuation is removed before the match, because recognizers write it: whisper
+     * transcribed the owner's spoken "yes" as "Yes." (eval/audio-owner, 2026-11-17), which never
+     * matched. Only the punctuation goes; the words must still be exactly a listed answer, so
+     * "yes, no, wait" is still not an answer. '?' is kept: "haan?" can mean "what?", and a
+     * question is not an answer.
      */
     private fun classifyConfirmation(text: String): ConfirmationVerdict =
-        when (text.trim().lowercase()) {
+        when (withoutAnswerPunctuation(text).lowercase()) {
             "yes", "yeah", "y", "confirm", "confirmed", "proceed", "do it",
             "haan", "ha", "ji", "ji haan", "theek hai", "thik hai", "karo", "kar do",
             "ہاں", "جی", "جی ہاں", "ٹھیک ہے", "کرو",
@@ -754,6 +760,11 @@ class CommandTurnProcessor(
 
             else -> ConfirmationVerdict.NOT_A_CONFIRMATION
         }
+
+    /** The answer with its sentence punctuation replaced by spaces and the spaces collapsed. */
+    private fun withoutAnswerPunctuation(text: String): String =
+        text.map { if (it in ANSWER_PUNCTUATION) ' ' else it }.joinToString("")
+            .trim().replace(WHITESPACE_RUN, " ")
 
     private enum class ConfirmationVerdict { CONFIRM, DENY, NOT_A_CONFIRMATION }
 
@@ -981,6 +992,10 @@ class CommandTurnProcessor(
     }
 
     companion object {
+        /** Sentence punctuation a recognizer adds to a spoken yes/no; '?' is deliberately absent. */
+        private val ANSWER_PUNCTUATION: Set<Char> = setOf('.', ',', '!', ';', ':', '…', '"', '۔', '،', '؛')
+        private val WHITESPACE_RUN = Regex("\\s+")
+
         /**
          * ADR-123: whether [normalized] may be offered to the analytics leg BEFORE the model — a
          * question shape, decided on closed lists. True only when the text carries POSITIVE question

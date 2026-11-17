@@ -329,6 +329,41 @@ class ConfirmationTurnProcessorTest {
         }
     }
 
+    /** Recognizers punctuate: whisper wrote the owner's spoken "yes" as "Yes." (2026-11-17). */
+    @Test
+    fun `a punctuated answer from a recognizer still classifies`() {
+        for (answer in listOf("Yes.", "Haan!", "ji, haan", "ہاں۔", "جی ہاں۔", "Theek hai...", "Yes .")) {
+            val h = harness()
+            val session = h.processor.openSession()
+            val pending = assertNotNull(h.processor.process(session, "set the temperature to 22", Language.EN).pendingConfirmation, answer)
+            val outcome = h.processor.processConfirmation(session, answer, pending, Language.EN)
+            assertIs<CommandResult.Verified>(outcome.result, answer)
+            assertEquals(0, h.registry.pendingCount(), "$answer must confirm and consume")
+        }
+        for (answer in listOf("No.", "Nahin.", "نہیں۔", "Cancel kar do.", "ji nahi!")) {
+            val h = harness()
+            val session = h.processor.openSession()
+            val pending = assertNotNull(h.processor.process(session, "set the temperature to 22", Language.EN).pendingConfirmation, answer)
+            val outcome = h.processor.processConfirmation(session, answer, pending, Language.EN)
+            assertNull(outcome.result, answer)
+            assertEquals(0, h.registry.pendingCount(), "$answer must deny and consume")
+            assertEquals(Value.NumberValue(22.0), h.adapter.getProperty("HVAC_TEMPERATURE_CONTROL"), answer)
+        }
+    }
+
+    /** Removing punctuation must not turn a mixed or questioning reply into an answer. */
+    @Test
+    fun `punctuation removal never makes a non-answer an answer`() {
+        for (notAnswer in listOf("Yes, no, wait.", "Haan... nahi nahi.", "Haan?", "Yes?", "ek minute ruko.", "yes. please do")) {
+            val h = harness()
+            val session = h.processor.openSession()
+            val pending = assertNotNull(h.processor.process(session, "set the temperature to 22", Language.EN).pendingConfirmation, notAnswer)
+            val outcome = h.processor.processConfirmation(session, notAnswer, pending, Language.EN)
+            assertNull(outcome.result, notAnswer)
+            assertEquals(1, h.registry.pendingCount(), "$notAnswer must not consume the entry")
+        }
+    }
+
     // ------------------------------------------------------- helpers
 
     private fun capability(
