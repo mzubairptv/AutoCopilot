@@ -1,5 +1,7 @@
 package com.aurocopilot.aaos
 
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -138,6 +140,11 @@ class LayoutRegressionDeviceTest {
         // Subtracting a margin means the guard trips only on a change bigger than measurement
         // noise, and the margin is a named constant so it cannot drift unnoticed.
         val threshold = state.floorDp - FLOOR_MARGIN_DP
+        // A failure must say WHAT took the height, not only how much is left: the whole semantics tree,
+        // with every node's bounds, goes to logcat (tag AAOS_LAYOUT_TREE) before the assertion fails.
+        if (heightDp < threshold) {
+            composeTestRule.onRoot().printToLog("AAOS_LAYOUT_TREE", maxDepth = 12)
+        }
         assertTrue(
             "the conversation list measured ${heightDp}dp with ${state.description} — rung 27 " +
                 "measured this at zero and this rung's first run measured 40dp, both of which " +
