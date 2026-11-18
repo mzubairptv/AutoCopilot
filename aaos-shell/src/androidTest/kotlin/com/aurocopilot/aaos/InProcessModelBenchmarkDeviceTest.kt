@@ -273,6 +273,12 @@ class InProcessModelBenchmarkDeviceTest {
 
     /** App-private files are unreachable by `adb pull` on AAOS, so the shell user writes the copy (see the tour test). */
     private fun copyAsShell(bytes: ByteArray, path: String): Throwable? {
+        // executeShellCommandRw is API 31. This APK is also built for the Android 10 head unit (ADR-137), where
+        // this class never runs but must not reach an unguarded newer API; the CI API check allows exactly this
+        // call from this class because of this guard.
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
+            return java.io.IOException("copying as the shell user needs Android 12 (API 31)")
+        }
         val (stdout, stdin) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommandRw("tee $path")
         var failure: Throwable? = null
         val writer = thread {

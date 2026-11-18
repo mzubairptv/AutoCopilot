@@ -128,18 +128,27 @@ jobs:
           # covers the AAOS build (minSdk 35) as well.
           # Allowed, by design: android/car/ (AAOS platform library, never bound by the head-unit
           # build) and java/net/http/ (the JVM-only eval transport; devices bind HttpURLConnection).
+          # Also the two API 31 recognizer calls, ONLY from AndroidSpeechRecognitionEngine, where both sit behind
+          # an Android 13 SDK_INT guard (ADR-135 D4.1, pinned by InfoOnlyShellTest): the same exact entries
+          # info-only-android10.yml carries; this check lacked them once ADR-137 lowered the floor to 29.
           DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
           API_XML=$(ls "$ANDROID_HOME"/platforms/android-3*/data/api-versions.xml | sort -V | tail -1)
           echo "dexdump: $DEXDUMP"; echo "api db: $API_XML"
           python3 tools/qa/api_level_check.py --apk build-variants/headunit-debug.apk \
             --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 29 \
-            --allow android/car/ --allow java/net/http/ 2>&1 | tee ci-artifacts/api-level-check.log
-          # The instrumentation APK too: the device suite runs on the Android 13 head unit. The one
-          # allowed newer call is SDK_INT-guarded, exact signature, from DrivingStateDeviceTest only.
+            --allow android/car/ --allow java/net/http/ \
+            --allow 'android/speech/SpeechRecognizer#createOnDeviceSpeechRecognizer(Landroid/content/Context;)Landroid/speech/SpeechRecognizer;@com/aurocopilot/aaos/AndroidSpeechRecognitionEngine' \
+            --allow 'android/speech/SpeechRecognizer#isOnDeviceRecognitionAvailable(Landroid/content/Context;)Z@com/aurocopilot/aaos/AndroidSpeechRecognitionEngine' \
+            2>&1 | tee ci-artifacts/api-level-check.log
+          # The instrumentation APK too: the device suite runs on the Android 13 head unit. Allowed
+          # newer calls, each SDK_INT-guarded, exact signature: executeShellCommandRwe from DrivingStateDeviceTest,
+          # and executeShellCommandRw (API 31) from the two report-copying device tests, both behind an API 31 guard.
           python3 tools/qa/api_level_check.py --apk test-apks/headunit-androidTest.apk \
             --api-versions "$API_XML" --dexdump "$DEXDUMP" --min-sdk 29 \
             --allow android/car/ --allow java/net/http/ \
             --allow 'android/app/UiAutomation#executeShellCommandRwe(Ljava/lang/String;)[Landroid/os/ParcelFileDescriptor;@com/aurocopilot/aaos/DrivingStateDeviceTest' \
+            --allow 'android/app/UiAutomation#executeShellCommandRw(Ljava/lang/String;)[Landroid/os/ParcelFileDescriptor;@com/aurocopilot/aaos/InProcessModelBenchmarkDeviceTest' \
+            --allow 'android/app/UiAutomation#executeShellCommandRw(Ljava/lang/String;)[Landroid/os/ParcelFileDescriptor;@com/aurocopilot/aaos/RoutingEvalDeviceTest' \
             2>&1 | tee -a ci-artifacts/api-level-check.log
       - name: Offline guarantee on the built APKs (no INTERNET in any shipped variant)
         if: success() || failure()
