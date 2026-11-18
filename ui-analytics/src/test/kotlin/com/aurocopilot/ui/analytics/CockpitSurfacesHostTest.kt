@@ -427,8 +427,9 @@ class CockpitSurfacesHostTest {
         compose.onAllNodesWithText(str(R.string.analytics_trips_none)).assertCountEquals(0)
         // Trip computer: three completed trips, all with a distance (6.4 + 12.1 + 3.2 = 21.7 km).
         compose.onNodeWithTag(TRIP_TOTALS_TEST_TAG).assertExists()
-        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_totals_title, 3)).assertExists()
-        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_totals_distance, "21.7", 3)).assertExists()
+        // ADR-142: the trip computer is four tiles now; the distance tile states the trips it covers.
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_kpi_distance_sub, 3, 3)).assertExists()
+        compose.onNodeWithText("21.7").assertExists()
         capture("cockpit_trips")
         compose.onNodeWithTag(TRIP_TOTALS_TEST_TAG).performScrollTo()
         capture("cockpit_trips_computer")
@@ -481,6 +482,10 @@ class CockpitSurfacesHostTest {
         compose.onAllNodesWithTag("trip-row-${trips[1].tripId}").assertCountEquals(0)
         compose.onAllNodesWithTag(TRIP_TREND_TEST_TAG).assertCountEquals(0)
         compose.onAllNodesWithTag(TRIP_TOTALS_TEST_TAG).assertCountEquals(0)
+        // ADR-142 (guardian): the new charts are parked-only too.
+        compose.onAllNodesWithTag(DAILY_DISTANCE_TEST_TAG).assertCountEquals(0)
+        compose.onAllNodesWithTag(TIME_SPLIT_TEST_TAG).assertCountEquals(0)
+        compose.onAllNodesWithTag(HABITS_TEST_TAG).assertCountEquals(0)
     }
 
     @Test

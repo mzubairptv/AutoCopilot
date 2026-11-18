@@ -652,3 +652,44 @@ The driving-data screen: how long saved readings stay. Not native-reviewed.
 | `analytics_data_sweep_signals_unreadable` | کچھ ریڈنگز ہٹائی نہیں جا سکیں۔ نہ کھلنے والے منٹ: %1$d۔ یہ اوپر والی مدت ختم ہونے پر مٹ جائیں گے۔ | Some readings could not be removed. Minutes that could not be opened: %1$d. They go when the period above ends. | ☐ |
 | `analytics_data_sweep_clock_hold` | خودکار صفائی رکی ہوئی ہے کیونکہ اس ڈیوائس کی تاریخ کی تصدیق نہیں ہو سکی۔ دکھائی گئی تاریخ: %1$s۔ تاریخ کی تصدیق تک خودکار طور پر کچھ نہیں مٹے گا۔ | Automatic cleanup is paused because this device's date could not be confirmed. Date shown: %1$s. Nothing is cleaned up automatically until the date is confirmed. | ☐ |
 | `analytics_data_sweep_clock_confirm` | یہ تاریخ درست ہے | This date is correct | ☐ |
+
+### ADR-142 trip insights (2026-11-18, agent-written, not native-reviewed)
+
+| Key | Urdu | English | Native tick |
+|---|---|---|---|
+| `analytics_kpi_trips` | سفر | Trips | ☐ |
+| `analytics_kpi_trips_sub` | مکمل اور ریکارڈ شدہ | Completed and recorded | ☐ |
+| `analytics_kpi_distance` | فاصلہ | Distance | ☐ |
+| `analytics_kpi_distance_sub` | فاصلے والے سفر: %2$d میں سے %1$d | Trips with a distance: %1$d of %2$d | ☐ |
+| `analytics_kpi_time` | ڈرائیونگ کا وقت | Driving time | ☐ |
+| `analytics_kpi_time_sub` | وقت والے سفر: %2$d میں سے %1$d | Trips with a time: %1$d of %2$d | ☐ |
+| `analytics_kpi_score` | اوسط اسکور | Average score | ☐ |
+| `analytics_kpi_score_sub` | اسکور والے سفر: %2$d میں سے %1$d | Scored trips: %1$d of %2$d | ☐ |
+| `analytics_kpi_none` | ابھی کوئی عدد ریکارڈ نہیں ہوا | No figure recorded yet | ☐ |
+| `analytics_daily_header` | روزانہ فاصلہ | Distance per day | ☐ |
+| `analytics_daily_caption` | پچھلے 7 دن، اس دن کے حساب سے جس دن سفر شروع ہوا۔ دائرے کا مطلب ہے کہ اس دن کوئی سفر ریکارڈ نہیں ہوا، 0 کلومیٹر نہیں؛ ٹوٹی لکیر کا مطلب ہے بغیر فاصلے کے سفر۔ | Last 7 days, by the day each trip started. A ring means no trip was recorded that day, not 0 km; a dashed mark means trips with no distance. | ☐ |
+| `analytics_daily_week` | ان 7 دنوں میں: %1$s کلومیٹر · سفر والے دن: %3$d میں سے %2$d | These 7 days: %1$s km · days with a trip: %2$d of %3$d | ☐ |
+| `analytics_daily_week_none` | ان 7 دنوں میں کسی سفر کا فاصلہ ریکارڈ نہیں ہوا۔ | No trip distance recorded in these 7 days. | ☐ |
+| `analytics_daily_partial` | * اس دن کچھ سفروں کا فاصلہ ریکارڈ نہیں ہوا؛ بار باقی سفر دکھاتا ہے۔ | * Some trips that day had no distance; the bar shows the others. | ☐ |
+| `analytics_daily_no_trip` | کوئی سفر ریکارڈ نہیں ہوا | no trip recorded | ☐ |
+| `analytics_daily_no_figure` | بغیر فاصلے کے سفر | trips with no distance | ☐ |
+| `analytics_daily_a11y` | روزانہ فاصلہ، پرانے سے نئے تک: %1$s | Distance per day, oldest first: %1$s | ☐ |
+| `analytics_split_header` | چلتے ہوئے اور رکے ہوئے | Moving and idle | ☐ |
+| `analytics_split_idle_share` | رکا ہوا | idle | ☐ |
+| `analytics_split_moving` | چلتے ہوئے: %1$s | Moving: %1$s | ☐ |
+| `analytics_split_idle` | رکا ہوا: %1$s | Idle: %1$s | ☐ |
+| `analytics_split_coverage` | دونوں اعداد والے سفر: %2$d میں سے %1$d | Trips with both figures: %1$d of %2$d | ☐ |
+| `analytics_split_skipped` | چھوڑ دیے گئے، جن کے اوقات میل نہیں کھاتے: %1$d | Left out, times that do not add up: %1$d | ☐ |
+| `analytics_split_none` | ابھی کسی سفر نے اپنا وقت اور رکنے کا وقت دونوں ریکارڈ نہیں کیے۔ | No trip has recorded both its time and its idle time yet. | ☐ |
+| `analytics_split_a11y` | چلتے ہوئے %1$s، رکا ہوا %2$s، رکنے کا حصہ %3$s فیصد | Moving %1$s, idle %2$s, idle share %3$s percent | ☐ |
+| `analytics_habits_header` | ڈرائیونگ کی عادات | Driving habits | ☐ |
+| `analytics_habits_per_100` | فی 100 کلومیٹر | per 100 km | ☐ |
+| `analytics_habits_counted` | گنتی: %2$s کلومیٹر میں %1$d | Counted: %1$d in %2$s km | ☐ |
+| `analytics_habits_short` | فی 100 کلومیٹر کی شرح %1$s کلومیٹر کے ریکارڈ شدہ سفر کے بعد دکھائی دے گی۔ اب تک: %2$s کلومیٹر۔ | Rates per 100 km appear after %1$s km of recorded trips. So far: %2$s km. | ☐ |
+| `analytics_habits_coverage` | فاصلے اور دونوں گنتیوں والے سفر: %2$d میں سے %1$d | Trips with a distance and both counts: %1$d of %2$d | ☐ |
+| `analytics_habits_none` | ابھی کسی سفر نے اپنا فاصلہ اور اچانک بریک اور رفتار کی گنتی ریکارڈ نہیں کی۔ | No trip has recorded its distance and its hard braking and acceleration counts yet. | ☐ |
+| `analytics_trend_axis_line` | سب سے پرانا سفر بائیں طرف، تازہ ترین دائیں طرف۔ لکیر میں وقفہ اور بنیادی لکیر پر سرمئی دائرے کا مطلب ہے کہ اس سفر کی کوئی قدر نہیں۔ | Oldest trip on the left, newest on the right. A break in the line and a grey ring at the baseline mean the trip has no value. | ☐ |
+| `analytics_split_zero` | دونوں اعداد والے سفروں کا کل وقت صفر ہے۔ | The trips with both figures add up to no time. | ☐ |
+| `analytics_split_percent` | %1$d%% | %1$d%% | ☐ |
+| `analytics_daily_a11y_day` | %1$s %2$s | %1$s %2$s | ☐ |
+| `analytics_daily_a11y_km` | %1$s %2$s | %1$s %2$s | ☐ |

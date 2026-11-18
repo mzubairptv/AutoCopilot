@@ -1,6 +1,14 @@
 package com.aurocopilot.ui.analytics
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -440,9 +448,18 @@ fun DtcRow(
     }
 }
 
-/** Trips: the open or latest trip, the recent trip list, and the score breakdown. */
+/**
+ * Trips: the open or latest trip, the trip computer as four tiles, distance per day beside moving vs
+ * idle, the per-trip trend, driving habits, the recent trips, and the score breakdown (ADR-142).
+ * [today] and [zone] decide which calendar days the distance chart shows; tests pin them.
+ */
 @Composable
-fun TripsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
+fun TripsSurface(
+    uiState: AnalyticsUiState,
+    modifier: Modifier = Modifier,
+    today: () -> java.time.LocalDate = { java.time.LocalDate.now() },
+    zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+) {
     val currentTrip by uiState.currentTrip.collectAsState()
     val recentTrips by uiState.recentTrips.collectAsState()
     val latestScore by uiState.latestScore.collectAsState()
@@ -453,7 +470,7 @@ fun TripsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
 
     DrivingModeLayout(drivingMode = drivingMode, modifier = modifier.testTag(TRIPS_SURFACE_TEST_TAG)) {
         // Its own driving gate, not only the shell's rail lock: trip history, the detail view and the
-        // trend chart are parked reading surfaces wherever this surface is hosted. UNKNOWN locks too.
+        // charts are parked reading surfaces wherever this surface is hosted. UNKNOWN locks too.
         if (!liveShowsFullView(drivingMode)) {
             SectionScaffold(R.string.analytics_trip_summary, stringResource(R.string.analytics_trips_parked_only)) {}
             return@DrivingModeLayout
@@ -463,30 +480,54 @@ fun TripsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier) {
             TripDetail(opened, onBack = { openedTripId = null })
             return@DrivingModeLayout
         }
+        // Dashboard-features rung, as tiles since ADR-142: totals over the recorded trips (the open trip excluded).
+        AnalyticsSectionHeader(R.string.analytics_totals_header)
+        TripKpiRow(tripTotals(recentTrips))
         SectionScaffold(R.string.analytics_trip_summary, if (trip == null) stringResource(R.string.analytics_trip_none) else null) {
             trip?.let { TripSummaryCard(trip = it, isInProgress = it.isInProgress) }
         }
-        val older = recentTrips.filter { it.tripId != trip?.tripId }.take(RECENT_TRIP_ROWS)
-        SectionScaffold(R.string.analytics_recent_trips, if (older.isEmpty()) stringResource(R.string.analytics_trips_none) else null) {
-            older.forEach { t -> RecentTripRow(t, onOpen = { openedTripId = t.tripId.toString() }) }
+        // ADR-142: distance per day and moving vs idle, side by side when the window is wide enough.
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val day = today()
+            if (maxWidth >= WIDE_LAYOUT) {
+                Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
+                    DailyDistanceCard(recentTrips, day, zone, Modifier.weight(3f).fillMaxHeight())
+                    TimeSplitCard(recentTrips, Modifier.weight(2f).fillMaxHeight())
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
+                    DailyDistanceCard(recentTrips, day, zone)
+                    TimeSplitCard(recentTrips)
+                }
+            }
         }
-        // Dashboard-features rung: trip-computer totals over the recorded trips (the open trip excluded).
-        AnalyticsSectionHeader(R.string.analytics_totals_header)
-        TripTotalsCard(tripTotals(recentTrips))
         AnalyticsSectionHeader(R.string.analytics_trend_header)
         TripTrendCard(recentTrips)
+        HabitsCard(recentTrips)
+        val older = recentTrips.filter { it.tripId != trip?.tripId }.take(RECENT_TRIP_ROWS)
+        SectionScaffold(R.string.analytics_recent_trips, if (older.isEmpty()) stringResource(R.string.analytics_trips_none) else null) {
+            Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+                older.forEach { t -> RecentTripRow(t, zone, onOpen = { openedTripId = t.tripId.toString() }) }
+            }
+        }
         AnalyticsSectionHeader(R.string.analytics_insights)
         DrivingInsightsCard(latestScore)
     }
 }
 
+/** One recorded trip: when it started, distance and time, and its score as a coloured badge. */
 @Composable
-private fun RecentTripRow(trip: TripSummary, onOpen: () -> Unit) {
+private fun RecentTripRow(trip: TripSummary, zone: java.time.ZoneId, onOpen: () -> Unit) {
     val distance = trip.distanceKm?.let { stringResource(R.string.analytics_distance_km, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH
     val duration = trip.durationSeconds?.let { durationText(it) } ?: DASH
-    val score = trip.drivingScore?.overall?.let {
-        stringResource(R.string.analytics_trip_score_line, formatNumber(it, MetricDataType.INT), stringResource(scoreBandLabelRes(scoreBand(it))))
-    }
+    // Guardian F6: the app's own language, read observably, not the JVM default.
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0] ?: java.util.Locale.ROOT
+    val started = java.time.format.DateTimeFormatter
+        .ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
+        .withLocale(locale)
+        .withZone(zone)
+        .format(trip.startTime)
+    val overall = trip.drivingScore?.overall
     Card(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth().heightIn(min = AuroShape.MinTouchTarget).testTag("trip-row-${trip.tripId}"),
@@ -494,9 +535,35 @@ private fun RecentTripRow(trip: TripSummary, onOpen: () -> Unit) {
         border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
         shape = RoundedCornerShape(AuroShape.CardRadius),
     ) {
-        Column(Modifier.fillMaxWidth().padding(AuroSpacing.L), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
-            Text(stringResource(R.string.analytics_trip_headline, distance, duration), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            score?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = AuroSpacing.L, vertical = AuroSpacing.M),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AuroSpacing.L),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
+                Text(stringResource(R.string.analytics_trip_headline, distance, duration), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(started, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (overall != null) {
+                val band = scoreBand(overall)
+                val label = stringResource(R.string.analytics_trip_score_line, formatNumber(overall, MetricDataType.INT), stringResource(scoreBandLabelRes(band)))
+                val fill = com.aurocopilot.ui.analytics.theme.scoreBandColor(band)
+                // Guardian F5: one announcement for the badge and its band word, and text that meets 4.5:1 on every band.
+                Column(
+                    Modifier.clearAndSetSemantics { contentDescription = label },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs),
+                ) {
+                    Box(
+                        Modifier
+                            .background(fill, RoundedCornerShape(AuroShape.ChipRadius))
+                            .padding(horizontal = AuroSpacing.M, vertical = AuroSpacing.Xs),
+                    ) {
+                        Text(formatNumber(overall, MetricDataType.INT), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = badgeTextColor(fill))
+                    }
+                    Text(stringResource(scoreBandLabelRes(band)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }

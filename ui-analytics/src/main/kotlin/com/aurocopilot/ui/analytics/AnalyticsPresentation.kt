@@ -262,6 +262,6 @@ fun oilLevelLabelRes(code: Long): Int? = when (code) {
 }
 
 /** The score at which each band starts; below the last is POOR. */
-private const val SCORE_BAND_EXCELLENT_FROM: Double = 85.0
-private const val SCORE_BAND_GOOD_FROM: Double = 70.0
-private const val SCORE_BAND_FAIR_FROM: Double = 50.0
+internal const val SCORE_BAND_EXCELLENT_FROM: Double = 85.0
+internal const val SCORE_BAND_GOOD_FROM: Double = 70.0
+internal const val SCORE_BAND_FAIR_FROM: Double = 50.0

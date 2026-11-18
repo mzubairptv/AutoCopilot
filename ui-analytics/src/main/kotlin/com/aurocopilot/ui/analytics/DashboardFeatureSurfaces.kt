@@ -169,25 +169,6 @@ internal fun HealthReportCard(report: HealthReport) {
 
 // ---------------------------------------------------------------------- trip computer
 
-/** Totals across recorded trips; a total only appears when at least one trip carried that figure, and says how many did. */
-@Composable
-internal fun TripTotalsCard(totals: TripTotals) {
-    FeatureCard(Modifier.testTag(TRIP_TOTALS_TEST_TAG)) {
-        Line(stringResource(R.string.analytics_totals_title, totals.trips), strong = true)
-        Line(
-            totals.totalKm?.let { stringResource(R.string.analytics_totals_distance, formatNumber(it, MetricDataType.FLOAT), totals.tripsWithDistance) }
-                ?: stringResource(R.string.analytics_totals_distance_none),
-        )
-        totals.totalSeconds?.let { Line(stringResource(R.string.analytics_totals_time, durationText(it))) }
-        totals.totalIdleSeconds?.let { Line(stringResource(R.string.analytics_totals_idle, durationText(it))) }
-        Line(
-            totals.averageScore?.let {
-                stringResource(R.string.analytics_totals_score, formatNumber(it, MetricDataType.INT), totals.scoredTrips, totals.trips)
-            } ?: stringResource(R.string.analytics_totals_score_none),
-        )
-    }
-}
-
 // ---------------------------------------------------------------------- maintenance
 
 /**

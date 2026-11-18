@@ -69,6 +69,9 @@ object AuroColors {
     val StatusLive = Color(0xFF6FB3E0)
     val StatusSimulated = Color(0xFFB59CE6)
     val StatusStale = Color(0xFFD08770)
+
+    /** A neutral, non-verdict grey for a quantity that is neither good nor bad (ADR-142: idle time). */
+    val Neutral = Color(0xFF6B7A8C)
 }
 
 /** Spacing scale (dp). Every surface uses these steps; no ad-hoc padding values. */

@@ -77,7 +77,8 @@ internal fun TripTrendCard(trips: List<TripSummary>) {
                 return@Column
             }
             val present = trend.values.filterNotNull()
-            val accent = AuroColors.StatusLive
+            // ADR-142 (guardian F2): recorded history in the plotted-series palette, not the live-status colour.
+            val accent = com.aurocopilot.ui.analytics.theme.graphSeriesColor(0)
             val track = AuroColors.GaugeTrack
             val noValue = stringResource(R.string.analytics_trend_no_value)
             val described = stringResource(
@@ -87,7 +88,11 @@ internal fun TripTrendCard(trips: List<TripSummary>) {
                     v?.let { formatNumber(it, MetricDataType.FLOAT) + (unit?.let { u -> " $u" } ?: "") } ?: noValue
                 },
             )
-            Canvas(
+            // ADR-142: a per-trip total (distance) stays a bar per trip; a rate or a score is a line, so
+            // the shape reads as a trend. Both keep gaps and zeros apart; the words below say which is which.
+            if (chosen != TripTrendMetric.DISTANCE) {
+                TrendLineChart(chosen, trend.values, Modifier.semantics { contentDescription = described })
+            } else Canvas(
                 modifier = Modifier.fillMaxWidth().height(CHART_HEIGHT).semantics {
                     contentDescription = described
                 },
@@ -105,12 +110,21 @@ internal fun TripTrendCard(trips: List<TripSummary>) {
                         TrendBarKind.ZERO -> drawRect(accent, topLeft = Offset(left, size.height - mark / 2f), size = Size(barWidth, mark / 2f))
                         TrendBarKind.VALUE -> {
                             val h = bar.heightFraction * size.height
-                            drawRect(accent, topLeft = Offset(left, size.height - h), size = Size(barWidth, h))
+                            drawRoundRect(
+                                accent,
+                                topLeft = Offset(left, size.height - h),
+                                size = Size(barWidth, h),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()),
+                            )
                         }
                     }
                 }
             }
-            Text(stringResource(R.string.analytics_trend_axis), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                stringResource(if (chosen == TripTrendMetric.DISTANCE) R.string.analytics_trend_axis else R.string.analytics_trend_axis_line),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (present.isNotEmpty()) {
                 fun shown(v: Double) = formatNumber(v, if (chosen == TripTrendMetric.SCORE) MetricDataType.INT else MetricDataType.FLOAT) + (unit?.let { " $it" } ?: "")
                 Text(
@@ -180,7 +194,7 @@ const val TRIP_TREND_TEST_TAG: String = "trip-trend"
 const val TRIP_DETAIL_TEST_TAG: String = "trip-detail"
 const val PIN_TOGGLE_TEST_TAG: String = "pin-toggle"
 const val PINNED_SECTION_TEST_TAG: String = "pinned-signals"
-private val CHART_HEIGHT = 120.dp
+private val CHART_HEIGHT = 160.dp
 
 /** The localised sentence for a store problem kind; exhaustive over the closed set. */
 internal fun storeProblemRes(kind: com.aurocopilot.domain.analytics.StoreProblem): Int = when (kind) {
