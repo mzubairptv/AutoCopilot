@@ -131,6 +131,12 @@ data class UiMemoryScope(
 data class UiConfirmationPrompt(
     val toolName: String,
     val argumentsSummary: String,
+    /** ADR-143: the capability the tool writes, from the frozen catalog (null when the tool is not in it). */
+    val capability: String? = null,
+    /** ADR-143: the value asked for, as the badge shows values ("20 °C"); null for an on/off write or no catalog entry. */
+    val target: String? = null,
+    /** ADR-143: for an on/off write, the state asked for; the surface words it per chrome language. */
+    val switchedOn: Boolean? = null,
 )
 
 /**
@@ -258,6 +264,11 @@ sealed interface UiCommandOutcome {
  */
 class UiStateMapper {
 
+    private companion object {
+        val LEADING_NUMBER = Regex("^-?\\d+(\\.\\d+)?")
+        const val EXACT_EPSILON: Double = 1e-9
+    }
+
     /**
      * @param turns the session's visible exchanges in order (utterance + reply per turn)
      * @param lastResult the last executor outcome (null when the last turn never executed)
@@ -290,7 +301,21 @@ class UiStateMapper {
             UiMemoryWriteFailure(speaker = it.speaker.name, cause = it.cause)
         },
         confirmation = pendingConfirmation?.let {
-            UiConfirmationPrompt(toolName = it.toolName, argumentsSummary = it.argumentsSummary)
+            // ADR-143: the capability from the frozen catalog, so the prompt can name what it asks about in
+            // words — but ONLY when the words are the whole command: exactly one bound argument (a zone or any
+            // other extra keeps the raw summary) and a value whose shown digits are its exact value (20.25
+            // would show as 20.3). A tool outside the catalog keeps its raw summary too: never a guessed name.
+            val capability = com.aurocopilot.tooling.MvpToolCatalog.ALL.firstOrNull { tool -> tool.name == it.toolName }
+                ?.capability
+                ?.takeIf { _ -> it.boundArgumentNames.size == 1 }
+            val on = (it.targetValue as? Value.BooleanValue)?.v
+            UiConfirmationPrompt(
+                toolName = it.toolName,
+                argumentsSummary = it.argumentsSummary,
+                capability = capability,
+                target = if (capability == null || on != null) null else exactDisplay(it.targetValue, capability),
+                switchedOn = if (capability == null) null else on,
+            )
         },
         memoryError = memoryError,
     )
@@ -347,6 +372,17 @@ class UiStateMapper {
      * ADR-113: a [Value] as the badge shows it — whole numbers without ".0", the capability's unit,
      * and (only as a fallback; the badge words booleans itself from [switchedOn]) "on"/"off".
      */
+    /**
+     * ADR-143: the value as the badge shows it, only when those digits ARE the value; null otherwise (a
+     * non-number, or a number the display would round), so the prompt falls back to the raw summary.
+     */
+    private fun exactDisplay(value: Value, capability: String): String? {
+        val number = (value as? Value.NumberValue)?.v ?: return null
+        val text = com.aurocopilot.agent.respond.CapabilityWording.neutralValue(capability, value) ?: return null
+        val shown = LEADING_NUMBER.find(text)?.value?.toDoubleOrNull() ?: return null
+        return text.takeIf { kotlin.math.abs(shown - number) < EXACT_EPSILON }
+    }
+
     private fun display(value: Value, capability: String? = null): String =
         com.aurocopilot.agent.respond.CapabilityWording.neutralValue(capability, value)
             ?: when (value) {

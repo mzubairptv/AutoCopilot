@@ -364,6 +364,15 @@ class ConfirmationTurnProcessorTest {
         }
     }
 
+    /** ADR-143: the pending confirmation names the arguments it binds, so a surface can tell a one-value write. */
+    @Test
+    fun `a pending confirmation names its bound arguments`() {
+        val h = harness()
+        val session = h.processor.openSession()
+        val pending = assertNotNull(h.processor.process(session, "set the temperature to 22", Language.EN).pendingConfirmation)
+        assertEquals(setOf("temperature"), pending.boundArgumentNames)
+    }
+
     // ------------------------------------------------------- helpers
 
     private fun capability(
@@ -438,4 +447,5 @@ private class ConfirmMapVehicleAdapter(
             status = StateStatus.FRESH,
         )
     }
+
 }

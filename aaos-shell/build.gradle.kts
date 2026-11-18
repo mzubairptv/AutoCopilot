@@ -368,7 +368,13 @@ android {
         // asked for, so they assert "BuildConfig is exactly what was requested" in every configuration —
         // instead of a default-build assertion that fails by design on an INFO_ONLY or bench run and so
         // trains everyone to ignore a red test. Test JVM only: nothing here reaches the app.
+        // ADR-143: host renders of the Copilot screen (Robolectric + Roborazzi, TEST scope only, as :ui-analytics
+        // has since ADR-076). Renders land in build/outputs/roborazzi; `-Paaos.renders=false` skips the images.
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
+            it.systemProperty("roborazzi.test.record", (findProperty("aaos.renders") ?: "true").toString())
+            it.systemProperty("roborazzi.outputDir", layout.buildDirectory.dir("outputs/roborazzi").get().asFile.path)
+            it.maxHeapSize = "1g"
             it.systemProperty("aaos.test.vehicleSourceRequested", (findProperty("aaos.vehicleSource") as String?) ?: "")
             it.systemProperty("aaos.test.benchModeRequested", (findProperty("aaos.benchMode") as String?) ?: "")
         }
@@ -457,6 +463,13 @@ dependencies {
     // ADR-029 amendment note on why the compileOnly dependency was dropped.
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlin.test.junit)
+    // ADR-143: host renders of the Copilot screen. TEST scope only: the APK's dependency set is unchanged.
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.compose.ui.test.manifest)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
 
     // Rung 22 (ADR-038): the instrumented harness. `androidx.test:core` supplies
     // `ActivityScenario` (the shell's launch proof); the Compose test artifact supplies

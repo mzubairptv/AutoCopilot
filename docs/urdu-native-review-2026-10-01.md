@@ -693,3 +693,13 @@ The driving-data screen: how long saved readings stay. Not native-reviewed.
 | `analytics_split_percent` | %1$d%% | %1$d%% | ☐ |
 | `analytics_daily_a11y_day` | %1$s %2$s | %1$s %2$s | ☐ |
 | `analytics_daily_a11y_km` | %1$s %2$s | %1$s %2$s | ☐ |
+
+### ADR-143 Copilot screen (2026-11-18, agent-written, not native-reviewed)
+
+| Key | Urdu | English | Native tick |
+|---|---|---|---|
+| `shell_confirm_set_temperature` | تصدیق کریں: درجہ حرارت %1$s کر دیں | Confirm: set the temperature to %1$s | ☐ |
+| `shell_confirm_set_fan` | تصدیق کریں: پنکھے کی رفتار %1$s کر دیں | Confirm: set the fan speed to %1$s | ☐ |
+| `shell_confirm_set_volume` | تصدیق کریں: آواز %1$s کر دیں | Confirm: set the volume to %1$s | ☐ |
+| `shell_confirm_climate_on` | تصدیق کریں: اے سی آن کر دیں | Confirm: turn the climate on | ☐ |
+| `shell_confirm_climate_off` | تصدیق کریں: اے سی بند کر دیں | Confirm: turn the climate off | ☐ |

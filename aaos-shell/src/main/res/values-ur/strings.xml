@@ -137,6 +137,11 @@
 
     <!-- ================================================================== §13.2 confirmation -->
     <string name="shell_confirm_prompt">تصدیق کریں: %1$s (%2$s)</string>
+    <string name="shell_confirm_set_temperature">تصدیق کریں: درجہ حرارت %1$s کر دیں</string>
+    <string name="shell_confirm_set_fan">تصدیق کریں: پنکھے کی رفتار %1$s کر دیں</string>
+    <string name="shell_confirm_set_volume">تصدیق کریں: آواز %1$s کر دیں</string>
+    <string name="shell_confirm_climate_on">تصدیق کریں: اے سی آن کر دیں</string>
+    <string name="shell_confirm_climate_off">تصدیق کریں: اے سی بند کر دیں</string>
     <string name="shell_confirm_yes">ہاں</string>
     <string name="shell_confirm_no">نہیں</string>
 

@@ -213,8 +213,9 @@ internal fun AuroCopilotScreen(
         val compact = rowMode == InputRowMode.COMPACT
         Column(modifier = Modifier.fillMaxSize().padding(copilotSurfacePadding(rowMode))) {
 
-            // Verification badge of the last command (the L1 "verification result" contract).
-            VerificationBadge(state?.lastOutcome)
+            // ADR-143: the verification badge of the last command (the L1 "verification result" contract)
+            // now SHARES the status row below as its first pill, instead of a line of its own. Same words,
+            // same spoken state; the conversation list gains the line it used to cost.
 
             // Port-ladder rung 2 (ADR-064): the ambient driving-mode badge — never hidden with the
             // lock, because an absent input with no stated reason is the dead-control shape P1 and P4
@@ -229,29 +230,31 @@ internal fun AuroCopilotScreen(
             // P2 and P3 both took: a control that costs the driver the reply is not worth its line, so
             // the badge shares a line the surface already pays for. Both halves are ambient,
             // glanceable, one-line facts, which is what makes sharing honest rather than a squeeze.
-            Row(
+            // ADR-143 (guardian F4): a FlowRow, so a pill that does not fit moves whole to a second line
+            // instead of squeezing the verdict. Two lines of pills (58 dp) are still shorter than the two
+            // text lines this row replaced (64 dp).
+            androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // The badge is never weighted: the mode is the load-bearing half, so the language
-                // indicator takes the remaining width and is the one that may ellipsize.
+                // ADR-143: the verdict first; it may wrap to two lines rather than lose its ending.
+                VerificationBadge(state?.lastOutcome)
+                // The mode badge is never weighted: the mode is load-bearing.
                 // ADR-136: in bench test mode the warning takes the badge's place — the badge would say
                 // "text input locked" above an open text field, and nothing may say "parked".
-                if (benchMode) BenchModeBanner() else DrivingModeBadge(drivingMode)
+                if (benchMode) BenchModeBanner() else DrivingModeBadge(drivingMode, pill = true)
                 // Plan Phase 5: the simulated-data chip SHARES this row, for the measured reason the
                 // badge does (an extra row costs conversation height under the device floors). Like
                 // the badge it is never weighted, so the language indicator is the one that ellipsizes.
-                if (dataOrigin == VehicleDataOrigin.SIMULATED) SimulatedDataChip()
+                if (dataOrigin == VehicleDataOrigin.SIMULATED) SimulatedDataChip(pill = true)
                 // ADR-135 (ACR-H3): same row, same reason — an INFO_ONLY build has no vehicle data at all.
-                if (dataOrigin == VehicleDataOrigin.INFO_ONLY) InfoOnlyChip()
+                if (dataOrigin == VehicleDataOrigin.INFO_ONLY) InfoOnlyChip(pill = true)
                 // Response-language indicator: which register the car is answering in, derived from the
                 // last reply because the pipeline picks the register per turn.
-                Text(
-                    labelText(languageIndicatorLabel(state)),
-                    style = MaterialTheme.typography.labelMedium,
+                StatusPill(
+                    text = labelText(languageIndicatorLabel(state)),
                     color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.weight(1f),
                 )
             }
 
@@ -464,6 +467,13 @@ internal fun AuroCopilotScreen(
                         modifier = Modifier.layoutId(InputRowRole.FIELD),
                         label = { Text(labelText(LabelSpec(R.string.shell_input_hint))) },
                         singleLine = true,
+                        // ADR-143: rounded and filled like the pill buttons beside it; same height as before.
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
                         // P5 (ADR-055): Enter SUBMITS, matching the button — a keyboard whose
                         // action did nothing was a dead control the mic row did not explain.
                         enabled = typingEnabled,
@@ -635,6 +645,8 @@ private fun TurnReply(reply: UiReply) {
             // override-to-LTR alternative was its recorded rejection, not its implementation.
             style = MaterialTheme.typography.bodyLarge
                 .merge(replyTextStyle(textDirectionFor(reply.language))),
+            // ADR-143: the car's answer at full contrast, like the driver's own words.
+            color = MaterialTheme.colorScheme.onSurface,
             // P3 (ADR-050): a test tag, because the direction proof needs a handle on the REPLY
             // node that does not depend on the reply's WORDING. The wording is a function of the
             // outcome family, and that family is a property of the image's CarService grants — so
@@ -849,11 +861,18 @@ private fun ConfirmationControls(
     onConfirm: () -> Unit,
     onDeny: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+    // ADR-143: a waiting question wears the caveat tone (as its badge does), and its two answers look
+    // different — the same heights and padding as before, so the measured confirmation floor is unchanged.
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = androidx.compose.foundation.BorderStroke(1.dp, com.aurocopilot.aaos.ui.theme.ShellColors.ShellCaveat.copy(alpha = 0.55f)),
+    ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
                 labelText(confirmationPromptLabel(prompt)),
                 style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             // P3 (ADR-050): "Yes"/"No" read in isolation say nothing about what is being answered,
             // so the spoken labels name the consequence — and they are the SAME consequence the
@@ -874,7 +893,7 @@ private fun ConfirmationControls(
                 ) {
                     Text(labelText(LabelSpec(R.string.shell_confirm_yes)))
                 }
-                Button(
+                androidx.compose.material3.OutlinedButton(
                     onClick = onDeny,
                     modifier = Modifier
                         .weight(1f)
@@ -1063,12 +1082,23 @@ internal fun pushToTalkStatusLabel(outcome: UiPushToTalkOutcome?): LabelSpec? {
     }
 }
 
-/** What the driver is being asked to confirm — the tool and its arguments, never the token. */
-internal fun confirmationPromptLabel(prompt: UiConfirmationPrompt): LabelSpec =
-    LabelSpec(
-        R.string.shell_confirm_prompt,
-        listOf(prompt.toolName, prompt.argumentsSummary),
-    )
+/**
+ * What the driver is being asked to confirm — never the token. ADR-143: a whole sentence per write
+ * capability of the catalog ("Confirm: set the temperature to 20 °C", "Confirm: turn the climate on"), so
+ * each language words it in its own order; any other prompt keeps the tool and its raw arguments rather
+ * than a guessed name.
+ */
+internal fun confirmationPromptLabel(prompt: UiConfirmationPrompt): LabelSpec {
+    val target = prompt.target
+    return when {
+        prompt.capability == "HVAC_POWER_CONTROL" && prompt.switchedOn == true -> LabelSpec(R.string.shell_confirm_climate_on)
+        prompt.capability == "HVAC_POWER_CONTROL" && prompt.switchedOn == false -> LabelSpec(R.string.shell_confirm_climate_off)
+        target != null && prompt.capability == "HVAC_TEMPERATURE_CONTROL" -> LabelSpec(R.string.shell_confirm_set_temperature, listOf(target))
+        target != null && prompt.capability == "HVAC_FAN_CONTROL" -> LabelSpec(R.string.shell_confirm_set_fan, listOf(target))
+        target != null && prompt.capability == "AUDIO_VOLUME_CONTROL" -> LabelSpec(R.string.shell_confirm_set_volume, listOf(target))
+        else -> LabelSpec(R.string.shell_confirm_prompt, listOf(prompt.toolName, prompt.argumentsSummary))
+    }
+}
 
 /** The read-failure wording. The cause is an exception CLASS name, never a message (§22). */
 internal fun memoryErrorLabel(error: UiMemoryError): LabelSpec =
@@ -1239,7 +1269,7 @@ internal fun turnFailureLabel(failure: UiTurnFailure): LabelSpec =
  * renders a state name, while a screen reader needs the consequence.
  */
 @Composable
-internal fun DrivingModeBadge(mode: UxMode) {
+internal fun DrivingModeBadge(mode: UxMode, pill: Boolean = false) {
     val color = when (mode) {
         // Restrictive and measured: the warning role.
         UxMode.DRIVING -> MaterialTheme.colorScheme.error
@@ -1249,6 +1279,12 @@ internal fun DrivingModeBadge(mode: UxMode) {
         UxMode.PARKED -> MaterialTheme.colorScheme.outline
     }
     val stateDescription = labelText(drivingModeStateDescription(mode))
+    // ADR-143: the Copilot status row draws it as a pill; the cockpit pages keep the plain line (their
+    // measured header heights are not part of this rung).
+    if (pill) {
+        StatusPill(labelText(drivingModeLabel(mode)), color, Modifier.semantics { this.stateDescription = stateDescription })
+        return
+    }
     Text(
         labelText(drivingModeLabel(mode)),
         // `labelMedium`, matching the language indicator it shares the row with — and that is a
@@ -1271,8 +1307,16 @@ internal fun DrivingModeBadge(mode: UxMode) {
  * warning about the car, and a spoken description that states the consequence.
  */
 @Composable
-internal fun SimulatedDataChip() {
+internal fun SimulatedDataChip(pill: Boolean = false) {
     val description = labelText(LabelSpec(R.string.shell_a11y_data_simulated))
+    if (pill) {
+        StatusPill(
+            labelText(LabelSpec(R.string.shell_data_simulated)),
+            MaterialTheme.colorScheme.tertiary,
+            Modifier.testTag(SIMULATED_DATA_CHIP_TEST_TAG).semantics { contentDescription = description },
+        )
+        return
+    }
     Text(
         labelText(LabelSpec(R.string.shell_data_simulated)),
         style = MaterialTheme.typography.labelMedium,
@@ -1312,8 +1356,16 @@ internal fun BenchModeBanner() {
  * is unchanged, with its own resources and test tag: "no vehicle data" must never read as "simulated".
  */
 @Composable
-internal fun InfoOnlyChip() {
+internal fun InfoOnlyChip(pill: Boolean = false) {
     val description = labelText(LabelSpec(R.string.shell_a11y_data_info_only))
+    if (pill) {
+        StatusPill(
+            labelText(LabelSpec(R.string.shell_data_info_only)),
+            MaterialTheme.colorScheme.tertiary,
+            Modifier.testTag(INFO_ONLY_CHIP_TEST_TAG).semantics { contentDescription = description },
+        )
+        return
+    }
     Text(
         labelText(LabelSpec(R.string.shell_data_info_only)),
         style = MaterialTheme.typography.labelMedium,
@@ -1424,7 +1476,7 @@ internal fun verificationBadgeTone(outcome: UiCommandOutcome?): BadgeTone = when
 }
 
 @Composable
-private fun VerificationBadge(outcome: UiCommandOutcome?) {
+private fun VerificationBadge(outcome: UiCommandOutcome?, modifier: Modifier = Modifier) {
     val color = when (verificationBadgeTone(outcome)) {
         BadgeTone.NONE -> MaterialTheme.colorScheme.outline
         // ADR-090: the verified colour by NAME — the scheme's primary is the neutral accent now.
@@ -1436,15 +1488,44 @@ private fun VerificationBadge(outcome: UiCommandOutcome?) {
     // P3 (ADR-050): the verdict, spoken alongside the visible text — see
     // [verificationStateDescription] for why the two are different strings.
     val stateDescription = labelText(verificationStateDescription(outcome))
-    Text(
-        labelText(verificationBadgeLabel(outcome)),
-        style = MaterialTheme.typography.labelLarge,
+    StatusPill(
+        text = labelText(verificationBadgeLabel(outcome)),
         color = color,
-        modifier = Modifier
-            .padding(bottom = 8.dp)
-            .semantics { this.stateDescription = stateDescription },
+        maxLines = 2,
+        strong = verificationBadgeTone(outcome) != BadgeTone.NONE,
+        modifier = modifier.semantics { this.stateDescription = stateDescription },
     )
 }
+
+/**
+ * ADR-143: one status fact as a tinted pill — its tone colour as the text and a faint wash of it behind.
+ * `labelMedium` with 3 dp of vertical padding, so a row of pills is no taller than the two text lines it
+ * replaced; the colour still only follows the closed tone (ADR-049 D5), and the WORDS carry the meaning.
+ */
+@Composable
+internal fun StatusPill(
+    text: String,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+    strong: Boolean = false,
+) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium.let {
+            if (strong) it.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else it
+        },
+        color = color,
+        maxLines = maxLines,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        modifier = modifier
+            .background(color.copy(alpha = PILL_WASH_ALPHA), androidx.compose.foundation.shape.RoundedCornerShape(PILL_RADIUS))
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+    )
+}
+
+private const val PILL_WASH_ALPHA: Float = 0.14f
+private val PILL_RADIUS = 10.dp
 
 /**
  * P3 (ADR-050): the launch surface.

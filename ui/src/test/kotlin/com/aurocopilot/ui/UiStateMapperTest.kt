@@ -265,4 +265,58 @@ class UiStateMapperTest {
         assertEquals("ASSISTANT", failure.speaker)
         assertEquals("IOException", failure.cause)
     }
+
+    // ------------------------------------------------------------------ ADR-143: the prompt in words
+
+    private fun pending(tool: String, target: Value, args: Set<String> = setOf("value")) = com.aurocopilot.agent.conversation.PendingConfirmation(
+        correlationId = UUID.randomUUID(), toolName = tool, argumentsSummary = "raw", targetValue = target, boundArgumentNames = args,
+    )
+
+    @Test
+    fun `a pending write carries its catalog capability and the value as the badge shows it`() {
+        val prompt = assertNotNull(mapper.map(emptyList(), null, pendingConfirmation = pending("set_hvac_temperature", Value.NumberValue(20.0))).confirmation)
+        assertEquals("HVAC_TEMPERATURE_CONTROL", prompt.capability)
+        assertEquals("20 °C", prompt.target)
+        assertEquals(null, prompt.switchedOn)
+        assertEquals("set_hvac_temperature", prompt.toolName)
+    }
+
+    @Test
+    fun `an on-off write carries the state asked for and no value text`() {
+        val prompt = assertNotNull(mapper.map(emptyList(), null, pendingConfirmation = pending("set_hvac_power", Value.BooleanValue(true))).confirmation)
+        assertEquals("HVAC_POWER_CONTROL", prompt.capability)
+        assertEquals(true, prompt.switchedOn)
+        assertEquals(null, prompt.target)
+    }
+
+    @Test
+    fun `a tool outside the catalog gets no capability, so no guessed name`() {
+        val prompt = assertNotNull(mapper.map(emptyList(), null, pendingConfirmation = pending("open_sunroof", Value.NumberValue(1.0))).confirmation)
+        assertEquals(null, prompt.capability)
+        assertEquals(null, prompt.target)
+        assertEquals(null, prompt.switchedOn)
+    }
+
+    @Test
+    fun `a write that binds a zone too is not worded, so the prompt never states less than the command`() {
+        val prompt = assertNotNull(
+            mapper.map(emptyList(), null, pendingConfirmation = pending("set_hvac_temperature", Value.NumberValue(20.0), setOf("temperature", "zone"))).confirmation,
+        )
+        assertEquals(null, prompt.capability)
+        assertEquals(null, prompt.target)
+    }
+
+    @Test
+    fun `a value the display would round is not worded`() {
+        val prompt = assertNotNull(mapper.map(emptyList(), null, pendingConfirmation = pending("set_hvac_temperature", Value.NumberValue(20.25))).confirmation)
+        assertEquals("HVAC_TEMPERATURE_CONTROL", prompt.capability)
+        assertEquals(null, prompt.target, "20.25 would show as 20.3, so the raw summary is kept")
+    }
+
+    @Test
+    fun `a value-less write gives no value text`() {
+        val prompt = assertNotNull(mapper.map(emptyList(), null, pendingConfirmation = pending("set_fan_speed", Value.NullValue)).confirmation)
+        assertEquals(null, prompt.target)
+        assertEquals(null, prompt.switchedOn)
+    }
 }

@@ -44,7 +44,8 @@ internal val ShellTypography = Typography(
         fontSize = 18.sp,
         lineHeight = 26.sp,
     ),
-    // The verification badge — read first, so it is a label style, not a body style.
+    // Large labels. ADR-143: the verification badge moved to a labelMedium SemiBold pill in the status row
+    // (16 sp, still ADR-049 D5's minimum); this style no longer carries it.
     labelLarge = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.SemiBold,

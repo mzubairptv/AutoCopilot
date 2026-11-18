@@ -169,6 +169,11 @@
 
     <!-- ================================================================== §13.2 confirmation -->
     <string name="shell_confirm_prompt">Confirm: %1$s (%2$s)</string>
+    <string name="shell_confirm_set_temperature">Confirm: set the temperature to %1$s</string>
+    <string name="shell_confirm_set_fan">Confirm: set the fan speed to %1$s</string>
+    <string name="shell_confirm_set_volume">Confirm: set the volume to %1$s</string>
+    <string name="shell_confirm_climate_on">Confirm: turn the climate on</string>
+    <string name="shell_confirm_climate_off">Confirm: turn the climate off</string>
     <string name="shell_confirm_yes">Yes</string>
     <string name="shell_confirm_no">No</string>
 

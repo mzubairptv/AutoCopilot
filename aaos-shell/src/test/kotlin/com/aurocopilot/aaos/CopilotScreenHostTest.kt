@@ -1,0 +1,206 @@
+package com.aurocopilot.aaos
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import com.aurocopilot.aaos.ui.theme.AuroCopilotTheme
+import com.aurocopilot.aaos.ui.theme.ChromeLanguage
+import com.aurocopilot.aaos.ui.theme.ChromeLanguageProvider
+import com.aurocopilot.domain.Language
+import com.aurocopilot.domain.ResponseMode
+import com.aurocopilot.domain.UxMode
+import com.aurocopilot.domain.VerificationState
+import com.aurocopilot.domain.analytics.VehicleDataOrigin
+import com.aurocopilot.ui.UiCommandOutcome
+import com.aurocopilot.ui.UiConfirmationPrompt
+import com.aurocopilot.ui.UiConversationTurn
+import com.aurocopilot.ui.UiReply
+import com.aurocopilot.ui.UiScreenState
+import com.aurocopilot.ui.UiTurnPhase
+import com.aurocopilot.ui.analytics.theme.AuroColors
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * ADR-143: host renders of the Copilot screen — NO emulator. The surface is composed on the JVM under
+ * Robolectric in the shell's own theme and chrome language, and captured by Roborazzi.
+ *
+ * What this is NOT: the AAOS display. The window approximates the automotive content area beside the
+ * rail (no system bars, no rail, no CockpitScreen around it), and no car service exists. The measured
+ * layout floors (LayoutRegressionDeviceTest) stay device proofs.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w1240dp-h680dp-land-mdpi")
+class CopilotScreenHostTest {
+
+    /**
+     * The compose rule launches `ComponentActivity`. A library module gets it from the ui-test-manifest; an
+     * APPLICATION module's unit-test manifest does not merge it, so it is registered with Robolectric's
+     * package manager before the rule starts (test only — the app's manifest is unchanged).
+     */
+    @get:Rule(order = 0)
+    val registerHostActivity = object : org.junit.rules.ExternalResource() {
+        override fun before() {
+            val app = org.robolectric.RuntimeEnvironment.getApplication()
+            val component = android.content.ComponentName(app.packageName, androidx.activity.ComponentActivity::class.java.name)
+            val pm = org.robolectric.Shadows.shadowOf(app.packageManager)
+            pm.addActivityIfNotPresent(component)
+            pm.addIntentFilterForActivity(
+                component,
+                android.content.IntentFilter(android.content.Intent.ACTION_MAIN).apply { addCategory(android.content.Intent.CATEGORY_LAUNCHER) },
+            )
+        }
+    }
+
+    @get:Rule(order = 1)
+    val compose = createComposeRule()
+
+    private fun render(
+        state: UiScreenState?,
+        mode: UxMode = UxMode.PARKED,
+        origin: VehicleDataOrigin = VehicleDataOrigin.PLATFORM,
+        language: ChromeLanguage = ChromeLanguage.EN,
+        phase: UiTurnPhase = UiTurnPhase.IDLE,
+    ) {
+        compose.setContent {
+            ChromeLanguageProvider(language) {
+                AuroCopilotTheme {
+                    Box(Modifier.fillMaxSize().background(AuroColors.Background)) {
+                        AuroCopilotScreen(
+                            state = state,
+                            drivingMode = mode,
+                            dataOrigin = origin,
+                            turnPhase = phase,
+                            partialTokenCount = 0,
+                            turnFailure = null,
+                            chromeLanguage = language,
+                            onToggleChromeLanguage = {},
+                            memoryExpanded = false,
+                            onToggleMemoryExpanded = {},
+                            analyticsExpanded = false,
+                            onToggleAnalyticsExpanded = {},
+                            analyticsUiState = null,
+                            onSend = {},
+                            onPushToTalk = {},
+                            pushToTalkStatusLabel = null,
+                            micStatusLabel = null,
+                            micActionLabel = null,
+                            onMicPermissionAction = {},
+                            onTogglePersistence = { _, _ -> },
+                            onClearConversation = {},
+                            onConfirm = {},
+                            onDeny = {},
+                            onResetMemory = {},
+                            onRetryVehicleBind = {},
+                            onDismissTurnFailure = {},
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun capture(name: String) = compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+
+    private fun reply(text: String, language: Language = Language.EN, sources: List<String> = emptyList()) =
+        UiReply(text = text, language = language, mode = ResponseMode.CONFIRM_RESULT, sources = sources)
+
+    private val verified = UiCommandOutcome.VerifiedOutcome(
+        state = VerificationState.MATCHED, claimed = true, target = "22 °C", observed = "22 °C",
+        capability = "HVAC_TEMPERATURE_CONTROL",
+    )
+
+    private val conversation = listOf(
+        UiConversationTurn("turn on the AC", reply("Done — climate is on")),
+        UiConversationTurn("set the temperature to 22", reply("Done — the temperature is 22 °C")),
+        UiConversationTurn(
+            "what does an amber warning light mean?",
+            reply(
+                "An amber light means the car found something to check soon. It is not an emergency: keep driving carefully and have it looked at.",
+                sources = listOf("Warning lights"),
+            ),
+        ),
+    )
+
+    @Test
+    fun `first launch - the welcome card and the input row`() {
+        render(UiScreenState(conversation = emptyList(), lastOutcome = null))
+        compose.onNodeWithTag(CONVERSATION_LIST_TEST_TAG).assertExists()
+        capture("copilot_welcome")
+    }
+
+    @Test
+    fun `a conversation with a verified command and a grounded answer`() {
+        render(UiScreenState(conversation = conversation, lastOutcome = verified))
+        compose.onNodeWithTag(CONVERSATION_LIST_TEST_TAG).assertExists()
+        capture("copilot_conversation")
+    }
+
+    @Test
+    fun `a write waiting for the driver's yes`() {
+        render(
+            UiScreenState(
+                conversation = listOf(UiConversationTurn("set the temperature to 20", reply("Set the temperature to 20 °C? Say yes or no."))),
+                lastOutcome = UiCommandOutcome.ConfirmationOutcome,
+                confirmation = UiConfirmationPrompt("set_hvac_temperature", "temperature=20.0", "HVAC_TEMPERATURE_CONTROL", "20 °C"),
+            ),
+        )
+        // ADR-143: the prompt names the setting in words and keeps the "Confirm: " opening the device proofs match.
+        compose.onNodeWithText("Confirm: set the temperature to 20 °C").assertExists()
+        capture("copilot_confirmation")
+    }
+
+    @Test
+    fun `driving - text input is locked and the badge says why`() {
+        render(UiScreenState(conversation = conversation, lastOutcome = verified), mode = UxMode.DRIVING)
+        capture("copilot_driving")
+    }
+
+    @Test
+    fun `urdu chrome with an urdu reply`() {
+        render(
+            UiScreenState(
+                conversation = listOf(
+                    UiConversationTurn("آواز 40 کر دیں", reply("ہو گیا — آواز 40 ہے", Language.UR_SCRIPT)),
+                ),
+                lastOutcome = UiCommandOutcome.VerifiedOutcome(VerificationState.MATCHED, true, "40", "40", "AUDIO_VOLUME_CONTROL"),
+            ),
+            language = ChromeLanguage.UR,
+        )
+        capture("copilot_urdu")
+    }
+
+    @Test
+    fun `simulated data and a turn in flight`() {
+        render(UiScreenState(conversation = conversation.take(1), lastOutcome = null), origin = VehicleDataOrigin.SIMULATED, phase = UiTurnPhase.IN_FLIGHT)
+        capture("copilot_in_flight_simulated")
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h600dp-land-mdpi")
+    fun `a narrow head-unit window - the compact input row`() {
+        render(UiScreenState(conversation = conversation, lastOutcome = verified))
+        capture("copilot_compact")
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h560dp-land-mdpi")
+    fun `a narrow window while driving on simulated data - pills wrap whole, the verdict keeps its words`() {
+        val close = UiCommandOutcome.VerifiedOutcome(VerificationState.CLOSE_MATCH, false, "22 °C", "21.5 °C", "HVAC_TEMPERATURE_CONTROL")
+        render(UiScreenState(conversation = conversation.take(2), lastOutcome = close), mode = UxMode.DRIVING, origin = VehicleDataOrigin.SIMULATED)
+        compose.onNodeWithText("DRIVING — text input locked, use the mic").assertExists()
+        capture("copilot_narrow_driving_simulated")
+    }
+}

@@ -110,4 +110,26 @@ class ConfirmationAndLanguageLabelTest {
         // stored user content.
         assertEquals(listOf("MemorySnapshotFormatException"), spec.args)
     }
+
+    // ------------------------------------------------------------------ ADR-143: the prompt in words
+
+    @Test
+    fun `a catalog write is asked about in words, never by its tool id`() {
+        fun label(capability: String, target: String? = null, on: Boolean? = null) = confirmationPromptLabel(
+            UiConfirmationPrompt("tool", "raw", capability = capability, target = target, switchedOn = on),
+        )
+        assertEquals(LabelSpec(R.string.shell_confirm_set_temperature, listOf("20 °C")), label("HVAC_TEMPERATURE_CONTROL", "20 °C"))
+        assertEquals(LabelSpec(R.string.shell_confirm_set_fan, listOf("3")), label("HVAC_FAN_CONTROL", "3"))
+        assertEquals(LabelSpec(R.string.shell_confirm_set_volume, listOf("40")), label("AUDIO_VOLUME_CONTROL", "40"))
+        assertEquals(LabelSpec(R.string.shell_confirm_climate_on), label("HVAC_POWER_CONTROL", on = true))
+        assertEquals(LabelSpec(R.string.shell_confirm_climate_off), label("HVAC_POWER_CONTROL", on = false))
+    }
+
+    @Test
+    fun `without a known capability and value the prompt keeps the raw tool and arguments`() {
+        // No guessed name: a capability outside the table, or a value-less write, falls back to the raw form.
+        assertEquals(R.string.shell_confirm_prompt, confirmationPromptLabel(UiConfirmationPrompt("x", "y", capability = "SEAT_HEAT", target = "2")).id)
+        assertEquals(R.string.shell_confirm_prompt, confirmationPromptLabel(UiConfirmationPrompt("set_fan_speed", "speed=3", capability = "HVAC_FAN_CONTROL")).id)
+        assertEquals(R.string.shell_confirm_prompt, confirmationPromptLabel(UiConfirmationPrompt("set_hvac_power", "on=true", capability = "HVAC_POWER_CONTROL")).id)
+    }
 }

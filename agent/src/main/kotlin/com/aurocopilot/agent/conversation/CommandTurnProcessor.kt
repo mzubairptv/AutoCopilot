@@ -933,6 +933,7 @@ class CommandTurnProcessor(
                 "CommandTurnProcessor: a pending confirmation without a verification target " +
                     "— structurally impossible (SET requires one, Phase 0.5 §4)"
             },
+            boundArgumentNames = toolCall.boundArguments.keys.toSet(),
         )
     }
 
@@ -1172,4 +1173,9 @@ data class PendingConfirmation(
     val argumentsSummary: String,
     /** The verification target the re-drive replays (SET — Phase 0.5 §4). */
     val targetValue: Value,
+    /**
+     * ADR-143: the names of the bound arguments. A surface may word the prompt only when the write binds
+     * exactly one value; a zone or any other extra argument keeps the full raw summary.
+     */
+    val boundArgumentNames: Set<String> = emptySet(),
 )

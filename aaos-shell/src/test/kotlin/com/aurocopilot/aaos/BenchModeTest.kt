@@ -140,7 +140,8 @@ class BenchModeTest {
     fun `the screens compute their locks from the gate and report the observed mode`() {
         val copilot = read("aaos-shell/src/main/kotlin/com/aurocopilot/aaos/AuroCopilotScreen.kt")
         assertTrue("drivingSurfaceLockFor(uiGateMode(drivingMode, benchMode))" in copilot)
-        assertTrue("if (benchMode) BenchModeBanner() else DrivingModeBadge(drivingMode)" in copilot)
+        // ADR-143: the Copilot status row draws the badge as a pill; it is still the OBSERVED mode.
+        assertTrue("if (benchMode) BenchModeBanner() else DrivingModeBadge(drivingMode, pill = true)" in copilot)
         val cockpit = read("aaos-shell/src/main/kotlin/com/aurocopilot/aaos/CockpitScreen.kt")
         assertTrue("val gateMode = uiGateMode(drivingMode, benchMode)" in cockpit)
         assertTrue("railOffered(gateMode, needsAttention)" in cockpit)
