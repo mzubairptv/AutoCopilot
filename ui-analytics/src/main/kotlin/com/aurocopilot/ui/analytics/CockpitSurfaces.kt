@@ -544,26 +544,8 @@ private fun RecentTripRow(trip: TripSummary, zone: java.time.ZoneId, onOpen: () 
                 Text(stringResource(R.string.analytics_trip_headline, distance, duration), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text(started, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (overall != null) {
-                val band = scoreBand(overall)
-                val label = stringResource(R.string.analytics_trip_score_line, formatNumber(overall, MetricDataType.INT), stringResource(scoreBandLabelRes(band)))
-                val fill = com.aurocopilot.ui.analytics.theme.scoreBandColor(band)
-                // Guardian F5: one announcement for the badge and its band word, and text that meets 4.5:1 on every band.
-                Column(
-                    Modifier.clearAndSetSemantics { contentDescription = label },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs),
-                ) {
-                    Box(
-                        Modifier
-                            .background(fill, RoundedCornerShape(AuroShape.ChipRadius))
-                            .padding(horizontal = AuroSpacing.M, vertical = AuroSpacing.Xs),
-                    ) {
-                        Text(formatNumber(overall, MetricDataType.INT), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = badgeTextColor(fill))
-                    }
-                    Text(stringResource(scoreBandLabelRes(band)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            // ADR-144: the shared badge (ADR-142 D6's rules, one implementation).
+            if (overall != null) ScoreBadge(overall)
         }
     }
 }

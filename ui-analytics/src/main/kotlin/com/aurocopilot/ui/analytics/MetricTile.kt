@@ -73,14 +73,16 @@ fun MetricTile(
     modifier: Modifier = Modifier,
     /** Dashboard-features rung: opens the signal's detail view; null = a read-only tile. */
     onClick: (() -> Unit)? = null,
+    /** ADR-144: the last two minutes as a shape ([sparkline]); null draws none. Drawn only beside a current value. */
+    spark: List<SparkPoint>? = null,
 ) {
     val tileModifier = modifier.heightIn(min = AuroShape.MinTouchTarget).testTag(metricTileTestTag(descriptor.id))
     val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     val shape = RoundedCornerShape(AuroShape.CardRadius)
     if (onClick != null) {
-        Card(onClick = onClick, modifier = tileModifier, colors = colors, shape = shape, border = AuroCardBorder) { MetricTileBody(descriptor, reading, status) }
+        Card(onClick = onClick, modifier = tileModifier, colors = colors, shape = shape, border = AuroCardBorder) { MetricTileBody(descriptor, reading, status, spark) }
     } else {
-        Card(modifier = tileModifier, colors = colors, shape = shape, border = AuroCardBorder) { MetricTileBody(descriptor, reading, status) }
+        Card(modifier = tileModifier, colors = colors, shape = shape, border = AuroCardBorder) { MetricTileBody(descriptor, reading, status, spark) }
     }
 }
 
@@ -88,7 +90,7 @@ fun MetricTile(
 fun metricTileTestTag(metricId: String): String = "metric-tile-$metricId"
 
 @Composable
-private fun MetricTileBody(descriptor: MetricDescriptor, reading: MetricValue?, status: DataStatus) {
+private fun MetricTileBody(descriptor: MetricDescriptor, reading: MetricValue?, status: DataStatus, spark: List<SparkPoint>? = null) {
     run {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = AuroSpacing.L, vertical = AuroSpacing.M), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
@@ -115,9 +117,30 @@ private fun MetricTileBody(descriptor: MetricDescriptor, reading: MetricValue?, 
                 )
                 DataStatusChip(status)
             }
+            // ADR-144: the recent shape, in the signal's identity hue, only beside a current value (guardian F4:
+            // STALE is excluded by name, not only because a 2-minute window holds nothing older than STALE_AFTER).
+            if (spark != null && status.hasValue() && status != DataStatus.STALE) {
+                val hue = categoryColor(descriptor.category)
+                androidx.compose.foundation.Canvas(Modifier.size(width = SPARK_WIDTH, height = SPARK_HEIGHT).testTag(SPARKLINE_TEST_TAG)) {
+                    val path = androidx.compose.ui.graphics.Path()
+                    spark.forEachIndexed { i, p ->
+                        val x = p.x * size.width
+                        val y = (1f - p.y) * (size.height - 4.dp.toPx()) + 2.dp.toPx()
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    drawPath(path, hue, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                    val last = spark.last()
+                    drawCircle(hue, radius = 3.dp.toPx(), center = androidx.compose.ui.geometry.Offset(last.x * size.width, (1f - last.y) * (size.height - 4.dp.toPx()) + 2.dp.toPx()))
+                }
+            }
         }
     }
 }
+
+/** ADR-144: the sparkline's tag, for the host renders and the device flows. */
+const val SPARKLINE_TEST_TAG: String = "tile-sparkline"
+private val SPARK_WIDTH = 96.dp
+private val SPARK_HEIGHT = 40.dp
 
 /**
  * OBD-UI plan P2: every section renders through this — a title and EITHER its content or a stated
@@ -128,10 +151,12 @@ fun SectionScaffold(
     titleRes: Int,
     emptyText: String?,
     modifier: Modifier = Modifier,
+    /** ADR-144: a control at the header's end (Home's "See all …" links); null = none. */
+    action: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
-        AnalyticsSectionHeader(titleRes)
+        AnalyticsSectionHeader(titleRes, action = action)
         if (emptyText != null) {
             Text(
                 text = emptyText,

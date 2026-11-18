@@ -37,8 +37,12 @@ fun overviewLinkTestTag(link: OverviewLink): String = "overview-open-${link.name
 /**
  * ADR-090: the Home overview — one glance at the car: the driver, the speed gauge and the key
  * signals (each with its data status), the vehicle-raised warnings headline (scoped, never "all
- * clear"), the current or latest trip, and the latest activity. It computes nothing of its own; while
+ * clear"), the current or latest trip, and the latest activity. It computes no figure of its own; while
  * the mode is restrictive it shows the glance set and the warnings only.
+ *
+ * ADR-144: while parked, a charted tile also draws its last two minutes as a shape ([sparkline], a
+ * presentation of the live series, not a new figure), the trip is a compact strip, and the last 7 days'
+ * distance (ADR-142's chart) follows it. The "See all …" links sit in their section headers.
  */
 @Composable
 fun OverviewSurface(
@@ -48,11 +52,14 @@ fun OverviewSurface(
     activity: ActivityBook? = null,
     onOpen: (OverviewLink) -> Unit = {},
     zone: ZoneId = ZoneId.systemDefault(),
+    /** ADR-144: which calendar days the distance chart shows; tests pin it. */
+    today: () -> java.time.LocalDate = { java.time.LocalDate.now() },
 ) {
     val readings by uiState.latestReadings.collectAsState()
     val drivingMode by uiState.drivingMode.collectAsState()
     val currentTrip by uiState.currentTrip.collectAsState()
     val recentTrips by uiState.recentTrips.collectAsState()
+    val series by uiState.series.collectAsState()
     val descriptors = uiState.availableMetrics
     val now = rememberTickingNow()
     val status = { d: com.aurocopilot.domain.analytics.MetricDescriptor -> dataStatusOf(true, readings[d.id], uiState.dataOrigin, now) }
@@ -61,16 +68,15 @@ fun OverviewSurface(
     val entries = activity?.entries?.collectAsState()?.value.orEmpty()
     val profiles = roster?.roster?.collectAsState()?.value?.profiles.orEmpty()
 
-    // A text link that NAMES where it leads, aligned to the section's end; the 76 dp touch floor holds.
+    // A text link that NAMES where it leads. ADR-144: it sits at the end of its section's header instead
+    // of on a row of its own; the 76 dp touch floor holds.
     @Composable
     fun OpenLink(link: OverviewLink) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(
-                onClick = { onOpen(link) },
-                modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag(overviewLinkTestTag(link)),
-            ) {
-                Text(stringResource(overviewLinkRes(link)), style = MaterialTheme.typography.labelLarge)
-            }
+        TextButton(
+            onClick = { onOpen(link) },
+            modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag(overviewLinkTestTag(link)),
+        ) {
+            Text(stringResource(overviewLinkRes(link)), style = MaterialTheme.typography.labelLarge)
         }
     }
 
@@ -86,9 +92,16 @@ fun OverviewSurface(
         // At a glance: the hero gauge beside the key tiles (glance set only while driving).
         val hero = overviewHeroGauge(descriptors)
         val tiles = if (full) overviewTiles(descriptors) else glanceMetrics(descriptors).filter { it.id != hero?.id }
+        // ADR-144: a tile's two-minute shape, only while parked (the driving glance stays figures only) and
+        // only for a quantity worth charting (an enum code has no slope).
+        val chartable = chartableMetrics(descriptors).map { it.id }.toSet()
+        val nowMs = now.toEpochMilli()
+        fun sparkFor(d: com.aurocopilot.domain.analytics.MetricDescriptor) =
+            if (full && d.id in chartable) sparkline(series[d.id], nowMs) else null
         SectionScaffold(
             R.string.analytics_home_at_a_glance,
             if (hero == null && tiles.isEmpty()) stringResource(R.string.analytics_no_signals) else null,
+            action = if (full) ({ OpenLink(OverviewLink.LIVE) }) else null,
         ) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val wide = maxWidth >= WIDE_LAYOUT
@@ -101,21 +114,24 @@ fun OverviewSurface(
                     if (tiles.isNotEmpty()) {
                         Column(Modifier.weight(if (wide) 2f else 1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
                             tiles.chunked(if (wide) 2 else 1).forEach { row ->
+                                // ADR-144: a last, single tile spans its row rather than leaving a hole beside it.
                                 Row(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
-                                    row.forEach { d -> MetricTile(d, readings[d.id], status(d), Modifier.weight(1f)) }
-                                    repeat((if (wide) 2 else 1) - row.size) { Spacer(Modifier.weight(1f)) }
+                                    row.forEach { d -> MetricTile(d, readings[d.id], status(d), Modifier.weight(1f), spark = sparkFor(d)) }
                                 }
                             }
                         }
                     }
                 }
             }
-            if (full) OpenLink(OverviewLink.LIVE)
         }
 
         // Warnings: only what the VEHICLE raises, with a scoped headline.
         val lines = warningLines(descriptors, readings, uiState.dataOrigin, now)
-        SectionScaffold(R.string.analytics_home_warnings, null) {
+        SectionScaffold(
+            R.string.analytics_home_warnings,
+            null,
+            action = if (full && lines.isNotEmpty()) ({ OpenLink(OverviewLink.DIAGNOSTICS) }) else null,
+        ) {
             val headline = warningHeadline(lines)
             // Redesign rung (ADR-102): the headline sits in a card with the diagnostics glyph. The
             // glyph is neutral unless the vehicle REPORTED a warning — no all-clear colour exists.
@@ -149,26 +165,33 @@ fun OverviewSurface(
                     )
                 }
             }
-            if (full && lines.isNotEmpty()) OpenLink(OverviewLink.DIAGNOSTICS)
         }
 
         if (!full) return@DrivingModeLayout
 
         // Trip: the one in progress, else the latest completed one.
         val trip = currentTrip ?: recentTrips.firstOrNull()
-        SectionScaffold(R.string.analytics_home_trip, if (trip == null) stringResource(R.string.analytics_home_trip_none) else null) {
-            trip?.let { TripSummaryCard(it, isInProgress = it.isInProgress) }
-            if (trip != null) OpenLink(OverviewLink.TRIPS)
+        // ADR-144: a compact strip (the full list stays on Trips), then the last 7 days' distance.
+        SectionScaffold(
+            R.string.analytics_home_trip,
+            if (trip == null) stringResource(R.string.analytics_home_trip_none) else null,
+            action = if (trip != null) ({ OpenLink(OverviewLink.TRIPS) }) else null,
+        ) {
+            trip?.let { TripGlanceCard(it, zone) }
         }
+        if (recentTrips.isNotEmpty()) DailyDistanceCard(recentTrips, today(), zone)
 
         if (activity != null) {
-            SectionScaffold(R.string.analytics_home_activity, if (entries.isEmpty()) stringResource(R.string.analytics_home_activity_none) else null) {
+            SectionScaffold(
+                R.string.analytics_home_activity,
+                if (entries.isEmpty()) stringResource(R.string.analytics_home_activity_none) else null,
+                action = if (entries.isNotEmpty()) ({ OpenLink(OverviewLink.ACTIVITY) }) else null,
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
                     entries.take(OVERVIEW_ACTIVITY_ROWS).forEach { entry ->
                         ActivityRow(entry, profiles.firstOrNull { it.id == entry.profileId }?.name, zone)
                     }
                 }
-                if (entries.isNotEmpty()) OpenLink(OverviewLink.ACTIVITY)
             }
         }
     }

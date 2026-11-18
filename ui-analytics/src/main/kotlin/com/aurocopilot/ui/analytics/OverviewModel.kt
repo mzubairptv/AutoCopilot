@@ -65,3 +65,64 @@ fun overviewLinkRes(link: OverviewLink): Int = when (link) {
 
 /** How many recent activity rows the overview shows. */
 const val OVERVIEW_ACTIVITY_ROWS: Int = 5
+
+// ---------------------------------------------------------------------- ADR-144: the tile sparkline
+
+/** One sparkline point as fractions of its box: x 0 = the window's start .. 1 = now; y 0 = bottom .. 1 = top. */
+data class SparkPoint(val x: Float, val y: Float)
+
+/**
+ * ADR-144: a tile's sparkline — the readings of the last [windowMs] of the live series, placed by their
+ * time (a series that began 20 s ago fills only the right of the box, never stretched across it).
+ *
+ * - **Distinct readings only** (guardian F1): the live feed re-appends a slow signal's latest reading
+ *   whenever ANY signal changes, so copies with one timestamp count once. Null with fewer than
+ *   [MIN_SPARK_POINTS] distinct, finite readings, so a tile never draws a line from one or two.
+ * - **A noise floor** (F2): the box spans at least [SPARK_MIN_SPAN_FRACTION] of the readings' mean, centred
+ *   on their range (the same 3 % that `trendNote` ignores on Graphs), so a tile without an axis never
+ *   draws a 0.5 % drift as a full-height plunge. A flat series is a level line mid-box.
+ * - **The window ends at the newest reading when that is later than [nowMs]** (F3): `now` ticks every
+ *   10 s, and the line must not end older than the number printed beside it.
+ */
+fun sparkline(
+    series: MetricSeries?,
+    nowMs: Long,
+    windowMs: Long = SPARK_WINDOW_MS,
+    maxPoints: Int = SPARK_MAX_POINTS,
+): List<SparkPoint>? {
+    require(windowMs > 0) { "sparkline: windowMs must be positive, was $windowMs" }
+    val finite = series?.points?.filter { it.value.isFinite() } ?: return null
+    val end = maxOf(nowMs, finite.maxOfOrNull { it.timestampEpochMs } ?: nowMs)
+    val start = end - windowMs
+    val inWindow = finite
+        .filter { it.timestampEpochMs in start..end }
+        .sortedBy { it.timestampEpochMs }
+        .distinctBy { it.timestampEpochMs }
+    if (inWindow.size < MIN_SPARK_POINTS) return null
+    val shown = downsample(inWindow, maxPoints)
+    val lo = shown.minOf { it.value }
+    val hi = shown.maxOf { it.value }
+    val span = maxOf(hi - lo, kotlin.math.abs(shown.map { it.value }.average()) * SPARK_MIN_SPAN_FRACTION)
+    val bottom = (lo + hi) / 2 - span / 2
+    return shown.map { p ->
+        SparkPoint(
+            x = ((p.timestampEpochMs - start).toDouble() / windowMs).toFloat().coerceIn(0f, 1f),
+            y = if (span < FLAT_EPSILON) FLAT_Y else ((p.value - bottom) / span).toFloat().coerceIn(0f, 1f),
+        )
+    }
+}
+
+/** The window a tile's sparkline covers: the last two minutes. */
+const val SPARK_WINDOW_MS: Long = 120_000
+
+/** The fewest readings in the window before a sparkline is drawn. */
+const val MIN_SPARK_POINTS: Int = 3
+
+/** At most this many points are drawn (the series is downsampled, keeping the newest). */
+const val SPARK_MAX_POINTS: Int = 40
+
+/** The least span a sparkline's box covers, as a fraction of the readings' mean (Graphs' 3 % trend floor). */
+const val SPARK_MIN_SPAN_FRACTION: Double = 0.03
+
+private const val FLAT_EPSILON: Double = 1e-9
+private const val FLAT_Y: Float = 0.5f

@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -440,6 +441,84 @@ internal fun TrendLineChart(metric: TripTrendMetric, values: List<Double?>, modi
     }
 }
 
+// ---------------------------------------------------------------------- ADR-144: the trip glance
+
+/**
+ * Home's trip strip: the open or latest trip, when it started, four figures in a row and its score
+ * badge. A figure the trip did not record is a dash, never a zero; the full list stays on Trips.
+ */
+@Composable
+internal fun TripGlanceCard(trip: TripSummary, zone: ZoneId, modifier: Modifier = Modifier) {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0] ?: Locale.ROOT
+    val started = java.time.format.DateTimeFormatter
+        .ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
+        .withLocale(locale)
+        .withZone(zone)
+        .format(trip.startTime)
+    InsightCard(modifier.testTag(TRIP_GLANCE_TEST_TAG)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.L)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
+                Text(
+                    stringResource(if (trip.isInProgress) R.string.analytics_trip_in_progress else R.string.analytics_trip_latest),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Muted(started)
+            }
+            trip.drivingScore?.overall?.let { ScoreBadge(it) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.L)) {
+            GlanceStat(
+                Modifier.weight(1f), R.string.analytics_distance,
+                trip.distanceKm?.let { stringResource(R.string.analytics_distance_km, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH,
+            )
+            GlanceStat(Modifier.weight(1f), R.string.analytics_duration, trip.durationSeconds?.let { durationText(it) } ?: DASH)
+            GlanceStat(
+                Modifier.weight(1f), R.string.analytics_avg_speed,
+                trip.avgSpeedKph?.let { stringResource(R.string.analytics_speed_kph, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH,
+            )
+            GlanceStat(Modifier.weight(1f), R.string.analytics_idle_time, trip.idleSeconds?.let { durationText(it) } ?: DASH)
+        }
+    }
+}
+
+@Composable
+private fun GlanceStat(modifier: Modifier, labelRes: Int, value: String) {
+    // Guardian F7: one announcement per figure, and a value too wide for its column ends in an ellipsis.
+    Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
+        Text(
+            stringResource(labelRes), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+        Text(
+            value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * A driving score as a badge in its band colour, with the band word under it; text that passes 4.5:1 on
+ * every band (ADR-142 F5), and one announcement for the badge and its word.
+ */
+@Composable
+internal fun ScoreBadge(overall: Double) {
+    val band = scoreBand(overall)
+    val fill = scoreBandColor(band)
+    val label = stringResource(R.string.analytics_trip_score_line, formatNumber(overall, MetricDataType.INT), stringResource(scoreBandLabelRes(band)))
+    Column(
+        Modifier.clearAndSetSemantics { contentDescription = label },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs),
+    ) {
+        Box(Modifier.background(fill, RoundedCornerShape(AuroShape.ChipRadius)).padding(horizontal = AuroSpacing.M, vertical = AuroSpacing.Xs)) {
+            Text(formatNumber(overall, MetricDataType.INT), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = badgeTextColor(fill))
+        }
+        Text(stringResource(scoreBandLabelRes(band)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+const val TRIP_GLANCE_TEST_TAG: String = "home-trip-glance"
 const val DAILY_DISTANCE_TEST_TAG: String = "trips-daily-distance"
 const val TIME_SPLIT_TEST_TAG: String = "trips-time-split"
 const val HABITS_TEST_TAG: String = "trips-habits"

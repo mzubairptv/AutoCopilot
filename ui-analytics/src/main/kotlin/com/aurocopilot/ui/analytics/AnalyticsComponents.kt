@@ -37,12 +37,12 @@ import java.time.Instant
  * A header is structure, not a verdict, so it now carries none. Marked as a heading for TalkBack.
  */
 @Composable
-internal fun AnalyticsSectionHeader(titleRes: Int, modifier: Modifier = Modifier) {
+internal fun AnalyticsSectionHeader(titleRes: Int, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     Row(
+        // ADR-144 (guardian F6): the heading is the TITLE, not the row, now that the row can also hold a link.
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 6.dp)
-            .semantics { heading() },
+            .padding(top = 16.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Redesign rung (ADR-102): the bar wears the decorative brand gradient — still structure only.
@@ -58,8 +58,10 @@ internal fun AnalyticsSectionHeader(titleRes: Int, modifier: Modifier = Modifier
             text = stringResource(titleRes),
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 12.dp),
+            modifier = Modifier.padding(start = 12.dp).weight(1f).semantics { heading() },
         )
+        // ADR-144: an optional control at the header's end, so a "See all …" link costs no row of its own.
+        action?.invoke()
     }
 }
 
