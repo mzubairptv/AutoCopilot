@@ -1,6 +1,7 @@
 name: AAOS cloud instrumentation test
 
 # Manual only: every run spends GitHub Actions minutes from the free allowance.
+# Registered on the mzubairptv/AutoCopilot copy on 2026-11-18 (a copied repo lists a workflow only after a push changes it).
 #
 #  suite=smoke  one emulator job (1024x768 Automotive profile) running `test_classes`.
 #  suite=full   the whole test plan (docs/qa/TEST_PLAN.md):

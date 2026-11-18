@@ -1,4 +1,5 @@
 name: INFO_ONLY Android 10 verification
+# Registered on the mzubairptv/AutoCopilot copy on 2026-11-18 (a copied repo lists a workflow only after a push changes it).
 
 # Verifies ADR-135 (INFO_ONLY, minSdk 29, no vehicle) and ADR-136 (the debug-only bench test mode) on
 # GitHub-hosted runners only — nothing here needs the developer's PC (≈1 GB free RAM, no emulator).
