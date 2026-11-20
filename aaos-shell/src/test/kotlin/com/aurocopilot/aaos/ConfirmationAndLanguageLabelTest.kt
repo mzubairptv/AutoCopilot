@@ -118,7 +118,7 @@ class ConfirmationAndLanguageLabelTest {
         fun label(capability: String, target: String? = null, on: Boolean? = null) = confirmationPromptLabel(
             UiConfirmationPrompt("tool", "raw", capability = capability, target = target, switchedOn = on),
         )
-        assertEquals(LabelSpec(R.string.shell_confirm_set_temperature, listOf("20 °C")), label("HVAC_TEMPERATURE_CONTROL", "20 °C"))
+        assertEquals(LabelSpec(R.string.shell_confirm_set_temperature, listOf("20 °C")), label("HVAC_TEMPERATURE_CONTROL", "20 °C"))
         assertEquals(LabelSpec(R.string.shell_confirm_set_fan, listOf("3")), label("HVAC_FAN_CONTROL", "3"))
         assertEquals(LabelSpec(R.string.shell_confirm_set_volume, listOf("40")), label("AUDIO_VOLUME_CONTROL", "40"))
         assertEquals(LabelSpec(R.string.shell_confirm_climate_on), label("HVAC_POWER_CONTROL", on = true))

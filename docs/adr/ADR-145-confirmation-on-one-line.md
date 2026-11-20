@@ -14,9 +14,11 @@ a race, not the layout; and (2) the settled layout itself cleared its floor by o
 
 ## Decisions
 
-- **D1 — One line when it fits.** From a 720 dp card width, the question and its Yes / No answers share one row
-  (question `weight(1f)`, up to two lines; answers at least 160 dp wide, 76 dp tall). Narrower windows keep ADR-143's
-  stacked card. The line the question cost goes to the conversation.
+- **D1 — One line when it fits.** From a 600 dp card width, the question and its Yes / No answers share one row
+  (question `weight(1f)`, up to two lines; answers at least 140 dp wide, 76 dp tall). Narrower windows keep ADR-143's
+  stacked card. The line the question cost goes to the conversation. The first threshold, 720 dp, was too high: run
+  44808779263 still measured 101.31 dp, because the 1024x768 emulator's pane is about 650 dp wide (a host render at
+  650 dp now pins the one-line card). A value and its unit are joined by a no-break space ("24 °C" never splits).
 - **D2 — Measure the settled turn.** The test now also waits for the in-flight card (`TURN_PROGRESS_TEST_TAG`, new) to
   leave before measuring. A failure card does not leave, so a real failure state is still measured.
 - **D3 — The tree on failure** (from commit 6a30b9a): a failing floor prints the semantics tree to logcat.
@@ -25,4 +27,5 @@ a race, not the layout; and (2) the settled layout itself cleared its floor by o
 
 - Host render `copilot_confirmation` looked at; `:aaos-shell` unit tests, `compileDebugAndroidTestKotlin`, assemble and
   lint run on this host.
-- **The device proof is the next full CI run** on the branch; this ADR states its result only after it is read.
+- Run 44808779263 (720 dp threshold): the 1024x768 job PASSED with the settled-turn wait, at 101.31 dp — the race is fixed,
+  the margin was not yet. **The 600 dp threshold's device proof is the next full run**; stated here only once read.

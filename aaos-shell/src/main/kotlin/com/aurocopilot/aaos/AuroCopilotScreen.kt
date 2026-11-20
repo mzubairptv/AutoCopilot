@@ -125,8 +125,8 @@ internal const val INFO_ONLY_CHIP_TEST_TAG = "info-only-chip"
 /** ADR-145: the §13.2 card's tag; the layout guard waits for the turn to settle around it. */
 internal const val CONFIRMATION_CARD_TEST_TAG = "confirmation-card"
 /** ADR-145: from this card width the question and its answers share one line. */
-private val CONFIRM_INLINE_MIN_WIDTH = 720.dp
-private val CONFIRM_ANSWER_MIN_WIDTH = 160.dp
+private val CONFIRM_INLINE_MIN_WIDTH = 600.dp
+private val CONFIRM_ANSWER_MIN_WIDTH = 140.dp
 /** ADR-145: the in-flight / failure card's tag. */
 internal const val TURN_PROGRESS_TEST_TAG = "turn-progress"
 
@@ -1118,7 +1118,8 @@ internal fun pushToTalkStatusLabel(outcome: UiPushToTalkOutcome?): LabelSpec? {
  * than a guessed name.
  */
 internal fun confirmationPromptLabel(prompt: UiConfirmationPrompt): LabelSpec {
-    val target = prompt.target
+    // ADR-145: a value and its unit never break apart across lines ("24" / "°C").
+    val target = prompt.target?.replace(' ', ' ')
     return when {
         prompt.capability == "HVAC_POWER_CONTROL" && prompt.switchedOn == true -> LabelSpec(R.string.shell_confirm_climate_on)
         prompt.capability == "HVAC_POWER_CONTROL" && prompt.switchedOn == false -> LabelSpec(R.string.shell_confirm_climate_off)

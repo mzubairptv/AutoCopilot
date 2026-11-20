@@ -158,7 +158,7 @@ class CopilotScreenHostTest {
             ),
         )
         // ADR-143: the prompt names the setting in words and keeps the "Confirm: " opening the device proofs match.
-        compose.onNodeWithText("Confirm: set the temperature to 20 °C").assertExists()
+        compose.onNodeWithText("Confirm: set the temperature to 20 °C").assertExists()
         capture("copilot_confirmation")
     }
 
@@ -202,5 +202,24 @@ class CopilotScreenHostTest {
         render(UiScreenState(conversation = conversation.take(2), lastOutcome = close), mode = UxMode.DRIVING, origin = VehicleDataOrigin.SIMULATED)
         compose.onNodeWithText("DRIVING — text input locked, use the mic").assertExists()
         capture("copilot_narrow_driving_simulated")
+    }
+
+    /** ADR-145: the 1024x768 emulator's Copilot pane is about 650 dp wide; the question and its answers share one line there. */
+    @Test
+    @Config(qualifiers = "w650dp-h560dp-land-mdpi")
+    fun `a 650 dp pane puts the question and its answers on one line`() {
+        render(
+            UiScreenState(
+                conversation = listOf(UiConversationTurn("set the temperature to 24", reply("Set the temperature to 24 °C? Say yes or no."))),
+                lastOutcome = UiCommandOutcome.ConfirmationOutcome,
+                confirmation = UiConfirmationPrompt("set_hvac_temperature", "temperature=24.0", "HVAC_TEMPERATURE_CONTROL", "24 °C"),
+            ),
+        )
+        val card = compose.onNodeWithTag(CONFIRMATION_CARD_TEST_TAG).fetchSemanticsNode().boundsInRoot
+        val prompt = compose.onNodeWithText("Confirm: set the temperature to 24 °C").fetchSemanticsNode().boundsInRoot
+        // One row: the question's vertical centre lies inside the card's single 76 dp answer row (+ padding).
+        kotlin.test.assertTrue(card.height < 110f * compose.density.density, "card is ${card.height / compose.density.density} dp tall")
+        kotlin.test.assertTrue(prompt.top > card.top && prompt.bottom < card.bottom)
+        capture("copilot_confirmation_650dp")
     }
 }
