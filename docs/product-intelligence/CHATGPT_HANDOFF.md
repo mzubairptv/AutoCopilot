@@ -117,8 +117,7 @@ Deeper references: [architecture](ARCHITECTURE_AND_DATA_FLOWS.md) · [features a
 3. **V1/V2.** The SLM misreads Urdu commands and yes/no questions as state reads (read-only, so nothing
    wrong changes).
 4. **A1.** Faithful-looking misreadings pass the validator (en-change-confirmed, ur-hard-brake).
-5. **U1.** Replies and the badge show raw capability ids and booleans ("hvac power control set to
-   true").
+5. **U1 — CLOSED** (ADR-113): replies and the badge name the capability and its value in words.
 6. **V5.** The Urdu bundle and strings need a human native review.
 7. **V6.** Stop doesn't cut a reply in progress.
 
@@ -164,5 +163,5 @@ Deeper references: [architecture](ARCHITECTURE_AND_DATA_FLOWS.md) · [features a
   Do not call anything "passing" without a recorded run.
 - Respect the frozen architecture. Never let model output bypass the validator, policy and verification
   chain, and never weaken a confirmation or a gate to improve a metric.
-- Work the highest-impact unresolved items first: V4 (read the real-recognition evidence), then S2
+- Work the highest-impact unresolved items first: V4 (real speech: whisper small heard the owner's key words in 17/42; choose and speed up the recogniser), then S2
   (spoken confirmation clips), then V1/V2 and A1. S1 and S3 are closed; do not reopen them.

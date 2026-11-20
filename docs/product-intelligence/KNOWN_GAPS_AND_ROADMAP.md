@@ -4,6 +4,8 @@
 offline and latency → usability → maintainability → cosmetics. **Status: FIXED (this pass, unverified —
 no tests run) / PROPOSED / AWAITING-VALIDATION / CLOSED.***
 
+*2026-11-21 update: U1 and U2 are closed (ADR-113, ADR-143); V4 has its first real-speech evidence. Since this list was written the app also gained ADR-142 (Trips charts), ADR-143 (Copilot screen), ADR-144 (Home) and ADR-145 (the confirmation on one line, and a race in the layout guard fixed); see `docs/adr/ADR_INDEX.md`, which is the living record. Docs only.*
+
 *S3 closed 2026-11-15 from the recorded CI evidence; S1 marked closed 2026-11-17 from ADR-112 and
 ADR-117, already in the code. Docs only; no product code changed.*
 
@@ -74,7 +76,7 @@ Task success per register and condition stays reported, not gated, and the remai
 | V1 | The SLM misreads the Urdu fan command "پنکھے کی رفتار 3 کر دیں" as a state read | PROPOSED: model-benchmark track (ADR-058); add Urdu command rows to the SLM eval set; consider few-shot preamble rows (gated by `ai_gate.py`) |
 | V2 | Urdu yes/no questions ("کیا یہ … کرتا ہے؟") are misread as state reads | PROPOSED: extend the explanation rule conservatively (capability questions), with tests |
 | V3 | whisper.cpp writes `[BLANK_AUDIO]`/`[MUSIC]`; the transport passed them on as the driver's words | **FIXED** — `LocalAsrServerInference.withoutNonSpeechMarkers`. A markers-only transcript is a stated recognition failure (consistent with the existing blank rule). Test: `LocalAsrServerInferenceTest` |
-| V4 | Real-speech recognition (platform recognizer, whisper) is unmeasured | AWAITING-VALIDATION: push `99f7cff`; run `suite=full`; read `PlatformAsrAudioDeviceTest` logcat (`ASR_AUDIO\|…`) and the audio gate |
+| V4 | Real-speech recognition (platform recognizer, whisper) is unmeasured | **PARTLY MEASURED (2026-11-18).** The owner's 42 real recordings (`eval/audio-owner`) through the app's whisper small-q5_1, read by hand: key words heard in 17/42 with the `en` setting, 10/42 with `ur` — "AC" and Urdu number words ("bais", "teen") fail most. No recording became a wrong command. On this host small takes ~9 s a sentence, medium ~26 s, turbo ~44 s (the 30 s audio window dominates). The comparison and a shorter-window test are running; the platform recognizer is still unmeasured on real speech |
 | V5 | Human native-speaker review of `knowledge/okf/ur/` and `values-ur/strings.xml` | AWAITING-VALIDATION (external) |
 | V6 | Stop during SPEAKING lets the reply finish | PROPOSED: route Stop through the existing barge-in cut (`CancellableSpeaker.cancelActive`) via a new `PushToTalkController` method; needs device validation |
 | V7 | `VoiceSessionBargeInCutTest` failed once in CI | PROPOSED: investigate (see Testing §5); do not weaken the assertion |
@@ -100,8 +102,8 @@ The earlier crash class (CME in the vehicle repository) was fixed in ADR-102.
 
 | ID | Issue | Status |
 |---|---|---|
-| U1 | Replies and badge are engineer-speak ("hvac power control set to true", "target true · observed true"), also in the Urdu chrome | PROPOSED: a per-capability display-name table in `TurnResponder` and the badge, in three registers. It touches the pinned wording tests and the frozen wording contract; needs a careful rung |
-| U2 | The welcome card doesn't mention questions or Urdu | PROPOSED: add a "Ask about the car" line and an Urdu suggestion chip |
+| U1 | Replies and badge are engineer-speak ("hvac power control set to true", "target true · observed true") | **CLOSED** by ADR-113 (capability names, units, on/off in words: "Done — climate is on", "Confirmed by the car: 22 °C"); ADR-143 words the confirmation prompt ("Confirm: set the temperature to 20 °C") when that is the whole command |
+| U2 | The welcome card doesn't mention questions or Urdu | **CLOSED**: the welcome card lists "Ask about the car" and offers an Urdu suggestion chip (host render `copilot_welcome`, ADR-143's renders) |
 | U3 | No screenshots of the hands-free states or the Voice/Text switch | PROPOSED: add captures to `ScreenTourDeviceTest` or `DemoVideoDeviceTest` |
 
 ## 7. Maintainability and tests
