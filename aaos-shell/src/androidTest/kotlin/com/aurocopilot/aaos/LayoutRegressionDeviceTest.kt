@@ -1,5 +1,6 @@
 package com.aurocopilot.aaos
 
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.onAllNodesWithText
@@ -255,6 +256,13 @@ class LayoutRegressionDeviceTest {
             composeTestRule.onAllNodesWithText(CONFIRM_PROMPT_PREFIX, substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        // ADR-145: measure the SETTLED state. The prompt can appear a frame before the in-flight card
+        // leaves; run 44364186199 measured 20.96 dp once (two reruns: 101.31 dp), the transient card
+        // taking the difference. A failure card would stay, and then the measurement stands.
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag(TURN_PROGRESS_TEST_TAG).fetchSemanticsNodes().isEmpty()
+        }
+        composeTestRule.waitForIdle()
 
         assertListIsUsable(ListState.CONFIRMATION_PENDING)
     }

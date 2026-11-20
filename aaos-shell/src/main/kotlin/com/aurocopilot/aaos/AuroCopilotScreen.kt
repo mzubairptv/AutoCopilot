@@ -1,6 +1,7 @@
 package com.aurocopilot.aaos
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -120,6 +121,14 @@ internal const val SIMULATED_DATA_CHIP_TEST_TAG = "simulated-data-chip"
 
 /** ADR-135: the INFO_ONLY chip's tag — its own, so a proof can tell it from the simulated chip. */
 internal const val INFO_ONLY_CHIP_TEST_TAG = "info-only-chip"
+
+/** ADR-145: the §13.2 card's tag; the layout guard waits for the turn to settle around it. */
+internal const val CONFIRMATION_CARD_TEST_TAG = "confirmation-card"
+/** ADR-145: from this card width the question and its answers share one line. */
+private val CONFIRM_INLINE_MIN_WIDTH = 720.dp
+private val CONFIRM_ANSWER_MIN_WIDTH = 160.dp
+/** ADR-145: the in-flight / failure card's tag. */
+internal const val TURN_PROGRESS_TEST_TAG = "turn-progress"
 
 /**
  * Sprint 16 (ADR-029 D4): the Compose-for-Automotive shell — deliberately THIN. AAOS
@@ -862,45 +871,65 @@ private fun ConfirmationControls(
     onDeny: () -> Unit,
 ) {
     // ADR-143: a waiting question wears the caveat tone (as its badge does), and its two answers look
-    // different — the same heights and padding as before, so the measured confirmation floor is unchanged.
+    // different. ADR-145: on a window wide enough, the question and its two answers share ONE line — the
+    // 1024x768 run measured this state at 101 dp against its 99 dp floor with the question on a line of its
+    // own, so the line it used to cost goes to the conversation. Narrower windows keep the stacked card.
     Card(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(CONFIRMATION_CARD_TEST_TAG),
         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         border = androidx.compose.foundation.BorderStroke(1.dp, com.aurocopilot.aaos.ui.theme.ShellColors.ShellCaveat.copy(alpha = 0.55f)),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                labelText(confirmationPromptLabel(prompt)),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            // P3 (ADR-050): "Yes"/"No" read in isolation say nothing about what is being answered,
-            // so the spoken labels name the consequence — and they are the SAME consequence the
-            // visible prompt states, never a stronger one: these buttons still only submit the
-            // answer word through the one §13.2 authority.
-            val confirmDescription = labelText(LabelSpec(R.string.shell_a11y_confirm))
-            val denyDescription = labelText(LabelSpec(R.string.shell_a11y_deny))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+        // P3 (ADR-050): "Yes"/"No" read in isolation say nothing about what is being answered,
+        // so the spoken labels name the consequence — and they are the SAME consequence the
+        // visible prompt states, never a stronger one: these buttons still only submit the
+        // answer word through the one §13.2 authority.
+        val confirmDescription = labelText(LabelSpec(R.string.shell_a11y_confirm))
+        val denyDescription = labelText(LabelSpec(R.string.shell_a11y_deny))
+        val promptText = labelText(confirmationPromptLabel(prompt))
+        @Composable
+        fun Answers(modifier: Modifier) {
+            Button(
+                onClick = onConfirm,
+                modifier = modifier
+                    .heightIn(min = 76.dp)
+                    .semantics { contentDescription = confirmDescription },
             ) {
-                Button(
-                    onClick = onConfirm,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 76.dp)
-                        .semantics { contentDescription = confirmDescription },
+                Text(labelText(LabelSpec(R.string.shell_confirm_yes)))
+            }
+            androidx.compose.material3.OutlinedButton(
+                onClick = onDeny,
+                modifier = modifier
+                    .heightIn(min = 76.dp)
+                    .semantics { contentDescription = denyDescription },
+            ) {
+                Text(labelText(LabelSpec(R.string.shell_confirm_no)))
+            }
+        }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= CONFIRM_INLINE_MIN_WIDTH) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(labelText(LabelSpec(R.string.shell_confirm_yes)))
+                    Text(
+                        promptText,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Answers(Modifier.widthIn(min = CONFIRM_ANSWER_MIN_WIDTH))
                 }
-                androidx.compose.material3.OutlinedButton(
-                    onClick = onDeny,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 76.dp)
-                        .semantics { contentDescription = denyDescription },
-                ) {
-                    Text(labelText(LabelSpec(R.string.shell_confirm_no)))
+            } else {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(promptText, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Answers(Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -1161,7 +1190,7 @@ private fun TurnProgressSurface(
 ) {
     if (phase == UiTurnPhase.IDLE && failure == null) return
     Card(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(TURN_PROGRESS_TEST_TAG),
         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
     ) {
