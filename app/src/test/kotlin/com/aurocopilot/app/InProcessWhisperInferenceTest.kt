@@ -33,12 +33,14 @@ class InProcessWhisperInferenceTest {
         var loads = 0
         var lastLanguage: String? = null
         var lastSamples: FloatArray? = null
+        var lastAudioContext: Int? = null
         var freed = 0
         override fun isAvailable() = available
         override fun load(modelPath: String): Long { loads++; return handleToReturn }
-        override fun transcribe(handle: Long, samples: FloatArray, language: String?, threads: Int): ByteArray? {
+        override fun transcribe(handle: Long, samples: FloatArray, language: String?, threads: Int, audioContext: Int): ByteArray? {
             lastLanguage = language
             lastSamples = samples
+            lastAudioContext = audioContext
             return reply
         }
         override fun free(handle: Long) { freed++ }
@@ -179,5 +181,31 @@ class InProcessWhisperInferenceTest {
     @Test
     fun `the JNI binding reports an absent library as a state`() {
         assertEquals(false, NativeWhisperEngine.Jni.isAvailable())
+    }
+
+    // ------------------------------------------------------------------ ADR-147: the encoder window
+
+    @Test
+    fun `the encoder window fits the utterance and never cuts it short`() {
+        // 2 s = 100 frames: + 64 margin = 164, raised to the 512 floor (below it whisper repeated words).
+        assertEquals(512, InProcessWhisperInference.whisperAudioContext(32_000))
+        // 9 s = 450 frames + 64 = 514: longer than the speech.
+        assertEquals(514, InProcessWhisperInference.whisperAudioContext(144_000))
+        // 40 s caps at whisper's full 30 s window.
+        assertEquals(1500, InProcessWhisperInference.whisperAudioContext(640_000))
+        // A partial frame counts as a frame.
+        assertEquals(601 + 64, InProcessWhisperInference.whisperAudioContext(320 * 600 + 1))
+        // For every length, the window covers the audio.
+        for (samples in listOf(1, 16_000, 160_000, 300_000, 479_999)) {
+            val frames = InProcessWhisperInference.whisperAudioContext(samples)
+            kotlin.test.assertTrue(frames * InProcessWhisperInference.SAMPLES_PER_FRAME >= samples, "$samples samples")
+        }
+    }
+
+    @Test
+    fun `the engine is handed the window for the captured audio`() {
+        val native = FakeNative()
+        InProcessWhisperInference(modelFile(), native = native).transcribe(listOf(AudioChunk(ByteArray(2 * 160_000))))
+        assertEquals(InProcessWhisperInference.whisperAudioContext(160_000), native.lastAudioContext)
     }
 }

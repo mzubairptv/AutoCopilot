@@ -43,7 +43,8 @@ class InProcessWhisperInference(
         check(rates == listOf(REQUIRED_SAMPLE_RATE_HZ)) { "InProcessWhisperInference: expected 16 kHz audio, got $rates" }
         val samples = pcm16ToFloat(chunks)
         val engine = loadedHandle()
-        val bytes = native.transcribe(engine, samples, language?.invoke(), threads)
+        // ADR-147: the encoder's window fits the utterance (whisper's default is always 30 s of audio).
+        val bytes = native.transcribe(engine, samples, language?.invoke(), threads, whisperAudioContext(samples.size))
         // ADR-140 (guardian M1): as the server binding does, so noise is never a turn whose words are "[BLANK_AUDIO]".
         val text = bytes?.toString(Charsets.UTF_8)?.let(::withoutNonSpeechMarkers)
         check(!text.isNullOrBlank()) { "InProcessWhisperInference: the engine produced no transcript" }
@@ -100,6 +101,27 @@ class InProcessWhisperInference(
 
         private fun defaultThreads(): Int = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
 
+        /**
+         * ADR-147: the encoder window, in whisper's 20 ms frames, for an utterance of [sampleCount] 16 kHz samples. Whisper
+         * encodes a full 30 s (1500 frames) by default even for a 2 s command; measured on this project's host with the
+         * owner's recordings, small-q5_1 took a median 9.4 s at 1500 frames and 1.4 s at 512, with no fewer sentences
+         * heard (hand-scored, approximate; one speaker; host x86, not a head unit). Below 512 frames (10 s) whisper began
+         * repeating phrases (small: "I put the bike on the bike"), so 512 is the floor. The window is the utterance plus
+         * [AUDIO_CTX_MARGIN_FRAMES], never below [AUDIO_CTX_MIN_FRAMES] and never above [AUDIO_CTX_MAX_FRAMES]: it covers the
+         * audio up to 30 s (the margin is silence; the mel past the audio is zero-padded), and beyond 30 s it is whisper's
+         * own default. The native side falls back to the default for a model whose own window is smaller.
+         */
+        internal fun whisperAudioContext(sampleCount: Int): Int {
+            val frames = (sampleCount + SAMPLES_PER_FRAME - 1) / SAMPLES_PER_FRAME
+            return (frames + AUDIO_CTX_MARGIN_FRAMES).coerceIn(AUDIO_CTX_MIN_FRAMES, AUDIO_CTX_MAX_FRAMES)
+        }
+
+        /** 16 kHz audio, 50 encoder frames a second. */
+        internal const val SAMPLES_PER_FRAME: Int = 320
+        internal const val AUDIO_CTX_MARGIN_FRAMES: Int = 64
+        internal const val AUDIO_CTX_MIN_FRAMES: Int = 512
+        internal const val AUDIO_CTX_MAX_FRAMES: Int = 1500
+
         /** Signed 16-bit little-endian to [-1, 1), as whisper expects. Half a sample means the audio is not what it claims. */
         internal fun pcm16ToFloat(chunks: List<AudioChunk>): FloatArray {
             val total = chunks.sumOf { it.bytes.size }
@@ -128,7 +150,8 @@ class InProcessWhisperInference(
 interface NativeWhisperEngine {
     fun isAvailable(): Boolean
     fun load(modelPath: String): Long
-    fun transcribe(handle: Long, samples: FloatArray, language: String?, threads: Int): ByteArray?
+    /** [audioContext]: the encoder window in 20 ms frames (ADR-147); 0 keeps whisper's 30 s default. */
+    fun transcribe(handle: Long, samples: FloatArray, language: String?, threads: Int, audioContext: Int): ByteArray?
     fun free(handle: Long)
 
     /** The JNI binding. The library is loaded once, lazily; its absence is a state, not a crash. */
@@ -150,8 +173,8 @@ interface NativeWhisperEngine {
 
         override fun load(modelPath: String): Long = linked { nativeLoad(modelPath) }
 
-        override fun transcribe(handle: Long, samples: FloatArray, language: String?, threads: Int): ByteArray? =
-            linked { nativeTranscribe(handle, samples, language, threads) }
+        override fun transcribe(handle: Long, samples: FloatArray, language: String?, threads: Int, audioContext: Int): ByteArray? =
+            linked { nativeTranscribe(handle, samples, language, threads, audioContext) }
 
         override fun free(handle: Long) = linked { nativeFree(handle) }
 
@@ -164,7 +187,7 @@ interface NativeWhisperEngine {
 
         @JvmStatic private external fun nativeLoad(modelPath: String): Long
 
-        @JvmStatic private external fun nativeTranscribe(handle: Long, samples: FloatArray, language: String?, threads: Int): ByteArray?
+        @JvmStatic private external fun nativeTranscribe(handle: Long, samples: FloatArray, language: String?, threads: Int, audioContext: Int): ByteArray?
 
         @JvmStatic private external fun nativeFree(handle: Long)
     }

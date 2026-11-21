@@ -1,7 +1,8 @@
 // ACR-H6 (ADR-140): the JNI bridge behind com.aurocopilot.app.engine.NativeWhisperEngine.Jni.
 //
-// One job: given a model file and 16 kHz mono float samples, return the transcript under the settings the CI ASR scan measured
-// through whisper-server (ADR-138, run 42413480910): greedy with best_of 2, no carried-over context, the driver's language named.
+// One job: given a model file and 16 kHz mono float samples, return the transcript under the settings the CI ASR scan measures
+// through whisper-server (ADR-138): greedy with best_of 2, no carried-over context, the driver's language named, and since
+// ADR-147 an encoder window sized to the utterance — sent to whisper-server per request too, so CI measures this setting.
 // Everything else (the voice session, confirmation, policy) stays in Kotlin on the fail-closed path. Errors return 0 / null;
 // the Kotlin side states them.
 
@@ -55,7 +56,7 @@ Java_com_aurocopilot_app_engine_NativeWhisperEngine_00024Jni_nativeLoad(JNIEnv *
 // Bytes, not a Java string: a segment can be cut mid-character, and JNI's strings are modified UTF-8.
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_aurocopilot_app_engine_NativeWhisperEngine_00024Jni_nativeTranscribe(
-        JNIEnv * env, jclass, jlong handle, jfloatArray jsamples, jstring jlanguage, jint threads) {
+        JNIEnv * env, jclass, jlong handle, jfloatArray jsamples, jstring jlanguage, jint threads, jint audio_ctx) {
     auto * ctx = reinterpret_cast<whisper_context *>(handle);
     if (ctx == nullptr || jsamples == nullptr) return nullptr;
 
@@ -74,6 +75,10 @@ Java_com_aurocopilot_app_engine_NativeWhisperEngine_00024Jni_nativeTranscribe(
         params.detect_language = false;
         params.language = language.empty() ? "auto" : language.c_str();
         params.n_threads = threads;
+        // ADR-147: the encoder window in 20 ms frames, sized by the caller to the utterance. 0 (whisper's full window)
+        // when the caller asks for none, or for more than this model's own window (whisper_full would refuse it).
+        const int model_ctx = whisper_model_n_audio_ctx(ctx);
+        params.audio_ctx = (audio_ctx > 0 && audio_ctx <= model_ctx) ? audio_ctx : 0;
         params.print_progress = false;
         params.print_realtime = false;
         params.print_timestamps = false;

@@ -72,7 +72,14 @@ class LocalAsrServerInference(
         }
         val wav = pcm16MonoWav(chunks, sampleRate)
         val boundary = "----aurocopilot-asr-" + System.nanoTime()
-        val body = multipartBody(boundary, wav, language?.invoke())
+        // ADR-147: the same encoder window the in-app engine uses, so a server measurement (CI's asr_scan, the
+        // spoken-corpus eval) measures what the app runs. whisper's window is defined on 16 kHz audio only.
+        val audioContext = if (sampleRate == WHISPER_RATE_HZ) {
+            InProcessWhisperInference.whisperAudioContext(chunks.sumOf { it.bytes.size } / 2)
+        } else {
+            null
+        }
+        val body = multipartBody(boundary, wav, language?.invoke(), audioContext)
 
         val connection = (URI(baseUrl.trimEnd('/') + TRANSCRIPTIONS_PATH).toURL()
             .openConnection() as HttpURLConnection).apply {
@@ -132,7 +139,7 @@ class LocalAsrServerInference(
     @Serializable
     data class TranscriptionResponse(val text: String? = null)
 
-    internal fun multipartBody(boundary: String, wav: ByteArray, language: String? = null): ByteArray {
+    internal fun multipartBody(boundary: String, wav: ByteArray, language: String? = null, audioContext: Int? = null): ByteArray {
         val out = ByteArrayOutputStream()
         fun text(value: String) = out.write(value.toByteArray(StandardCharsets.UTF_8))
         text("--$boundary\r\n")
@@ -142,6 +149,12 @@ class LocalAsrServerInference(
             text("\r\n--$boundary\r\n")
             text("Content-Disposition: form-data; name=\"language\"\r\n\r\n")
             text(language)
+        }
+        // ADR-147: whisper-server reads `audio_ctx` per request; absent, it encodes a full 30 s window.
+        if (audioContext != null && audioContext > 0) {
+            text("\r\n--$boundary\r\n")
+            text("Content-Disposition: form-data; name=\"audio_ctx\"\r\n\r\n")
+            text(audioContext.toString())
         }
         text("\r\n--$boundary\r\n")
         text("Content-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\n")
@@ -206,6 +219,9 @@ class LocalAsrServerInference(
         const val DEFAULT_MODEL: String = "local-asr"
 
         const val CONNECT_TIMEOUT_MS: Int = 5_000
+
+        /** whisper's only sample rate; the encoder window (ADR-147) is defined on it. */
+        const val WHISPER_RATE_HZ: Int = 16_000
 
         /** A cabin utterance is short; a bounded read is a fail-closed read. */
         const val READ_TIMEOUT_MS: Int = 60_000

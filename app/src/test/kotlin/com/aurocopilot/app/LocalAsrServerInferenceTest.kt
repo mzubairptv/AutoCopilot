@@ -118,6 +118,16 @@ class LocalAsrServerInferenceTest {
         assertEquals("آواز 40 کر دیں", inference.withoutNonSpeechMarkers("[NOISE] آواز 40 کر دیں"))
     }
 
+    /** ADR-147: the server is asked for the app's own encoder window, so a server measurement measures what the app runs. */
+    @Test
+    fun `the encoder window is sent when given, and none otherwise`() {
+        val inference = LocalAsrServerInference()
+        val with = inference.multipartBody("b", ByteArray(0), "ur", 514).toString(StandardCharsets.UTF_8)
+        assertTrue("name=\"audio_ctx\"\r\n\r\n514" in with, with)
+        val without = inference.multipartBody("b", ByteArray(0), "ur").toString(StandardCharsets.UTF_8)
+        assertTrue("audio_ctx" !in without, without)
+    }
+
     @Test
     fun `the language the driver speaks is sent, and none is sent when unknown`() {
         val inference = LocalAsrServerInference()
