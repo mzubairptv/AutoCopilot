@@ -64,6 +64,21 @@ The Granite notebook (ADR-134) got the same monitoring: stage lines to `status.t
 (150 − 30 min), and batch 4 × accumulation 2 (the same 8 rows per update, half the GPU memory). Its data is 1,163
 synthetic rows built in the notebook (dry-run on this host), so it needs no rounds.
 
+## Granite gets real VHAL data: CarTool-Instruct (2026-11-21, the owner's request)
+
+The owner asked that the Granite notebook use a VHAL dataset. Searched 2026-11-21: no dataset of VHAL commands in the
+app's own format exists. The closest real one is [`autoharness/CarTool-Instruct`](https://huggingface.co/datasets/autoharness/CarTool-Instruct)
+(MIT, 9,509 English rows, revision `f7e28ff1…` pinned), generated from real Android VHAL property definitions by the
+CarToolForge authors (the reference app of the property-bridge port); every answer is a VHAL property call. Section 6b of
+the Granite notebook maps it onto the app's tools: HVAC temperature/fan/power writes, HVAC reads to `get_hvac_state`,
+fuel/battery/range/speed/tyre reads to `get_vehicle_state`, and writes to properties the app does not control to the
+"not supported" refusal. Dropped, never guessed: seat- or side-specific sentences (875; the dataset's HVAC rows target
+one seat and the app's tools have none), multi-call requests mixing actions (2,200), calls with no app tool (587), values
+not said or out of range, and sentences whose answer would differ from a synthetic row's. Refusals are capped at 150.
+Dry-run on this host with the real file: **341 CarTool rows kept** (150 refusals, 161 reads, 31 writes) beside 1,019
+synthetic rows; refusals are 19 % of all rows (uncapped at 300 they were 27 %). The evaluation blocklist applies to them.
+Considered and not used: CAR-bench (MIT, but 100 multi-step agent tasks), nova-iva-toolcalls (gated, licence "other").
+
 ## Not claimed
 
 The notebook has never completed on a GPU; its syntax, its guard and its data cells were checked here. The hour budget, steps and the
