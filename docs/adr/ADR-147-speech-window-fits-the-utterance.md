@@ -45,12 +45,20 @@ host-measured, hand-scored and one speaker); the native clamp against the model'
 
 ## Recorded, not fixed (owed)
 
-- **ADR-138's rule is not yet re-met at the new window** — every clean clip transcribed, A1 = 0, Urdu-script task success
-  within one clip. The `asr_scan` run on the synthetic corpus is that check; this ADR states its result only once read.
+- **ADR-138's rule is re-met at the new window** — `asr_scan` run
+  <https://github.com/mzubairptv/AutoCopilot/actions/runs/44873110562> at `8c4ced1` (small-q5_1; whisper-server sent
+  `audio_ctx`): every clean clip transcribed (19/19), **wrong actions 0 clean and 0 at 15 dB**, asked-wrong-value 0, Urdu
+  script 5/7 (ADR-138: 6/7, within one clip). Task success 15/19 clean (was 17/19) and 16/19 at 15 dB (was 17/19); EN 6/6,
+  Roman Urdu 2/3 (was 3/3), mixed 2/3. Of the four clean misses two are not hearing: `ur-q-offline` was heard at CER 0.04
+  (0.00 at 15 dB) and `mix-q-idle` heard the exact English question — both fail after the recognizer. The run also carries
+  every app change since ADR-138's run, so the drop is not attributed to the window alone. Parser over hold-out and corpus:
+  correct 53 / missed 29 / wrong 0 (ADR-138: 56 / 25 / 0). tiny and base jobs passed too.
 - Speed on a head unit (32-bit ARM) is unmeasured; the host is x86 with 4 threads. whisper pads the encoder context to a
   multiple of 256, so a 9 s utterance may cost nearer the 768-frame figure.
-- The in-app path with a per-call window on one reused whisper state is exercised first by `InProcessWhisperDeviceTest`
-  in the next `info-only-android10` run.
+- The in-app path with a per-call window: `info-only-android10` run
+  <https://github.com/mzubairptv/AutoCopilot/actions/runs/44873112990> at `8c4ced1` passed all 8 jobs, including the 32-bit
+  ARM native build and the API 29 `INFO_ONLY-WHISPER` emulator job (`InProcessWhisperDeviceTest`). Full run
+  <https://github.com/mzubairptv/AutoCopilot/actions/runs/44873107411>: JVM and all 5 emulator jobs passed.
 - medium-q5_0 at 512 heard "26" as "20" once; spoken writes still confirm and state the value heard (ADR-112, ADR-125).
 
 ## Proofs
