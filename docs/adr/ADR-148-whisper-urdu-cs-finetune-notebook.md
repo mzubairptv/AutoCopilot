@@ -40,6 +40,30 @@ The owner's run stopped with an error (text not shared). Checked against the rea
 The data cells (listing, transcript reading, clip lookup, download, guard, split) were dry-run on this host against the
 real repository with a tiny budget: clips resolved and downloaded, the guard ran, the split asserted.
 
+## Rounds, progress and a time budget (2026-11-21, the owner's request)
+
+The owner's first run was still downloading after 1 h 14 min (43 h of audio, about 30,000 files) and asked for runs of at
+most 2–3 hours, trained progressively, with visible progress. The whisper notebook is now **one round per session**:
+- `ROUND` is the only setting changed between sessions. Round 1 starts from `openai/whisper-small`; round N from round
+  N-1's model on Drive (it refuses to start if that model is absent). Each round trains on the next **6 h** of speech
+  (CS 70 % / Std 22 % / EngPk 8 %), about 5,000 clips, at most 800 steps.
+- Every clip has a fixed place in a fixed shuffle, so **no clip is used in two rounds** (dry-run: rounds 1, 2 and 3 share
+  0 clips). 1,528 duplicate listings in the transcript files are dropped first; without that, rounds 1 and 2 shared 50.
+- Validation speakers (240 clips) are chosen once from a fixed seed and never trained in any round (dry-run: 0 leaked).
+  The test set is the same 300 human-checked benchmark clips every round (100 per part), so rounds are comparable.
+- Short-clip data available (≤ 10 s, after duplicates): CS 23.6 h, Std 26.1 h, EngPk 3.3 h — about 6 rounds of CS.
+- **Time budget:** training stops itself, saving, when the session reaches `SESSION_MINUTES - RESERVE_MINUTES`
+  (165 − 35 min), leaving time to test and convert. Every stage prints `[minutes] round N: …` and appends it to
+  `roundN/status.txt` on Drive. A round already trained skips to testing after a disconnect.
+- Every round tests the original, the previous round and this round on the same clips, keeps `progress.json`, writes
+  `ggml-small-urdu-cs-roundN-q5_1.bin`, and prints a summary for Claude. Old checkpoints are deleted once a round's
+  model is saved; only the last two rounds' models are kept on Drive.
+- FLEURS was dropped (time; it was optional).
+
+The Granite notebook (ADR-134) got the same monitoring: stage lines to `status.txt` on Drive, a time-budget stop
+(150 − 30 min), and batch 4 × accumulation 2 (the same 8 rows per update, half the GPU memory). Its data is 1,163
+synthetic rows built in the notebook (dry-run on this host), so it needs no rounds.
+
 ## Not claimed
 
 The notebook has never completed on a GPU; its syntax, its guard and its data cells were checked here. The hour budget, steps and the
