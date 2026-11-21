@@ -214,6 +214,8 @@ fun GraphsSurface(
         val chosen = selection.mapNotNull { id -> graphable.firstOrNull { it.id == id } }
         if (chosen.isEmpty()) {
             Text(stringResource(R.string.analytics_graphs_pick_one), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // ADR-146: the patterns do not depend on the plotted selection.
+            DrivingPatternsSection(plotted, descriptors)
             return@DrivingModeLayout
         }
         val views = chosen.map { d -> d to graphSeries(plotted[d.id], d, window, rightEdge) }
@@ -228,6 +230,8 @@ fun GraphsSurface(
         }
 
         ObservationsCard(views, colorOf)
+        // ADR-146: engine speed against road speed, and time at each speed, from the same session series.
+        DrivingPatternsSection(plotted, descriptors)
     }
 }
 

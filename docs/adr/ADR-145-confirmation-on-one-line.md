@@ -28,4 +28,5 @@ a race, not the layout; and (2) the settled layout itself cleared its floor by o
 - Host render `copilot_confirmation` looked at; `:aaos-shell` unit tests, `compileDebugAndroidTestKotlin`, assemble and
   lint run on this host.
 - Run 44808779263 (720 dp threshold): the 1024x768 job PASSED with the settled-turn wait, at 101.31 dp — the race is fixed,
-  the margin was not yet. **The 600 dp threshold's device proof is the next full run**; stated here only once read.
+  the margin was not yet. Run 44821414393 (600 dp threshold, commit a67fe18): **all 7 jobs passed**, and the 1024x768 pending-confirmation
+  list measured **129.96 dp** (floor 99) — up from 101.31 dp; launch 264.10 dp and the mic card 156.51 dp unchanged.

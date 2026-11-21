@@ -703,3 +703,23 @@ The driving-data screen: how long saved readings stay. Not native-reviewed.
 | `shell_confirm_set_volume` | تصدیق کریں: آواز %1$s کر دیں | Confirm: set the volume to %1$s | ☐ |
 | `shell_confirm_climate_on` | تصدیق کریں: اے سی آن کر دیں | Confirm: turn the climate on | ☐ |
 | `shell_confirm_climate_off` | تصدیق کریں: اے سی بند کر دیں | Confirm: turn the climate off | ☐ |
+
+### ADR-146 driving patterns (2026-11-21, agent-written, not native-reviewed)
+
+| Key | Urdu | English | Native tick |
+|---|---|---|---|
+| `analytics_unit_kmh` | کلومیٹر فی گھنٹہ | km/h | ☐ |
+| `analytics_unit_rpm` | آر پی ایم | rpm | ☐ |
+| `analytics_patterns_header` | ڈرائیونگ کے انداز | Driving patterns | ☐ |
+| `analytics_patterns_rpm_title` | انجن کی رفتار اور گاڑی کی رفتار | Engine speed and road speed | ☐ |
+| `analytics_patterns_rpm_none` | ابھی جوڑی والی ریڈنگز کافی نہیں: انجن چلا کر کچھ دیر گاڑی چلائیں۔ | Not enough paired readings yet: drive for a while with the engine running. | ☐ |
+| `analytics_patterns_rpm_axes` | افقی: گاڑی کی رفتار %1$s میں · عمودی: انجن کی رفتار %2$s میں | Across: road speed in %1$s · up: engine speed in %2$s | ☐ |
+| `analytics_patterns_rpm_caption` | ہر نقطہ رفتار کی ایک ریڈنگ ہے جس کے %1$s سیکنڈ کے اندر انجن کی رفتار ریکارڈ ہوئی۔ نقطے: %2$d · بغیر جوڑی کی ریڈنگز: %3$d · ریورس، نہیں دکھائی گئیں: %4$d | Each dot is a speed reading with the engine speed recorded within %1$s s of it. Dots: %2$d · speed readings without one: %3$d · in reverse, not shown: %4$d | ☐ |
+| `analytics_patterns_rpm_a11y` | انجن کی رفتار بمقابلہ گاڑی کی رفتار، جوڑی والی ریڈنگز: %1$d | Engine speed against road speed, paired readings: %1$d | ☐ |
+| `analytics_patterns_bands_title` | ہر رفتار پر وقت | Time at each speed | ☐ |
+| `analytics_patterns_bands_none` | ابھی رفتار کی ریڈنگز کافی نہیں۔ | Not enough speed readings held yet. | ☐ |
+| `analytics_patterns_bands_value` | %1$d%% · %2$s | %1$d%% · %2$s | ☐ |
+| `analytics_patterns_bands_caption` | ایپ کے پاس موجود تازہ ترین ریڈنگز سے: %1$s گنا گیا، %2$s کے دوران۔ ریڈنگز میں وقفہ زیادہ سے زیادہ %3$d سیکنڈ گنا جاتا ہے؛ ریورس، نہیں دکھایا گیا: %4$s۔ | From the most recent readings the app holds: %1$s counted, spanning %2$s. A gap in the readings counts at most %3$d s; reverse, not shown: %4$s. | ☐ |
+| `analytics_patterns_band_stopped` | رکی ہوئی | Stopped | ☐ |
+| `analytics_patterns_band_range` | %1$d سے %2$d کلومیٹر فی گھنٹہ | %1$d–%2$d km/h | ☐ |
+| `analytics_patterns_band_over` | %1$d کلومیٹر فی گھنٹہ سے زیادہ | Over %1$d km/h | ☐ |
