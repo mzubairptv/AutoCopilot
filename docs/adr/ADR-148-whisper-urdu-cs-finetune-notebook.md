@@ -25,9 +25,24 @@ On the owner's 42 recordings (ADR-147's table) every model size missed "AC" said
 - **D6 — The adoption rule, fixed before any result:** lower test-speaker CER than base; more owner sentences heard with no
   yes/no regression; ADR-138's `asr_scan` rule (A1 = 0); no more than 10 % slower at ADR-147's window. Adoption is a new ADR.
 
+## Fixed after the owner's first Colab run (2026-11-21)
+
+The owner's run stopped with an error (text not shared). Checked against the real repository (73,728 files) and Colab:
+- the synthetic-voice cell used `asyncio.get_event_loop().run_until_complete`, which fails under Colab's running loop —
+  edge-tts now runs as a command, and ffmpeg writes 16 kHz mono WAV;
+- **682 clip names repeat across corpus folders**, so a name-only lookup could pair a clip with another transcript — a clip
+  is now found only in its own transcript's `audio/` folder (case-insensitive: 2,165 files end in `.WAV`);
+- clips were fetched one request at a time — now 16 in parallel, with retry on a rate limit, resuming what is on disk;
+- the quantiser's target is `whisper-quantize` in v1.9.2, not `quantize`;
+- the test set is now the dataset's own human-checked `benchmark/` folder (`ground_truth`), an equal share of each part;
+  validation stays speaker-held-out;
+- the Hugging Face token is read from a Colab secret (`HF_TOKEN`), never from a cell.
+The data cells (listing, transcript reading, clip lookup, download, guard, split) were dry-run on this host against the
+real repository with a tiny budget: clips resolved and downloaded, the guard ran, the split asserted.
+
 ## Not claimed
 
-The notebook has never run on a GPU; only its syntax and its guard were checked here. The hour budget, steps and the
+The notebook has never completed on a GPU; its syntax, its guard and its data cells were checked here. The hour budget, steps and the
 synthetic share are starting points. The dataset's file layout is inspected by the notebook at run time, not assumed;
 if it differs, the notebook stops with an assertion rather than guessing. UrduSpeech transcripts are model-generated and
 validated by their authors, not by this project. The owner's recordings are not in git and are uploaded to the owner's own
