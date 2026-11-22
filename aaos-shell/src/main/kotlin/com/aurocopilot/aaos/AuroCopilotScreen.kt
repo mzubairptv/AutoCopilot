@@ -190,6 +190,9 @@ internal fun AuroCopilotScreen(
      * replaces the driving badge so an opened gate is never presented as a parked car.
      */
     benchMode: Boolean = false,
+    /** ADR-150: the offline wake-word card; null when this build has no wake-word engine (the card is not shown). */
+    wakeWord: ShellWakeWord? = null,
+    onToggleWakeWord: (Boolean) -> Unit = {},
 ) {
     var input by remember { mutableStateOf("") }
 
@@ -422,6 +425,10 @@ internal fun AuroCopilotScreen(
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
+
+            // ADR-150: the offline wake word, off until the driver turns it on. Its status line always says what the
+            // microphone is doing, so "listening" is never a hidden state.
+            wakeWord?.let { wake -> WakeWordCard(wake, onToggleWakeWord) }
 
             // Text input this sprint (voice capture on-device is a later rung — ADR-029 D4).
             //
@@ -1797,5 +1804,36 @@ private fun CopilotMark() {
             tint = com.aurocopilot.ui.analytics.theme.AuroColors.Background,
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+/** ADR-150: what the wake-word card shows. [status] always states what the microphone is doing. */
+internal data class ShellWakeWord(val enabled: Boolean, val status: LabelSpec)
+
+internal const val WAKE_WORD_CARD_TEST_TAG = "wake_word_card"
+
+@Composable
+private fun WakeWordCard(wake: ShellWakeWord, onToggle: (Boolean) -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(WAKE_WORD_CARD_TEST_TAG)) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    labelText(LabelSpec(R.string.shell_wake_word_switch)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                val description = labelText(LabelSpec(R.string.shell_wake_word_switch_a11y))
+                Switch(
+                    checked = wake.enabled,
+                    onCheckedChange = onToggle,
+                    modifier = Modifier.semantics { contentDescription = description },
+                )
+            }
+            Text(
+                labelText(wake.status),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
+        }
     }
 }

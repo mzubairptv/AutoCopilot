@@ -611,7 +611,7 @@ class AuroCopilotActivity : ComponentActivity() {
         // ADR-135 D4.3: no usable recognizer on this build/device — ask for nothing, record nothing, say so.
         if (voiceInputBlocked()) return
         when (micPressAction(micPermission)) {
-            MicPressAction.CAPTURE -> startMicInteraction()
+            MicPressAction.CAPTURE -> startMicInteractionAfterWakeLoop()
             MicPressAction.REQUEST -> requestMicPermission()
             MicPressAction.OPEN_SETTINGS -> openAppSettings()
         }
@@ -924,6 +924,8 @@ class AuroCopilotActivity : ComponentActivity() {
                         onDismissTurnFailure = { turnFailure = null },
                         // ADR-136: the observed mode above is unchanged; only the surface's gate reads this.
                         benchMode = BENCH_MODE_ACTIVE,
+                        wakeWord = shellWakeWord(),
+                        onToggleWakeWord = { onToggleWakeWord(it) },
                     ) },
                         // ADR-136 (ACR-H4): INFO_ONLY debug bench test mode — opens the rail only, observes nothing new.
                         benchMode = BENCH_MODE_ACTIVE,
@@ -1440,10 +1442,14 @@ class AuroCopilotActivity : ComponentActivity() {
         super.onStart()
         // ACR-D3: resumes the motion listeners stopped in onStop (a no-op before the first bind).
         graph?.motion?.start()
+        // ADR-150: the wake word listens only while the app is in front.
+        startWakeWordSupervisor()
     }
 
     override fun onStop() {
         super.onStop()
+        // ADR-150: leaving the foreground stops the wake word with the rest of the microphone (the ADR-105 rule).
+        stopWakeWordSupervisor()
         if (handsFreePhase != null && !isChangingConfigurations) stopHandsFreeConversation()
         // ACR-D3 (guardian): the device's motion and GPS listeners stop while the app is not in front
         // (data minimisation — the ADR-105 microphone precedent); they start again on the next start.
@@ -1452,6 +1458,148 @@ class AuroCopilotActivity : ComponentActivity() {
         graph?.drivingDataArchive?.let { archive ->
             uiScope.launch(com.aurocopilot.ui.analytics.StoreDispatcher) { runCatching { archive.flush() } }
         }
+    }
+
+    // ---- ADR-150: the offline wake word ("Hey Copilot") ------------------------------------------------------------
+
+    private val wakePreferences by lazy { getSharedPreferences(WAKE_WORD_PREFERENCES, MODE_PRIVATE) }
+    private var wakeWordEnabled by mutableStateOf(false)
+    private var wakeWordMissing by mutableStateOf<String?>(null)
+    private var wakeWordFailure by mutableStateOf<String?>(null)
+    private var wakeWordJustWoke by mutableStateOf(false)
+    @Volatile private var wakeWordForeground = false
+    /** True while the wake loop holds the microphone; a press waits for it to let go (guardian F1). */
+    @Volatile private var wakeLoopRunning = false
+    /** True from a mic press until that press's own capture has started: the wake loop must not reopen in between. */
+    @Volatile private var wakeWordHeld = false
+    private var wakeWordJob: Job? = null
+    private var wakeWordListener: com.aurocopilot.app.engine.WakeWordService? = null
+    /** Guards [wakeWordListener] between the loading thread and [stopWakeWordSupervisor] (guardian re-audit F5). */
+    private val wakeWordEngineLock = Any()
+
+    /** The card's content, or null when this build carries no wake-word engine (the card is then not shown). */
+    private fun shellWakeWord(): ShellWakeWord? = if (!WakeWordEngines.AVAILABLE) null else ShellWakeWord(
+        enabled = wakeWordEnabled,
+        status = wakeWordStatus(
+            enabled = wakeWordEnabled,
+            micGranted = micPermission == MicPermissionState.GRANTED,
+            missing = wakeWordMissing,
+            failure = wakeWordFailure,
+            busy = !wakeWordShellIdle(),
+            justWoke = wakeWordJustWoke,
+        ),
+    )
+
+    private fun onToggleWakeWord(enabled: Boolean) {
+        wakeWordEnabled = enabled
+        wakePreferences.edit().putBoolean(WAKE_WORD_ENABLED_KEY, enabled).apply()
+        wakeWordFailure = null
+        wakeWordMissing = null
+        if (enabled) startWakeWordSupervisor() else stopWakeWordSupervisor()
+    }
+
+    /** Idle = no turn, no hands-free conversation, no pending confirmation, no mic press: only then may it listen. */
+    private fun wakeWordShellIdle(): Boolean =
+        !wakeWordHeld && turnPhase != com.aurocopilot.ui.UiTurnPhase.IN_FLIGHT && handsFreePhase == null && pending == null &&
+            !pushToTalkPressHeld
+
+    /**
+     * ADR-150 (guardian F1): a press while the wake loop holds the microphone first lets it go, then captures. The loop
+     * sees [wakeWordHeld] on its next chunk (at most about 100 ms) and releases the recorder.
+     */
+    private fun startMicInteractionAfterWakeLoop() {
+        if (!wakeLoopRunning) {
+            startMicInteraction()
+            return
+        }
+        wakeWordHeld = true
+        uiScope.launch {
+            try {
+                while (wakeLoopRunning) kotlinx.coroutines.delay(WAKE_WORD_HANDOVER_POLL_MS)
+                startMicInteraction()
+            } finally {
+                wakeWordHeld = false
+            }
+        }
+    }
+
+    private fun startWakeWordSupervisor() {
+        if (!WakeWordEngines.AVAILABLE) return
+        wakeWordEnabled = wakePreferences.getBoolean(WAKE_WORD_ENABLED_KEY, false)
+        wakeWordForeground = true
+        if (!wakeWordEnabled || wakeWordJob?.isActive == true) return
+        wakeWordJob = uiScope.launch {
+            while (wakeWordForeground && wakeWordEnabled) {
+                // Guardian F3: where this build cannot hear the driver at all, the wake word must not open the microphone.
+                if (voiceInputUnavailable(VEHICLE_SOURCE, ASR_BINDING, android.os.Build.VERSION.SDK_INT)) {
+                    wakeWordFailure = WAKE_WORD_VOICE_UNAVAILABLE
+                    return@launch
+                }
+                if (micPermission != MicPermissionState.GRANTED || !wakeWordShellIdle()) {
+                    kotlinx.coroutines.delay(WAKE_WORD_POLL_MS)
+                    continue
+                }
+                wakeWordJustWoke = false
+                // Guardian F5 (re-audit): the engine is kept or closed INSIDE the uncancellable block, under the lock the
+                // stop path takes, so a stop during loading can never lose a loaded engine.
+                val listener = wakeWordListener ?: run {
+                    val missing = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                        when (val made = WakeWordEngines.create(filesDir.toPath().resolve(MODEL_DIRECTORY_NAME))) {
+                            is WakeEngineResult.Missing -> made.what
+                            is WakeEngineResult.Ready -> {
+                                synchronized(wakeWordEngineLock) {
+                                    if (wakeWordForeground && wakeWordEnabled) {
+                                        wakeWordListener = com.aurocopilot.app.engine.WakeWordService(made.engine)
+                                    } else {
+                                        runCatching { made.engine.close() }
+                                    }
+                                }
+                                null
+                            }
+                        }
+                    }
+                    if (missing != null) wakeWordMissing = missing
+                    wakeWordListener ?: return@launch
+                }
+                wakeLoopRunning = true
+                val outcome = try {
+                    withContext(Dispatchers.IO) {
+                        listener.run(
+                            keepListening = { wakeWordForeground && wakeWordEnabled },
+                            canListen = { wakeWordShellIdle() },
+                        )
+                    }
+                } finally {
+                    wakeLoopRunning = false
+                }
+                when (outcome) {
+                    com.aurocopilot.app.engine.WakeWordLoop.Outcome.WOKE -> {
+                        // The same path as a press of the mic: the voice turn, its confirmation and its checks are unchanged.
+                        // Guardian F3: the driver may have pressed the mic in the same instant; then that press wins.
+                        if (wakeWordShellIdle()) {
+                            wakeWordJustWoke = true
+                            startMicInteraction()
+                        }
+                        kotlinx.coroutines.delay(WAKE_WORD_POLL_MS)
+                    }
+                    com.aurocopilot.app.engine.WakeWordLoop.Outcome.STOPPED -> Unit
+                    is com.aurocopilot.app.engine.WakeWordLoop.Outcome.Failed -> { wakeWordFailure = outcome.reason; return@launch }
+                }
+            }
+        }
+    }
+
+    private fun stopWakeWordSupervisor() {
+        wakeWordForeground = false
+        wakeWordJustWoke = false
+        val job = wakeWordJob ?: return
+        wakeWordJob = null
+        job.cancel()
+        // The native engine is closed only after the microphone loop has returned (it stops within one 100 ms read once
+        // keepListening is false): closing it while that thread still feeds it would free memory in use.
+        // A load still running sees wakeWordForeground false under the lock and closes its own engine.
+        val listener = synchronized(wakeWordEngineLock) { wakeWordListener.also { wakeWordListener = null } } ?: return
+        uiScope.launch { job.join(); withContext(Dispatchers.IO) { runCatching { listener.close() } } }
     }
 
     /** One spoken turn's outcome into the visible conversation and the §13.2 prompt (shared by both modes). */
@@ -1929,6 +2077,12 @@ class AuroCopilotActivity : ComponentActivity() {
 
         /** Plan Phase 2: the side-loaded model's directory under the app's private files area. */
         const val MODEL_DIRECTORY_NAME = "models"
+
+        /** ADR-150: the wake-word switch, remembered on this device; off until the driver turns it on. */
+        const val WAKE_WORD_PREFERENCES = "wake_word"
+        const val WAKE_WORD_ENABLED_KEY = "enabled"
+        const val WAKE_WORD_POLL_MS = 500L
+        const val WAKE_WORD_HANDOVER_POLL_MS = 20L
 
         /**
          * ADR-092: where the activity log's wrapped key lives — its own directory, so it can never

@@ -368,4 +368,15 @@
     <string name="shell_conversation_mode_use_text">Use text mode</string>
     <string name="shell_conversation_mode_use_voice">Use voice mode</string>
     <string name="shell_your_car_custody_unavailable">Your car\'s details are not kept, because this device has no secure key store for them.</string>
+    <!-- ADR-150: the offline wake word -->
+    <string name="shell_wake_word_switch">Wake word: say “Hey Copilot”</string>
+    <string name="shell_wake_word_switch_a11y">Listen for “Hey Copilot” while the app is open</string>
+    <string name="shell_wake_word_off">Off. Nothing is listening until you press the mic.</string>
+    <string name="shell_wake_word_listening">Listening for “Hey Copilot”, on this device only. Nothing is recorded or sent.</string>
+    <string name="shell_wake_word_paused">Paused while I listen to you or answer.</string>
+    <string name="shell_wake_word_needs_mic">Needs microphone permission. Press the mic once to allow it.</string>
+    <string name="shell_wake_word_no_model">The wake-word model is not on this device (%1$s). The mic button still works.</string>
+    <string name="shell_wake_word_failed">The wake word stopped: %1$s. The mic button still works.</string>
+    <string name="shell_wake_word_voice_unavailable">Voice input is not available on this device, so the wake word is off. Typing still works.</string>
+    <string name="shell_wake_word_heard">Heard “Hey Copilot”. Listening…</string>
 </resources>

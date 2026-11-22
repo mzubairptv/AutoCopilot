@@ -112,3 +112,5 @@ default-ASR call that ADR-088 left to the user.
 - Replies to typed turns are shown, not spoken.
 - No wake word: the §23 wake gate stays off, and a tap starts every conversation.
 - The new Urdu lines are agent-reviewed, not native-reviewed.
+
+**Amended by ADR-150 (ACR-W1, accepted by the owner 2026-11-22):** in the opt-in `-Paaos.wakeWord=SHERPA_KWS` build, with its switch turned on, the app listens for "Hey Copilot" while it is in front and idle (offline, nothing stored). "The microphone never opens without a tap" and "no wake word" still hold for every other build and whenever the switch is off.

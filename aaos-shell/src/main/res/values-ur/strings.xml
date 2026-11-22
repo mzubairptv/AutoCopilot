@@ -299,4 +299,15 @@
     <string name="shell_conversation_mode_use_text">ٹیکسٹ موڈ استعمال کریں</string>
     <string name="shell_conversation_mode_use_voice">صوتی موڈ استعمال کریں</string>
     <string name="shell_your_car_custody_unavailable">گاڑی کی تفصیلات محفوظ نہیں کی جاتیں، کیونکہ اس ڈیوائس پر ان کے لیے محفوظ کلید اسٹور نہیں۔</string>
+    <!-- ADR-150: the offline wake word -->
+    <string name="shell_wake_word_switch">ویک ورڈ: “Hey Copilot” کہیں</string>
+    <string name="shell_wake_word_switch_a11y">ایپ کھلی ہو تو “Hey Copilot” سنیں</string>
+    <string name="shell_wake_word_off">بند۔ جب تک آپ مائیک نہ دبائیں، کچھ نہیں سنا جا رہا۔</string>
+    <string name="shell_wake_word_listening">“Hey Copilot” سنا جا رہا ہے، صرف اسی ڈیوائس پر۔ کچھ ریکارڈ یا بھیجا نہیں جاتا۔</string>
+    <string name="shell_wake_word_paused">جب میں آپ کو سن رہا ہوں یا جواب دے رہا ہوں تو رکا ہوا ہے۔</string>
+    <string name="shell_wake_word_needs_mic">مائیک کی اجازت درکار ہے۔ اجازت دینے کے لیے ایک بار مائیک دبائیں۔</string>
+    <string name="shell_wake_word_no_model">ویک ورڈ ماڈل اس ڈیوائس پر نہیں (%1$s)۔ مائیک کا بٹن پھر بھی کام کرتا ہے۔</string>
+    <string name="shell_wake_word_failed">ویک ورڈ رک گیا: %1$s۔ مائیک کا بٹن پھر بھی کام کرتا ہے۔</string>
+    <string name="shell_wake_word_voice_unavailable">اس ڈیوائس پر آواز سے بات دستیاب نہیں، اس لیے ویک ورڈ بند ہے۔ لکھ کر بات پھر بھی ہو سکتی ہے۔</string>
+    <string name="shell_wake_word_heard">“Hey Copilot” سنا۔ سن رہا ہوں…</string>
 </resources>

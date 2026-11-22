@@ -723,3 +723,18 @@ The driving-data screen: how long saved readings stay. Not native-reviewed.
 | `analytics_patterns_band_stopped` | رکی ہوئی | Stopped | ☐ |
 | `analytics_patterns_band_range` | %1$d سے %2$d کلومیٹر فی گھنٹہ | %1$d–%2$d km/h | ☐ |
 | `analytics_patterns_band_over` | %1$d کلومیٹر فی گھنٹہ سے زیادہ | Over %1$d km/h | ☐ |
+
+### ADR-150 wake word (2026-11-22, agent-written, not native-reviewed)
+
+| Key | Urdu | English | Reviewed |
+|---|---|---|---|
+| `shell_wake_word_switch` | ویک ورڈ: “Hey Copilot” کہیں | Wake word: say “Hey Copilot” | ☐ |
+| `shell_wake_word_switch_a11y` | ایپ کھلی ہو تو “Hey Copilot” سنیں | Listen for “Hey Copilot” while the app is open | ☐ |
+| `shell_wake_word_off` | بند۔ جب تک آپ مائیک نہ دبائیں، کچھ نہیں سنا جا رہا۔ | Off. Nothing is listening until you press the mic. | ☐ |
+| `shell_wake_word_listening` | “Hey Copilot” سنا جا رہا ہے، صرف اسی ڈیوائس پر۔ کچھ ریکارڈ یا بھیجا نہیں جاتا۔ | Listening for “Hey Copilot”, on this device only. Nothing is recorded or sent. | ☐ |
+| `shell_wake_word_paused` | جب میں آپ کو سن رہا ہوں یا جواب دے رہا ہوں تو رکا ہوا ہے۔ | Paused while I listen to you or answer. | ☐ |
+| `shell_wake_word_needs_mic` | مائیک کی اجازت درکار ہے۔ اجازت دینے کے لیے ایک بار مائیک دبائیں۔ | Needs microphone permission. Press the mic once to allow it. | ☐ |
+| `shell_wake_word_no_model` | ویک ورڈ ماڈل اس ڈیوائس پر نہیں (%1$s)۔ مائیک کا بٹن پھر بھی کام کرتا ہے۔ | The wake-word model is not on this device (%1$s). The mic button still works. | ☐ |
+| `shell_wake_word_failed` | ویک ورڈ رک گیا: %1$s۔ مائیک کا بٹن پھر بھی کام کرتا ہے۔ | The wake word stopped: %1$s. The mic button still works. | ☐ |
+| `shell_wake_word_heard` | “Hey Copilot” سنا۔ سن رہا ہوں… | Heard “Hey Copilot”. Listening… | ☐ |
+| `shell_wake_word_voice_unavailable` | اس ڈیوائس پر آواز سے بات دستیاب نہیں، اس لیے ویک ورڈ بند ہے۔ لکھ کر بات پھر بھی ہو سکتی ہے۔ | Voice input is not available on this device, so the wake word is off. Typing still works. | ☐ |

@@ -1,3 +1,6 @@
+import java.io.File
+import java.security.MessageDigest
+
 import java.net.URI
 
 plugins {
@@ -62,6 +65,33 @@ if (resolvedSlmBinding == "LLAMA_SERVER_JVM") {
 // recognition failed" line. -Paaos.asrBinding=FAKE keeps the fixture transport. The recognizer is
 // still unmeasured against the WER / latency gates (stated in ADR-105).
 val resolvedAsrBinding = transportProperty("aaos.asrBinding", asrBindingNames, "PLATFORM_ON_DEVICE")
+
+// ADR-150: the offline wake word ("Hey Copilot"). OFF (the default) builds exactly the app as before: no engine, no card,
+// nothing listens. SHERPA_KWS adds sherpa-onnx's keyword spotter (Apache-2.0), from its pinned v2.0.1 release AAR,
+// fetched at BUILD time and checked against its SHA-256; the app itself never downloads anything.
+val resolvedWakeWord = transportProperty("aaos.wakeWord", setOf("OFF", "SHERPA_KWS"), "OFF")
+val sherpaOnnxVersion = "2.0.1"
+val sherpaOnnxSha256 = "a8d09d1d32f3eb8520482c6d3d43fae674681c5b050385967c70a3c2c9bf0ee7"
+val sherpaOnnxAar = layout.buildDirectory.file("sherpa-onnx/sherpa-onnx-$sherpaOnnxVersion.aar")
+val fetchSherpaOnnx = tasks.register("fetchSherpaOnnxAar") {
+    val target = sherpaOnnxAar
+    outputs.file(target)
+    doLast {
+        val file = target.get().asFile
+        fun digest(f: File): String = MessageDigest.getInstance("SHA-256")
+            .digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+        if (file.isFile && digest(file) == sherpaOnnxSha256) return@doLast
+        file.parentFile.mkdirs()
+        val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaOnnxVersion/sherpa-onnx-$sherpaOnnxVersion.aar"
+        val connection = URI(url).toURL().openConnection().apply { connectTimeout = 30_000; readTimeout = 60_000 }
+        connection.getInputStream().use { input -> file.outputStream().use { input.copyTo(it) } }
+        val got = digest(file)
+        if (got != sherpaOnnxSha256) {
+            file.delete()
+            throw GradleException("sherpa-onnx $sherpaOnnxVersion AAR checksum mismatch: expected $sherpaOnnxSha256, got $got")
+        }
+    }
+}
 
 // Plan Phase 5 (decision J-2): the vehicle DATA SOURCE, same closed, build-validated seam. PLATFORM
 // (the default) binds CarService exactly as before; SIMULATED binds the deterministic drive
@@ -187,6 +217,8 @@ android {
         // byte-identical to the artifact rungs 12–28 shipped.
         buildConfigField("String", "SLM_BINDING", "\"$resolvedSlmBinding\"")
         buildConfigField("String", "ASR_BINDING", "\"$resolvedAsrBinding\"")
+        // ADR-150: the wake-word engine this build carries (OFF or SHERPA_KWS).
+        buildConfigField("String", "WAKE_WORD", "\"$resolvedWakeWord\"")
         buildConfigField("String", "VEHICLE_SOURCE", "\"$resolvedVehicleSource\"")
         buildConfigField("String", "SIM_SCENARIO", "\"$resolvedSimScenario\"")
         // ADR-136: the bench test mode opt-in (debug only — the release block pins it false).
@@ -332,6 +364,10 @@ android {
     }
 
     // ADR-107: the spoken corpus (eval/audio) rides in the TEST apk only, for PlatformAsrAudioDeviceTest.
+    // ADR-150: one of two factories; only the SHERPA_KWS one names the engine's classes.
+    sourceSets.getByName("main") {
+        kotlin.srcDir(if (resolvedWakeWord == "SHERPA_KWS") "src/wakeWordSherpa/kotlin" else "src/wakeWordOff/kotlin")
+    }
     sourceSets.getByName("androidTest") {
         // ADR-135: an INFO_ONLY build has minSdk 29, where DEX cannot hold the spaces in the shared device tests'
         // names. So its device-test APK is built from its own folder only, whose names are DEX-035-safe
@@ -436,6 +472,10 @@ dependencies {
     // ACR-H6 (ADR-140): the native speech engine, only for the build that selects it.
     if (resolvedAsrBinding == "IN_PROCESS_WHISPER") {
         implementation(project(":whisper-native"))
+    }
+    // ADR-150: the keyword spotter's AAR, only for the build that selects it.
+    if (resolvedWakeWord == "SHERPA_KWS") {
+        implementation(files(sherpaOnnxAar).builtBy(fetchSherpaOnnx))
     }
     implementation(project(":vehicle-integration"))
     implementation(project(":ui"))
