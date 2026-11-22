@@ -18,7 +18,7 @@ version: 1
 ## Offline
 
 AuroCopilot needs no internet connection and no account. Its language understanding, its knowledge
-and its trip analytics all run on the vehicle. Conversations and vehicle data are never sent anywhere.
+and its trip analytics all run on the vehicle. AuroCopilot works without the internet. Conversations and vehicle data are never sent anywhere.
 
 ## What is stored
 

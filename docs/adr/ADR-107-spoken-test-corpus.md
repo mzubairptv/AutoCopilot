@@ -86,3 +86,5 @@ the intent model from a leg that holds no tool.
   phrased as "how about setting it to 22" is excluded only by its digit.
 - **Model limits.** Urdu commands misread by the intent model (`ur-cmd-fan`) are an SLM-quality
   finding for the model-benchmark track (ADR-058), not fixed here.
+
+**Amended by ADR-149 (2026-11-22):** D5's explanation rule now also covers questions about working offline ("does it work without internet", "انٹرنیٹ", "آف لائن"); `ur-q-offline`, listed above as missed because it is a yes/no question, is the clip that prompted it.

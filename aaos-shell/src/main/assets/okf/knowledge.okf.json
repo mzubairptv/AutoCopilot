@@ -252,14 +252,14 @@
             "id": "app/offline-and-privacy#Offline",
             "title": "Offline operation and privacy › Offline",
             "source": "app/offline-and-privacy",
-            "version": "1+f6aa32c5651c",
+            "version": "1+b533c8fb12ac",
             "vehicleScope": "generic",
             "language": "EN",
             "trustLevel": "project_authored",
             "category": "policy",
             "publicationDate": "2026-10-09",
             "sourceType": "policy",
-            "text": "Offline operation and privacy › Offline\n\nAuroCopilot needs no internet connection and no account. Its language understanding, its knowledge\nand its trip analytics all run on the vehicle. Conversations and vehicle data are never sent anywhere."
+            "text": "Offline operation and privacy › Offline\n\nAuroCopilot needs no internet connection and no account. Its language understanding, its knowledge\nand its trip analytics all run on the vehicle. AuroCopilot works without the internet. Conversations and vehicle data are never sent anywhere."
         },
         {
             "id": "app/offline-and-privacy#What is stored",

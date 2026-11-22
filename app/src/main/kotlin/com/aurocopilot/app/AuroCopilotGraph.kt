@@ -1129,10 +1129,16 @@ class AuroCopilotGraph(
         RagOrchestrator(ragCorpus, ragEmbeddingProvider, reranker = ragReranker)
 
 
-    /** A retrieved chunk → its citation, from the corpus the graph owns. Null if it vanished. */
+    /**
+     * A retrieved chunk → its citation, from the corpus the graph owns. Null if it vanished, or if it is the bundle's
+     * own index page (ADR-149): that page says how the knowledge base is organised, nothing about the car or the app,
+     * and with function words no longer counted it was quoted for "can you open the sunroof" on the word "Open"
+     * (Open Knowledge Format).
+     */
     private fun describeSection(chunkId: UUID, documentId: UUID): RagKnowledgeTurnLeg.SectionDescription? {
         val document = ragCorpus.currentDocuments.firstOrNull { it.documentId == documentId } ?: return null
         val chunk = document.chunks.firstOrNull { it.chunkId == chunkId } ?: return null
+        if (chunk.metadata.category == INDEX_CONCEPT_TYPE) return null
         return RagKnowledgeTurnLeg.SectionDescription(
             title = document.title,
             conceptId = document.source,
@@ -1641,6 +1647,9 @@ class AuroCopilotGraph(
     }
 
     companion object {
+        /** The OKF type of the bundle's navigation page; never cited as an answer (ADR-149). */
+        private const val INDEX_CONCEPT_TYPE = "index"
+
         /**
          * ADR-102: every node the context graph CAN visit, in the order the explorer draws them —
          * the closed Phase 0.4 §22 vocabulary minus the two nodes this graph does not register

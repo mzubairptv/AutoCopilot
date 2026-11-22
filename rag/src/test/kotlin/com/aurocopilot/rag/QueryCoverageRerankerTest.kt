@@ -127,4 +127,17 @@ class QueryCoverageRerankerTest {
         runCatching { QueryCoverageReranker(coverageWeight = 0.0, proximityWeight = 0.0, priorWeight = 0.0) }
             .onSuccess { throw AssertionError("an all-zero weighting must be refused — it would erase the ranking") }
     }
+
+    /** ADR-149: a function word in the question does not change which chunk ranks first. */
+    @Test
+    fun `filler words do not change the ranking`() {
+        val idle = chunk("idle", "Idle time. Seconds during the trip at or below 0.3 m/s are counted as idle time.")
+        val overview = chunk("overview", "It can answer questions about the trip, the score and the car, and how the app is used.")
+        val candidates = listOf(ScoredChunk(overview, 1.0f), ScoredChunk(idle, 0.9f))
+        val reranker = QueryCoverageReranker()
+        val plain = reranker.rerank("how is idle time calculated", candidates).first().chunk.chunkId
+        val withThe = reranker.rerank("how is the idle time calculated", candidates).first().chunk.chunkId
+        assertEquals(idle.chunkId, plain)
+        assertEquals(plain, withThe)
+    }
 }

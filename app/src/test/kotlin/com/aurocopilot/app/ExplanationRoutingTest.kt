@@ -31,6 +31,9 @@ class ExplanationRoutingTest {
     private val stateRead = """{"intent":"get_climate_state","requestedTool":"get_climate_state",""" +
         """"target":"HVAC","confidence":0.9,"language":"EN","arguments":{}}"""
 
+    private val vehicleRead = """{"intent":"get_vehicle_state","requestedTool":"get_vehicle_state",""" +
+        """"target":"VEHICLE","confidence":0.9,"language":"EN","arguments":{}}"""
+
     private val temperature = """{"intent":"set_hvac_temperature","requestedTool":"set_hvac_temperature",""" +
         """"target":"HVAC","confidence":0.9,"language":"EN","arguments":{"temperature":22.0}}"""
 
@@ -53,6 +56,57 @@ class ExplanationRoutingTest {
             val knowledge = outcome.knowledge
             assertTrue(knowledge?.grounded == true, "$question: ${outcome.response.text}")
             assertNull(outcome.result, "$question: an explanation executes nothing")
+        }
+    }
+
+    /**
+     * ADR-149: the clean transcripts of clips ur-q-offline and mix-q-idle (CI 44873110562), each heard almost exactly and
+     * each failed after the recognizer — the offline question was not recognised as an explanation, so the model's state
+     * read answered it; and "the" (a word with no meaning for relevance) ranked the app overview above trip metrics.
+     */
+    @Test
+    fun `the questions the recognizer heard right are answered from the right section`() {
+        val g = graph { vehicleRead }
+        listOf(
+            Triple("کیا یہ انٹرنٹ کے بغیر کام کرتا ہے؟", Language.UR_SCRIPT, "app/offline-and-privacy"),
+            Triple("کیا یہ انٹرنیٹ کے بغیر کام کرتا ہے؟", Language.UR_SCRIPT, "app/offline-and-privacy"),
+            Triple("Does it work without internet?", Language.EN, "app/offline-and-privacy"),
+            Triple("How is the idle time calculated?", Language.EN, "analytics/trip-metrics"),
+            Triple("How is idle time calculated?", Language.EN, "analytics/trip-metrics"),
+        ).forEach { (question, language, concept) ->
+            val outcome = g.textTurns.process(g.textTurns.openSession(), question, language)
+            val knowledge = outcome.knowledge
+            assertTrue(knowledge?.grounded == true, "$question: ${outcome.response.text}")
+            assertEquals(concept, knowledge!!.sources.first().conceptId.removePrefix("ur/"), question)
+            assertNull(outcome.result, "$question: an explanation executes nothing")
+        }
+    }
+
+    /** ADR-149: the wider phrase list never takes a command — a command word or a number still disqualifies it. */
+    @Test
+    fun `an offline phrase inside a command is still a command`() {
+        listOf("turn off the internet radio", "offline mode on kar do", "volume 20 kar do kaam karta hai").forEach {
+            assertFalse(RagKnowledgeTurnLeg.isExplanationQuestion(it), it)
+        }
+        listOf("does it work offline", "kya yeh internet ke baghair kaam karta hai", "کیا یہ آف لائن کام کرتی ہے").forEach {
+            assertTrue(RagKnowledgeTurnLeg.isExplanationQuestion(it), it)
+        }
+    }
+
+    /**
+     * ADR-149 (guardian F3): "does the AC work?" asks about this car's part, not how the app works. It must not be
+     * answered from the offline page; the model's state read still answers it, as before ADR-149.
+     */
+    @Test
+    fun `asking whether a part works is not an offline question`() {
+        val g = graph { vehicleRead }
+        listOf(
+            "کیا اے سی کام کرتا ہے؟" to Language.UR_SCRIPT,
+            "AC kaam karta hai?" to Language.ROMAN_UR,
+            "does the fan work?" to Language.EN,
+        ).forEach { (question, language) ->
+            val outcome = g.textTurns.process(g.textTurns.openSession(), question, language)
+            assertTrue(outcome.knowledge?.grounded != true, "$question was answered from ${outcome.knowledge?.sources}")
         }
     }
 

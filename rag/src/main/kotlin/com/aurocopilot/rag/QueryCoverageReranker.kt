@@ -2,8 +2,10 @@ package com.aurocopilot.rag
 
 /**
  * Deterministic **lexical** reranker (Phase 0.4 §4's rerank step) that scores by evidence
- * BM25 and vector cosine both ignore: how much of the QUERY the candidate actually covers,
- * and whether the matched terms sit near each other.
+ * BM25 and vector cosine both ignore: how much of the QUERY'S CONTENT TERMS the candidate actually
+ * covers, and whether the matched terms sit near each other. Function words are not terms to cover
+ * (ADR-149): the filter is [FillerStrippingQueryRewriter.FILLER_WORDS], the same frozen set corrective
+ * retrieval and the knowledge leg's citation gate already score with.
  *
  * ## Why these two signals
  *
@@ -30,7 +32,8 @@ package com.aurocopilot.rag
  * principle above — coverage dominates, proximity refines, the incoming fusion order breaks
  * near-ties — and were **not** tuned against any benchmark set. Tuning three weights over a
  * six-query fixture would fit the fixture, not the problem, and the resulting numbers would
- * be uninterpretable. Any tuning belongs to the model-benchmark work, on a real corpus.
+ * be uninterpretable. Any tuning belongs to the model-benchmark work, on a real corpus. The term
+ * filter is likewise not tuned: it reuses the existing frozen filler set unchanged (ADR-149).
  */
 class QueryCoverageReranker(
     private val coverageWeight: Double = COVERAGE_WEIGHT,
@@ -49,7 +52,12 @@ class QueryCoverageReranker(
 
     override fun rerank(query: String, candidates: List<ScoredChunk>): List<ScoredChunk> {
         if (candidates.isEmpty()) return candidates
-        val queryTerms = RagTokenizer.tokenize(query).distinct()
+        // ADR-149: coverage and proximity are measured over the question's CONTENT terms. A function word
+        // ("the", "is", "how") says nothing about relevance (FillerStrippingQueryRewriter's frozen set), yet it
+        // counted as a term to cover: "How is the idle time calculated?" ranked the app overview first while
+        // "How is idle time calculated?" ranked trip metrics first (CI 44873110562, clip mix-q-idle).
+        // A question of filler words only keeps every term, as before.
+        val queryTerms = FillerStrippingQueryRewriter.contentTerms(query).ifEmpty { RagTokenizer.tokenize(query).distinct() }
         if (queryTerms.isEmpty()) return candidates
 
         // Normalize the incoming score by the best one IN THIS CANDIDATE SET, so the prior is
@@ -77,7 +85,7 @@ class QueryCoverageReranker(
             .sortedWith(compareByDescending<ScoredChunk> { it.score }.thenBy { it.chunk.chunkId })
     }
 
-    /** Share of distinct query terms present in the candidate: 1.0 = every term matched. */
+    /** Share of the distinct content terms (ADR-149) present in the candidate: 1.0 = every term matched. */
     private fun coverage(queryTerms: List<String>, textTerms: List<String>): Double {
         val present = textTerms.toHashSet()
         return queryTerms.count { it in present }.toDouble() / queryTerms.size

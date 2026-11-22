@@ -150,10 +150,17 @@ class RagKnowledgeTurnLeg(
 
         private val EXPLAIN_PHRASES = listOf(
             "how is", "how are", "how does", "how do", "why", "what does", "what do", "explain", "tell me about",
+            // ADR-149: "does it work without internet?" asks how the app works (CI 44873110562: clip ur-q-offline was
+            // heard at CER 0.04 and answered with a state dump). English only, and only with "it"/"this": an Urdu
+            // "کام کرتا ہے" has any subject ("کیا اے سی کام کرتا ہے؟" asks about the AC), so Urdu and Roman Urdu reach
+            // this rule through the offline words below, never through "works" alone.
+            "does it work", "does this work", "will it work", "can it work", "آف لائن",
         )
         private val EXPLAIN_WORDS = setOf(
             "mean", "means", "meaning", "explain", "kaise", "kaisay", "kyun", "kyon", "matlab", "samjhao",
             "کیسے", "کیوں", "مطلب", "سمجھائیں", "سمجھاؤ",
+            // ADR-149: the app's offline promise; the recognizer spells the Urdu word both ways.
+            "offline", "internet", "انٹرنیٹ", "انٹرنٹ",
         )
         private val COMMAND_WORDS = setOf(
             "set", "turn", "switch", "change", "increase", "decrease", "raise", "lower", "on", "off", "up", "down",
