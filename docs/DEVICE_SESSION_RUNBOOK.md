@@ -124,7 +124,9 @@ No emulator was ever started on the dev host and none is needed to build. Every 
 owning ADR with the command and the image it ran on; a failing device proof is a finding for a
 separate fix turn, never patched in the session that measured it.
 
-## Head-unit build (ADR-100) — needs an Android 12/13 head unit or phone and an ELM327
+## Head-unit build (ADR-100) — needs an Android 10+ head unit or phone and an ELM327
+
+The owner's step-by-step version for the first real car, with what to send back: `docs/REAL_CAR_TEST_CHECKLIST.md`.
 
 Build it with `./gradlew :aaos-shell:assembleDebug -Paaos.vehicleSource=OBD_ADAPTER`. Then check:
 
