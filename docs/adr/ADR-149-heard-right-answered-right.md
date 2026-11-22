@@ -75,7 +75,16 @@ the exact transcripts through the real composition root, with the model forced t
 - Guardian: CLEAR TO PROCEED (F3 fixed by D3's wording; F5, F8 done; F2, F6 recorded above). Second, focused pass over
   D2 and the F3 fix: CLEAR TO PROCEED; the matrix change needs recording, not the owner's decision.
 
+## CI result (2026-11-22)
+
+`asr_scan` run <https://github.com/mzubairptv/AutoCopilot/actions/runs/45036580162> at `3aea11c`, small-q5_1, all three
+jobs green: `ur-q-offline` and `mix-q-idle` **PASS** clean and at 15 dB. Task success **17/19 clean** (ADR-147's run:
+15/19) and 17/19 at 15 dB (16/19); Urdu script 6/7 clean and 7/7 at 15 dB; Roman Urdu 3/3; wrong actions 0. Still
+failing, all recognizer spelling: `ur-q-idle` clean ("عیدل طیم", ain and toe for alif and te — it passes at 15 dB, where
+it is heard "آیدل ٹائم"), `mix-q-score` both ("ڈائیونگ", "کلکیالٹ") and `mix-cmd-fan` at 15 dB ("فن سپیٹ ٹین"). These
+are the fine-tuning notebook's job (ADR-148). As stated above, these two clips are weaker evidence than unseen ones.
+
 ## Not claimed
 
-No device or CI run of this change yet; the next `asr_scan` re-measures the two clips. Other phrasings of an offline
+No device run of this change yet. Other phrasings of an offline
 question ("will it need data", "kya net chahiye") are not covered.
