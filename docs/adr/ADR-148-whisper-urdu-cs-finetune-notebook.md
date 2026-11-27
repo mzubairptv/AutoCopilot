@@ -79,9 +79,30 @@ Dry-run on this host with the real file: **341 CarTool rows kept** (150 refusals
 synthetic rows; refusals are 19 % of all rows (uncapped at 300 they were 27 %). The evaluation blocklist applies to them.
 Considered and not used: CAR-bench (MIT, but 100 multi-step agent tasks), nova-iva-toolcalls (gated, licence "other").
 
+## Fixed after the owner's first round-1 T4 run (2026-11-27, commit cf104fb)
+
+The owner sent the run notebook. Download (24 min), synthesis (after the owner's own patch cells), the guard (train
+4,814, validation 206, test 286) and feature extraction finished; the run stopped at the label-length filter
+(`Filtering labels 0/4814`, no error text saved). Fixed:
+- **Out of memory at the filter:** the features (~4.6 GB for the train split) were kept in RAM, and the row-wise filter
+  decoded 1,000 feature matrices at a time into Python lists. Features are now written to the VM's disk, and the
+  448-token check reads only the labels column.
+- **Every synthetic line failed:** the service now refuses edge-tts 6.1.18. Pinned 7.3.1, which worked in the owner's
+  patch cell. It runs with the notebook's own Python, with retries, a WAV check and the real clip length, 4 lines at a
+  time. The owner's three patch cells were folded into the original cell.
+- **142 clips lost to HTTP errors** at 16 download threads, likely Hugging Face's rate limit. Now 8 threads, growing
+  back-off and one slower retry pass capped at 15 minutes; the error code is printed.
+- **Not reached, fixed in advance:** non-reentrant gradient checkpointing with `use_cache` off; `processing_class`
+  in place of the deprecated `tokenizer`; `-100` padding in predictions decoded as pad; resume can read the Trainer's
+  RNG state under torch ≥ 2.6 (`weights_only`); testing reads features as tensors; the owner check frees GPU memory
+  between models; conversion fills `max_length` in config.json (newer transformers saves it to
+  `generation_config.json`) and the tokenizer's `vocab.json` / `added_tokens.json` from the base model.
+Checked here: every cell's syntax. The local test of the features cell could not run because the package install timed
+out on this host. Training, testing and conversion have still never run on a GPU.
+
 ## Not claimed
 
-The notebook has never completed on a GPU; its syntax, its guard and its data cells were checked here. The hour budget, steps and the
+The notebook has never completed on a GPU (the first T4 run, 2026-11-27, ended at feature extraction); its syntax, its guard and its data cells were checked here. The hour budget, steps and the
 synthetic share are starting points. The dataset's file layout is inspected by the notebook at run time, not assumed;
 if it differs, the notebook stops with an assertion rather than guessing. UrduSpeech transcripts are model-generated and
 validated by their authors, not by this project. The owner's recordings are not in git and are uploaded to the owner's own
