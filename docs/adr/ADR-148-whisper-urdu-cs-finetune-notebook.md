@@ -100,9 +100,52 @@ The owner sent the run notebook. Download (24 min), synthesis (after the owner's
 Checked here: every cell's syntax. The local test of the features cell could not run because the package install timed
 out on this host. Training, testing and conversion have still never run on a GPU.
 
+## Round 1 completed on a T4 (2026-11-28)
+
+The owner sent the run notebook (`whisper_small_urdu_cs_finetune_colab_FIXED.ipynb`, the cf104fb notebook plus one added
+cell that raised `SESSION_MINUTES` to 215). Every cell ran; 104 min in this session. Training resumed from a step-200
+checkpoint left on Drive by an earlier session that disconnected.
+- **Data:** transcripts CS 23.7 h, Std 26.2 h, EngPk 3.3 h (1,528 duplicate listings dropped); round clips 5,053 (6.0 h),
+  validation 240 from 18 speakers, test 300. Download 24.8 min at 8 threads: 32 clips missed, all 32 recovered on the
+  retry pass. Synthetic commands 150, 0 failed. The guard removed 281; **train 4,922, validation 234, test 286**.
+- **Training:** 800 of 800 steps (batch 16, about 2.6 epochs of the round), 57 min for the resumed part on the T4; the best
+  checkpoint by validation CER was loaded at the end.
+
+| Step | Train loss | Val loss | Val WER | Val CER |
+|---|---|---|---|---|
+| 400 | 0.426 | 0.662 | 58.2 | 43.1 |
+| 600 | 0.428 | 0.642 | 58.7 | 45.6 |
+| 800 | 0.312 | 0.645 | 56.0 | 41.5 |
+
+- **Test (the 286 human-checked benchmark clips, HF fp16, greedy, language `urdu`):**
+
+| Model | CER | WER |
+|---|---|---|
+| openai/whisper-small | 92.69 | 116.29 |
+| round 1 | **24.67** | **40.60** |
+
+- **Converted:** `ggml-small-urdu-cs-round1-q5_1.bin`, SHA-256
+  `84896718356bcb44d261ea8e82d73092214482f885aac0991ec28c12317ea1d5`, on the owner's Drive (`aurocopilot_whisper/round1/`).
+- **Owner check:** skipped, because the recordings were not uploaded to `aurocopilot_whisper/owner/`.
+- **Adoption (D6):** gate 1 (lower test CER than base) is met. Gates 2 (owner recordings), 3 (`asr_scan`, A1 = 0) and
+  4 (speed) are not measured, so the model is **not adopted**. The shipped model stays small-q5_1.
+
+**What these numbers do not show.** The test CER is in-domain: it comes from the same corpus and the same transcription
+style as the training data. It is scored on raw text, with no normalisation, and with the language forced to `urdu` even
+for the 100 Pakistani-English clips. So part of the drop from 92.69 is the model learning the corpus's script and
+punctuation, not only hearing better. The base model's WER above 100 means it inserted extra words, which points to
+repetition or wrong-script output. Validation loss stopped improving after step 600 while training loss kept falling, so
+more steps on the same 6 h would add little. New data (round 2) is the next step. The owner's in-car sentences, the
+app's own use, have not been heard by this model at all.
+
+**Notebook changes after this run:** the test cell also scores each part (CS / Std / EngPk) and writes every test
+transcript to `roundN/test_outputs.json`. The base model is re-tested once so its per-part numbers exist. A log filter
+drops the thousands of repeated "Trainer.tokenizer is now deprecated" lines. Every code cell's syntax was checked on
+this host; the changed cells have not run on a GPU.
+
 ## Not claimed
 
-The notebook has never completed on a GPU (the first T4 run, 2026-11-27, ended at feature extraction); its syntax, its guard and its data cells were checked here. The hour budget, steps and the
+Round 1 completed on a T4 on 2026-11-28 (above); round 2 and the owner check have not run. The hour budget, steps and the
 synthetic share are starting points. The dataset's file layout is inspected by the notebook at run time, not assumed;
 if it differs, the notebook stops with an assertion rather than guessing. UrduSpeech transcripts are model-generated and
 validated by their authors, not by this project. The owner's recordings are not in git and are uploaded to the owner's own
