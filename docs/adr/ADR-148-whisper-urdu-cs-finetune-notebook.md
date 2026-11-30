@@ -103,8 +103,7 @@ out on this host. Training, testing and conversion have still never run on a GPU
 ## Round 1 completed on a T4 (2026-11-28)
 
 The owner sent the run notebook (`whisper_small_urdu_cs_finetune_colab_FIXED.ipynb`, the cf104fb notebook plus one added
-cell that raised `SESSION_MINUTES` to 215), kept with its outputs at
-`tools/notebooks/runs/whisper/2026-11-28-round1-t4-complete.ipynb`. Every cell ran; 104 min in this session. Training resumed from a step-200
+cell that raised `SESSION_MINUTES` to 215; not kept in the repository, at the owner's request). Every cell ran; 104 min in this session. Training resumed from a step-200
 checkpoint left on Drive by an earlier session that disconnected.
 - **Data:** transcripts CS 23.7 h, Std 26.2 h, EngPk 3.3 h (1,528 duplicate listings dropped); round clips 5,053 (6.0 h),
   validation 240 from 18 speakers, test 300. Download 24.8 min at 8 threads: 32 clips missed, all 32 recovered on the
@@ -127,6 +126,12 @@ checkpoint left on Drive by an earlier session that disconnected.
 
 - **Converted:** `ggml-small-urdu-cs-round1-q5_1.bin`, SHA-256
   `84896718356bcb44d261ea8e82d73092214482f885aac0991ec28c12317ea1d5`, on the owner's Drive (`aurocopilot_whisper/round1/`).
+- **The model was lost (found 2026-11-30):** the owner's Drive has only `round1/split.json` and `status.txt`; `final/`,
+  `train_info.json`, `model.sha256` and the `.bin` never reached it, although the notebook read them back on the VM.
+  Likely cause: the Drive filled up (checkpoints ~3 GB each, deleted ones kept in Trash) and the Drive mount dropped
+  uploads without an error; the notebook also never flushed Drive before the session ended. Fixed: a 10 GB free-space
+  check at the start and `drive.flush_and_unmount()` at the end. **Round 1 is to be re-run**; the numbers above stand as
+  the record of what that run measured.
 - **Owner check:** skipped, because the recordings were not uploaded to `aurocopilot_whisper/owner/`.
 - **Adoption (D6):** gate 1 (lower test CER than base) is met. Gates 2 (owner recordings), 3 (`asr_scan`, A1 = 0) and
   4 (speed) are not measured, so the model is **not adopted**. The shipped model stays small-q5_1.
