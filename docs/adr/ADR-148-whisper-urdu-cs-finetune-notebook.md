@@ -103,7 +103,8 @@ out on this host. Training, testing and conversion have still never run on a GPU
 ## Round 1 completed on a T4 (2026-11-28)
 
 The owner sent the run notebook (`whisper_small_urdu_cs_finetune_colab_FIXED.ipynb`, the cf104fb notebook plus one added
-cell that raised `SESSION_MINUTES` to 215). Every cell ran; 104 min in this session. Training resumed from a step-200
+cell that raised `SESSION_MINUTES` to 215), kept with its outputs at
+`tools/notebooks/runs/whisper/2026-11-28-round1-t4-complete.ipynb`. Every cell ran; 104 min in this session. Training resumed from a step-200
 checkpoint left on Drive by an earlier session that disconnected.
 - **Data:** transcripts CS 23.7 h, Std 26.2 h, EngPk 3.3 h (1,528 duplicate listings dropped); round clips 5,053 (6.0 h),
   validation 240 from 18 speakers, test 300. Download 24.8 min at 8 threads: 32 clips missed, all 32 recovered on the
