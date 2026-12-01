@@ -132,6 +132,13 @@ checkpoint left on Drive by an earlier session that disconnected.
   uploads without an error; the notebook also never flushed Drive before the session ended. Fixed: a 10 GB free-space
   check at the start and `drive.flush_and_unmount()` at the end. **Round 1 is to be re-run**; the numbers above stand as
   the record of what that run measured.
+- **Re-run attempt, 2026-12-01:** `round1/final/config.json` was on Drive but no weights file, so the notebook took the
+  round as trained, skipped training and failed at testing (`no file named … model.safetensors`). The free-space check
+  printed 114.6 GB on a 15 GB account, so Colab does not report Drive's quota and the check was removed. Fixed: a model
+  (and a checkpoint to resume from) counts only if its weights file (> 100 MB) is on Drive; an incomplete `final/` is
+  deleted and the round trains again. The same run measured the base model per part for the first time:
+  **CS 55.24, Std 48.97, EngPk 221.81 CER** (overall 92.69). The overall figure is mostly the English clips transcribed
+  with the language forced to `urdu`; the base on Urdu speech is about 50 CER, not 93.
 - **Owner check:** skipped, because the recordings were not uploaded to `aurocopilot_whisper/owner/`.
 - **Adoption (D6):** gate 1 (lower test CER than base) is met. Gates 2 (owner recordings), 3 (`asr_scan`, A1 = 0) and
   4 (speed) are not measured, so the model is **not adopted**. The shipped model stays small-q5_1.
