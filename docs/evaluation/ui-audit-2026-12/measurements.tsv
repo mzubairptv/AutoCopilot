@@ -1,0 +1,311 @@
+capture	check	value	node
+a1024_en_activity_parked_full	target_under_76dp	72x76	Sam | #activity-filter-ac831315-838c-3bcc-81bb-a64ff3d14097
+a1024_en_copilot_parked_full	target_under_76dp	354x73	Ask the car…
+a1024_en_drivers_parked_full	target_under_76dp	570x73	Name | #driver-field-name
+a1024_en_drivers_parked_full	target_under_76dp	65x76	اردو | #driver-language-ur
+a1024_en_graphs_parked_full	target_under_76dp	73x76	30 s | #graph-window-seconds_30
+a1024_en_home_parked_full	text_under_16sp	11.0sp	0
+a1024_en_home_parked_full	text_under_16sp	11.0sp	240
+a1024_en_home_parked_full	text_truncated	1 lines	Coolant temperature
+a1024_en_home_parked_full	text_truncated	1 lines	Average speed
+a1024_en_live_parked_full	text_under_16sp	11.0sp	0
+a1024_en_live_parked_full	text_under_16sp	11.0sp	240
+a1024_en_live_parked_full	text_under_16sp	11.0sp	0
+a1024_en_live_parked_full	text_under_16sp	11.0sp	8000
+a1024_en_live_parked_full	text_under_16sp	11.0sp	0
+a1024_en_live_parked_full	text_under_16sp	11.0sp	150
+a1024_en_live_parked_full	text_under_16sp	11.0sp	0
+a1024_en_live_parked_full	text_under_16sp	11.0sp	100
+a1024_en_live_parked_full	text_under_16sp	11.0sp	max 64.2 km/h
+a1024_en_live_parked_full	text_under_16sp	11.0sp	min 28.8 km/h
+a1024_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+a1024_en_live_parked_full	text_under_16sp	11.0sp	max 2471 rpm
+a1024_en_live_parked_full	text_under_16sp	11.0sp	min 1608 rpm
+a1024_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+a1024_en_live_parked_full	text_under_16sp	11.0sp	max 88.7 °C
+a1024_en_live_parked_full	text_under_16sp	11.0sp	min 82 °C
+a1024_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+a1024_en_live_parked_full	text_under_16sp	11.0sp	max 40 %
+a1024_en_live_parked_full	text_under_16sp	11.0sp	min 28 %
+a1024_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+a1024_en_live_parked_full	text_under_16sp	11.0sp	max 41 %
+a1024_en_live_parked_full	text_under_16sp	11.0sp	min 41 %
+a1024_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+a1024_en_service_parked_full	target_under_76dp	570x73	Name, e.g. Oil change | #service-field-name
+a1024_en_service_parked_full	target_under_76dp	182x73	Every km | #service-field-km
+a1024_en_service_parked_full	target_under_76dp	182x73	Every months | #service-field-months
+a1024_en_trips_parked_full	text_under_16sp	11.0sp	Based on 60% of the score's inputs
+a1024_en_trips_parked_full	text_under_16sp	11.0sp	1 hard acceleration
+a1024_en_trips_parked_full	text_under_16sp	11.0sp	1 hard braking
+a1024_ur_activity_parked_full	target_under_76dp	62x76	سب | #activity-filter-all
+a1024_ur_activity_parked_full	target_under_76dp	72x76	Sam | #activity-filter-ac831315-838c-3bcc-81bb-a64ff3d14097
+a1024_ur_drivers_parked_full	target_under_76dp	65x76	اردو | #driver-language-ur
+a1024_ur_graphs_parked_full	text_cut_width	108/128	انجن کی رفتار
+a1024_ur_graphs_parked_full	text_cut_width	65/128	انجن لوڈ
+a1024_ur_graphs_parked_full	text_cut_width	126/128	ایندھن کی سطح
+a1024_ur_graphs_parked_full	text_cut_width	85/128	باقی فاصلہ
+a1024_ur_graphs_parked_full	text_cut_width	66/128	اوڈومیٹر
+a1024_ur_home_parked_full	text_under_16sp	11.0sp	0
+a1024_ur_home_parked_full	text_under_16sp	11.0sp	240
+a1024_ur_home_parked_full	text_truncated	1 lines	ایندھن کی سطح
+a1024_ur_home_parked_full	text_truncated	1 lines	کولنٹ کا درجہ حرارت
+a1024_ur_home_parked_full	text_truncated	1 lines	38 کلومیٹر فی گھنٹہ
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	0
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	240
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	0
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	8000
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	0
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	150
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	0
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	100
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 64.2 km/h
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 28.8 km/h
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 2471 rpm
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 1608 rpm
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 88.7 °C
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 82 °C
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 40 %
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 28 %
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 41 %
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 41 %
+a1024_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+a1024_ur_system_parked_full	target_under_76dp	69x76	7 دن | #retention-trips-7
+a1024_ur_system_parked_full	target_under_76dp	69x76	7 دن | #retention-activity-7
+a1024_ur_system_parked_full	target_under_76dp	69x76	7 دن | #retention-conversation-7
+a1024_ur_trips_parked_full	text_under_16sp	11.0sp	اسکور کے 60% اِن پُٹس کی بنیاد پر
+a1024_ur_trips_parked_full	text_under_16sp	11.0sp	1 hard acceleration
+a1024_ur_trips_parked_full	text_under_16sp	11.0sp	1 hard braking
+a1408_en_activity_parked_full	target_under_76dp	72x76	Sam | #activity-filter-ac831315-838c-3bcc-81bb-a64ff3d14097
+a1408_en_copilot_parked_empty	target_under_76dp	308x73	Ask the car…
+a1408_en_copilot_parked_full	target_under_76dp	166x73	Ask the car…
+a1408_en_drivers_parked_full	target_under_76dp	764x73	Name | #driver-field-name
+a1408_en_drivers_parked_full	target_under_76dp	65x76	اردو | #driver-language-ur
+a1408_en_graphs_parked_full	target_under_76dp	73x76	30 s | #graph-window-seconds_30
+a1408_en_home_parked_failing	text_under_16sp	11.0sp	0
+a1408_en_home_parked_failing	text_under_16sp	11.0sp	240
+a1408_en_home_parked_full	text_under_16sp	11.0sp	0
+a1408_en_home_parked_full	text_under_16sp	11.0sp	240
+a1408_en_live_parked_full	text_under_16sp	11.0sp	0
+a1408_en_live_parked_full	text_under_16sp	11.0sp	240
+a1408_en_live_parked_full	text_under_16sp	11.0sp	0
+a1408_en_live_parked_full	text_under_16sp	11.0sp	8000
+a1408_en_live_parked_full	text_under_16sp	11.0sp	0
+a1408_en_live_parked_full	text_under_16sp	11.0sp	150
+a1408_en_live_parked_full	text_under_16sp	11.0sp	0
+a1408_en_live_parked_full	text_under_16sp	11.0sp	100
+a1408_en_live_parked_full	text_under_16sp	11.0sp	max 64.2 km/h
+a1408_en_live_parked_full	text_under_16sp	11.0sp	min 28.8 km/h
+a1408_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+a1408_en_live_parked_full	text_under_16sp	11.0sp	max 2471 rpm
+a1408_en_live_parked_full	text_under_16sp	11.0sp	min 1608 rpm
+a1408_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+a1408_en_live_parked_full	text_under_16sp	11.0sp	max 88.7 °C
+a1408_en_live_parked_full	text_under_16sp	11.0sp	min 82 °C
+a1408_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+a1408_en_live_parked_full	text_under_16sp	11.0sp	max 40 %
+a1408_en_live_parked_full	text_under_16sp	11.0sp	min 28 %
+a1408_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+a1408_en_live_parked_full	text_under_16sp	11.0sp	max 41 %
+a1408_en_live_parked_full	text_under_16sp	11.0sp	min 41 %
+a1408_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+a1408_en_service_parked_full	target_under_76dp	764x73	Name, e.g. Oil change | #service-field-name
+a1408_en_service_parked_full	target_under_76dp	246x73	Every km | #service-field-km
+a1408_en_service_parked_full	target_under_76dp	247x73	Every months | #service-field-months
+a1408_en_trips_parked_full	text_under_16sp	11.0sp	Based on 60% of the score's inputs
+a1408_en_trips_parked_full	text_under_16sp	11.0sp	1 hard acceleration
+a1408_en_trips_parked_full	text_under_16sp	11.0sp	1 hard braking
+a1408_ur_activity_parked_full	target_under_76dp	62x76	سب | #activity-filter-all
+a1408_ur_activity_parked_full	target_under_76dp	72x76	Sam | #activity-filter-ac831315-838c-3bcc-81bb-a64ff3d14097
+a1408_ur_drivers_parked_full	target_under_76dp	65x76	اردو | #driver-language-ur
+a1408_ur_graphs_parked_full	text_cut_width	108/128	انجن کی رفتار
+a1408_ur_graphs_parked_full	text_cut_width	65/128	انجن لوڈ
+a1408_ur_graphs_parked_full	text_cut_width	126/128	ایندھن کی سطح
+a1408_ur_graphs_parked_full	text_cut_width	85/128	باقی فاصلہ
+a1408_ur_graphs_parked_full	text_cut_width	66/128	اوڈومیٹر
+a1408_ur_home_parked_failing	text_under_16sp	11.0sp	0
+a1408_ur_home_parked_failing	text_under_16sp	11.0sp	240
+a1408_ur_home_parked_full	text_under_16sp	11.0sp	0
+a1408_ur_home_parked_full	text_under_16sp	11.0sp	240
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	0
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	240
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	0
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	8000
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	0
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	150
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	0
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	100
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 64.2 km/h
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 28.8 km/h
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 2471 rpm
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 1608 rpm
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 88.7 °C
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 82 °C
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 40 %
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 28 %
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 41 %
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 41 %
+a1408_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+a1408_ur_system_parked_full	target_under_76dp	69x76	7 دن | #retention-trips-7
+a1408_ur_system_parked_full	target_under_76dp	69x76	7 دن | #retention-activity-7
+a1408_ur_system_parked_full	target_under_76dp	69x76	7 دن | #retention-conversation-7
+a1408_ur_trips_parked_full	text_under_16sp	11.0sp	اسکور کے 60% اِن پُٹس کی بنیاد پر
+a1408_ur_trips_parked_full	text_under_16sp	11.0sp	1 hard acceleration
+a1408_ur_trips_parked_full	text_under_16sp	11.0sp	1 hard braking
+hu1024_en_activity_parked_full	target_under_76dp	72x76	Sam | #activity-filter-ac831315-838c-3bcc-81bb-a64ff3d14097
+hu1024_en_copilot_parked_full	target_under_76dp	206x73	Ask the car…
+hu1024_en_drivers_parked_full	target_under_76dp	804x73	Name | #driver-field-name
+hu1024_en_drivers_parked_full	target_under_76dp	65x76	اردو | #driver-language-ur
+hu1024_en_graphs_parked_full	target_under_76dp	73x76	30 s | #graph-window-seconds_30
+hu1024_en_home_parked_full	text_under_16sp	11.0sp	0
+hu1024_en_home_parked_full	text_under_16sp	11.0sp	240
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	0
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	240
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	0
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	8000
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	0
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	150
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	0
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	100
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	max 64.2 km/h
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	min 28.8 km/h
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	max 2471 rpm
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	min 1608 rpm
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	max 88.7 °C
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	min 82 °C
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	max 40 %
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	min 28 %
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	max 41 %
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	min 41 %
+hu1024_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+hu1024_en_service_parked_full	target_under_76dp	804x73	Name, e.g. Oil change | #service-field-name
+hu1024_en_service_parked_full	target_under_76dp	260x73	Every km | #service-field-km
+hu1024_en_service_parked_full	target_under_76dp	260x73	Every months | #service-field-months
+hu1024_en_trips_parked_full	text_under_16sp	11.0sp	Based on 60% of the score's inputs
+hu1024_en_trips_parked_full	text_under_16sp	11.0sp	1 hard acceleration
+hu1024_en_trips_parked_full	text_under_16sp	11.0sp	1 hard braking
+hu1024_ur_activity_parked_full	target_under_76dp	62x76	سب | #activity-filter-all
+hu1024_ur_activity_parked_full	target_under_76dp	72x76	Sam | #activity-filter-ac831315-838c-3bcc-81bb-a64ff3d14097
+hu1024_ur_drivers_parked_full	target_under_76dp	65x76	اردو | #driver-language-ur
+hu1024_ur_graphs_parked_full	text_cut_width	108/128	انجن کی رفتار
+hu1024_ur_graphs_parked_full	text_cut_width	65/128	انجن لوڈ
+hu1024_ur_graphs_parked_full	text_cut_width	126/128	ایندھن کی سطح
+hu1024_ur_graphs_parked_full	text_cut_width	85/128	باقی فاصلہ
+hu1024_ur_graphs_parked_full	text_cut_width	66/128	اوڈومیٹر
+hu1024_ur_home_parked_full	text_under_16sp	11.0sp	0
+hu1024_ur_home_parked_full	text_under_16sp	11.0sp	240
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	0
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	240
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	0
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	8000
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	0
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	150
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	0
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	100
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 64.2 km/h
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 28.8 km/h
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 2471 rpm
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 1608 rpm
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 88.7 °C
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 82 °C
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 40 %
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 28 %
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 41 %
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 41 %
+hu1024_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+hu1024_ur_system_parked_full	target_under_76dp	69x76	7 دن | #retention-trips-7
+hu1024_ur_system_parked_full	target_under_76dp	69x76	7 دن | #retention-activity-7
+hu1024_ur_system_parked_full	target_under_76dp	69x76	7 دن | #retention-conversation-7
+hu1024_ur_trips_parked_full	text_under_16sp	11.0sp	اسکور کے 60% اِن پُٹس کی بنیاد پر
+hu1024_ur_trips_parked_full	text_under_16sp	11.0sp	1 hard acceleration
+hu1024_ur_trips_parked_full	text_under_16sp	11.0sp	1 hard braking
+tall_en_activity_parked_full	target_under_76dp	72x76	Sam | #activity-filter-ac831315-838c-3bcc-81bb-a64ff3d14097
+tall_en_copilot_parked_full	target_under_76dp	166x73	Ask the car…
+tall_en_drivers_parked_full	target_under_76dp	764x73	Name | #driver-field-name
+tall_en_drivers_parked_full	target_under_76dp	65x76	اردو | #driver-language-ur
+tall_en_graphs_parked_full	target_under_76dp	73x76	30 s | #graph-window-seconds_30
+tall_en_home_parked_full	text_under_16sp	11.0sp	0
+tall_en_home_parked_full	text_under_16sp	11.0sp	240
+tall_en_live_parked_full	text_under_16sp	11.0sp	0
+tall_en_live_parked_full	text_under_16sp	11.0sp	240
+tall_en_live_parked_full	text_under_16sp	11.0sp	0
+tall_en_live_parked_full	text_under_16sp	11.0sp	8000
+tall_en_live_parked_full	text_under_16sp	11.0sp	0
+tall_en_live_parked_full	text_under_16sp	11.0sp	150
+tall_en_live_parked_full	text_under_16sp	11.0sp	0
+tall_en_live_parked_full	text_under_16sp	11.0sp	100
+tall_en_live_parked_full	text_under_16sp	11.0sp	max 64.2 km/h
+tall_en_live_parked_full	text_under_16sp	11.0sp	min 28.8 km/h
+tall_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+tall_en_live_parked_full	text_under_16sp	11.0sp	max 2471 rpm
+tall_en_live_parked_full	text_under_16sp	11.0sp	min 1608 rpm
+tall_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+tall_en_live_parked_full	text_under_16sp	11.0sp	max 88.7 °C
+tall_en_live_parked_full	text_under_16sp	11.0sp	min 82 °C
+tall_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+tall_en_live_parked_full	text_under_16sp	11.0sp	max 40 %
+tall_en_live_parked_full	text_under_16sp	11.0sp	min 28 %
+tall_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+tall_en_live_parked_full	text_under_16sp	11.0sp	max 41 %
+tall_en_live_parked_full	text_under_16sp	11.0sp	min 41 %
+tall_en_live_parked_full	text_under_16sp	11.0sp	Last 1 min
+tall_en_service_parked_full	target_under_76dp	764x73	Name, e.g. Oil change | #service-field-name
+tall_en_service_parked_full	target_under_76dp	246x73	Every km | #service-field-km
+tall_en_service_parked_full	target_under_76dp	247x73	Every months | #service-field-months
+tall_en_trips_parked_full	text_under_16sp	11.0sp	Based on 60% of the score's inputs
+tall_en_trips_parked_full	text_under_16sp	11.0sp	1 hard acceleration
+tall_en_trips_parked_full	text_under_16sp	11.0sp	1 hard braking
+tall_ur_activity_parked_full	target_under_76dp	62x76	سب | #activity-filter-all
+tall_ur_activity_parked_full	target_under_76dp	72x76	Sam | #activity-filter-ac831315-838c-3bcc-81bb-a64ff3d14097
+tall_ur_drivers_parked_full	target_under_76dp	65x76	اردو | #driver-language-ur
+tall_ur_graphs_parked_full	text_cut_width	108/128	انجن کی رفتار
+tall_ur_graphs_parked_full	text_cut_width	65/128	انجن لوڈ
+tall_ur_graphs_parked_full	text_cut_width	126/128	ایندھن کی سطح
+tall_ur_graphs_parked_full	text_cut_width	85/128	باقی فاصلہ
+tall_ur_graphs_parked_full	text_cut_width	66/128	اوڈومیٹر
+tall_ur_home_parked_full	text_under_16sp	11.0sp	0
+tall_ur_home_parked_full	text_under_16sp	11.0sp	240
+tall_ur_live_parked_full	text_under_16sp	11.0sp	0
+tall_ur_live_parked_full	text_under_16sp	11.0sp	240
+tall_ur_live_parked_full	text_under_16sp	11.0sp	0
+tall_ur_live_parked_full	text_under_16sp	11.0sp	8000
+tall_ur_live_parked_full	text_under_16sp	11.0sp	0
+tall_ur_live_parked_full	text_under_16sp	11.0sp	150
+tall_ur_live_parked_full	text_under_16sp	11.0sp	0
+tall_ur_live_parked_full	text_under_16sp	11.0sp	100
+tall_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 64.2 km/h
+tall_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 28.8 km/h
+tall_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+tall_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 2471 rpm
+tall_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 1608 rpm
+tall_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+tall_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 88.7 °C
+tall_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 82 °C
+tall_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+tall_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 40 %
+tall_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 28 %
+tall_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+tall_ur_live_parked_full	text_under_16sp	11.0sp	زیادہ سے زیادہ 41 %
+tall_ur_live_parked_full	text_under_16sp	11.0sp	کم سے کم 41 %
+tall_ur_live_parked_full	text_under_16sp	11.0sp	آخری 1 منٹ
+tall_ur_system_parked_full	target_under_76dp	69x76	7 دن | #retention-trips-7
+tall_ur_system_parked_full	target_under_76dp	69x76	7 دن | #retention-activity-7
+tall_ur_system_parked_full	target_under_76dp	69x76	7 دن | #retention-conversation-7
+tall_ur_trips_parked_full	text_under_16sp	11.0sp	اسکور کے 60% اِن پُٹس کی بنیاد پر
+tall_ur_trips_parked_full	text_under_16sp	11.0sp	1 hard acceleration
+tall_ur_trips_parked_full	text_under_16sp	11.0sp	1 hard braking
