@@ -11,7 +11,8 @@ any model is measured against them.
 The owner ran `tools/notebooks/whisper_rounds/whisper_round1.ipynb` at `cfeef41` on a Colab T4. This was the first run
 saving to Hugging Face instead of Drive. It took 122 min with no disconnect, and each of the four checkpoints uploaded in
 about 60 s. The notebook's final check found every file in the owner's private repository under `round1/`. The run
-notebook is not kept in the repository, at the owner's request.
+notebook, with its outputs, replaced `tools/notebooks/whisper_rounds/whisper_round1.ipynb` at the owner's request
+(code cells identical to `cfeef41`).
 
 | Model | Test CER | Test WER | CS CER | EngPk CER | Std CER | Owner sentences heard |
 |---|---|---|---|---|---|---|
