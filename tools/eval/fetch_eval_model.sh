@@ -23,6 +23,10 @@ URL="https://huggingface.co/${REPO}/resolve/main/${FILENAME}"
 TOTAL="${EVAL_MODEL_SIZE:-1708582752}"
 WANT_SHA="${EVAL_MODEL_SHA:-e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787}"
 PARTS=16
+# A private repository (the fine-tuned Granite) needs a read token. curl sends it only to huggingface.co: it drops the
+# header on the redirect to the storage host, whose URL is already signed.
+AUTH=()
+if [ -n "${HF_TOKEN:-}" ]; then AUTH=(-H "Authorization: Bearer ${HF_TOKEN}"); fi
 
 mkdir -p "$DEST"
 cd "$DEST" || exit 1
@@ -57,7 +61,7 @@ for i in $(seq 0 $((PARTS - 1))); do
       continue
     fi
   fi
-  curl -sL --retry 5 --retry-all-errors --speed-time 40 --speed-limit 10000 \
+  curl -sfL --retry 5 --retry-all-errors --speed-time 40 --speed-limit 10000 "${AUTH[@]}" \
     -r "$START-$END" -o "$PART" "$URL" &
   PIDS="$PIDS $!"
 done
