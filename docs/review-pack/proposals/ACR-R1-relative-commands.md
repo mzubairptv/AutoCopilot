@@ -1,6 +1,6 @@
 # ACR-R1 — Relative commands ("awaz thori kam kar do", "make the fan faster") change the current value by one step
 
-**Status:** PROPOSED 2026-12-21, for the owner's acceptance. **No code before acceptance.**
+**Status:** ACCEPTED 2026-12-21 by the owner and built 2026-12-22: filed as **ADR-154** (`docs/adr/ADR-154-relative-commands-step.md`), which records the owner's answers. The text below is the proposal as accepted.
 
 **Raised by:** ADR-153 D3. The owner chose "build real +/− support first" over two other answers to relative commands:
 asking for a number every time, or letting the model guess one.

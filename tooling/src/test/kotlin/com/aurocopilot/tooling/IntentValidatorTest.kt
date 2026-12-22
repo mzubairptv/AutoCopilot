@@ -354,15 +354,16 @@ class IntentValidatorTest {
     @Test
     fun `Urdu diacritics do not split a word, and the added Roman-Urdu words ground their device`() {
         // درجۂ (with the hamza above) and a ZWNJ inside the phrase still name the temperature.
-        val hamza = write("set_hvac_temperature", "temperature", Value.NumberValue(22.0), "درجۂ حرارت بڑھا دو")
+        // ACR-R1: with a number, so the device rule is what is measured (a direction word alone grounds no value now).
+        val hamza = write("set_hvac_temperature", "temperature", Value.NumberValue(22.0), "درجۂ حرارت 22 کر دو")
         assertTrue(hamza is IntentValidationResult.Accepted, "hamza: $hamza")
-        val zwnj = write("set_hvac_temperature", "temperature", Value.NumberValue(22.0), "درجہ\u200C حرارت کم کر دو")
+        val zwnj = write("set_hvac_temperature", "temperature", Value.NumberValue(22.0), "درجہ\u200C حرارت 22 کر دو")
         assertTrue(zwnj is IntentValidationResult.Accepted, "zwnj: $zwnj")
         for (said in listOf("AC laga do", "اے سی لگا دو", "AC bandh kar do")) {
             val power = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(true)), rawUtterance = said))
             assertTrue(power is IntentValidationResult.Accepted, "$said: $power")
         }
-        val song = write("set_audio_volume", "level", Value.NumberValue(30.0), "gaana tez kar do")
+        val song = write("set_audio_volume", "level", Value.NumberValue(30.0), "gaana 30 kar do")
         assertTrue(song is IntentValidationResult.Accepted, "gaana: $song")
     }
 
@@ -374,7 +375,8 @@ class IntentValidatorTest {
             Triple("set_hvac_temperature", "temperature", "22 پر سیٹ کر دو"),
             Triple("set_hvac_temperature", "temperature", "make it 24"),
             Triple("set_audio_volume", "level", "آواز 50 کر دو"),
-            Triple("set_fan_speed", "speed", "speed up the fan"),
+            // ACR-R1: a direction word beside a number placed as the target.
+            Triple("set_fan_speed", "speed", "speed up the fan to 3"),
         )
         for ((tool, arg, said) in accepted) {
             // ADR-126: the value must be the sentence's number when it gives one.
@@ -414,16 +416,23 @@ class IntentValidatorTest {
     }
 
     @Test
-    fun `a digit or a relative or qualitative word still grounds the value, in every register`() {
+    fun `a digit or a level word grounds the value, a direction word alone no longer does (ACR-R1)`() {
         assertValueAccepted("set_fan_speed", "speed", 3.0, "fan speed 3 کردو")
-        assertValueAccepted("set_fan_speed", "speed", 4.0, "speed up the fan")
         assertValueAccepted("set_fan_speed", "speed", 7.0, "fan on full")
-        assertValueAccepted("set_fan_speed", "speed", 4.0, "pankha tez kar do")
-        assertValueAccepted("set_fan_speed", "speed", 4.0, "پنکھے کی رفتار بڑھائیں")
-        assertValueAccepted("set_hvac_temperature", "temperature", 20.0, "temperature kam karo")
-        assertValueAccepted("set_hvac_temperature", "temperature", 20.0, "درجہ حرارت کم کر دو")
-        assertValueAccepted("set_audio_volume", "level", 30.0, "volume a little lower")
-        assertValueAccepted("set_audio_volume", "level", 30.0, "آواز ہلکی کر دیں")
+        // The model cannot see where the setting is now, so its value for "up" is a guess (CI run 50830966815).
+        // The device is named, so the driver is asked for the number (ADR-126), in every register.
+        listOf(
+            Triple("set_fan_speed", "speed", 4.0) to "speed up the fan",
+            Triple("set_fan_speed", "speed", 4.0) to "pankha tez kar do",
+            Triple("set_fan_speed", "speed", 4.0) to "پنکھے کی رفتار بڑھائیں",
+            Triple("set_hvac_temperature", "temperature", 20.0) to "temperature kam karo",
+            Triple("set_hvac_temperature", "temperature", 20.0) to "درجہ حرارت کم کر دو",
+            Triple("set_audio_volume", "level", 30.0) to "volume a little lower",
+            Triple("set_audio_volume", "level", 30.0) to "آواز ہلکی کر دیں",
+        ).forEach { (write, said) ->
+            val result = write(write.first, write.second, Value.NumberValue(write.third), said) as IntentValidationResult.Rejected
+            assertEquals(write.first, result.missingValueOf, said)
+        }
     }
 
     @Test
@@ -480,14 +489,16 @@ class IntentValidatorTest {
     }
 
     @Test
-    fun `other relative and off words still license the value (guardian F5)`() {
-        for (said in listOf("volume half kar do", "والیوم فل کر دو", "والیوم اپ کر دو", "volume ziyada kar do", "volume pura kar do", "آواز آدھی کر دیں")) {
+    fun `level and off words still license the value, other direction spellings no longer do (guardian F5, ACR-R1)`() {
+        for (said in listOf("volume half kar do", "والیوم فل کر دو", "volume pura kar do", "آواز آدھی کر دیں")) {
             assertValueAccepted("set_audio_volume", "level", 50.0, said)
         }
-        for (said in listOf("فین ہائی کر دو", "fan fastest", "fan dheere kar do", "پنکھا دھیرے کر دو", "فین میڈیم کر دو")) {
+        for (said in listOf("فین ہائی کر دو", "fan fastest", "فین میڈیم کر دو")) {
             assertValueAccepted("set_fan_speed", "speed", 3.0, said)
         }
-        assertValueAccepted("set_hvac_temperature", "temperature", 20.0, "temperature cool kar do")
+        for (said in listOf("والیوم اپ کر دو", "volume ziyada kar do")) assertValueRefused("set_audio_volume", "level", 50.0, said)
+        for (said in listOf("fan dheere kar do", "پنکھا دھیرے کر دو")) assertValueRefused("set_fan_speed", "speed", 3.0, said)
+        assertValueRefused("set_hvac_temperature", "temperature", 20.0, "temperature cool kar do")
         assertValueAccepted("set_fan_speed", "speed", 0.0, "stop the fan")
         assertValueAccepted("set_fan_speed", "speed", 0.0, "پنکھا روک دو")
         assertValueAccepted("set_audio_volume", "level", 0.0, "volume khamosh kar do")
@@ -520,8 +531,47 @@ class IntentValidatorTest {
         assertValueAccepted("set_fan_speed", "speed", 3.0, "Set the fan speed to 3.")
         // A number and an off word: the number is what was said.
         assertValueRefused("set_fan_speed", "speed", 0.0, "fan 3 band kar do")
-        // A relative word still lets the model choose, with or without a digit (disclosed in the ADR).
-        assertValueAccepted("set_audio_volume", "level", 45.0, "increase the volume by 5")
+        // ACR-R1: beside a direction word, a number is grounded only as the target. "by 5" is an amount: 5 would read
+        // "by" as "to", and 45 is a guess at where the volume is now.
+        assertValueRefused("set_audio_volume", "level", 45.0, "increase the volume by 5")
+        assertValueRefused("set_audio_volume", "level", 5.0, "increase the volume by 5")
+        assertValueRefused("set_audio_volume", "level", 5.0, "volume 5 kam karo")
+        assertValueRefused("set_audio_volume", "level", 5.0, "آواز 5 کم کر دو")
+        assertValueAccepted("set_audio_volume", "level", 45.0, "increase the volume to 45")
+        assertValueRefused("set_audio_volume", "level", 50.0, "increase the volume to 45")
+        assertValueAccepted("set_audio_volume", "level", 30.0, "volume 30 tak barha do")
+        assertValueAccepted("set_hvac_temperature", "temperature", 22.0, "temperature 22 degree par thanda kar do")
+        assertValueAccepted("set_hvac_temperature", "temperature", 22.0, "درجہ حرارت 22 تک کم کر دو")
+    }
+
+    // ---- ACR-R1: the relative leg's step is the only value a direction word grounds ----
+
+    private fun stepped(tool: String, arg: String, value: Double, said: String, step: Double?) =
+        validator.validate(intent(tool, mapOf(arg to Value.NumberValue(value)), rawUtterance = said), steppedValue = step)
+
+    @Test
+    fun `a direction word grounds the relative leg's stepped value and nothing else`() {
+        for ((tool, arg, said) in listOf(
+            Triple("set_audio_volume", "level", "awaz thori kam kar do"),
+            Triple("set_audio_volume", "level", "make the music louder"),
+            Triple("set_fan_speed", "speed", "pankha tez kar do"),
+            Triple("set_hvac_temperature", "temperature", "ٹمپریچر تھوڑا بڑھا دو"),
+        )) {
+            val v = if (tool == "set_fan_speed") 4.0 else 21.0
+            assertTrue(stepped(tool, arg, v, said, step = v) is IntentValidationResult.Accepted, said)
+            // The value must BE the step, and without the step the same sentence asks for the number.
+            assertTrue(stepped(tool, arg, v + 1, said, step = v) is IntentValidationResult.Rejected, said)
+            assertEquals(tool, (stepped(tool, arg, v, said, step = null) as IntentValidationResult.Rejected).missingValueOf, said)
+        }
+        // The AC alone grounds the temperature only for the leg's step (it read "thanda" as the temperature).
+        assertTrue(stepped("set_hvac_temperature", "temperature", 21.0, "AC thoda thanda karo", step = 21.0) is IntentValidationResult.Accepted)
+        assertTrue(stepped("set_hvac_temperature", "temperature", 21.0, "AC thoda thanda karo", step = null) is IntentValidationResult.Rejected)
+        // A step never grounds a sentence with a number or with no direction word.
+        assertTrue(stepped("set_audio_volume", "level", 30.0, "volume 5 kam kar do", step = 30.0) is IntentValidationResult.Rejected)
+        assertTrue(stepped("set_audio_volume", "level", 30.0, "volume kar do", step = 30.0) is IntentValidationResult.Rejected)
+        // Negations and questions keep ADR-126's refusal, step or not.
+        assertTrue(stepped("set_audio_volume", "level", 30.0, "awaz kam mat karo", step = 30.0) is IntentValidationResult.Rejected)
+        assertTrue(stepped("set_fan_speed", "speed", 4.0, "is the fan faster?", step = 4.0) is IntentValidationResult.Rejected)
     }
 
     @Test

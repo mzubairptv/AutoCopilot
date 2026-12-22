@@ -106,7 +106,8 @@ class ToolRoutingGraphTest {
     @Test
     fun `a match offers the model only the retrieved tools`() {
         val g = graph(envelope("set_fan_speed", """{"speed":5}"""))
-        val outcome = turn(g, "fan tez kar do", Language.ROMAN_UR)
+        // ACR-R1: the sentence states the 5; "fan tez kar do" decoded as 5 is a guess the validator now refuses.
+        val outcome = turn(g, "fan 5 kar do", Language.ROMAN_UR)
         assertEquals(1, modelCalls)
         assertIs<CommandResult.Verified>(outcome.result, outcome.response.text)
         assertEquals(Value.NumberValue(5.0), fan(g))
@@ -228,7 +229,8 @@ class ToolRoutingGraphTest {
         evidence = "test",
     )
 
-    private val fanTez = "fan tez kar do"
+    /** ACR-R1: a sentence that states the decoded 5, so what is measured here is calibration, not rule 2. */
+    private val fanTez = "fan 5 kar do"
 
     private fun fanReply(confidence: Double) = envelope("set_fan_speed", """{"speed":5}""", confidence)
 

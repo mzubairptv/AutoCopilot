@@ -58,6 +58,10 @@ class StructuredGenerationParser(
     fun decodeIntent(rawModelText: String, prompt: ContextPack): Intent =
         decoder.decode(rawModelText, prompt).intent
 
-    /** Validate only (the L5 half of the chain) — usable on any PARSED intent. */
-    fun validate(intent: Intent): IntentValidationResult = validator.validate(intent)
+    /**
+     * Validate only (the L5 half of the chain) — usable on any PARSED intent. [steppedValue]: ACR-R1, the relative
+     * leg's step from the vehicle's reading ([com.aurocopilot.tooling.IntentValidator.validate]); null everywhere else.
+     */
+    fun validate(intent: Intent, steppedValue: Double? = null): IntentValidationResult =
+        validator.validate(intent, steppedValue)
 }

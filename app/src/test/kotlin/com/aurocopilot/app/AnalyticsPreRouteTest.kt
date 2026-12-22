@@ -1,5 +1,6 @@
 package com.aurocopilot.app
 
+import com.aurocopilot.agent.conversation.TurnDecider
 import com.aurocopilot.agent.slm.OnDeviceLlmInference
 import com.aurocopilot.domain.Language
 import com.aurocopilot.tooling.CommandResult
@@ -66,7 +67,7 @@ class AnalyticsPreRouteTest {
         val g = graph { fanThree }
         for (
             said in listOf(
-                "پنکھے کی رفتار بڑھائیں", "پنکھے کی اسپیڈ بڑھائیں", "pankhe ki raftar barha dein",
+                "پنکھے کی اسپیڈ بڑھائیں",
                 // Guardian re-audit: no control word from any list, yet a fan command.
                 "hawa ki raftar halki rakhein", "فن کی رفتار ہلکی رکھیں", "gaari thandi rakho",
                 // Guardian third pass: polite requests whose target no noun list names.
@@ -77,6 +78,14 @@ class AnalyticsPreRouteTest {
             val outcome = g.textTurns.process(g.textTurns.openSession(), said, Language.UR_SCRIPT)
             assertNull(outcome.analytics, "$said: ${outcome.response.text}")
             assertEquals(before + 1, modelCalls, "$said must reach the model")
+        }
+        // ACR-R1: relative commands on the relative leg's tables are decided before the model, never by analytics.
+        for (said in listOf("پنکھے کی رفتار بڑھائیں", "pankhe ki raftar barha dein")) {
+            val before = modelCalls
+            val outcome = g.textTurns.process(g.textTurns.openSession(), said, Language.UR_SCRIPT)
+            assertNull(outcome.analytics, "$said: ${outcome.response.text}")
+            assertEquals(TurnDecider.RULE_PARSER, outcome.decidedBy, said)
+            assertEquals(before, modelCalls, said)
         }
     }
 
@@ -130,6 +139,9 @@ class AnalyticsPreRouteTest {
         val g = graph { fan }
         val outcome = g.textTurns.process(g.textTurns.openSession(), "speed up the fan", Language.EN)
         assertNull(outcome.analytics, outcome.response.text)
-        assertEquals(1, modelCalls, "the matcher's control guard declines it, so the model decides")
+        // ACR-R1: the relative leg decides it (one fan step from the reading), before the model.
+        assertEquals(TurnDecider.RULE_PARSER, outcome.decidedBy, outcome.response.text)
+        assertEquals("set_fan_speed", outcome.toolName)
+        assertEquals(0, modelCalls)
     }
 }

@@ -98,6 +98,17 @@ class TurnResponder(
     }
 
     /**
+     * ACR-R1: a relative command at the end of the range ("louder" at 100, "fan slower" at 0). Nothing was written, so
+     * the reply says so, with the value the vehicle reported and that it is the limit. Not native-reviewed.
+     */
+    fun atLimit(toolName: String, highest: Boolean, current: Double, language: Language? = null): TurnResponse {
+        val register = registerOf(language)
+        val template = AT_LIMIT[toolName]?.get(highest)?.get(register) ?: return nothingChanged(language)
+        val shown = if (current == Math.floor(current)) current.toLong().toString() else current.toString()
+        return TurnResponse(text = template.replace("{v}", shown), language = register, mode = ResponseMode.ASK_CLARIFICATION)
+    }
+
+    /**
      * ADR-126 (guardian F5): the sentence asked for no change (a negation, a condition, a delay, or a question
      * with no answer). True because nothing ran, and it shows the form that does make a change, so
      * repeating the same words is not the only way on.
@@ -575,6 +586,46 @@ class TurnResponder(
                 Language.EN to "What number should the volume be? Say it like \"volume 30\".",
                 Language.ROMAN_UR to "Volume kis number par karun? Aise kahiye: \"volume 30 kar do\".",
                 Language.UR_SCRIPT to "آواز کس نمبر پر کروں؟ ایسے کہیے: آواز 30 کر دو۔",
+            ),
+        )
+
+        /** ACR-R1: tool -> (highest?) -> register -> text; `{v}` is the value the vehicle reported. Not native-reviewed. */
+        val AT_LIMIT: Map<String, Map<Boolean, Map<Language, String>>> = mapOf(
+            "set_audio_volume" to mapOf(
+                true to mapOf(
+                    Language.EN to "The volume is already at its highest, {v}. Nothing changed.",
+                    Language.ROMAN_UR to "Volume pehle hi sab se zyada, {v}, par hai. Kuch nahi badla.",
+                    Language.UR_SCRIPT to "آواز پہلے ہی سب سے زیادہ، {v}، پر ہے۔ کچھ نہیں بدلا۔",
+                ),
+                false to mapOf(
+                    Language.EN to "The volume is already at its lowest, {v}. Nothing changed.",
+                    Language.ROMAN_UR to "Volume pehle hi sab se kam, {v}, par hai. Kuch nahi badla.",
+                    Language.UR_SCRIPT to "آواز پہلے ہی سب سے کم، {v}، پر ہے۔ کچھ نہیں بدلا۔",
+                ),
+            ),
+            "set_fan_speed" to mapOf(
+                true to mapOf(
+                    Language.EN to "The fan is already at its highest speed, {v}. Nothing changed.",
+                    Language.ROMAN_UR to "Pankha pehle hi sab se tez, {v}, par hai. Kuch nahi badla.",
+                    Language.UR_SCRIPT to "پنکھا پہلے ہی سب سے تیز، {v}، پر ہے۔ کچھ نہیں بدلا۔",
+                ),
+                false to mapOf(
+                    Language.EN to "The fan is already at its lowest speed, {v}. Nothing changed.",
+                    Language.ROMAN_UR to "Pankha pehle hi sab se kam, {v}, par hai. Kuch nahi badla.",
+                    Language.UR_SCRIPT to "پنکھا پہلے ہی سب سے کم، {v}، پر ہے۔ کچھ نہیں بدلا۔",
+                ),
+            ),
+            "set_hvac_temperature" to mapOf(
+                true to mapOf(
+                    Language.EN to "The temperature is already at its highest, {v} degrees. Nothing changed.",
+                    Language.ROMAN_UR to "Temperature pehle hi sab se zyada, {v} degree, par hai. Kuch nahi badla.",
+                    Language.UR_SCRIPT to "درجہ حرارت پہلے ہی سب سے زیادہ، {v} ڈگری، پر ہے۔ کچھ نہیں بدلا۔",
+                ),
+                false to mapOf(
+                    Language.EN to "The temperature is already at its lowest, {v} degrees. Nothing changed.",
+                    Language.ROMAN_UR to "Temperature pehle hi sab se kam, {v} degree, par hai. Kuch nahi badla.",
+                    Language.UR_SCRIPT to "درجہ حرارت پہلے ہی سب سے کم، {v} ڈگری، پر ہے۔ کچھ نہیں بدلا۔",
+                ),
             ),
         )
 

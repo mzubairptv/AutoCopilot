@@ -738,3 +738,18 @@ The driving-data screen: how long saved readings stay. Not native-reviewed.
 | `shell_wake_word_failed` | ویک ورڈ رک گیا: %1$s۔ مائیک کا بٹن پھر بھی کام کرتا ہے۔ | The wake word stopped: %1$s. The mic button still works. | ☐ |
 | `shell_wake_word_heard` | “Hey Copilot” سنا۔ سن رہا ہوں… | Heard “Hey Copilot”. Listening… | ☐ |
 | `shell_wake_word_voice_unavailable` | اس ڈیوائس پر آواز سے بات دستیاب نہیں، اس لیے ویک ورڈ بند ہے۔ لکھ کر بات پھر بھی ہو سکتی ہے۔ | Voice input is not available on this device, so the wake word is off. Typing still works. | ☐ |
+
+### ACR-R1 relative commands (2026-12-21, agent-written, not native-reviewed)
+
+`TurnResponder.AT_LIMIT`: the reply when a relative command is already at the end of the range. `{v}` is the value the
+vehicle reported. The parser's word tables (`RelativeCommandParser`: directions, softeners, the verb rule for Urdu
+direction words) are not native-reviewed either.
+
+| Key | Urdu / Roman Urdu | English | Reviewed |
+|---|---|---|---|
+| `AT_LIMIT` volume, highest | آواز پہلے ہی سب سے زیادہ، {v}، پر ہے۔ کچھ نہیں بدلا۔ / Volume pehle hi sab se zyada, {v}, par hai. Kuch nahi badla. | The volume is already at its highest, {v}. Nothing changed. | ☐ |
+| `AT_LIMIT` volume, lowest | آواز پہلے ہی سب سے کم، {v}، پر ہے۔ کچھ نہیں بدلا۔ / Volume pehle hi sab se kam, {v}, par hai. Kuch nahi badla. | The volume is already at its lowest, {v}. Nothing changed. | ☐ |
+| `AT_LIMIT` fan, highest | پنکھا پہلے ہی سب سے تیز، {v}، پر ہے۔ کچھ نہیں بدلا۔ / Pankha pehle hi sab se tez, {v}, par hai. Kuch nahi badla. | The fan is already at its highest speed, {v}. Nothing changed. | ☐ |
+| `AT_LIMIT` fan, lowest | پنکھا پہلے ہی سب سے کم، {v}، پر ہے۔ کچھ نہیں بدلا۔ / Pankha pehle hi sab se kam, {v}, par hai. Kuch nahi badla. | The fan is already at its lowest speed, {v}. Nothing changed. | ☐ |
+| `AT_LIMIT` temperature, highest | درجہ حرارت پہلے ہی سب سے زیادہ، {v} ڈگری، پر ہے۔ کچھ نہیں بدلا۔ / Temperature pehle hi sab se zyada, {v} degree, par hai. Kuch nahi badla. | The temperature is already at its highest, {v} degrees. Nothing changed. | ☐ |
+| `AT_LIMIT` temperature, lowest | درجہ حرارت پہلے ہی سب سے کم، {v} ڈگری، پر ہے۔ کچھ نہیں بدلا۔ / Temperature pehle hi sab se kam, {v} degree, par hai. Kuch nahi badla. | The temperature is already at its lowest, {v} degrees. Nothing changed. | ☐ |

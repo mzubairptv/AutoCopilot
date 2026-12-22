@@ -1430,6 +1430,13 @@ class AuroCopilotGraph(
         commandParser = if (deterministicCommands) com.aurocopilot.agent.command.CommandPatternParser(ids, clock) else null,
         // ADR-134: the same switch: a run proving the model must not have its reads answered by rules.
         stateQuestions = if (deterministicCommands) com.aurocopilot.agent.command.StateQuestionParser(ids, clock) else null,
+        // ACR-R1: the same switch. The step's base is the vehicle read context assembly takes (ADR-019 D2: it throws on
+        // failure, which the leg turns into a question for the number), on the capabilities discovery reported.
+        relativeCommands = if (deterministicCommands) {
+            com.aurocopilot.agent.command.RelativeCommandLeg(adapter::getVehicleState, capabilityRegistry, toolRegistry = toolRegistry)
+        } else {
+            null
+        },
         toolRouter = toolRouting?.let { com.aurocopilot.agent.routing.ToolRouter(toolRegistry, it, ids, clock) },
     )
 

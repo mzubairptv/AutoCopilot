@@ -5,6 +5,8 @@ import com.aurocopilot.agent.language.TextNormalizer
 import com.aurocopilot.agent.respond.TurnResponder
 import com.aurocopilot.agent.respond.TurnResponse
 import com.aurocopilot.agent.command.CommandPatternParser
+import com.aurocopilot.agent.command.RelativeCommandLeg
+import com.aurocopilot.agent.command.RelativeCommandParser
 import com.aurocopilot.agent.command.StateQuestionParser
 import com.aurocopilot.agent.routing.RoutingDecision
 import com.aurocopilot.agent.routing.RoutingVerdict
@@ -208,6 +210,14 @@ class CommandTurnProcessor(
      * parser, and a claim goes through the same [route] a decoded read does. It can only name read tools.
      */
     private val stateQuestions: StateQuestionParser? = null,
+    /**
+     * ACR-R1: the deterministic leg for relative commands ("awaz thori kam kar do", "pankha tez kar do"). Null (the
+     * default at every construction site but the graph) keeps those turns on the model, where ADR-125 rule 2, as
+     * ACR-R1 narrowed it, asks for the number. It runs straight after the command parser declines, and before the
+     * model; a claim becomes an ordinary absolute write, one step from the vehicle's own reading, through the same
+     * [route]. With no usable reading, or a strong word ("bohat"), it asks for the number and never reaches the model.
+     */
+    private val relativeCommands: RelativeCommandLeg? = null,
 ) {
 
     /** ADR-129: every MCP call is verified, whether or not model-path routing is bound. No model, so no calibration. */
@@ -553,6 +563,7 @@ class CommandTurnProcessor(
                 routed
             }
         }
+        relativeCommands?.let { leg -> relativeOutcomeFor(leg, normalized, written, language, turn.turnId, spoken, legAsked)?.let { return it } }
         // ADR-134: a question about a state, fully determined by closed words, needs no model, and light models miss
         // these most. A read holds no authority to act, and a decline runs the model exactly as before.
         stateQuestions?.let { rules ->
@@ -768,6 +779,47 @@ class CommandTurnProcessor(
 
     private enum class ConfirmationVerdict { CONFIRM, DENY, NOT_A_CONFIRMATION }
 
+    /**
+     * ACR-R1: the relative leg's turn, or null when its parser declines (the turn goes on as before). A claim never
+     * falls through to the model: it writes one step, states the limit, or asks for the number.
+     */
+    private fun relativeOutcomeFor(
+        leg: RelativeCommandLeg,
+        normalized: String,
+        written: String,
+        language: Language?,
+        turnId: UUID,
+        spoken: Boolean,
+        legAsked: Boolean,
+    ): CommandTurnOutcome? {
+        val decision = leg.parser.decide(normalized)
+        if (decision is RelativeCommandParser.Decision.Decline) return null
+        val rules = commandParser ?: CommandPatternParser()
+        val replyLanguage = language ?: rules.registerOf(written)
+        fun asked(response: TurnResponse): CommandTurnOutcome {
+            conversationManager.completeTurn(turnId)
+            return CommandTurnOutcome(turnId = turnId, response = response, result = null, decidedAhead = TurnDecider.RULE_PARSER)
+        }
+        val claim = when (decision) {
+            is RelativeCommandParser.Decision.AskForNumber -> return asked(responder.valueQuestion(decision.tool, replyLanguage))
+            is RelativeCommandParser.Decision.Claim -> decision
+            is RelativeCommandParser.Decision.Decline -> return null
+        }
+        return when (val plan = leg.plan(claim)) {
+            is RelativeCommandLeg.Plan.NoReading -> asked(responder.valueQuestion(claim.tool, replyLanguage))
+            is RelativeCommandLeg.Plan.AtLimit -> asked(
+                responder.atLimit(claim.tool, claim.direction == RelativeCommandParser.Direction.UP, plan.current, replyLanguage),
+            )
+            is RelativeCommandLeg.Plan.Write -> {
+                val absolute = CommandPatternParser.Decision.Claim(claim.tool, claim.argument, Value.NumberValue(plan.target))
+                val intent = rules.intentFor(absolute, normalized, turnId, replyLanguage)
+                conversationManager.attachIntent(turnId, intent.intentId)
+                val routed = route(intent, replyLanguage, turnId, normalized, spoken, legAsked, steppedValue = plan.target)
+                if (routed.analytics == null && routed.knowledge == null) routed.copy(decidedAhead = TurnDecider.RULE_PARSER) else routed
+            }
+        }
+    }
+
     private fun route(
         intent: com.aurocopilot.domain.Intent,
         language: Language?,
@@ -782,8 +834,10 @@ class CommandTurnProcessor(
         readOnlyExits: Boolean = true,
         /** ADR-129: retrieval found no tool: a question may hear "no local information" rather than "can't do that". */
         noToolMatched: Boolean = false,
+        /** ACR-R1: the relative leg's step from the vehicle's reading; null on every other route. */
+        steppedValue: Double? = null,
     ): CommandTurnOutcome {
-        val validation = parser.validate(intent)
+        val validation = parser.validate(intent, steppedValue)
         if (validation is IntentValidationResult.Rejected) {
             // The validator's state-advanced Intent is the terminal evidence; the reply
             // family follows the terminal state (see class KDoc) — no L5 execution.

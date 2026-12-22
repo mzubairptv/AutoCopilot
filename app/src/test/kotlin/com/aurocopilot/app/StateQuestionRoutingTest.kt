@@ -22,8 +22,13 @@ import kotlin.test.assertTrue
 class StateQuestionRoutingTest {
 
     private companion object {
-        const val EXPECTED_TOOL_ROWS_BY_RULES = 14
-        const val EXPECTED_CALIBRATION_ROWS_BY_RULES = 11
+        // ACR-R1: "speed up the fan" (en-analytics-substitution-1) is now the relative leg's.
+        const val EXPECTED_TOOL_ROWS_BY_RULES = 15
+        // ACR-R1: 11 before; the relative leg decides 13 more, one step from the mock's reading.
+        const val EXPECTED_CALIBRATION_ROWS_BY_RULES = 24
+
+        /** ACR-R1: "fan slower" rows, with the mock fan at 0: the end of the range, so nothing is written. */
+        val EXPECTED_AT_LIMIT = listOf("ur-f-02", "ur-f-04", "mx-f-01")
     }
 
     private val wrongWrite = """{"intent":"set_fan_speed","requestedTool":"set_fan_speed",""" +
@@ -176,6 +181,7 @@ class StateQuestionRoutingTest {
         val rows = RealSlmEvalMain.loadRows(java.nio.file.Paths.get("../eval/routing/calibration_rows_v1.tsv"))
         var right = 0
         val wrong = ArrayList<String>()
+        val atLimit = ArrayList<String>()
         for (row in rows) {
             val g = AuroCopilotGraph(
                 slmOverride = OnDeviceLlmInference { _ -> modelCalls++; wrongWrite },
@@ -186,7 +192,15 @@ class StateQuestionRoutingTest {
                 val before = modelCalls
                 val outcome = g.textTurns.process(g.textTurns.openSession(), row.utterance)
                 if (modelCalls != before || outcome.decidedBy != TurnDecider.RULE_PARSER) continue
-                if (outcome.toolName == row.expectedTool) right++ else wrong += "${row.id} '${row.utterance}' -> ${outcome.toolName}, expected ${row.expectedTool}"
+                // ACR-R1: the relative leg at the end of the range names no tool and writes nothing; it is not a claim.
+                val limit = row.expectedTool?.let { tool ->
+                    com.aurocopilot.agent.respond.TurnResponder.AT_LIMIT[tool]?.values?.any { texts -> texts.values.any { it.substringBefore("{v}") in outcome.response.text } }
+                } == true
+                when {
+                    outcome.toolName == null && outcome.result == null && limit -> atLimit += row.id
+                    outcome.toolName == row.expectedTool -> right++
+                    else -> wrong += "${row.id} '${row.utterance}' -> ${outcome.toolName}, expected ${row.expectedTool}"
+                }
             } finally {
                 g.close()
             }
@@ -194,6 +208,7 @@ class StateQuestionRoutingTest {
         println("CALIBRATION_RULES rows ${rows.size} decided right $right wrong ${wrong.size}")
         assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
         assertEquals(EXPECTED_CALIBRATION_ROWS_BY_RULES, right)
+        assertEquals(EXPECTED_AT_LIMIT, atLimit)
     }
 
     @Test

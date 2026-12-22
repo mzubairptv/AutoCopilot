@@ -173,7 +173,8 @@ class CommandParserRoutingTest {
     @Test
     fun `a declined turn reaches the model exactly once, and its decider says so`() {
         val g = graph()
-        for (said in listOf("fan thora tez kar do", "fan 3 aur temperature 22", "what is the outside temperature")) {
+        // ACR-R1: "fan thora tez kar do" is now the relative leg's; "yaar" is on no table.
+        for (said in listOf("fan thora tez kar do yaar", "fan 3 aur temperature 22", "what is the outside temperature")) {
             val before = modelCalls
             val outcome = g.textTurns.process(g.textTurns.openSession(), said, Language.EN)
             assertEquals(before + 1, modelCalls, said)
@@ -207,7 +208,13 @@ class CommandParserRoutingTest {
         assertEquals(Value.NumberValue(3.0), fan(g))
         assertTrue(g.auditLog.events().none { it.type == SecurityEventType.MODEL_FAILURE }, "no model was asked")
 
-        val declined = g.textTurns.process(g.textTurns.openSession(), "fan thora tez kar do", Language.EN)
+        // ACR-R1: a relative command needs no model either: one step from the reading, verified.
+        val relative = g.textTurns.process(g.textTurns.openSession(), "fan thora tez kar do", Language.EN)
+        assertIs<CommandResult.Verified>(relative.result, relative.response.text)
+        assertEquals(Value.NumberValue(4.0), fan(g))
+        assertTrue(g.auditLog.events().none { it.type == SecurityEventType.MODEL_FAILURE }, "no model was asked")
+
+        val declined = g.textTurns.process(g.textTurns.openSession(), "fan thora tez kar do yaar", Language.EN)
         assertNull(declined.result, declined.response.text)
         assertTrue(g.auditLog.events().any { it.type == SecurityEventType.MODEL_FAILURE }, "this one needed it")
     }

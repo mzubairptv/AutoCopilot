@@ -85,7 +85,12 @@ class IntentValidator(
     private val clock: () -> Instant = { Instant.now() },
 ) {
 
-    fun validate(intent: Intent): IntentValidationResult {
+    /**
+     * @param steppedValue ACR-R1: set only by the deterministic relative leg, which stepped this value from the vehicle's
+     *   own fresh reading ("awaz thori kam kar do" at 40 becomes 30). In-process, never on the wire: a model decode never
+     *   carries it, so a direction word licenses a model-chosen value nowhere (ADR-125 rule 2, narrowed).
+     */
+    fun validate(intent: Intent, steppedValue: Double? = null): IntentValidationResult {
         // 1. Entry-state gate: refuse to touch anything not positioned for validation.
         if (intent.state != IntentState.PARSED && intent.state != IntentState.RESOLVED) {
             return IntentValidationResult.Rejected(
@@ -113,7 +118,7 @@ class IntentValidator(
         }
 
         // 3. Tool resolution — exact name match against the registry, fail-closed.
-        semanticRisk(intent)?.let { risk ->
+        semanticRisk(intent, steppedValue)?.let { risk ->
             return when (risk) {
                 SemanticRisk.UNSUPPORTED_DOMAIN -> IntentValidationResult.Rejected(
                     intent = intent.transitionTo(IntentState.REJECTED),
@@ -267,7 +272,7 @@ class IntentValidator(
         noChangeAsked = form,
     )
 
-    private fun semanticRisk(intent: Intent): SemanticRisk? {
+    private fun semanticRisk(intent: Intent, steppedValue: Double?): SemanticRisk? {
         val request = normalizeForGuard(intent.rawUtterance)
         // Guardian F1 (ADR-125): a sentence of only punctuation or symbols ("?", "...") reaches here as
         // blank. It grounds nothing, so a decoded WRITE asks; a read moves nothing and stays ungated.
@@ -291,7 +296,7 @@ class IntentValidator(
             return SemanticRisk.UNSUPPORTED_DOMAIN
         }
 
-        return writeGroundingRisk(intent, padded)
+        return writeGroundingRisk(intent, padded, steppedValue)
     }
 
     /**
@@ -306,7 +311,7 @@ class IntentValidator(
      * temperature and "درجہ حرارت 22 ڈگری کر دو" cannot switch the climate off (both measured
      * with LFM2.5-1.2B under grammar iteration 4). A read is never gated: it moves nothing.
      */
-    private fun writeGroundingRisk(intent: Intent, padded: String): SemanticRisk? {
+    private fun writeGroundingRisk(intent: Intent, padded: String, steppedValue: Double?): SemanticRisk? {
         val tool = toolRegistry.lookup(intent.requestedTool ?: intent.intent) ?: return null
         if (tool.execution == ExecutionSemantics.GET_PROPERTY) return null
         noChangeRisk(intent.rawUtterance, padded)?.let { return it }
@@ -314,7 +319,9 @@ class IntentValidator(
         val number = padded.any { it.isDigit() }
         fun valueOnly(vararg others: String) = number && others.none { it in named }
         val grounded = when (tool.name) {
-            MvpToolCatalog.SET_HVAC_TEMPERATURE.name -> TEMPERATURE in named || valueOnly(FAN, AUDIO)
+            // ACR-R1: "AC thoda thanda karo" names the climate; the relative leg read it as the temperature.
+            MvpToolCatalog.SET_HVAC_TEMPERATURE.name -> TEMPERATURE in named || valueOnly(FAN, AUDIO) ||
+                (steppedValue != null && CLIMATE in named)
             // A power write takes no number, so a number in the request is a setpoint the power
             // tool would silently drop ("AC 22 pe chala do" decoded as power): not grounded.
             MvpToolCatalog.SET_HVAC_POWER.name -> POWER in named && FAN !in named && AUDIO !in named && !number
@@ -325,7 +332,7 @@ class IntentValidator(
             else -> false
         }
         if (!grounded) return SemanticRisk.AMBIGUOUS_REQUEST
-        if (valueGrounded(tool, intent, padded)) return null
+        if (valueGrounded(tool, intent, padded, steppedValue)) return null
         // "What number should the fan be?" only when the driver named it: "make it 5" decoded as the
         // fan is grounded by its number alone, and must not hear a device nobody said (guardian F11).
         val deviceNamed = when (tool.name) {
@@ -376,8 +383,11 @@ class IntentValidator(
      * model invented speed 0, the device rule passed it because the fan is named, and only the spoken
      * confirmation stood in the way. A typed command has no confirmation. Grounded means the driver
      * gave one of:
-     *  - a relative or qualitative word ("speed up", "tez", "کم", "full"), where choosing the value
-     *    is the model's job, under the turn's context;
+     *  - a level word that names a point of the range ("full", "max", "half", "low"), where choosing the value is the
+     *    model's job, under the turn's context. ACR-R1 (accepted 2026-12-21) narrowed this rule: a DIRECTION word
+     *    ("speed up", "tez", "کم", "louder") no longer licenses a model value, with or without a number, because the
+     *    model cannot see where the setting is now (CI run 50830966815). Only the relative leg's [steppedValue], one
+     *    step from the vehicle's own reading, is grounded by a direction word;
      *  - a number (the normalizer has already folded the words it can fold safely), and then, by
      *    ADR-126, the decoded value must BE that number: "fan 3" decoded as 5 is refused;
      *  - a number word the normalizer deliberately leaves unfolded because it is also an everyday word
@@ -387,20 +397,29 @@ class IntentValidator(
      * required NUMBER parameter is gated, read from the tool's schema, so a new numeric write joins
      * the rule by construction. The power tool (a boolean) is ADR-093's own case.
      */
-    private fun valueGrounded(tool: Tool, intent: Intent, padded: String): Boolean {
+    private fun valueGrounded(tool: Tool, intent: Intent, padded: String, steppedValue: Double?): Boolean {
         val parameter = tool.schema.parameters.entries
             .firstOrNull { it.value.required && it.value.type == ParameterType.NUMBER }
             ?: return true
-        if (RELATIVE_VALUE_WORDS.any { padded.contains(" $it ") }) return true
         val value = (intent.arguments[parameter.key] as? Value.NumberValue)?.v
             // No numeric value at all: L5's own argument check gives the precise refusal.
             ?: return true
-        // A sign makes it relative ("volume +10"), and with several numbers ("fan 3 ya 5", "fan 3, no 4")
-        // nothing says which one is meant: a match on any of them would license the model's pick.
         // Read with invisible characters gone, as the guard reads it: "volume +<ZWSP>10" is "volume +10".
         val visible = intent.rawUtterance.replace(INVISIBLE_CHARACTERS, "")
-        if (SIGNED_NUMBER.containsMatchIn(visible) || NUMBER_THEN_DO.containsMatchIn(visible)) return false
         val words = padded.trim().split(' ')
+        // ACR-R1: a direction word with no number grounds exactly one value, the relative leg's step. With a number it
+        // grounds nothing unless that number is placed as the target ("it is hot, set the fan to 3", "volume 30 tak
+        // barha do"), and then the rules below still require the value to BE it. "increase the volume by 5" and
+        // "volume 5 kam karo" are refused whatever was decoded: 5 would read "by" as "to", any other value is a guess.
+        val direction = DIRECTION_VALUE_WORDS.any { padded.contains(" $it ") }
+        if (steppedValue != null) {
+            return direction && numbersIn(visible).isEmpty() && abs(steppedValue - value) < VALUE_TOLERANCE
+        }
+        if (direction && !numberPlacedAsTarget(words)) return false
+        if (!direction && LEVEL_VALUE_WORDS.any { padded.contains(" $it ") }) return true
+        // A sign makes it relative ("volume +10"), and with several numbers ("fan 3 ya 5", "fan 3, no 4")
+        // nothing says which one is meant: a match on any of them would license the model's pick.
+        if (SIGNED_NUMBER.containsMatchIn(visible) || NUMBER_THEN_DO.containsMatchIn(visible)) return false
         if (numberWordBesideDigit(words) || doBeforeNumber(words) || alternativeNumbers(words)) return false
         val said = numbersIn(visible)
         if (said.isNotEmpty()) return said.size == 1 && abs(said.single() - value) < VALUE_TOLERANCE
@@ -410,6 +429,19 @@ class IntentValidator(
             word in UNFOLDED_NUMBER_WORDS && !isOtherWord(words, i) && (word !in VERB_OR_ARTICLE_WORDS || placedAsValue(words, i))
         }
         return stated.size == 1 && UNFOLDED_NUMBER_WORDS[stated.single().value] == value
+    }
+
+    /**
+     * ACR-R1: the sentence's one written number is the target, not an amount: "to" / "at" before it, or "pe" / "par" /
+     * "tak" / "پر" / "تک" after it (a unit word may sit between). Anything else, "by 5" or a bare "5 kam", is not.
+     */
+    private fun numberPlacedAsTarget(words: List<String>): Boolean {
+        val at = words.withIndex().filter { (_, word) -> word.any { it.isDigit() } }
+        if (at.size != 1) return false
+        val i = at.single().index
+        if (words.getOrNull(i - 1) in TARGET_BEFORE) return true
+        val after = words.getOrNull(i + 1).let { if (it in UNIT_WORDS) words.getOrNull(i + 2) else it }
+        return after in TARGET_AFTER
     }
 
     /** ADR-127 (guardian): "volume nau 7", "fan ek 3": one digit, but not one number. */
@@ -596,31 +628,44 @@ class IntentValidator(
         val QUESTION_MARKS: Set<Char> = setOf('?', '؟', '？')
 
         /**
-         * ADR-125: words that say how much without saying a number, so the model's chosen value is
-         * licensed: direction ("up", "kam", "بڑھا") and level ("full", "max", "low"). Closed: a word
-         * missing here costs a clarifying question, never a wrong action.
+         * ACR-R1 (narrowing ADR-125 rule 2): words that say which WAY, not where: "up", "kam", "بڑھا", "louder",
+         * "thanda". They license no model value; only the relative leg's step from the vehicle's reading. Closed: a
+         * word missing here falls to [LEVEL_VALUE_WORDS] or to a clarifying question, never to a wrong action.
          */
-        val RELATIVE_VALUE_WORDS: List<String> = listOf(
+        val DIRECTION_VALUE_WORDS: List<String> = listOf(
             // English
             "up", "down", "higher", "lower", "faster", "slower", "louder", "quieter", "softer", "warmer",
             "cooler", "hotter", "colder", "more", "less", "increase", "decrease", "raise", "reduce", "boost",
-            "full", "max", "maximum", "min", "minimum", "low", "medium", "high",
+            "hot", "cold", "warm", "cool", "loud", "quiet",
             // Roman Urdu
             "tez", "tezz", "ahista", "aahista", "halka", "halki", "dheema", "dheemi", "kam", "zyada", "ziada",
             "barha", "barhao", "barhaein", "badha", "badhao", "badhaein", "ghata", "ghatao", "ghataein",
-            "upar", "neeche", "garam", "thanda", "thandi", "poora", "poori",
-            // Guardian F5: other spellings of the same words.
-            "ziyada", "pura", "puri", "neechay", "niche", "uper", "oopar", "dheere", "halke",
-            // Superlatives and levels.
-            "half", "highest", "lowest", "fastest", "slowest", "loudest", "quietest",
-            "hot", "cold", "warm", "cool", "loud", "quiet",
+            "upar", "neeche", "garam", "thanda", "thandi",
+            // Guardian F5 (ADR-125): other spellings of the same words.
+            "ziyada", "neechay", "niche", "uper", "oopar", "dheere", "halke", "oonchi", "unchi",
             // Urdu script
             "تیز", "آہستہ", "ہلکا", "ہلکی", "دھیما", "دھیمی", "کم", "زیادہ", "بڑھا", "بڑھاؤ", "بڑھائیں",
-            "گھٹا", "گھٹاؤ", "گھٹائیں", "اوپر", "نیچے", "گرم", "ٹھنڈا", "ٹھنڈی", "پورا", "پوری",
-            // Guardian F5: other spellings, and the English words a recognizer writes in Urdu script
-            // (ADR-122). Not "لو" ("low"): it is also the everyday "take".
-            "آدھا", "آدھی", "درمیانی", "ہلکے", "دھیرے", "بڑھادو", "فل", "اپ", "ہائی", "میڈیم", "سلو", "فاسٹ",
+            "گھٹا", "گھٹاؤ", "گھٹائیں", "اوپر", "نیچے", "گرم", "ٹھنڈا", "ٹھنڈی",
+            // Other spellings, and the English words a recognizer writes in Urdu script (ADR-122).
+            "ہلکے", "دھیرے", "بڑھادو", "اپ", "سلو", "فاسٹ", "اونچی",
         )
+
+        /**
+         * ADR-125 rule 2, as ACR-R1 leaves it: words that name a point of the range ("full", "max", "half", "low"), so
+         * the model's chosen value is licensed. Closed: a word missing here costs a clarifying question, never a wrong
+         * action.
+         */
+        val LEVEL_VALUE_WORDS: List<String> = listOf(
+            "full", "max", "maximum", "min", "minimum", "low", "medium", "high",
+            "half", "highest", "lowest", "fastest", "slowest", "loudest", "quietest",
+            "poora", "poori", "pura", "puri",
+            "پورا", "پوری", "آدھا", "آدھی", "درمیانی", "فل", "ہائی", "میڈیم",
+        )
+
+        /** ACR-R1: what places a number as the target beside a direction word ("to 30", "30 tak", "22 پر"). */
+        private val TARGET_BEFORE = setOf("to", "at")
+        private val TARGET_AFTER = setOf("pe", "par", "tak", "پر", "پہ", "تک")
+        private val UNIT_WORDS = setOf("degree", "degrees", "degri", "celsius", "ڈگری", "دگری")
 
         /** ADR-125: an off word states exactly one value, 0 ("fan off", "آواز بند", "mute"). */
         val OFF_VALUE_WORDS: List<String> = listOf(
