@@ -145,4 +145,60 @@ class SpokenWriteConfirmationTest {
         val read = g.voiceTurns.process(g.voiceTurns.openSession(), "what is the hvac state", confidence = 0.95f, language = Language.EN)
         assertNull(read.pendingConfirmation, read.response.text)
     }
+
+    // ---- ADR-155: a spoken "jee" alone asks again (whisper has heard "jee nahin" as "jee") ----
+
+    @Test
+    fun `a spoken jee alone asks again, changes nothing, and keeps the question open`() {
+        val g = graph()
+        val before = temperature(g)
+        val session = g.voiceTurns.openSession()
+        val asked = g.voiceTurns.process(session, DemoUtterances.UR_SET_TEMP_22, confidence = 0.95f, language = Language.UR_SCRIPT)
+        val pending = assertNotNull(asked.pendingConfirmation, asked.response.text)
+
+        val again = g.voiceTurns.processConfirmation(session, "جی۔", confidence = 0.95f, pending = pending, language = Language.UR_SCRIPT)
+
+        assertNull(again.result)
+        assertEquals("صرف \"جی\" سنائی دیا۔ ابھی کچھ نہیں بدلا۔ \"جی ہاں\" یا \"نہیں\" کہیے۔", again.response.text)
+        assertEquals(pending, again.pendingConfirmation, "the same question stays open")
+        assertEquals(before, temperature(g), "nothing executed on a bare jee")
+
+        val answered = g.voiceTurns.processConfirmation(session, "جی ہاں", confidence = 0.95f, pending = again.pendingConfirmation!!, language = Language.UR_SCRIPT)
+        assertIs<CommandResult.Verified>(answered.result, answered.response.text)
+        assertEquals(Value.NumberValue(22.0), temperature(g))
+    }
+
+    @Test
+    fun `a spoken ji in Roman Urdu or English asks again in that register`() {
+        val g = graph()
+        val session = g.voiceTurns.openSession()
+        val asked = g.voiceTurns.process(session, DemoUtterances.RU_SET_TEMP_22, confidence = 0.95f, language = Language.ROMAN_UR)
+        val roman = g.voiceTurns.processConfirmation(session, "Ji.", confidence = 0.95f, pending = asked.pendingConfirmation!!, language = Language.ROMAN_UR)
+        assertEquals("Sirf \"ji\" sunai diya. Abhi kuch nahi badla. \"Ji haan\" ya \"nahin\" kahiye.", roman.response.text)
+        val english = g.voiceTurns.processConfirmation(session, "ji", confidence = 0.95f, pending = roman.pendingConfirmation!!, language = Language.EN)
+        assertEquals("I only heard \"jee\". Nothing has changed yet. Please say \"yes\" or \"no\".", english.response.text)
+        assertNull(english.result)
+    }
+
+    @Test
+    fun `a spoken jee nahin still cancels`() {
+        val g = graph()
+        val before = temperature(g)
+        val session = g.voiceTurns.openSession()
+        val asked = g.voiceTurns.process(session, DemoUtterances.UR_SET_TEMP_22, confidence = 0.95f, language = Language.UR_SCRIPT)
+        val answered = g.voiceTurns.processConfirmation(session, "جی نہیں", confidence = 0.95f, pending = asked.pendingConfirmation!!, language = Language.UR_SCRIPT)
+        assertNull(answered.result)
+        assertNull(answered.pendingConfirmation)
+        assertEquals(before, temperature(g))
+    }
+
+    @Test
+    fun `a typed jee still confirms, because nothing was misheard`() {
+        val g = graph()
+        val session = g.voiceTurns.openSession()
+        val asked = g.voiceTurns.process(session, DemoUtterances.UR_SET_TEMP_22, confidence = 0.95f, language = Language.UR_SCRIPT)
+        val typed = g.textTurns.processConfirmation(session, "جی", asked.pendingConfirmation!!, Language.UR_SCRIPT)
+        assertIs<CommandResult.Verified>(typed.result, typed.response.text)
+        assertEquals(Value.NumberValue(22.0), temperature(g))
+    }
 }

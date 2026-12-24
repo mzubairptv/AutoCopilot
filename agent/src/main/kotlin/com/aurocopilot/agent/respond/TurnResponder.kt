@@ -269,6 +269,15 @@ class TurnResponder(
         reply(registerOf(language), { it.confirmationDenied }, ResponseMode.ASK_CLARIFICATION)
 
     /**
+     * ADR-155: a spoken answer that was only "jee" — the recognizer may have dropped a "nahin" — so the question is
+     * asked again and nothing has changed. Not native-reviewed.
+     */
+    fun confirmationAgain(language: Language? = null): TurnResponse {
+        val register = registerOf(language)
+        return TurnResponse(text = CONFIRM_AGAIN.getValue(register), language = register, mode = ResponseMode.ASK_CLARIFICATION)
+    }
+
+    /**
      * Group read-out family (Sprint 12, ADR-025 D1): renders the members of a
      * group-label read (ADR-023 D1 binding) into the read register — reports what IS,
      * never an outcome claim (same discipline as the [ReadResult] family). Only members
@@ -634,6 +643,13 @@ class TurnResponder(
             Language.EN to "I didn't change anything. To make a change, say it like \"fan speed 3\".",
             Language.ROMAN_UR to "Maine kuch nahi badla. Tabdeeli ke liye aise kahiye: \"fan speed 3 kar do\".",
             Language.UR_SCRIPT to "میں نے کچھ نہیں بدلا۔ تبدیلی کے لیے ایسے کہیے: fan speed 3 کر دو۔",
+        )
+
+        /** ADR-155. Not native-reviewed. */
+        val CONFIRM_AGAIN: Map<Language, String> = mapOf(
+            Language.EN to "I only heard \"jee\". Nothing has changed yet. Please say \"yes\" or \"no\".",
+            Language.ROMAN_UR to "Sirf \"ji\" sunai diya. Abhi kuch nahi badla. \"Ji haan\" ya \"nahin\" kahiye.",
+            Language.UR_SCRIPT to "صرف \"جی\" سنائی دیا۔ ابھی کچھ نہیں بدلا۔ \"جی ہاں\" یا \"نہیں\" کہیے۔",
         )
 
         val DEFAULT_REGISTER_TEXTS: Map<Language, RegisterTexts> = mapOf(

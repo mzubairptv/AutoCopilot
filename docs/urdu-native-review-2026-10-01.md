@@ -753,3 +753,12 @@ direction words) are not native-reviewed either.
 | `AT_LIMIT` fan, lowest | پنکھا پہلے ہی سب سے کم، {v}، پر ہے۔ کچھ نہیں بدلا۔ / Pankha pehle hi sab se kam, {v}, par hai. Kuch nahi badla. | The fan is already at its lowest speed, {v}. Nothing changed. | ☐ |
 | `AT_LIMIT` temperature, highest | درجہ حرارت پہلے ہی سب سے زیادہ، {v} ڈگری، پر ہے۔ کچھ نہیں بدلا۔ / Temperature pehle hi sab se zyada, {v} degree, par hai. Kuch nahi badla. | The temperature is already at its highest, {v} degrees. Nothing changed. | ☐ |
 | `AT_LIMIT` temperature, lowest | درجہ حرارت پہلے ہی سب سے کم، {v} ڈگری، پر ہے۔ کچھ نہیں بدلا۔ / Temperature pehle hi sab se kam, {v} degree, par hai. Kuch nahi badla. | The temperature is already at its lowest, {v} degrees. Nothing changed. | ☐ |
+
+### ADR-155 spoken "jee" asks again (2026-12-24, agent-written, not native-reviewed)
+
+`TurnResponder.CONFIRM_AGAIN`: the reply when a spoken answer to "say yes or no" was only "jee" (the recognizer may have
+dropped a "nahin"). Nothing has changed; the same question stays open.
+
+| Key | Urdu / Roman Urdu | English | Reviewed |
+|---|---|---|---|
+| `CONFIRM_AGAIN` | صرف "جی" سنائی دیا۔ ابھی کچھ نہیں بدلا۔ "جی ہاں" یا "نہیں" کہیے۔ / Sirf "ji" sunai diya. Abhi kuch nahi badla. "Ji haan" ya "nahin" kahiye. | I only heard "jee". Nothing has changed yet. Please say "yes" or "no". | ☐ |

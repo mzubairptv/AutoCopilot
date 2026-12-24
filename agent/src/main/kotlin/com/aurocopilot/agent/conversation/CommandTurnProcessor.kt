@@ -387,7 +387,26 @@ class CommandTurnProcessor(
 
         val normalized = normalizer.normalize(utterance).text
         val turn = conversationManager.startTurn(sessionId, normalized, language)
-        return when (classifyConfirmation(normalized)) {
+        // ADR-155: a SPOKEN answer that is only "jee" asks again. Whisper has heard the owner's "jee nahin" (no) as
+        // "jee" (owner check, 2026-12-24), and "jee" alone counts as yes, so a dropped "nahin" would turn a no into a
+        // yes. Typed "jee" is what the driver wrote and still confirms.
+        val verdict = classifyConfirmation(normalized).let { v ->
+            if (v == ConfirmationVerdict.CONFIRM && channel == TurnChannel.VOICE && isBareJee(normalized)) ConfirmationVerdict.ASK_AGAIN else v
+        }
+        return when (verdict) {
+            ConfirmationVerdict.ASK_AGAIN -> {
+                // Nothing is consumed or executed: the pending entry stays in the registry (until it expires on the
+                // injected clock) and the outcome carries it again, so the next answer is read as an answer.
+                conversationManager.completeTurn(turn.turnId)
+                CommandTurnOutcome(
+                    turnId = turn.turnId,
+                    response = responder.confirmationAgain(language),
+                    result = null,
+                    pendingConfirmation = pending,
+                    decidedAhead = TurnDecider.CONFIRMATION,
+                )
+            }
+
             ConfirmationVerdict.CONFIRM -> {
                 val reDriven = confirmationExecutor.executeConfirmed(
                     correlationId = pending.correlationId,
@@ -777,7 +796,10 @@ class CommandTurnProcessor(
         text.map { if (it in ANSWER_PUNCTUATION) ' ' else it }.joinToString("")
             .trim().replace(WHITESPACE_RUN, " ")
 
-    private enum class ConfirmationVerdict { CONFIRM, DENY, NOT_A_CONFIRMATION }
+    /** ADR-155: the answer is only "jee", in the spellings the confirm table accepts, after punctuation is removed. */
+    private fun isBareJee(text: String): Boolean = withoutAnswerPunctuation(text).lowercase() in BARE_JEE
+
+    private enum class ConfirmationVerdict { CONFIRM, DENY, NOT_A_CONFIRMATION, ASK_AGAIN }
 
     /**
      * ACR-R1: the relative leg's turn, or null when its parser declines (the turn goes on as before). A claim never
@@ -1050,6 +1072,9 @@ class CommandTurnProcessor(
         /** Sentence punctuation a recognizer adds to a spoken yes/no; '?' is deliberately absent. */
         private val ANSWER_PUNCTUATION: Set<Char> = setOf('.', ',', '!', ';', ':', '…', '"', '۔', '،', '؛')
         private val WHITESPACE_RUN = Regex("\\s+")
+
+        /** ADR-155: a spoken "jee" alone. Typed, it still confirms; spoken, it asks again (see processConfirmationInternal). */
+        private val BARE_JEE: Set<String> = setOf("ji", "جی")   // the two spellings classifyConfirmation reads as yes
 
         /**
          * ADR-123: whether [normalized] may be offered to the analytics leg BEFORE the model — a
