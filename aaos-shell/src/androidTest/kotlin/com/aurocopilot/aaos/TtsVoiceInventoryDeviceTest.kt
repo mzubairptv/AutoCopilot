@@ -4,9 +4,20 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.aurocopilot.app.engine.AndroidPlatformTts
+import com.aurocopilot.app.engine.TextToSpeechEngineFactory
+import com.aurocopilot.app.engine.TtsSynthesisException
+import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
+import com.aurocopilot.domain.Language
+import com.aurocopilot.voice.SpeechOutput
+import java.nio.file.Files
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -55,6 +66,40 @@ class TtsVoiceInventoryDeviceTest {
                 }
         } finally {
             tts.shutdown()
+        }
+    }
+
+    /**
+     * The app's own path, end to end: speak one Urdu-script and one Roman-Urdu reply through [AndroidPlatformTts]
+     * (ur-PK) and record whether audio came out or the app fell back to text. The inventory above shows ur-PK
+     * "available" while its voices are not installed, so only an actual synthesis answers the question.
+     */
+    @Test(timeout = 120_000)
+    fun records_whether_the_app_can_speak_urdu() = runBlocking<Unit> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val work = Files.createTempDirectory(context.cacheDir.toPath(), "tts-urdu")
+        try {
+            val tts = AndroidPlatformTts(TextToSpeechEngineFactory(context), work)
+            for ((label, language, text) in listOf(
+                Triple("ur-script", Language.UR_SCRIPT, "درجہ حرارت بائیس کر دوں؟ ہاں یا نہیں کہیے۔"),
+                Triple("roman-ur", Language.ROMAN_UR, "Temperature 22 kar doon? Haan ya nahi kahiye."),
+                Triple("en", Language.EN, "Set the temperature to 22? Say yes or no."),
+            )) {
+                val output = SpeechOutput(
+                    schemaVersion = CURRENT_SCHEMA_VERSION, turnId = UUID.randomUUID(), text = text, targetLanguage = language,
+                )
+                val outcome = try {
+                    val chunks = withTimeout(40_000) { tts.synthesize(output).toList() }
+                    "SPOKE|chunks=${chunks.size}|samples=${chunks.sumOf { it.samples.size }}|rate=${chunks.firstOrNull()?.sampleRateHz}"
+                } catch (failure: TtsSynthesisException) {
+                    "TEXT_FALLBACK|${failure.message ?: failure.javaClass.simpleName}"
+                } catch (failure: kotlinx.coroutines.TimeoutCancellationException) {
+                    "TIMEOUT|no audio within 40 s"
+                }
+                log("SYNTH|$label|$outcome")
+            }
+        } finally {
+            work.toFile().deleteRecursively()
         }
     }
 
