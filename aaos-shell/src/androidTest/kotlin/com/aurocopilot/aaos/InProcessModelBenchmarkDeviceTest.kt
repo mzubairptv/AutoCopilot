@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.aurocopilot.app.AuroCopilotGraph
 import com.aurocopilot.app.engine.InProcessGgufInference
 import com.aurocopilot.app.engine.NativeGgufEngine
+import com.aurocopilot.agent.slm.PromptLayout
 import com.aurocopilot.app.eval.RealSlmEvalMain
 import com.aurocopilot.domain.ExecutionSemantics
 import com.aurocopilot.domain.Language
@@ -64,6 +65,8 @@ class InProcessModelBenchmarkDeviceTest {
         val fileName = requireNotNull(args.getString("modelBenchFile")) { "modelBenchFile is required" }
         val modelId = requireNotNull(args.getString("modelBenchId")) { "modelBenchId is required" }
         require(FILE_NAME.matches(fileName)) { "modelBenchFile must be a bare .gguf name, was '$fileName'" }
+        // The order of the prompt's sections: the app's own unless the run measures another one.
+        val layout = PromptLayout.valueOf(args.getString("modelBenchLayout") ?: PromptLayout.TRAINED.name)
         require(MODEL_ID.matches(modelId)) { "modelBenchId has unexpected characters: '$modelId'" }
         args.getString("evalBuild")?.let { System.setProperty("aaos.eval.build", it) }
 
@@ -121,6 +124,7 @@ class InProcessModelBenchmarkDeviceTest {
                 engineOverride = engine,
                 engineLabel = "llama.cpp in-process over JNI, API ${Build.VERSION.SDK_INT} ${Build.SUPPORTED_ABIS.first()} emulator, ${memory.totalRamMb} MB",
                 timeBudgetMillis = EVAL_BUDGET_MS,
+                promptLayout = layout,
             )
             evalTimes = timed.completeMs.toList()
             evalFailures = timed.decodeFailures.get()
