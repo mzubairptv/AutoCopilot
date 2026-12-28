@@ -439,6 +439,8 @@ android {
                 version = "3.31.6"
             }
         }
+        // The engine looks for its per-chip CPU libraries as files beside its own, so they must be unpacked at install.
+        packaging { jniLibs { useLegacyPackaging = true } }
     }
 
     // ACR-H6 (ADR-140): both native engines ship libc++_shared from the same NDK; one copy is packaged.

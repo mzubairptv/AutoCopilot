@@ -257,6 +257,11 @@ jobs:
           chmod +x gradlew .github/scripts/*.sh
           ./gradlew :aaos-shell:assembleDebug :aaos-shell:assembleDebugAndroidTest $GRADLE_PROPS --stacktrace
           ls -la aaos-shell/build/outputs/apk/debug aaos-shell/build/outputs/apk/androidTest/debug
+          if [ "${{ matrix.in_process }}" = "1" ]; then
+            # The engine picks a CPU library for the chip at run time: a build that packaged none cannot answer at all.
+            unzip -l aaos-shell/build/outputs/apk/debug/*.apk | grep -E "lib/.*\.so" | tee native-libs.txt
+            grep -q "libggml-cpu-haswell.so" native-libs.txt || { echo "::error::the per-chip CPU libraries are not in the APK"; exit 1; }
+          fi
           # Free memory for the emulator; the connected task starts a fresh daemon.
           ./gradlew --stop
 

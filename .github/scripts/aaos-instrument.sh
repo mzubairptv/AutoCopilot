@@ -19,6 +19,7 @@ mkdir -p "$OUT"
 adb wait-for-device
 adb shell getprop > "$OUT/device-getprop.txt"
 adb shell pm list features > "$OUT/device-features.txt"
+adb shell cat /proc/cpuinfo > "$OUT/device-cpuinfo.txt" || true   # which fast instructions the engine could use
 WM_SIZE=$(adb shell wm size | tr -d '\r')
 WM_DENSITY=$(adb shell wm density | tr -d '\r')
 {

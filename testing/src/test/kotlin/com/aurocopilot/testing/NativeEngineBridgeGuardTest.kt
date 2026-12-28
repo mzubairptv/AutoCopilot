@@ -77,4 +77,15 @@ class NativeEngineBridgeGuardTest {
         assertTrue(Regex("""external fun nativeComplete\([^)]*\): ByteArray\?""").containsMatchIn(kotlin), "Kotlin must receive ByteArray?")
         assertTrue("NewStringUTF" !in cpp, "no NewStringUTF: modified-UTF-8 input from a cut generation aborts under CheckJNI")
     }
+
+    @Test
+    fun `the per-chip CPU libraries are built, unpacked and loaded together`() {
+        val cmake = Files.readString(bridgeDir.resolve("CMakeLists.txt"))
+        val cpp = Files.readString(bridgeDir.resolve("aurocopilot_llm.cpp"))
+        val gradle = Files.readString(repoRoot.resolve("aaos-shell/build.gradle.kts"))
+        // Any one of these missing leaves the engine with no CPU code at all, or with the slow plain build.
+        assertTrue("set(GGML_CPU_ALL_VARIANTS \${AUROCOPILOT_CPU_VARIANTS}" in cmake && "set(GGML_BACKEND_DL \${AUROCOPILOT_CPU_VARIANTS}" in cmake)
+        assertTrue("useLegacyPackaging = true" in gradle, "the libraries must be files on the device to be chosen from")
+        assertTrue("ggml_backend_load_all_from_path(" in cpp, "the bridge must load the variant for this chip")
+    }
 }

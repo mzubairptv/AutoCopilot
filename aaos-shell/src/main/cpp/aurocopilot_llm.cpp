@@ -9,12 +9,14 @@
 
 #include <jni.h>
 #include <android/log.h>
+#include <dlfcn.h>
 
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 
+#include "ggml-backend.h"
 #include "llama.h"
 #include "chat.h"
 #include "json-schema-to-grammar.h"
@@ -108,13 +110,44 @@ bool render_chat(const Engine * engine, const std::string & system, const std::s
     return false;
 }
 
+// The CPU code comes as one library per chip family (CMakeLists.txt). ggml asks each what it needs, and loads the best one
+// this chip can run. They sit beside this library, which is why the build keeps them as files on the device.
+bool load_cpu_backend() {
+#ifdef GGML_BACKEND_DL
+    Dl_info self;
+    if (dladdr(reinterpret_cast<const void *>(&load_cpu_backend), &self) == 0 || self.dli_fname == nullptr) return false;
+    const std::string path = self.dli_fname;
+    const size_t slash = path.rfind('/');
+    if (slash == std::string::npos) return false;
+    ggml_backend_load_all_from_path(path.substr(0, slash).c_str());
+#endif
+    ggml_backend_dev_t cpu = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+    if (cpu == nullptr) return false;
+    std::string features;
+    ggml_backend_reg_t reg = ggml_backend_dev_backend_reg(cpu);
+    auto get = reinterpret_cast<ggml_backend_get_features_t>(ggml_backend_reg_get_proc_address(reg, "ggml_backend_get_features"));
+    for (ggml_backend_feature * f = get ? get(reg) : nullptr; f != nullptr && f->name != nullptr; ++f) {
+        features += std::string(features.empty() ? "" : ",") + f->name;
+    }
+    LOGI("CPU_BACKEND|features=%s", features.c_str());
+    return true;
+}
+
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_aurocopilot_app_engine_NativeGgufEngine_00024Jni_nativeLoad(
         JNIEnv * env, jclass, jstring jpath, jint contextTokens, jint threads) {
     static std::once_flag backend_once;
-    std::call_once(backend_once, [] { llama_backend_init(); });
+    static bool cpu_ready = false;
+    std::call_once(backend_once, [] {
+        cpu_ready = load_cpu_backend();
+        llama_backend_init();
+    });
+    if (!cpu_ready) {
+        LOGE("no CPU backend for this chip was found beside the library");
+        return 0;
+    }
     const std::string path = to_string(env, jpath);
     llama_model_params mparams = llama_model_default_params();
     llama_model * model = llama_model_load_from_file(path.c_str(), mparams);
