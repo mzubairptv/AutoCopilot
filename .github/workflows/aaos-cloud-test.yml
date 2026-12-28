@@ -29,7 +29,7 @@ name: AAOS cloud instrumentation test
 #  suite=asr_scan     three runner jobs, no emulator: the spoken corpus (clean and 15 dB) and the 37-clip hold-out heard by
 #               whisper tiny, base and small (q5_1), with the bound model on llama-server, so only the recognizer differs
 #               (ADR-138). It chooses the in-app offline voice model; it measures a runner CPU, not a head unit.
-#  suite=decoder_parity  four runner jobs, no emulator: the in-app decoder against the plain loop; red on a difference rounding cannot explain.
+#  suite=decoder_parity  eight runner jobs, no emulator: the in-app decoder against the plain loop; red when its state is not exact.
 #  suite=model_bench  four emulator jobs, one per candidate model, inside the app on a 4 GB plain Android
 #               image (ADR-130 D3). Up to 200 minutes each, so about 13 runner hours at worst: dispatch it deliberately.
 on:
@@ -428,7 +428,7 @@ jobs:
           retention-days: 14
 
   # The app's own decoder (aaos-shell/src/main/cpp/aurocopilot_decoder.h) against the plain loop it replaced, on every row of set 5 and
-  # calibration v2: red on any difference a rounding cannot explain (the tool says how it tells). Four shards, no emulator. The times are a runner's, not a car's.
+  # calibration v2: red when its state is not exactly what plain decoding gives (the tool explains). Eight shards, no emulator. The times are a runner's, not a car's.
   decoder-parity:
     name: Decoder parity (${{ matrix.shard }})
     if: inputs.suite == 'decoder_parity'
@@ -437,7 +437,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
       EVAL_MODEL_REPO: SaadZubair/aurocopilot-granite-round2
       EVAL_MODEL_FILE: granite-4.0-h-1b-vhal-round2-Q4_K_M.gguf
@@ -479,7 +479,7 @@ jobs:
           set -o pipefail
           mkdir -p ci-artifacts
           BIN=$(find "$RUNNER_TEMP/parity" -name decoder_parity -type f -perm -u+x | head -1)
-          "$BIN" "$HOME/aaos-eval/$EVAL_MODEL_FILE" "$RUNNER_TEMP/prompts" ${{ matrix.shard }} 4 "$(nproc)" | tee ci-artifacts/parity-${{ matrix.shard }}.log
+          "$BIN" "$HOME/aaos-eval/$EVAL_MODEL_FILE" "$RUNNER_TEMP/prompts" ${{ matrix.shard }} 8 "$(nproc)" | tee ci-artifacts/parity-${{ matrix.shard }}.log
       - name: Upload the comparison
         if: always()
         uses: actions/upload-artifact@v5

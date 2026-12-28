@@ -107,6 +107,7 @@ public:
             if (draft.size() < MIN_DRAFT) {
                 if (llama_decode(ctx_, llama_batch_get_one(&token, 1)) != 0) return false;
                 past += 1;
+                kept_batches_.push_back(1);
                 if (!choose(-1, grammar, token)) return false;
                 continue;
             }
@@ -130,6 +131,8 @@ public:
                 return false;
             }
             past += 1 + accepted;
+            // After an ending the unused draft tokens are still in the state, so they are listed as they were decoded.
+            kept_batches_.push_back(llama_vocab_is_eog(vocab_, token) ? batch_tokens.size() : 1 + accepted);
         }
         if (grammar != nullptr && !out.empty() && llama_vocab_is_eog(vocab_, token)) remember(out);
         stats.output_tokens = (int) out.size();
@@ -141,6 +144,9 @@ public:
 
     // For the parity check: the tokens of the last answer.
     const Tokens & last_output() const { return last_output_; }
+    // For the parity check: the sizes of the batches that make up the model's present state, in order. Rolled-back
+    // tokens are not in it. A plain decode of the same tokens in these batches must give exactly the same scores.
+    const std::vector<size_t> & kept_batches() const { return kept_batches_; }
 
 private:
     static constexpr size_t MIN_PREFIX = 64;
@@ -160,6 +166,7 @@ private:
     std::vector<uint8_t> prefix_state_;
     Tokens last_prompt_;
     Tokens last_output_;
+    std::vector<size_t> kept_batches_;
     std::vector<uint8_t> checkpoint_;
     std::deque<Tokens> remembered_;
     std::vector<llama_token_data> candidates_;
@@ -210,6 +217,7 @@ private:
     // prefix: the chat leg's instructions are another text, and one saved copy is what the memory budget allows.
     bool feed(const Tokens & prompt, bool envelope, DecodeStats & stats) {
         llama_memory_clear(memory(), true);
+        kept_batches_.clear();
         size_t start = 0;
         if (!prefix_.empty() && prefix_.size() < prompt.size() && common_prefix(prefix_, prompt) == prefix_.size()) {
             if (llama_state_seq_set_data(ctx_, prefix_state_.data(), prefix_state_.size(), 0) != 0) {
@@ -220,15 +228,18 @@ private:
             }
         }
         stats.reused_tokens = (int) start;
+        if (start > 0) kept_batches_.push_back(start);
         if (start == 0 && envelope) {
             const size_t shared = std::min(common_prefix(last_prompt_, prompt), prompt.size() - 1);
             if (shared >= MIN_PREFIX) {
                 if (!decode(prompt, 0, shared)) return false;
                 save_prefix(prompt, shared);  // a failure costs the next turn its speed, not this one its answer
                 start = shared;
+                kept_batches_.push_back(shared);
             }
         }
         if (envelope) last_prompt_ = prompt;
+        kept_batches_.push_back(prompt.size() - start);
         return decode(prompt, start, prompt.size());
     }
 
