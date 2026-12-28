@@ -67,7 +67,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: aaos-cloud-test-${{ github.ref }}
+  group: aaos-cloud-test-${{ github.ref }}-${{ inputs.suite }}
   cancel-in-progress: true
 
 env:
@@ -505,7 +505,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [tiny-q5_1, base-q5_1, small-q5_1]
+        # small-q5_1 is the app's model; the rounds are the owner's fine-tunes of it (ADR-148 gate 3).
+        model: [small-q5_1, round2-q5_1, round4-q5_1]
     env:
       WHISPER_MODEL: ${{ matrix.model }}
     steps:
@@ -531,6 +532,10 @@ jobs:
           path: ~/aaos-asr
           key: whisper-v1.9.2-${{ matrix.model }}
       - name: Start whisper-server (127.0.0.1:8084)
+        env:
+          # Only a private model gets the read token.
+          HF_TOKEN: ${{ startsWith(matrix.model, 'round') && secrets.HF_TOKEN || '' }}
+          WHISPER_TUNED_REPO: SaadZubair/aurocopilot-whisper
         run: .github/scripts/whisper-server.sh 8084
       - name: Build the eval harness
         run: ./gradlew :app:installDist --stacktrace
