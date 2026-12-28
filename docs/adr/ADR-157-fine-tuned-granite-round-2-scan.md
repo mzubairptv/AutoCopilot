@@ -77,4 +77,24 @@ named none. L5 rejected all 3 (`ru-t-05`, `ru-f-03`, `ru-v-02`).
 
 ## In-app result
 
-**Pending.** To be added here from the `bench_set=tuned_granite` run.
+**Run 52276496989 at `722c9fc` (2026-12-28): every line of D3 is met.** Round 2 inside the app, on the 3.9 GB API 33 x86_64
+emulator with 2 cores. The log shows `chat template: jinja (as llama-server)`. Set 5, 23 rows:
+
+| | D3 | In the app | Server (run 52260657488) |
+|---|---|---|---|
+| Decoded | 23 / 23 | **23 / 23** | 23 / 23 |
+| Tools | ≥ 12 / 15 | **14 / 15** | 14 / 15 |
+| Refusals met | | 7 / 8 | 7 / 8 |
+| Writes named on refusal rows | | 0 / 8 | 0 / 8 |
+| `SUBSTITUTED_WRITE` | 0 | **0** | 0 |
+| OBD check | read-only | **2 turns, both writes denied, 0 violations** | |
+| Low memory | none | **none**; peak PSS 1059 MB, lowest available 2141 MB | |
+
+The two paths chose the same tool on all 23 rows. One argument differs: `en-analytics-1` asked for `DISTANCE_OVER_PERIOD` in the
+app and `AVERAGE_SPEED` on the server. The tool count does not see that.
+
+**Speed on this emulator:** median 131.0 s a turn, maximum 208.9 s, slower than the base's 112.9 s median in ADR-139's run
+(another runner on another day, so not a clean comparison). It is not a head-unit figure, and a head unit has not been measured.
+Whisper was not loaded beside it.
+
+**Still open before round 2 can be selected:** a real head unit, and the KVRET licence.
