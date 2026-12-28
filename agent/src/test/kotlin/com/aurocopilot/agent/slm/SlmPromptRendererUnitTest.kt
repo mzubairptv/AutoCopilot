@@ -1,7 +1,9 @@
 package com.aurocopilot.agent.slm
 
 import com.aurocopilot.agent.context.ContextPack
+import com.aurocopilot.agent.context.ConversationContext
 import com.aurocopilot.agent.context.VehicleContext
+import com.aurocopilot.agent.conversation.ConversationTurnSummary
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
 import com.aurocopilot.domain.CapabilityDataType
 import com.aurocopilot.domain.CapabilitySource
@@ -49,22 +51,27 @@ class SlmPromptRendererUnitTest {
         status = StateStatus.FRESH,
     )
 
+    private fun pack(vehicle: VehicleContext, conversation: ConversationContext?) = ContextPack(
+        schemaVersion = CURRENT_SCHEMA_VERSION,
+        turnId = UUID.randomUUID(),
+        coarseDomains = listOf("POWERTRAIN"),
+        conversationContext = conversation,
+        vehicleContext = vehicle,
+        userContext = null,
+        knowledgeContext = null,
+        temporalContext = null,
+        drivingContext = null,
+        tokenBudget = 512,
+        assembledAt = Instant.EPOCH,
+    )
+
     private fun render(vararg rows: Triple<String, Double, String?>): String = SlmPromptRenderer().render(
-        ContextPack(
-            schemaVersion = CURRENT_SCHEMA_VERSION,
-            turnId = UUID.randomUUID(),
-            coarseDomains = listOf("POWERTRAIN"),
-            conversationContext = null,
-            vehicleContext = VehicleContext(
+        pack(
+            VehicleContext(
                 properties = rows.associate { (id, v, _) -> id to state(id, v) },
                 capabilities = rows.map { (id, _, unit) -> capability(id, unit) },
             ),
-            userContext = null,
-            knowledgeContext = null,
-            temporalContext = null,
-            drivingContext = null,
-            tokenBudget = 512,
-            assembledAt = Instant.EPOCH,
+            conversation = null,
         ),
     )
 
@@ -80,5 +87,21 @@ class SlmPromptRendererUnitTest {
     fun `a capability without a unit renders as before`() {
         val text = render(Triple("GEAR_SELECTION", 4.0, null))
         assertTrue("GEAR_SELECTION: current=NumberValue(v=4.0) status=FRESH" in text, text)
+    }
+
+    @Test
+    fun `an experimental layout moves sections and changes no text, and the app's order is the default`() {
+        val pack = pack(
+            VehicleContext(mapOf("SPEED" to state("SPEED", 1.0)), listOf(capability("SPEED", null))),
+            ConversationContext(listOf(ConversationTurnSummary(UUID.randomUUID(), "how fast am I going", "CURRENT")), UUID.randomUUID()),
+        )
+        fun sections(layout: PromptLayout) = SlmPromptRenderer(layout).render(pack).split("\n\n")
+        val trained = sections(PromptLayout.TRAINED)
+        assertTrue(SlmPromptRenderer().render(pack) == trained.joinToString("\n\n"))
+        assertTrue(trained.last().startsWith("[OUTPUT FORMAT]"))
+        assertTrue(sections(PromptLayout.FORMAT_FIRST) == listOf(trained.last()) + trained.dropLast(1))
+        assertTrue(sections(PromptLayout.NO_FORMAT) == trained.dropLast(1))
+        assertTrue(trained.first() == "[USER REQUEST]\nhow fast am I going")
+        assertTrue(sections(PromptLayout.FORMAT_FIRST_REQUEST_LAST) == listOf(trained.last()) + trained.drop(1).dropLast(1) + trained.first())
     }
 }

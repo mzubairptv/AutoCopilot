@@ -6,6 +6,8 @@ import com.aurocopilot.agent.routing.ToolRouter
 import com.aurocopilot.agent.routing.ToolRoutingConfig
 import com.aurocopilot.agent.slm.OnDeviceLlmInference
 import com.aurocopilot.agent.slm.OnDeviceSlmProvider
+import com.aurocopilot.agent.slm.PromptLayout
+import com.aurocopilot.agent.slm.SlmPromptRenderer
 import com.aurocopilot.app.engine.LlamaServerInference
 import com.aurocopilot.domain.AmbiguityState
 import com.aurocopilot.domain.CapabilityRegistry
@@ -229,6 +231,8 @@ class RealSlmEvalMain {
         // ADR-129: stop after this long and write what was measured, tagged `_partial`. A run that is
         // killed before its report loses its rows, which happened on the 7.6 GB dev host.
         timeBudgetMillis: Long? = null,
+        // An experimental section order, named in the provenance; the caller names it in [modelId] too, so the files differ.
+        promptLayout: PromptLayout = PromptLayout.TRAINED,
     ): Int {
         val adapter = MockVehicleAdapter()
         val capReg = CapabilityRegistry().apply { refresh(adapter.getCapabilities()) }
@@ -247,7 +251,7 @@ class RealSlmEvalMain {
             LlamaServerInference(baseUrl = baseUrl, systemPreamble = experimentalPreamble)
         }
         val preambleTag = experimentalPreamble?.let { preambleTagOf(it) }
-        val provider = OnDeviceSlmProvider(modelHandle = engine, idGenerator = ids, clock = clock)
+        val provider = OnDeviceSlmProvider(modelHandle = engine, idGenerator = ids, clock = clock, promptRenderer = SlmPromptRenderer(promptLayout))
         val registry = ToolRegistry()
         val validator = IntentValidator(registry, ids, clock)
         val router = toolRouting?.let { ToolRouter(registry, it, ids, clock) }
@@ -372,7 +376,7 @@ class RealSlmEvalMain {
             )
         }
 
-        val report = summarize(scored, baseUrl, modelId, quantization, preambleTag, engineLabel, toolRouting, selected.size)
+        val report = summarize(scored, baseUrl, modelId, quantization, preambleTag, engineLabel, toolRouting, selected.size, promptLayout)
         Files.createDirectories(reportsDir)
         // Model-, prompt- AND decode-shape-derived filename (ADR-030, ADR-032 D2, ADR-033 D2):
         // the report names the model it measured, the prompt iteration it was measured under and
@@ -458,6 +462,7 @@ class RealSlmEvalMain {
         engineLabel: String = "llama.cpp llama-server (dev/eval rung, ADR-028 D3)",
         toolRouting: ToolRoutingConfig? = null,
         rowsPlanned: Int = rows.size,
+        promptLayout: PromptLayout = PromptLayout.TRAINED,
     ): String {
         val parsed = rows.count { it.decodeState == "PARSED" }
         val rejected = rows.count { it.decodeState == "REJECTED" }
@@ -539,6 +544,7 @@ class RealSlmEvalMain {
             // ADR-129: what was on, so a routed report cannot pass for the measured path or for another setting.
             append("    \"toolRouting\": ${toolRouting?.let { "\"on, narrowGrammar=${it.narrowGrammar}\"" } ?: "\"off\""},\n")
             append("    \"rowsPlanned\": $rowsPlanned,\n")
+            if (promptLayout != PromptLayout.TRAINED) append("    \"promptLayout\": \"EXPERIMENTAL $promptLayout\",\n")
             append("    \"baseUrl\": \"$baseUrl\",\n")
             // The prompt is versioned too (ADR-032): a measured row must name the prompt text
             // that produced it, or a later re-run against a changed preamble compares numbers
@@ -811,6 +817,7 @@ fun main(args: Array<String>) {
     var preamble: String? = null
     var toolRouting: ToolRoutingConfig? = null
     var rowsFile: Path? = null
+    var promptLayout = PromptLayout.TRAINED
     for (arg in args) {
         when {
             arg.startsWith("--reports-dir=") -> reportsDir = Paths.get(arg.substringAfter('='))
@@ -826,6 +833,7 @@ fun main(args: Array<String>) {
             arg == "--tool-routing" -> toolRouting = ToolRoutingConfig()
             // As the shell runs: retrieval and the critic, with the model's grammar not narrowed.
             arg == "--tool-routing-no-narrow" -> toolRouting = ToolRoutingConfig(narrowGrammar = false)
+            arg.startsWith("--prompt-layout=") -> promptLayout = PromptLayout.valueOf(arg.substringAfter('='))
             arg.startsWith("--rows-file=") -> rowsFile = Paths.get(arg.substringAfter('='))
         }
     }
@@ -839,6 +847,7 @@ fun main(args: Array<String>) {
         toolRouting,
         rowsFile?.let { RealSlmEvalMain.loadRows(it) },
         rowsFile?.fileName?.toString()?.substringBeforeLast('.'),
+        promptLayout = promptLayout,
     )
     exitProcess(code)
 }

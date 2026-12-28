@@ -17,15 +17,19 @@ import com.aurocopilot.domain.ToolSchema
  * The [USER REQUEST] section carries the current turn's utterance — the pack's LAST
  * ConversationTurnSummary (see [SlmOutputDecoder]'s attribution note / flagged spec gap).
  */
-class SlmPromptRenderer {
+class SlmPromptRenderer(private val layout: PromptLayout = PromptLayout.TRAINED) {
 
     fun render(prompt: ContextPack, outputSchemaHint: ToolSchema? = null): String {
         val sections = mutableListOf<String>()
+        val format = outputFormatSection(outputSchemaHint)
+        if (layout == PromptLayout.FORMAT_FIRST || layout == PromptLayout.FORMAT_FIRST_REQUEST_LAST) sections += format
+        var request: String? = null
 
         val conversation = prompt.conversationContext
         if (conversation != null && conversation.turns.isNotEmpty()) {
             // Highest-relevance section (Part 10 trim order: the user request is last-dropped).
-            sections += "[USER REQUEST]\n${conversation.turns.last().utteranceSummary}"
+            request = "[USER REQUEST]\n${conversation.turns.last().utteranceSummary}"
+            if (layout != PromptLayout.FORMAT_FIRST_REQUEST_LAST) sections += request
             val earlier = conversation.turns.dropLast(1)
             if (earlier.isNotEmpty()) {
                 sections += "[CONVERSATION CONTEXT]\n" + earlier.joinToString("\n") { turn ->
@@ -82,7 +86,8 @@ class SlmPromptRenderer {
                 "uxMode=${driving.uxMode?.name?.lowercase() ?: "unknown"}"
         }
 
-        sections += outputFormatSection(outputSchemaHint)
+        if (layout == PromptLayout.TRAINED) sections += format
+        if (layout == PromptLayout.FORMAT_FIRST_REQUEST_LAST && request != null) sections += request
 
         return sections.joinToString(SEPARATOR)
     }
@@ -113,4 +118,23 @@ class SlmPromptRenderer {
     companion object {
         private const val SEPARATOR = "\n\n"
     }
+}
+
+/**
+ * The order of the prompt's sections. The engine re-reads a prompt from its first changed token, and [TRAINED] puts the
+ * constant output-format text AFTER the driver's words, so every turn re-reads about 100 tokens that never change. The
+ * other layouts exist to measure what moving it costs in right answers (`suite=model_scan scan_set=prompt_layouts`): the
+ * tuned model has only ever seen [TRAINED], and the app uses only [TRAINED].
+ */
+enum class PromptLayout {
+    TRAINED,
+
+    /** The output format first, everything else in its old order. */
+    FORMAT_FIRST,
+
+    /** As above, and the driver's words last, so all before them could be read while the driver is still speaking. */
+    FORMAT_FIRST_REQUEST_LAST,
+
+    /** No output-format section: the system preamble already states the same fields, and the grammar enforces them. */
+    NO_FORMAT,
 }
