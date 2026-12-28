@@ -19,7 +19,10 @@ import com.aurocopilot.voice.fixture.FakeTtsProvider
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -27,6 +30,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -92,7 +96,8 @@ class VoiceSessionBargeInCutTest {
         override fun getVehicleState(): VehicleStateSnapshot = emptyMap()
     }
 
-    private class Harness(val speaker: GatedCancellableSpeaker = GatedCancellableSpeaker()) {
+    private class Harness(val speaker: GatedCancellableSpeaker = GatedCancellableSpeaker(), scope: CoroutineScope = CoroutineScope(Job())) {
+        var leasesOpen = 0
         val manager = ConversationManager()
         val processor = VoiceTurnProcessor(
             conversationManager = manager,
@@ -111,7 +116,13 @@ class VoiceSessionBargeInCutTest {
             languageIdentifier = LanguageIdentifier(),
             processor = processor,
             speaker = speaker,
-            playbackScope = CoroutineScope(Job()),
+            playbackScope = scope,
+            audioFocusManager = {
+                leasesOpen++
+                object : AudioFocusLease {
+                    override fun close() { leasesOpen-- }
+                }
+            },
         )
     }
 
@@ -180,6 +191,36 @@ class VoiceSessionBargeInCutTest {
         h.session.awaitSpeechEnd()
         assertEquals(VoiceSessionState.IDLE, h.session.currentState)
         assertNull(h.session.stopSpeaking())
+    }
+
+    /** Holds back the start of the first playback until that playback has been cancelled. */
+    private class StartsAfterCancel(private val parent: Job) : CoroutineDispatcher() {
+        private val first = AtomicBoolean(true)
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            val waits = first.getAndSet(false)
+            thread(isDaemon = true) {
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                while (waits && parent.children.none { it.isCancelled } && System.nanoTime() < deadline) Thread.sleep(1)
+                block.run()
+            }
+        }
+    }
+
+    /** CI run 52363481971: the reply was cut before its coroutine had started, and nothing recorded its end. */
+    @Test
+    fun `a reply stopped before its playback starts plays nothing, gives the media back and is recorded as interrupted`() = runBlocking {
+        val parent = Job()
+        val h = Harness(scope = CoroutineScope(parent + StartsAfterCancel(parent)))
+        assertIs<InteractionResult.Speaking>(h.session.interaction(listOf(silenceChunk(), textChunk("set the temperature to 22"))))
+        assertEquals(1, h.leasesOpen)
+
+        val end = assertNotNull(h.session.stopSpeaking(), "the stopped reply has an end")
+
+        assertTrue(end.interrupted)
+        assertEquals(0, h.leasesOpen, "the media must be given back")
+        assertTrue(h.speaker.events.none { it.startsWith("play:") }, "nothing plays after the cut: ${h.speaker.events}")
+        assertEquals(VoiceSessionState.IDLE, h.session.currentState)
     }
 
     @Test

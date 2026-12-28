@@ -9,8 +9,11 @@ import java.util.UUID
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -430,8 +433,12 @@ class VoiceSession(
         activeSpeech = speech
         val lease = audioFocusManager.acquireForAssistantSpeech()
         var ttsFailed = false
-        val job = playbackScope.launch {
+        // ATOMIC: a reply cut before this coroutine was scheduled still runs its `finally`. With the default start it never
+        // ran at all, so the media stayed ducked and the interruption was not recorded (CI run 52363481971).
+        @OptIn(DelicateCoroutinesApi::class)
+        val job = playbackScope.launch(start = CoroutineStart.ATOMIC) {
             try {
+                coroutineContext.ensureActive() // already cut: play nothing
                 tts.synthesize(speech).collect { chunk -> speaker.play(chunk) }
             } catch (e: CancellationException) {
                 throw e
