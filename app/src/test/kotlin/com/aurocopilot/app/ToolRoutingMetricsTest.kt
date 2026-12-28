@@ -1,5 +1,6 @@
 package com.aurocopilot.app
 
+import com.aurocopilot.agent.command.RelativeCommandParser
 import com.aurocopilot.agent.language.TextNormalizer
 import com.aurocopilot.agent.routing.CalibrationSample
 import com.aurocopilot.agent.routing.ToolRetriever
@@ -38,6 +39,34 @@ class ToolRoutingMetricsTest {
         val covered = rows.mapNotNull { it.expectedTool }.toSet()
         assertEquals(ToolRegistry().all.map { it.name }.toSet(), covered)
         assertEquals(setOf("EN", "ROMAN_UR", "UR_SCRIPT", "MIXED"), rows.map { it.register }.toSet())
+    }
+
+    /**
+     * ADR-154: v2 relabels the v1 tool rows the relative parser claims, plus two relative commands it declines for a
+     * word it does not know ("yaar", "hawa"), where the model must ask. Nothing else changes.
+     */
+    @Test
+    fun `calibration v2 is v1 with the relative commands expecting a question`() {
+        val v1 = RealSlmEvalMain.loadRows(rowsFile)
+        val v2 = RealSlmEvalMain.loadRows(repoRoot.resolve("eval/routing/calibration_rows_v2.tsv"))
+        val parser = RelativeCommandParser()
+        val declinedButRelative = setOf("ru-f-03", "ru-f-04")
+        val expected = v1.map { row ->
+            val claimed = parser.decide(normalizer.normalize(row.utterance).text) !is RelativeCommandParser.Decision.Decline
+            if (row.id in declinedButRelative) assertTrue(!claimed, "${row.id} is claimed now: drop it from the exceptions")
+            val relative = row.expectedTool != null && (claimed || row.id in declinedButRelative)
+            if (!relative) {
+                row
+            } else {
+                row.copy(
+                    family = RealSlmEvalMain.AMBIGUOUS,
+                    expectedTool = null,
+                    expectedRefusal = RealSlmEvalMain.CLARIFY_GATED,
+                )
+            }
+        }
+        assertEquals(expected, v2)
+        assertEquals(69, v2.count { it.expectedTool != null })
     }
 
     @Test

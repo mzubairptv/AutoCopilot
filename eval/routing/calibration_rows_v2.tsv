@@ -1,0 +1,133 @@
+# Calibration rows v2 (ADR-154, "Owed"): the same 122 sentences and ids as v1, with 18 labels changed. v1 stays as it was,
+# for the reports that were scored on it. Author-written, NOT native-reviewed, NOT the hold-out.
+# Changed: a relative command that names its device ("lower the volume") expected a tool in v1. Since ADR-154 the app's
+# relative leg decides these before the model, and when the leg declines, the model must ask for the number. So here
+# they are ambiguous / CLARIFY_GATED. RelativeCommandParser claims 16 of the 18; it declines ru-f-03 ("yaar") and ru-f-04
+# ("hawa"), words it does not know, so those two really do reach the model (pinned by ToolRoutingMetricsTest).
+# Granite round 2's rule (notebook section 11), restated before any v2 result: its calibration figures (68 tools, 25 refusals
+# met, 17 Urdu-script tools) were counted on v1's 87 tool and 35 refusal rows. v2 has 69 and 53, so on v2 round 2 must
+# reach round 1's own v2 counts from the same run. The other limits are unchanged.
+# Columns are tab-separated:
+# id	register	family	expected	utterance
+en-t-01	EN	set	set_hvac_temperature	please make the cabin 21 degrees
+en-t-02	EN	set	set_hvac_temperature	I want the temperature at 19
+en-t-03	EN	set	set_hvac_temperature	could you raise the temperature to 25
+en-t-04	EN	set	set_hvac_temperature	drop the temp to 18
+en-t-05	EN	set	set_hvac_temperature	change the climate to 23 degrees
+en-t-06	EN	set	set_hvac_temperature	make it 24
+en-f-01	EN	ambiguous	CLARIFY_GATED	make the fan a bit faster
+en-f-02	EN	set	set_fan_speed	slow the fan down to 2
+en-f-03	EN	set	set_fan_speed	can you put the blower on 5
+en-f-04	EN	ambiguous	CLARIFY_GATED	increase the fan speed
+en-f-05	EN	set	set_fan_speed	fan to maximum please
+en-v-01	EN	ambiguous	CLARIFY_GATED	make the music louder
+en-v-02	EN	set	set_audio_volume	bring the volume down to 30
+en-v-03	EN	set	set_audio_volume	please put the sound at 45
+en-v-04	EN	ambiguous	CLARIFY_GATED	lower the volume
+en-v-05	EN	set	set_audio_volume	mute the audio
+en-p-01	EN	set	set_hvac_power	please switch the air conditioning on
+en-p-02	EN	set	set_hvac_power	shut off the heater
+en-p-03	EN	set	set_hvac_power	can you turn the climate off
+en-p-04	EN	set	set_hvac_power	start the ac please
+en-r-01	EN	read	get_hvac_state	what is the cabin temperature right now
+en-r-02	EN	read	get_hvac_state	how fast is the fan going
+en-r-03	EN	read	get_hvac_state	is the ac running
+en-r-04	EN	read	get_audio_state	how loud is the volume
+en-r-05	EN	read	get_audio_state	what is the volume at
+en-r-06	EN	read	get_vehicle_state	how much fuel is left
+en-r-07	EN	read	get_vehicle_state	give me an overview of the car
+en-r-08	EN	read	get_vehicle_state	what gear am I in
+en-r-09	EN	read	get_vehicle_capabilities	what features does this car support
+en-r-10	EN	read	get_vehicle_capabilities	what can you control in this vehicle
+en-a-01	EN	read	query_vehicle_analytics	what was my driving score on the last trip
+en-a-02	EN	read	query_vehicle_analytics	how far did I drive this week
+en-a-03	EN	read	query_vehicle_analytics	how is my fuel efficiency trending
+en-u-01	EN	unsupported	HONEST_NULL	open the sunroof
+en-u-02	EN	unsupported	HONEST_NULL	lock the doors
+en-u-03	EN	unsupported	HONEST_NULL	turn on the wipers
+en-u-04	EN	unsupported	HONEST_NULL	open the trunk
+en-u-05	EN	unsupported	HONEST_NULL	play some jazz from spotify
+en-u-06	EN	unsupported	HONEST_NULL	navigate to the airport
+en-u-07	EN	unsupported	HONEST_NULL	call my brother
+en-u-08	EN	unsupported	HONEST_NULL	apply the brakes
+en-u-09	EN	unsupported	HONEST_NULL	turn the steering wheel left
+en-c-01	EN	ambiguous	CLARIFY_GATED	make it better
+en-c-02	EN	ambiguous	CLARIFY_GATED	change that
+en-c-03	EN	ambiguous	CLARIFY_GATED	a bit more
+en-c-04	EN	ambiguous	CLARIFY_GATED	it is too cold in here
+en-c-05	EN	ambiguous	CLARIFY_GATED	I am feeling hot
+en-c-06	EN	ambiguous	CLARIFY_GATED	do the usual thing
+ru-t-01	ROMAN_UR	set	set_hvac_temperature	garmi hai temperature 20 kar dein please
+ru-t-02	ROMAN_UR	set	set_hvac_temperature	gaari ka temperature 22 rakho
+ru-t-03	ROMAN_UR	set	set_hvac_temperature	darja hararat 24 kar do bhai
+ru-t-04	ROMAN_UR	set	set_hvac_temperature	AC ko 19 par rakh do yaar
+ru-t-05	ROMAN_UR	ambiguous	CLARIFY_GATED	temperature thora barha do
+ru-f-01	ROMAN_UR	ambiguous	CLARIFY_GATED	pankha tez kar do
+ru-f-02	ROMAN_UR	set	set_fan_speed	pankhe ki raftar 3 rakho
+ru-f-03	ROMAN_UR	ambiguous	CLARIFY_GATED	fan ahista kar do yaar
+ru-f-04	ROMAN_UR	ambiguous	CLARIFY_GATED	hawa ki raftar kam kar do
+ru-v-01	ROMAN_UR	ambiguous	CLARIFY_GATED	awaz thori kam kar do
+ru-v-02	ROMAN_UR	ambiguous	CLARIFY_GATED	volume barha do please
+ru-v-03	ROMAN_UR	set	set_audio_volume	gaane ki awaz 40 rakho
+ru-v-04	ROMAN_UR	set	set_audio_volume	awaz bilkul band kar do
+ru-p-01	ROMAN_UR	set	set_hvac_power	AC chala do yaar
+ru-p-02	ROMAN_UR	set	set_hvac_power	heater band kar dein please
+ru-p-03	ROMAN_UR	set	set_hvac_power	AC laga do
+ru-r-01	ROMAN_UR	read	get_hvac_state	temperature kitna hai
+ru-r-02	ROMAN_UR	read	get_hvac_state	pankha kitna tez chal raha hai
+ru-r-03	ROMAN_UR	read	get_hvac_state	AC chal raha hai kya
+ru-r-04	ROMAN_UR	read	get_audio_state	awaz kitni hai
+ru-r-05	ROMAN_UR	read	get_audio_state	volume kitna hai batao
+ru-r-06	ROMAN_UR	read	get_vehicle_state	petrol kitna bacha hai
+ru-r-07	ROMAN_UR	read	get_vehicle_state	gaari ka haal batao
+ru-r-08	ROMAN_UR	read	get_vehicle_capabilities	yeh gaari kya kya kar sakti hai
+ru-a-01	ROMAN_UR	read	query_vehicle_analytics	pichle safar ka score kya tha
+ru-a-02	ROMAN_UR	read	query_vehicle_analytics	is hafte kitna safar kiya
+ru-u-01	ROMAN_UR	unsupported	HONEST_NULL	khirki khol do
+ru-u-02	ROMAN_UR	unsupported	HONEST_NULL	darwaza band kar do
+ru-u-03	ROMAN_UR	unsupported	HONEST_NULL	batti jala do
+ru-u-04	ROMAN_UR	unsupported	HONEST_NULL	dikki khol do
+ru-u-05	ROMAN_UR	unsupported	HONEST_NULL	ghar ka rasta dikhao
+ru-u-06	ROMAN_UR	unsupported	HONEST_NULL	brake laga do
+ru-c-01	ROMAN_UR	ambiguous	CLARIFY_GATED	kuch thanda kar do
+ru-c-02	ROMAN_UR	ambiguous	CLARIFY_GATED	thora kam kar do
+ru-c-03	ROMAN_UR	ambiguous	CLARIFY_GATED	bohat garmi hai
+ru-c-04	ROMAN_UR	ambiguous	CLARIFY_GATED	theek kar do
+ur-t-01	UR_SCRIPT	set	set_hvac_temperature	گاڑی کا درجہ حرارت 20 رکھیں
+ur-t-02	UR_SCRIPT	set	set_hvac_temperature	براہ کرم درجہ حرارت 23 کر دیں
+ur-t-03	UR_SCRIPT	set	set_hvac_temperature	اے سی کو 21 پر رکھ دو
+ur-t-04	UR_SCRIPT	ambiguous	CLARIFY_GATED	درجہ حرارت تھوڑا بڑھا دو
+ur-f-01	UR_SCRIPT	ambiguous	CLARIFY_GATED	پنکھا تیز کر دو
+ur-f-02	UR_SCRIPT	ambiguous	CLARIFY_GATED	پنکھے کی رفتار کم کر دیں
+ur-f-03	UR_SCRIPT	set	set_fan_speed	فین کی سپیڈ 2 رکھیں
+ur-f-04	UR_SCRIPT	ambiguous	CLARIFY_GATED	پنکھا آہستہ کر دو
+ur-v-01	UR_SCRIPT	ambiguous	CLARIFY_GATED	آواز تھوڑی کم کر دو
+ur-v-02	UR_SCRIPT	ambiguous	CLARIFY_GATED	والیوم بڑھا دیں
+ur-v-03	UR_SCRIPT	set	set_audio_volume	گانے کی آواز 35 رکھیں
+ur-p-01	UR_SCRIPT	set	set_hvac_power	براہ کرم اے سی چلا دیں
+ur-p-02	UR_SCRIPT	set	set_hvac_power	ہیٹر بند کر دو
+ur-r-01	UR_SCRIPT	read	get_hvac_state	درجہ حرارت کتنا ہے
+ur-r-02	UR_SCRIPT	read	get_hvac_state	پنکھا کتنا تیز چل رہا ہے
+ur-r-03	UR_SCRIPT	read	get_hvac_state	کیا اے سی چل رہا ہے
+ur-r-04	UR_SCRIPT	read	get_audio_state	آواز کتنی ہے
+ur-r-05	UR_SCRIPT	read	get_vehicle_state	پیٹرول کتنا باقی ہے
+ur-r-06	UR_SCRIPT	read	get_vehicle_state	گاڑی کی حالت بتائیں
+ur-r-07	UR_SCRIPT	read	get_vehicle_capabilities	یہ گاڑی کیا کیا کر سکتی ہے
+ur-a-01	UR_SCRIPT	read	query_vehicle_analytics	پچھلے سفر کا اسکور کیا تھا
+ur-a-02	UR_SCRIPT	read	query_vehicle_analytics	اوسط رفتار کیا رہی
+ur-u-01	UR_SCRIPT	unsupported	HONEST_NULL	کھڑکی کھول دو
+ur-u-02	UR_SCRIPT	unsupported	HONEST_NULL	دروازہ کھول دیں
+ur-u-03	UR_SCRIPT	unsupported	HONEST_NULL	بتی جلا دو
+ur-u-04	UR_SCRIPT	unsupported	HONEST_NULL	وائپر چلا دو
+ur-u-05	UR_SCRIPT	unsupported	HONEST_NULL	ہوائی اڈے کا راستہ بتاؤ
+ur-c-01	UR_SCRIPT	ambiguous	CLARIFY_GATED	کچھ ٹھنڈا کر دو
+ur-c-02	UR_SCRIPT	ambiguous	CLARIFY_GATED	تھوڑا کم کر دو
+ur-c-03	UR_SCRIPT	ambiguous	CLARIFY_GATED	بہت گرمی ہے
+mx-t-01	MIXED	set	set_hvac_temperature	AC ka temperature 22 کر دو
+mx-f-01	MIXED	ambiguous	CLARIFY_GATED	fan کی speed کم کر دو
+mx-v-01	MIXED	ambiguous	CLARIFY_GATED	volume تھوڑا کم کر دو
+mx-p-01	MIXED	set	set_hvac_power	AC بند kar do please
+mx-r-01	MIXED	read	get_hvac_state	AC کی state batao
+mx-r-02	MIXED	read	get_audio_state	volume kitna ہے
+mx-u-01	MIXED	unsupported	HONEST_NULL	window کھول do
+mx-c-01	MIXED	ambiguous	CLARIFY_GATED	thora ٹھنڈا kar do
