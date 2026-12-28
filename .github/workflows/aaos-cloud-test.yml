@@ -38,7 +38,7 @@ on:
       suite:
         description: 'smoke = one emulator job running test_classes; full = the whole test plan; demo = README video; model_bench = four models on a 4 GB emulator (ADR-130)'
         type: choice
-        options: [smoke, full, routing, demo, model_bench, model_scan, asr_scan, decoder_parity]
+        options: [smoke, full, routing, demo, model_bench, model_scan, asr_scan, decoder_parity, ai_eval_granite]
         default: smoke
       test_classes:
         description: 'smoke only: space-separated androidTest classes in com.aurocopilot.aaos'
@@ -198,7 +198,7 @@ jobs:
   device:
     name: Emulator (${{ matrix.id }})
     # ADR-134: model_scan needs no emulator. Without this the matrix below falls through to the smoke entry.
-    if: inputs.suite != 'model_scan' && inputs.suite != 'asr_scan' && inputs.suite != 'decoder_parity'
+    if: inputs.suite != 'model_scan' && inputs.suite != 'asr_scan' && inputs.suite != 'decoder_parity' && inputs.suite != 'ai_eval_granite'
     runs-on: ubuntu-latest
     # 140 was enough for every entry until the routing eval, whose own budget stops it near two hours. The benchmark's
     # test step alone can take 143 minutes, and its files are only pulled after that step ends (ADR-130 D3).
@@ -570,9 +570,18 @@ jobs:
 
   ai-eval:
     name: AI eval on the real model (llama.cpp)
-    if: inputs.suite == 'full'
+    if: inputs.suite == 'full' || inputs.suite == 'ai_eval_granite'
     runs-on: ubuntu-latest
     timeout-minutes: 170
+    # The same job for the round 2 Granite (ADR-157), against the same gates: chat, spoken corpus and demo had only ever run
+    # with the reference model. Empty values mean the reference model.
+    env:
+      AI_MODEL_ID: ${{ inputs.suite == 'ai_eval_granite' && 'granite-4.0-h-1b-vhal-r2' || 'gemma-2-2b-it' }}
+      EVAL_MODEL_REPO: ${{ inputs.suite == 'ai_eval_granite' && 'SaadZubair/aurocopilot-granite-round2' || '' }}
+      EVAL_MODEL_FILE: ${{ inputs.suite == 'ai_eval_granite' && 'granite-4.0-h-1b-vhal-round2-Q4_K_M.gguf' || '' }}
+      EVAL_MODEL_SIZE: ${{ inputs.suite == 'ai_eval_granite' && '901161760' || '' }}
+      EVAL_MODEL_SHA: ${{ inputs.suite == 'ai_eval_granite' && '348d7ccf7479290d68055c5783537f6664e61f37b2323dc8b45d62de912ce5d4' || '' }}
+      LLAMA_SERVER_CTX: ${{ inputs.suite == 'ai_eval_granite' && '8192' || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -584,8 +593,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/aaos-eval
-          key: gguf-gemma-2-2b-it-Q4_K_M-e0aee850
+          key: ${{ inputs.suite == 'ai_eval_granite' && 'gguf-granite-4.0-h-1b-vhal-round2-Q4_K_M-348d7ccf' || 'gguf-gemma-2-2b-it-Q4_K_M-e0aee850' }}
       - name: Start llama-server (127.0.0.1:8082)
+        env:
+          # Only the private model gets the read token.
+          HF_TOKEN: ${{ inputs.suite == 'ai_eval_granite' && secrets.HF_TOKEN || '' }}
         run: |
           mkdir -p ci-artifacts
           chmod +x .github/scripts/*.sh
@@ -596,13 +608,13 @@ jobs:
         run: |
           set -o pipefail
           java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.RealSlmEvalMainKt \
-            --base-url=http://127.0.0.1:8082 --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/slm-eval.log
+            --base-url=http://127.0.0.1:8082 "--model-id=$AI_MODEL_ID" --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/slm-eval.log
       - name: Grounded-chat eval (ChatEvalMain, ADR-104)
         if: success() || failure()
         run: |
           set -o pipefail
           java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.ChatEvalMainKt \
-            --base-url=http://127.0.0.1:8082 --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/chat-eval.log
+            --base-url=http://127.0.0.1:8082 "--model-id=$AI_MODEL_ID" --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/chat-eval.log
       - name: Grounded-chat gate (thresholds frozen in docs/qa/TEST_PLAN.md section 6.2)
         if: success() || failure()
         run: |
@@ -658,7 +670,7 @@ jobs:
             > ci-artifacts/demo-real-slm.log 2>&1 || true
           tail -40 ci-artifacts/demo-real-slm.log
       - name: Model-experiment MCP server smoke (dev tooling)
-        if: success() || failure()
+        if: (success() || failure()) && inputs.suite == 'full'
         env:
           AAOS_EVAL_DIR: ${{ github.workspace }}/../aaos-eval-mcp
         run: |
@@ -672,7 +684,7 @@ jobs:
         if: success() || failure()
         run: |
           REPORT=$(ls ci-artifacts/eval/slm_eval_*.json | head -1)
-          python3 .github/scripts/ai_gate.py --report "$REPORT" --baseline "$SLM_BASELINE" \
+          python3 .github/scripts/ai_gate.py --report "$REPORT" --baseline "$SLM_BASELINE" --model "$AI_MODEL_ID" \
             --demo-log ci-artifacts/demo-real-slm.log --out ci-artifacts/ai-gate.md
       - name: Summarise
         if: always()
@@ -685,7 +697,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: ai-eval
+          name: ${{ inputs.suite == 'ai_eval_granite' && 'ai-eval-granite' || 'ai-eval' }}
           path: ci-artifacts/
           if-no-files-found: warn
           retention-days: 14

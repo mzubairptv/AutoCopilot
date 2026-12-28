@@ -21,6 +21,7 @@ def main() -> int:
     ap.add_argument("--baseline", required=True)
     ap.add_argument("--demo-log", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--model", default="gemma-2-2b-it")
     a = ap.parse_args()
 
     with open(a.report, encoding="utf-8") as f:
@@ -56,7 +57,7 @@ def main() -> int:
     ok = all(g[3] for g in gates)
     rs, brs = rep["refusalScored"], base["refusalScored"]
     lines = [
-        "## AI quality gate (real model: gemma-2-2b-it Q4_K_M on llama.cpp b11539)",
+        f"## AI quality gate (real model: {a.model} Q4_K_M on llama.cpp b11539)",
         "",
         f"**Result: {'PASS' if ok else 'FAIL'}**",
         "",
