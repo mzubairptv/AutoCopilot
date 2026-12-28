@@ -135,8 +135,12 @@ public:
         stats.output_tokens = (int) out.size();
         stats.output_ms = now_ms() - fed;
         text.clear();
+        last_output_ = out;
         return append_text(out, text);
     }
+
+    // For the parity check: the tokens of the last answer.
+    const Tokens & last_output() const { return last_output_; }
 
 private:
     static constexpr size_t MIN_PREFIX = 64;
@@ -155,6 +159,7 @@ private:
     Tokens prefix_;
     std::vector<uint8_t> prefix_state_;
     Tokens last_prompt_;
+    Tokens last_output_;
     std::vector<uint8_t> checkpoint_;
     std::deque<Tokens> remembered_;
     std::vector<llama_token_data> candidates_;
