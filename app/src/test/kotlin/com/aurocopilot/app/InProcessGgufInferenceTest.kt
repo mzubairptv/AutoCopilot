@@ -38,10 +38,17 @@ class InProcessGgufInferenceTest {
         override fun isAvailable() = available
         override fun load(modelPath: String, contextTokens: Int, threads: Int): Long { loads++; return loadResult }
         override fun complete(handle: Long, system: String, user: String, jsonSchema: String, maxTokens: Int): String? {
-            lastSystem = system; lastSchema = jsonSchema; lastMaxTokens = maxTokens
+            lastSystem = system; lastSchema = jsonSchema; lastMaxTokens = maxTokens; completions++
             return reply
         }
         override fun free(handle: Long) { frees++ }
+        var completions = 0
+        var warmUps = 0
+        var lastDrafts: List<String> = emptyList()
+        override fun warmUp(handle: Long, system: String, userA: String, userB: String, jsonSchema: String, drafts: List<String>): Boolean {
+            warmUps++; lastDrafts = drafts
+            return true
+        }
     }
 
     private val modelFile = Files.createTempFile("model", ".gguf")
@@ -102,6 +109,87 @@ class InProcessGgufInferenceTest {
         assertEquals(1, native.frees)
         assertEquals(Availability.CLOSED, engine.availability())
         assertFailsWith<IllegalStateException> { engine.run("p") }
+    }
+
+    @Test
+    fun `an identical prompt is answered once, and any difference asks the model`() {
+        val native = FakeNative()
+        val engine = InProcessGgufInference(modelFile, native = native)
+        val first = engine.run("[USER REQUEST]\nfan 3")
+        assertEquals(first, engine.run("[USER REQUEST]\nfan 3"))
+        assertEquals(1, native.completions)
+        engine.run("[USER REQUEST]\nfan 4")
+        engine.run("[USER REQUEST]\nfan 3", listOf("set_fan_speed"))
+        assertEquals(3, native.completions, "another request or another schema is another question")
+        engine.generateText("system", "[USER REQUEST]\nfan 3", 10)
+        engine.generateText("system", "[USER REQUEST]\nfan 3", 10)
+        assertEquals(5, native.completions, "free text is never reused")
+    }
+
+    @Test
+    fun `a failed answer is not kept, old answers are dropped, and none survives close`() {
+        val native = FakeNative(reply = " ")
+        val engine = InProcessGgufInference(modelFile, native = native, rememberedAnswers = 2)
+        assertFailsWith<IllegalStateException> { engine.run("a") }
+        native.reply = "{}"
+        engine.run("a")
+        assertEquals(2, native.completions)
+        engine.run("b")
+        engine.run("a") // used again, so "b" is now the oldest
+        engine.run("c")
+        assertEquals(4, native.completions)
+        engine.run("a")
+        assertEquals(4, native.completions)
+        engine.run("b")
+        assertEquals(5, native.completions)
+        engine.close()
+        assertFailsWith<IllegalStateException> { engine.run("a") }
+
+        val measured = FakeNative()
+        InProcessGgufInference(modelFile, native = measured, rememberedAnswers = 0).run { run("a"); run("a") }
+        assertEquals(2, measured.completions, "a measurement asks every time")
+    }
+
+    @Test
+    fun `warm-up loads the model once and every absence only makes it false`() {
+        val native = FakeNative()
+        val engine = InProcessGgufInference(modelFile, native = native)
+        assertTrue(engine.warmUp())
+        assertEquals(Availability.READY, engine.availability())
+        engine.run("a")
+        assertEquals(1, native.loads)
+        assertEquals(false, engine.warmUp(), "already loaded")
+        assertEquals(1, native.warmUps)
+        engine.close()
+        assertEquals(false, engine.warmUp())
+
+        assertEquals(false, InProcessGgufInference(modelFile.resolveSibling("absent.gguf"), native = FakeNative()).warmUp())
+        assertEquals(false, InProcessGgufInference(modelFile, native = FakeNative(available = false)).warmUp())
+        val full = FakeNative()
+        assertEquals(false, InProcessGgufInference(modelFile, native = full, memoryProbe = { com.aurocopilot.app.engine.DeviceMemory(0, 0) }).warmUp())
+        assertEquals(0, full.loads, "no room, no load")
+        val broken = InProcessGgufInference(modelFile, native = FakeNative(loadResult = 0L))
+        assertEquals(false, broken.warmUp())
+        assertEquals(Availability.LOAD_FAILED, broken.availability())
+    }
+
+    @Test
+    fun `the drafts are envelopes the decoder accepts, one per tool and a refusal, and the requests share the real opening`() {
+        val drafts = LlamaServerInference.envelopeDrafts()
+        val tools = drafts.map { (kotlinx.serialization.json.Json.parseToJsonElement(it) as kotlinx.serialization.json.JsonObject)["requestedTool"] }
+        assertEquals(
+            com.aurocopilot.tooling.MvpToolCatalog.ALL.map { kotlinx.serialization.json.JsonPrimitive(it.name) } + kotlinx.serialization.json.JsonNull,
+            tools,
+        )
+        val directory = Files.createTempDirectory("parity")
+        val count = com.aurocopilot.app.eval.DecoderParityPrompts.write(directory, java.nio.file.Paths.get("../eval/routing/calibration_rows_v2.tsv"))
+        assertTrue(count > 100, "$count prompts")
+        val (a, b) = InProcessGgufInference.WARM_UP_REQUESTS
+        val opening = a.commonPrefixWith(b)
+        assertEquals("[USER REQUEST]\n", opening)
+        val prompts = Files.list(directory.resolve("prompts")).use { s -> s.toList() }
+        assertEquals(count, prompts.size)
+        for (prompt in prompts) assertTrue(Files.readString(prompt).startsWith(opening), "$prompt")
     }
 
     @Test

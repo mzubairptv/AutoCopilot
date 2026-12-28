@@ -31,8 +31,16 @@ import java.nio.file.Path
  * `UnsatisfiedLinkError` is an Error, which is why it is converted here); the model cannot be
  * LOADED (corrupt file, out of memory). [availability] reports which, for the System screen.
  *
- * Loading is lazy (the first turn pays it, on the turn's own background thread) and happens once;
- * [close] frees the native context and model.
+ * Loading is lazy (the first turn pays it, on the turn's own background thread) and happens once, unless
+ * [warmUp] did it earlier; [close] frees the native context and model.
+ *
+ * ## Speed that may not change an answer
+ *
+ * The native decoder reuses the state of the prompt's fixed opening and checks guesses at the envelope's fixed text
+ * (`aurocopilot_decoder.h` says how). Here, an answer is reused when the WHOLE prompt and schema are those of an
+ * earlier call. Decoding is greedy, so the same input has the same answer, and the prompt already carries everything
+ * that may change it: the request, the conversation, the vehicle state, the time of day. The reused text takes the
+ * same decode, validation, policy and verification path as a fresh one. It is held in memory only, until [close].
  */
 class InProcessGgufInference(
     private val modelPath: Path,
@@ -44,6 +52,8 @@ class InProcessGgufInference(
     private val native: NativeGgufEngine = NativeGgufEngine.Jni,
     /** ADR-134: asked before each load attempt. Null (the default) loads without asking, as measurements must. */
     private val memoryProbe: (() -> DeviceMemory)? = null,
+    /** How many whole-prompt answers are kept. Zero, for a measurement, asks the model every time. */
+    private val rememberedAnswers: Int = DEFAULT_REMEMBERED_ANSWERS,
 ) : OnDeviceLlmInference, AutoCloseable {
 
     /** What the engine can do right now — the System screen's model line. */
@@ -77,6 +87,27 @@ class InProcessGgufInference(
         }
     }
 
+    /** Guarded by this object's lock, as every decode is. The least recently used answer goes first. */
+    private val answers = object : LinkedHashMap<Pair<String, String>, String>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, String>, String>): Boolean = size > rememberedAnswers
+    }
+
+    /**
+     * Loads the model and prepares the prompt's fixed opening, so the first request does not pay for either. Call it off
+     * the main thread. A request that arrives meanwhile waits for the rest of it, work it would have had to do itself.
+     * Every absence [run] would state makes this false instead: nobody has asked for anything yet, and the next request
+     * states it. A model that will not load is recorded, as on a first turn.
+     */
+    @Synchronized
+    fun warmUp(): Boolean {
+        if (availability() != Availability.NOT_LOADED) return false
+        return try {
+            native.warmUp(loadedHandle(), systemPreamble, WARM_UP_REQUESTS.first, WARM_UP_REQUESTS.second, jsonSchema, LlamaServerInference.envelopeDrafts())
+        } catch (_: IllegalStateException) {
+            false
+        }
+    }
+
     override fun run(prompt: String): String = complete(prompt, jsonSchema)
 
     /** ADR-129: the same decode, with `requestedTool` narrowed to [candidateTools] when given. */
@@ -86,8 +117,10 @@ class InProcessGgufInference(
     @Synchronized
     private fun complete(prompt: String, schema: String): String {
         val engine = loadedHandle()
+        answers[prompt to schema]?.let { return it }
         val text = native.complete(engine, systemPreamble, prompt, schema, maxTokens)
         check(!text.isNullOrBlank()) { "in-process engine produced no text" }
+        answers[prompt to schema] = text
         return text
     }
 
@@ -129,6 +162,7 @@ class InProcessGgufInference(
     override fun close() {
         if (closed) return
         closed = true
+        answers.clear()
         if (handle != 0L) runCatching { native.free(handle) }
         handle = 0
     }
@@ -148,6 +182,16 @@ class InProcessGgufInference(
          */
         const val DEFAULT_CONTEXT_TOKENS: Int = 2048
 
+        /** Small: a prompt is a few kilobytes, and only an identical one can use an entry. */
+        const val DEFAULT_REMEMBERED_ANSWERS: Int = 16
+
+        /**
+         * Two requests as `SlmPromptRenderer` opens them, differing from the first letter a driver would say: what they
+         * share is what every prompt shares. If the renderer changes, the decoder finds the shared part by itself from
+         * the second request on, so a stale value here costs one turn's speed and never an answer.
+         */
+        val WARM_UP_REQUESTS: Pair<String, String> = "[USER REQUEST]\nAC" to "[USER REQUEST]\nvolume"
+
         private fun defaultThreads(): Int = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
     }
 }
@@ -161,6 +205,12 @@ interface NativeGgufEngine {
     fun load(modelPath: String, contextTokens: Int, threads: Int): Long
     fun complete(handle: Long, system: String, user: String, jsonSchema: String, maxTokens: Int): String?
     fun free(handle: Long)
+
+    /**
+     * Prepares what [userA] and [userB] share, and takes [drafts] as envelopes to guess from. False when nothing was
+     * prepared, which is the default: a seam without it only starts slower.
+     */
+    fun warmUp(handle: Long, system: String, userA: String, userB: String, jsonSchema: String, drafts: List<String>): Boolean = false
 
     /** The JNI binding. The library is loaded once, lazily; its absence is a state, not a crash. */
     object Jni : NativeGgufEngine {
@@ -189,6 +239,9 @@ interface NativeGgufEngine {
 
         override fun free(handle: Long) = linked { nativeFree(handle) }
 
+        override fun warmUp(handle: Long, system: String, userA: String, userB: String, jsonSchema: String, drafts: List<String>): Boolean =
+            linked { nativeWarmUp(handle, system, userA, userB, jsonSchema, drafts.toTypedArray()) }
+
         private inline fun <T> linked(call: () -> T): T = try {
             call()
         } catch (e: LinkageError) {
@@ -198,6 +251,7 @@ interface NativeGgufEngine {
         @JvmStatic private external fun nativeLoad(modelPath: String, contextTokens: Int, threads: Int): Long
         @JvmStatic private external fun nativeComplete(handle: Long, system: String, user: String, jsonSchema: String, maxTokens: Int): ByteArray?
         @JvmStatic private external fun nativeFree(handle: Long)
+        @JvmStatic private external fun nativeWarmUp(handle: Long, system: String, userA: String, userB: String, jsonSchema: String, drafts: Array<String>): Boolean
 
         /** `libaurocopilot_llm.so`, built by `:aaos-shell` only when the build selects IN_PROCESS_GGUF. */
         const val LIBRARY: String = "aurocopilot_llm"

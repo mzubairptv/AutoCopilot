@@ -407,6 +407,33 @@ class LlamaServerInference(
                 "{\"type\":\"string\",\"enum\":[" + spec.enumValues.orEmpty().joinToString(",") { jsonString(it) } + "]}"
         }
 
+        /**
+         * One envelope per catalog tool and one refusal, in the field order of [RESPONSE_JSON_SCHEMA]: what the in-app
+         * decoder guesses from before it has answers of its own. The model checks every guess against its own choice,
+         * so nothing here can put a tool or a value into an answer.
+         */
+        fun envelopeDrafts(): List<String> {
+            fun envelope(tool: String?, target: String, ambiguity: String, mode: String, arguments: String): String {
+                val requested = tool?.let { jsonString(it) } ?: "null"
+                return "{\"intent\":${jsonString(tool ?: "unsupported_request")},\"requestedTool\":$requested,\"target\":${jsonString(target)}," +
+                    "\"confidence\":0.9,\"language\":\"ROMAN_UR\",\"ambiguityState\":${jsonString(ambiguity)}," +
+                    "\"responseMode\":${jsonString(mode)},\"arguments\":$arguments}"
+            }
+            val tools = com.aurocopilot.tooling.MvpToolCatalog.ALL.map { tool ->
+                val argument = tool.schema.parameters.entries.firstOrNull { it.value.required }
+                val value = when (argument?.value?.type) {
+                    null -> null
+                    com.aurocopilot.domain.ParameterType.NUMBER -> "20"
+                    com.aurocopilot.domain.ParameterType.BOOLEAN -> "true"
+                    com.aurocopilot.domain.ParameterType.STRING -> jsonString("")
+                    com.aurocopilot.domain.ParameterType.ENUM -> jsonString(argument.value.enumValues.orEmpty().first())
+                }
+                val target = if ("audio" in tool.name) "AUDIO" else if ("vehicle" in tool.name) "VEHICLE" else "HVAC"
+                envelope(tool.name, target, "RESOLVED", "CONFIRM_RESULT", if (value == null) "{}" else "{${jsonString(argument!!.key)}:$value}")
+            }
+            return tools + envelope(null, "NONE", "RESOLVED", "CONFIRM_RESULT", "{}")
+        }
+
         /** Minimal JSON string escaping for request bodies (RFC 8259 control escapes). */
         fun jsonString(value: String): String = buildString {
             append('"')

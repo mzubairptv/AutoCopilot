@@ -20,6 +20,8 @@
 #include "json-schema-to-grammar.h"
 #include "json.h"
 
+#include "aurocopilot_decoder.h"
+
 #define LOG_TAG "aurocopilot_llm"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -32,6 +34,8 @@ struct Engine {
     int n_ctx = 0;
     // ADR-139: the GGUF's chat template, parsed once at load by the code llama-server uses.
     common_chat_templates_ptr templates;
+    // How the tokens are produced: prefix reuse and checked drafts, with the answer a plain decode gives.
+    std::unique_ptr<aurocopilot::Decoder> decoder;
 };
 
 std::string to_string(JNIEnv * env, jstring s) {
@@ -90,6 +94,20 @@ bool render_chat_builtin(const llama_model * model, const std::string & system, 
     return true;
 }
 
+bool render_chat(const Engine * engine, const std::string & system, const std::string & user, const std::string & schema, std::string & prompt) {
+    if (render_chat_like_server(engine->templates.get(), system, user, schema, prompt)) {
+        static std::once_flag logged;
+        std::call_once(logged, [] { LOGI("chat template: jinja (as llama-server)"); });
+        return true;
+    }
+    if (render_chat_builtin(engine->model, system, user, prompt)) {
+        LOGE("chat template: built-in fallback (not the server's rendering)");
+        return true;
+    }
+    LOGE("chat template failed");
+    return false;
+}
+
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
@@ -115,7 +133,7 @@ Java_com_aurocopilot_app_engine_NativeGgufEngine_00024Jni_nativeLoad(
         llama_model_free(model);
         return 0;
     }
-    auto * engine = new Engine{model, ctx, contextTokens, nullptr};
+    auto * engine = new Engine{model, ctx, contextTokens, nullptr, std::make_unique<aurocopilot::Decoder>(ctx)};
     try {
         engine->templates = common_chat_templates_init(model, "");
     } catch (...) {
@@ -137,15 +155,7 @@ Java_com_aurocopilot_app_engine_NativeGgufEngine_00024Jni_nativeComplete(
     const std::string user = to_string(env, juser);
 
     std::string prompt;
-    if (render_chat_like_server(engine->templates.get(), system, user, schema, prompt)) {
-        static std::once_flag logged;
-        std::call_once(logged, [] { LOGI("chat template: jinja (as llama-server)"); });
-    } else if (render_chat_builtin(engine->model, system, user, prompt)) {
-        LOGE("chat template: built-in fallback (not the server's rendering)");
-    } else {
-        LOGE("chat template failed");
-        return nullptr;
-    }
+    if (!render_chat(engine, system, user, schema, prompt)) return nullptr;
 
     std::string grammar;
     if (!schema.empty()) {
@@ -157,54 +167,67 @@ Java_com_aurocopilot_app_engine_NativeGgufEngine_00024Jni_nativeComplete(
         }
     }
 
-    // Tokenize (first call sizes the buffer).
-    int32_t n = -llama_tokenize(vocab, prompt.c_str(), (int32_t) prompt.size(), nullptr, 0, true, true);
-    std::vector<llama_token> tokens(n);
-    if (llama_tokenize(vocab, prompt.c_str(), (int32_t) prompt.size(), tokens.data(), n, true, true) < 0) return nullptr;
-    const llama_token bos = llama_vocab_bos(vocab);
-    if (tokens.size() >= 2 && tokens[0] == bos && tokens[1] == bos) tokens.erase(tokens.begin());
+    aurocopilot::Tokens tokens;
+    if (!aurocopilot::tokenize_prompt(vocab, prompt, tokens)) return nullptr;
     if ((int) tokens.size() + maxTokens > engine->n_ctx) {
         LOGE("prompt + budget exceeds the context");
         return nullptr;
     }
 
-    // A fresh conversation every call: the Kotlin side owns context; nothing carries between turns.
-    llama_memory_clear(llama_get_memory(engine->ctx), true);
-
-    std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
-            llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
+    std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(nullptr, llama_sampler_free);
     if (!grammar.empty()) {
-        llama_sampler * g = llama_sampler_init_grammar(vocab, grammar.c_str(), "root");
-        if (g == nullptr) {
+        sampler.reset(llama_sampler_init_grammar(vocab, grammar.c_str(), "root"));
+        if (sampler == nullptr) {
             LOGE("grammar sampler init failed");
             return nullptr;
         }
-        llama_sampler_chain_add(sampler.get(), g);
     }
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
 
-    if (llama_decode(engine->ctx, llama_batch_get_one(tokens.data(), (int32_t) tokens.size())) != 0) return nullptr;
-
+    // A fresh conversation every call: the Kotlin side owns context, and no turn's own text carries to the next.
     std::string out;
-    char piece[256];
-    for (int i = 0; i < maxTokens; ++i) {
-        llama_token tok = llama_sampler_sample(sampler.get(), engine->ctx, -1);
-        if (llama_vocab_is_eog(vocab, tok)) break;
-        int32_t len = llama_token_to_piece(vocab, tok, piece, sizeof(piece), 0, false);
-        if (len < 0) return nullptr;
-        out.append(piece, len);
-        if (llama_decode(engine->ctx, llama_batch_get_one(&tok, 1)) != 0) return nullptr;
-    }
+    aurocopilot::DecodeStats stats;
+    if (!engine->decoder->complete(tokens, sampler.get(), maxTokens, out, stats)) return nullptr;
+    // Counts and times only, never what was said (Phase 0.5 section 22).
+    LOGI("DECODE|prompt=%d|reused=%d|output=%d|drafted=%d|accepted=%d|promptMs=%lld|outputMs=%lld", stats.prompt_tokens,
+         stats.reused_tokens, stats.output_tokens, stats.drafted_tokens, stats.accepted_tokens, (long long) stats.prompt_ms,
+         (long long) stats.output_ms);
     jbyteArray bytes = env->NewByteArray((jsize) out.size());
     if (bytes == nullptr) return nullptr;
     env->SetByteArrayRegion(bytes, 0, (jsize) out.size(), reinterpret_cast<const jbyte *>(out.data()));
     return bytes;
 }
 
+// Decodes and saves the part every envelope prompt shares, before the first request needs it. The two sample requests
+// differ only in what a driver would say. The drafts are guesses the model checks, so a wrong one costs time only.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_aurocopilot_app_engine_NativeGgufEngine_00024Jni_nativeWarmUp(
+        JNIEnv * env, jclass, jlong handle, jstring jsystem, jstring juserA, jstring juserB, jstring jschema, jobjectArray jdrafts) {
+    auto * engine = reinterpret_cast<Engine *>(handle);
+    if (engine == nullptr) return JNI_FALSE;
+    const std::string system = to_string(env, jsystem);
+    const std::string schema = to_string(env, jschema);
+    std::string a, b;
+    if (!render_chat(engine, system, to_string(env, juserA), schema, a) || !render_chat(engine, system, to_string(env, juserB), schema, b)) {
+        return JNI_FALSE;
+    }
+    std::vector<std::string> drafts;
+    const jsize count = jdrafts == nullptr ? 0 : env->GetArrayLength(jdrafts);
+    for (jsize i = 0; i < count; ++i) {
+        auto draft = (jstring) env->GetObjectArrayElement(jdrafts, i);
+        drafts.push_back(to_string(env, draft));
+        env->DeleteLocalRef(draft);
+    }
+    const int64_t started = aurocopilot::now_ms();
+    const bool ok = engine->decoder->warm_up(a, b, drafts);
+    LOGI("WARM_UP|ok=%d|ms=%lld", ok ? 1 : 0, (long long) (aurocopilot::now_ms() - started));
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_aurocopilot_app_engine_NativeGgufEngine_00024Jni_nativeFree(JNIEnv *, jclass, jlong handle) {
     auto * engine = reinterpret_cast<Engine *>(handle);
     if (engine == nullptr) return;
+    engine->decoder.reset();    // before the context it decodes with
     engine->templates.reset();  // before the model it was read from
     if (engine->ctx) llama_free(engine->ctx);
     if (engine->model) llama_model_free(engine->model);

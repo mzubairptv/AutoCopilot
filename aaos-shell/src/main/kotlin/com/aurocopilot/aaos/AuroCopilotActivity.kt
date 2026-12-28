@@ -1025,6 +1025,10 @@ class AuroCopilotActivity : ComponentActivity() {
                     runObdLive(obd, adapterChosen = { ObdAdapterPrefs(app).read() != null }, permissionHeld = { hasBluetoothConnect(app) })
                 }
             }
+            // The model loads now, not on the first request. A build or a unit without room for it does nothing here.
+            graph?.takeIf { it.inProcessEngine != null }?.let { bound ->
+                uiScope.launch(Dispatchers.IO) { bound.warmUpModel() }
+            }
             // P6 (ADR-056): the durable conversation store is the record of past turns — read it
             // back so a restart does not present as a fresh install. Reads are deliberately NOT
             // consent-gated (ADR-037 D3); the toggles govern WRITES.

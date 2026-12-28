@@ -68,7 +68,7 @@ class NativeEngineBridgeGuardTest {
         val prefix = "Java_com_aurocopilot_app_engine_NativeGgufEngine_00024Jni_"
         assertTrue("package com.aurocopilot.app.engine" in kotlin && "object Jni : NativeGgufEngine" in kotlin,
             "the Kotlin side moved: update the C++ export names with it")
-        for (fn in listOf("nativeLoad", "nativeComplete", "nativeFree")) {
+        for (fn in listOf("nativeLoad", "nativeComplete", "nativeFree", "nativeWarmUp")) {
             assertTrue("$prefix$fn(" in cpp, "C++ must export $prefix$fn")
             assertTrue(Regex("""@JvmStatic\s+private\s+external\s+fun\s+$fn\(""").containsMatchIn(kotlin), "Kotlin must declare static external $fn")
         }

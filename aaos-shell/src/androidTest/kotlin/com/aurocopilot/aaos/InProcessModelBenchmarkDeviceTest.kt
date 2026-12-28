@@ -92,7 +92,7 @@ class InProcessModelBenchmarkDeviceTest {
         shell("rm -f /data/local/tmp/$fileName")
 
         val timed = TimedNative(NativeGgufEngine.Jni)
-        val engine = InProcessGgufInference(modelPath = model.toPath(), native = timed)
+        val engine = InProcessGgufInference(modelPath = model.toPath(), native = timed, rememberedAnswers = 0)
         assertEquals("the native library or the file is missing", InProcessGgufInference.Availability.NOT_LOADED, engine.availability())
 
         val reports = File(context.cacheDir, "model-bench").apply {
@@ -108,6 +108,9 @@ class InProcessModelBenchmarkDeviceTest {
         val writesNamed: RefusalWrites?
         val obd: ObdCheck
         try {
+            // As the app does at launch. A failure is not fatal here either: the first row then loads the model.
+            val warmed = engine.warmUp()
+            android.util.Log.i(TAG, "MODEL_BENCH|WARM_UP|ok=$warmed|loadMs=${timed.loadMs}|warmUpMs=${timed.warmUpMs}")
             val evalStarted = System.nanoTime()
             RealSlmEvalMain().run(
                 reportsDir = reports.toPath(),
@@ -242,6 +245,7 @@ class InProcessModelBenchmarkDeviceTest {
         val sorted = evalTimes.sorted()
         val first = evalTimes.firstOrNull()
         val load = timed.loadMs
+        val warmUp = timed.warmUpMs
         return buildString {
             append("{\n")
             append("  \"model\": \"$modelId\",\n")
@@ -250,8 +254,8 @@ class InProcessModelBenchmarkDeviceTest {
             append("  \"copyMs\": $copyMs,\n")
             append("  \"device\": {\"sdk\": ${Build.VERSION.SDK_INT}, \"abi\": \"${Build.SUPPORTED_ABIS.first()}\", \"cores\": ${Runtime.getRuntime().availableProcessors()}, \"totalRamMb\": ${memory.totalRamMb}},\n")
             append("  \"availability\": \"$availability\",\n")
-            // Cold start is the load plus the first answer: a mapped file is only paged in as the first decode reads it.
-            append("  \"coldStart\": {\"nativeLoadMs\": ${load ?: "null"}, \"firstInferenceMs\": ${first ?: "null"}, \"coldStartMs\": ${if (load != null && first != null) load + first else "null"}, \"pageCache\": \"warm, the file was just copied\"},\n")
+            // Cold start is the load, the warm-up and the first answer: a mapped file is only paged in as it is first read.
+            append("  \"coldStart\": {\"nativeLoadMs\": ${load ?: "null"}, \"warmUpMs\": ${warmUp ?: "null"}, \"firstInferenceMs\": ${first ?: "null"}, \"coldStartMs\": ${if (load != null && first != null) load + (warmUp ?: 0L) + first else "null"}, \"pageCache\": \"warm, the file was just copied\"},\n")
             // Answers only: a failed decode returns at once and would pull the median toward zero. It is counted instead.
             append("  \"inference\": {\"count\": ${sorted.size}, \"p50Ms\": ${sorted.getOrNull(sorted.size / 2) ?: "null"}, \"maxMs\": ${sorted.lastOrNull() ?: "null"}, \"decodeFailures\": $evalFailures},\n")
             append("  \"writesNamedOnRefusalRows\": ${writesNamed?.named ?: "null"},\n")
@@ -299,6 +303,7 @@ class InProcessModelBenchmarkDeviceTest {
     /** The native seam, timed from outside: the load, and each decode without it. */
     private class TimedNative(private val real: NativeGgufEngine) : NativeGgufEngine {
         @Volatile var loadMs: Long? = null
+        @Volatile var warmUpMs: Long? = null
         val completeMs: MutableList<Long> = Collections.synchronizedList(ArrayList<Long>())
         val decodeFailures = AtomicInteger()
 
@@ -316,6 +321,11 @@ class InProcessModelBenchmarkDeviceTest {
             val text = real.complete(handle, system, user, jsonSchema, maxTokens)
             if (text == null) decodeFailures.incrementAndGet() else completeMs += (System.nanoTime() - started) / 1_000_000
             return text
+        }
+
+        override fun warmUp(handle: Long, system: String, userA: String, userB: String, jsonSchema: String, drafts: List<String>): Boolean {
+            val started = System.nanoTime()
+            return real.warmUp(handle, system, userA, userB, jsonSchema, drafts).also { warmUpMs = (System.nanoTime() - started) / 1_000_000 }
         }
 
         override fun free(handle: Long) = real.free(handle)

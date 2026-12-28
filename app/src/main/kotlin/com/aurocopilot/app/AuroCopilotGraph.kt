@@ -1188,6 +1188,12 @@ class AuroCopilotGraph(
             )
         } else null
 
+    /**
+     * Loads the in-process model and prepares its prompt before the first request. Off the main thread, please. False
+     * when there is nothing to do or it cannot be done now; the first request then loads it, or states why not.
+     */
+    fun warmUpModel(): Boolean = inProcessEngine?.warmUp() ?: false
+
     val model: LocalModelProvider = slmOverride
         ?.let { engine: OnDeviceLlmInference ->
             OnDeviceSlmProvider(

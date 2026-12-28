@@ -29,6 +29,7 @@ name: AAOS cloud instrumentation test
 #  suite=asr_scan     three runner jobs, no emulator: the spoken corpus (clean and 15 dB) and the 37-clip hold-out heard by
 #               whisper tiny, base and small (q5_1), with the bound model on llama-server, so only the recognizer differs
 #               (ADR-138). It chooses the in-app offline voice model; it measures a runner CPU, not a head unit.
+#  suite=decoder_parity  four runner jobs, no emulator: the in-app decoder against the plain loop, same answers or red.
 #  suite=model_bench  four emulator jobs, one per candidate model, inside the app on a 4 GB plain Android
 #               image (ADR-130 D3). Up to 200 minutes each, so about 13 runner hours at worst: dispatch it deliberately.
 on:
@@ -37,7 +38,7 @@ on:
       suite:
         description: 'smoke = one emulator job running test_classes; full = the whole test plan; demo = README video; model_bench = four models on a 4 GB emulator (ADR-130)'
         type: choice
-        options: [smoke, full, routing, demo, model_bench, model_scan, asr_scan]
+        options: [smoke, full, routing, demo, model_bench, model_scan, asr_scan, decoder_parity]
         default: smoke
       test_classes:
         description: 'smoke only: space-separated androidTest classes in com.aurocopilot.aaos'
@@ -197,7 +198,7 @@ jobs:
   device:
     name: Emulator (${{ matrix.id }})
     # ADR-134: model_scan needs no emulator. Without this the matrix below falls through to the smoke entry.
-    if: inputs.suite != 'model_scan' && inputs.suite != 'asr_scan'
+    if: inputs.suite != 'model_scan' && inputs.suite != 'asr_scan' && inputs.suite != 'decoder_parity'
     runs-on: ubuntu-latest
     # 140 was enough for every entry until the routing eval, whose own budget stops it near two hours. The benchmark's
     # test step alone can take 143 minutes, and its files are only pulled after that step ends (ADR-130 D3).
@@ -422,6 +423,68 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: model-scan-${{ matrix.id }}
+          path: ci-artifacts
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The app's own decoder (aaos-shell/src/main/cpp/aurocopilot_decoder.h) against the plain loop it replaced, on every row of set 5 and
+  # calibration v2: same answers or red. Four shards, no emulator. The times are a runner's, not a car's.
+  decoder-parity:
+    name: Decoder parity (${{ matrix.shard }})
+    if: inputs.suite == 'decoder_parity'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      EVAL_MODEL_REPO: SaadZubair/aurocopilot-granite-round2
+      EVAL_MODEL_FILE: granite-4.0-h-1b-vhal-round2-Q4_K_M.gguf
+      EVAL_MODEL_SHA: 348d7ccf7479290d68055c5783537f6664e61f37b2323dc8b45d62de912ce5d4
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch llama.cpp at the pinned commit
+        run: git submodule update --init --depth 1 third_party/llama.cpp
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Cache the model
+        uses: actions/cache@v4
+        with:
+          path: ~/aaos-eval
+          key: gguf-granite-4.0-h-1b-vhal-round2-Q4_K_M-348d7ccf
+      - name: Fetch the model if the cache did not have it, and check it
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          MODEL="$HOME/aaos-eval/$EVAL_MODEL_FILE"
+          mkdir -p "$HOME/aaos-eval"
+          if [ ! -f "$MODEL" ]; then
+            curl -fsSL --retry 3 -H "Authorization: Bearer $HF_TOKEN" -o "$MODEL" "https://huggingface.co/$EVAL_MODEL_REPO/resolve/main/$EVAL_MODEL_FILE"
+          fi
+          echo "$EVAL_MODEL_SHA  $MODEL" | sha256sum -c -
+      - name: Build the decoder and write the app's prompts
+        run: |
+          cmake -S tools/native -B "$RUNNER_TEMP/parity" -DCMAKE_BUILD_TYPE=Release > /dev/null
+          cmake --build "$RUNNER_TEMP/parity" --target decoder_parity -j"$(nproc)" &
+          BUILD=$!
+          ./gradlew :app:installDist --stacktrace
+          java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.DecoderParityPrompts "$RUNNER_TEMP/prompts" eval/routing/calibration_rows_v2.tsv
+          wait $BUILD
+      - name: Compare every answer
+        run: |
+          set -o pipefail
+          mkdir -p ci-artifacts
+          BIN=$(find "$RUNNER_TEMP/parity" -name decoder_parity -type f -perm -u+x | head -1)
+          "$BIN" "$HOME/aaos-eval/$EVAL_MODEL_FILE" "$RUNNER_TEMP/prompts" ${{ matrix.shard }} 4 "$(nproc)" | tee ci-artifacts/parity-${{ matrix.shard }}.log
+      - name: Upload the comparison
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: decoder-parity-${{ matrix.shard }}
           path: ci-artifacts
           if-no-files-found: warn
           retention-days: 14
