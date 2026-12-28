@@ -34,6 +34,7 @@ class RelativeCommandParserTest {
             "turn the volume up" to Decision.Claim(volume, "level", Direction.UP),
             "volume down a bit" to Decision.Claim(volume, "level", Direction.DOWN),
             "fan faster please" to Decision.Claim(fan, "speed", Direction.UP),
+            "yaar gaari ka fan tez kar do" to Decision.Claim(fan, "speed", Direction.UP),
             "turn down the fan" to Decision.Claim(fan, "speed", Direction.DOWN),
             "make the temperature a little warmer" to Decision.Claim(temperature, "temperature", Direction.UP),
             "make the ac cooler" to Decision.Claim(temperature, "temperature", Direction.DOWN),
@@ -84,6 +85,7 @@ class RelativeCommandParserTest {
     @Test
     fun `negations, delays, zones and unknown words decline`() {
         for (said in listOf(
+            "yaar awaz kam mat karo", "bhai fan tez hai", "gaari ka temperature kam hai", "yaar awaz kam",
             "awaz kam mat karo", "don't turn the volume up", "آواز کم نہ کرو", "fan tez nahi karna",
             "fan baad mein tez karna", "driver side temperature kam karo", "is the fan faster",
             "volume kam karo aur fan tez karo", "kya aap volume kam kar sakte hain",

@@ -25,10 +25,11 @@ class StateQuestionRoutingTest {
         // ACR-R1: "speed up the fan" (en-analytics-substitution-1) is now the relative leg's.
         const val EXPECTED_TOOL_ROWS_BY_RULES = 15
         // ACR-R1: 11 before; the relative leg decides 13 more, one step from the mock's reading.
-        const val EXPECTED_CALIBRATION_ROWS_BY_RULES = 24
+        // ADR-158: 24 before; the friendly and polite words bring 10 more.
+        const val EXPECTED_CALIBRATION_ROWS_BY_RULES = 34
 
         /** ACR-R1: "fan slower" rows, with the mock fan at 0: the end of the range, so nothing is written. */
-        val EXPECTED_AT_LIMIT = listOf("ur-f-02", "ur-f-04", "mx-f-01")
+        val EXPECTED_AT_LIMIT = listOf("ru-f-03", "ur-f-02", "ur-f-04", "mx-f-01")
     }
 
     private val wrongWrite = """{"intent":"set_fan_speed","requestedTool":"set_fan_speed",""" +

@@ -221,7 +221,7 @@ class RelativeCommandParser {
         private val FILLERS: Set<String> = setOf(
             "the", "it", "my", "speed", "level", "dein", "dain", "de", "dijiye", "ki", "ka", "ke", "ko",
             "meri", "mera", "raftar", "raftaar", "دیں", "دے", "دیجیے", "کی", "کا", "کے", "کو", "میری", "میرا", "رفتار",
-        )
+        ) + CommandPatternParser.COURTESY + setOf("dena", "دینا")
 
         /** No fixed size: the owner chose a question for the number (2026-12-21). */
         private val STRONG_WORDS: Set<String> = setOf(

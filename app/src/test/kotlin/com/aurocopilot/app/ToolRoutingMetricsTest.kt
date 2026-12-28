@@ -42,15 +42,15 @@ class ToolRoutingMetricsTest {
     }
 
     /**
-     * ADR-154: v2 relabels the v1 tool rows the relative parser claims, plus two relative commands it declines for a
-     * word it does not know ("yaar", "hawa"), where the model must ask. Nothing else changes.
+     * ADR-154: v2 relabels the v1 tool rows the relative parser claims, plus one relative command it declines for a
+     * word it does not know ("hawa"), where the model must ask. ADR-158 took "yaar" off that list; v2's rows are unchanged. Nothing else changes.
      */
     @Test
     fun `calibration v2 is v1 with the relative commands expecting a question`() {
         val v1 = RealSlmEvalMain.loadRows(rowsFile)
         val v2 = RealSlmEvalMain.loadRows(repoRoot.resolve("eval/routing/calibration_rows_v2.tsv"))
         val parser = RelativeCommandParser()
-        val declinedButRelative = setOf("ru-f-03", "ru-f-04")
+        val declinedButRelative = setOf("ru-f-04")
         val expected = v1.map { row ->
             val claimed = parser.decide(normalizer.normalize(row.utterance).text) !is RelativeCommandParser.Decision.Decline
             if (row.id in declinedButRelative) assertTrue(!claimed, "${row.id} is claimed now: drop it from the exceptions")

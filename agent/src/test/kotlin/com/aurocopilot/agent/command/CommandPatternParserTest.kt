@@ -175,10 +175,13 @@ class CommandPatternParserTest {
         val tables = CommandPatternParser.TABLE_WORDS
         val questionWords = CommandTurnProcessor.QUESTION_WORDS.filter { it in tables }
         assertTrue(questionWords.isEmpty(), "question words on the tables: $questionWords")
-        val modals = listOf("can", "could", "would", "please", "sakte", "sakti", "sakta", "zara", "سکتے", "سکتی", "سکتا", "ذرا")
+        // ADR-158 (the owner, 2026-12-28): "please" and "zara" / "ذرا" are allowed. They ask nothing and change nothing.
+        val modals = listOf("can", "could", "would", "sakte", "sakti", "sakta", "سکتے", "سکتی", "سکتا")
         assertTrue(modals.none { it in tables }, "modals on the tables")
         val negations = listOf("not", "dont", "don", "mat", "nahi", "نہ", "نہیں", "مت")
         assertTrue(negations.none { it in tables }, "negations on the tables")
+        val delaysAndConditions = listOf("baad", "later", "phir", "agar", "if", "jab", "when", "بعد", "اگر", "جب", "پھر")
+        assertTrue(delaysAndConditions.none { it in tables }, "delays or conditions on the tables")
         val relatives = listOf("up", "down", "increase", "decrease", "barha", "kam", "تیز", "زیادہ", "کم", "tez")
         assertTrue(relatives.none { it in tables }, "relative words on the tables")
         // The parser only ever proposes a catalog WRITE.
@@ -187,6 +190,37 @@ class CommandPatternParserTest {
             setOf(CommandPatternParser.SET_FAN, CommandPatternParser.SET_TEMPERATURE, CommandPatternParser.SET_VOLUME, CommandPatternParser.SET_POWER),
             writes,
         )
+    }
+
+    /** ADR-158. */
+    @Test
+    fun `a friendly or polite word does not change the command`() {
+        val on = claim(CommandPatternParser.SET_POWER, "power", Value.BooleanValue(true))
+        val off = claim(CommandPatternParser.SET_POWER, "power", Value.BooleanValue(false))
+        fun temp(n: Double) = claim(CommandPatternParser.SET_TEMPERATURE, "temperature", Value.NumberValue(n))
+        fun fan(n: Double) = claim(CommandPatternParser.SET_FAN, "speed", Value.NumberValue(n))
+        mapOf(
+            "yaar gaari ka AC chala do" to on, "AC zara on kar dena" to on, "start the AC please" to on, "AC start karo" to on,
+            "bhai AC band kar dein" to off, "ab AC off kar do please" to off, "یار اے سی بند کر دو" to off,
+            "AC ki temperature 26 rakh do" to temp(26.0), "cabin ka temperature 25 rakho" to temp(25.0), "گاڑی کا درجہ حرارت 20 رکھیں" to temp(20.0),
+            "please fan speed 2 kar dein" to fan(2.0), "پلیز پنکھا 3 کر دو" to fan(3.0),
+        ).forEach { (said, expected) -> assertEquals(expected, decide(said), said) }
+    }
+
+    /** ADR-158: the same words around a sentence that is not that command. */
+    @Test
+    fun `a friendly word never carries a sentence that says something else`() {
+        for (said in listOf(
+            "yaar AC band mat karo", "AC band mat karna yaar", "bhai abhi AC band nahi karna", "please don't turn off the AC", "یار اے سی بند مت کرو",
+            "das minute baad AC band kar dena", "agar garmi ho to AC on kar dena", "AC ab band hoga",
+            "gaari band kar do", "gaari start karo", "car start", "گاڑی بند کر دو", "gaari ki speed 3 kar do", "گاڑی کی رفتار 3 کر دو",
+            "yaar AC band hai", "yaar AC band hai kya", "zara dekho AC on hai", "AC start hua kya", "AC start stop", "bhai ka volume 20 tha",
+            "gaari ka engine temperature 22", "car park temperature 22", "ab fan 3 ya 4 kar do", "peeche wala AC band kar do", "driver ka AC on kar do",
+            "gaari ki window band kar do", "car alarm off", "gaari ka volume 5 kam kar dena", "please AC", "zara fan", "rakh do 22",
+            "gaari rakh do AC band", "AC band rakho", "AC on rakhna mat", "اے سی بند رکھو",
+        )) {
+            assertTrue(decide(said) is Decision.Decline, "$said: ${decide(said)}")
+        }
     }
 
     @Test

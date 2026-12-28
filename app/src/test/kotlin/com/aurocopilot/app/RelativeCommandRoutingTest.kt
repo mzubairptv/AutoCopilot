@@ -159,8 +159,8 @@ class RelativeCommandRoutingTest {
     @Test
     fun `a relative command the leg declines reaches the model, and its guessed value is refused`() {
         val g = graph()
-        // "yaar" is on no table, so the leg declines and the model guesses 50 (CI run 50830966815's base model did).
-        val outcome = g.typed("yaar awaz thori kam kar do")
+        // "shabash" is on no table, so the leg declines and the model guesses 50 (CI run 50830966815's base model did).
+        val outcome = g.typed("shabash awaz thori kam kar do")
         assertEquals(1, modelCalls)
         assertNull(outcome.result, outcome.response.text)
         assertEquals(TurnResponder.VALUE_QUESTIONS.getValue("set_audio_volume").getValue(outcome.response.language), outcome.response.text)

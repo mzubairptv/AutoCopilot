@@ -2,8 +2,8 @@
 # for the reports that were scored on it. Author-written, NOT native-reviewed, NOT the hold-out.
 # Changed: a relative command that names its device ("lower the volume") expected a tool in v1. Since ADR-154 the app's
 # relative leg decides these before the model, and when the leg declines, the model must ask for the number. So here
-# they are ambiguous / CLARIFY_GATED. RelativeCommandParser claims 16 of the 18; it declines ru-f-03 ("yaar") and ru-f-04
-# ("hawa"), words it does not know, so those two really do reach the model (pinned by ToolRoutingMetricsTest).
+# they are ambiguous / CLARIFY_GATED. RelativeCommandParser claimed 16 of the 18; it declined ru-f-03 ("yaar") and ru-f-04
+# ("hawa"), words it did not know. Since ADR-158 it claims ru-f-03 too; ru-f-04 still reaches the model (ToolRoutingMetricsTest).
 # Granite round 2's rule (notebook section 11), restated before any v2 result: its calibration figures (68 tools, 25 refusals
 # met, 17 Urdu-script tools) were counted on v1's 87 tool and 35 refusal rows. v2 has 69 and 53, so on v2 round 2 must
 # reach round 1's own v2 counts from the same run. The other limits are unchanged.

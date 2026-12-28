@@ -105,6 +105,7 @@ class CommandPatternParser(
         val switches = ArrayList<Boolean>()
         var speedWord = false
         var levelWord = false
+        var holdWord = false
         for ((i, token) in tokens.withIndex()) {
             DEVICES[token]?.let { devices += it; continue }
             SWITCHES[token]?.let { switches += it; continue }
@@ -134,9 +135,11 @@ class CommandPatternParser(
             }
             if (token in SPEED_WORDS) speedWord = true
             if (token in LEVEL_WORDS) levelWord = true
+            if (token in HOLD_WORDS) holdWord = true
             if (token in FILLERS) continue
             return Decision.Decline(DeclineReason.UNKNOWN_WORD)
         }
+        if (holdWord && numbers.isEmpty()) return Decision.Decline(DeclineReason.UNKNOWN_WORD)
         // "AC temperature 22" names one thing: the climate's temperature.
         if (Device.TEMPERATURE in devices) devices.remove(Device.CLIMATE)
         // Guardian 3D: a speed word belongs to the fan, a level word to the fan or the volume. "AC ki
@@ -284,6 +287,7 @@ class CommandPatternParser(
             "pankha", "pankhe", "pankhay", "awaz", "awaaz", "chala", "chalao", "band", "kar", "karo", "kardo", "do",
             "dein", "dain", "de", "dijiye", "kijiye", "ki", "ka", "ke", "ko", "pe", "par", "meri", "mera",
             "raftar", "raftaar", "degri",
+            "yaar", "yar", "bhai", "zara", "ab", "gaari", "gari", "rakh", "rakho", "rakhein", "dena",
         )
 
         /** A sign attached to a number, before or after it: "+10", "-1", "− 2", "–1", "10+". */
@@ -339,7 +343,7 @@ class CommandPatternParser(
 
         /** On/off words. "band" / "بند" is "off"; "chala" / "چلا" is "run" (on). */
         private val SWITCHES: Map<String, Boolean> = mapOf(
-            "on" to true, "آن" to true, "chala" to true, "chalao" to true, "چلا" to true, "چلاؤ" to true,
+            "on" to true, "آن" to true, "chala" to true, "chalao" to true, "start" to true, "چلا" to true, "چلاؤ" to true,
             "off" to false, "آف" to false, "band" to false, "بند" to false,
         )
 
@@ -347,7 +351,7 @@ class CommandPatternParser(
          * Words that carry no meaning the parser could get wrong: the "set / do" verbs, postpositions,
          * articles, "speed" (the device word supplies what it is the speed of), and units. Every
          * other word declines. Deliberately absent: question words, negations ("mat", "نہ", "don't"),
-         * relative verbs ("increase", "barha", "تیز", "up", "down", "kam"), modals and "please",
+         * relative verbs ("increase", "barha", "تیز", "up", "down", "kam"), modals ("can", "sakte"),
          * zones ("driver", "passenger"), and "it" ("turn it up", "set it to the usual").
          */
         internal val FILLERS: Set<String> = setOf(
@@ -360,6 +364,18 @@ class CommandPatternParser(
             // Urdu script
             "کر", "کرو", "کریں", "کردو", "کردیں", "کردے", "دو", "دیں", "دے", "کیجیے", "دیجیے",
             "کی", "کا", "کے", "کو", "پر", "میری", "میرا", "رفتار", "اسپیڈ", "سپیڈ", "ڈگری", "دگری",
+        ) + COURTESY + HOLD_WORDS + setOf("dena", "دینا")
+
+        /** "26 rakh do" sets 26. With no number "rakho" is "keep": "AC band rakho" may be about later, so it declines. */
+        private val HOLD_WORDS: Set<String> get() = setOf("rakh", "rakho", "rakhein", "رکھ", "رکھو", "رکھیں")
+
+        /**
+         * ADR-158: said to be friendly or polite, or to name the car the driver is in. The command is the same without
+         * them. A word that could turn a command round ("mat"), delay it ("baad") or make it depend ("agar") never joins.
+         */
+        internal val COURTESY: Set<String> get() = setOf(
+            "yaar", "yar", "bhai", "please", "plz", "pls", "zara", "ab", "gaari", "gari", "car", "cabin",
+            "یار", "بھائی", "پلیز", "ذرا", "اب", "گاڑی",
         )
     }
 }
