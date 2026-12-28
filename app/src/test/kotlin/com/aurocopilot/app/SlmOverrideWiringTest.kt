@@ -52,7 +52,7 @@ class SlmOverrideWiringTest {
         val scripted = OnDeviceLlmInference { prompt ->
             // The rendered prompt went through SlmPromptRenderer (labeled sections) — the
             // real provider path is the port path.
-            assertTrue("[USER REQUEST]" in prompt && "[OUTPUT FORMAT]" in prompt)
+            assertTrue("[USER REQUEST]" in prompt && "[OUTPUT FORMAT]" !in prompt)
             temperatureEnvelope
         }
         val graph = AuroCopilotGraph(deterministicCommands = false, slmOverride = scripted, modelScript = emptyMap(), ids = ids, clock = clock)

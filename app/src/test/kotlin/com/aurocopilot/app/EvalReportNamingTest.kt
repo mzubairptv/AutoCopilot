@@ -1,5 +1,6 @@
 package com.aurocopilot.app
 
+import com.aurocopilot.agent.slm.PromptLayout
 import com.aurocopilot.app.engine.LlamaServerInference
 import com.aurocopilot.app.eval.RealSlmEvalMain
 import kotlin.test.Test
@@ -22,13 +23,13 @@ class EvalReportNamingTest {
     fun `the report filename names the model and every configuration axis it was measured under`() {
         assertEquals(
             "slm_eval_${LlamaServerInference.MODEL_ID}_iter${LlamaServerInference.PREAMBLE_ITERATION}" +
-                "_grammar${LlamaServerInference.GRAMMAR_ITERATION}_set${RealSlmEvalMain.EVAL_SET_VERSION}.json",
+                "_grammar${LlamaServerInference.GRAMMAR_ITERATION}_set${RealSlmEvalMain.EVAL_SET_VERSION}_prompt-NO_FORMAT.json",
             RealSlmEvalMain.reportFileName(),
         )
         // The shipped decode shape is iteration 2 (ADR-033) and the shipped row set is version 3
         // (ADR-034): pinned so a silent bump is a failing test rather than a quiet relabelling of
         // numbers measured under another shape or another dataset.
-        assertContains(RealSlmEvalMain.reportFileName(), "_grammar4_set5.json") // ADR-093 closed arguments object (set 5 from ACR-N1)
+        assertContains(RealSlmEvalMain.reportFileName(), "_grammar4_set5_prompt-NO_FORMAT.json") // ADR-159 prompt; ADR-093 closed arguments object (set 5 from ACR-N1)
     }
 
     @Test
@@ -44,9 +45,12 @@ class EvalReportNamingTest {
         val decodeShapeBefore = RealSlmEvalMain.reportFileName(grammarIteration = 1)
         val rowSet1 = RealSlmEvalMain.reportFileName(evalSetVersion = 1)
         val rowSet2 = RealSlmEvalMain.reportFileName(evalSetVersion = 2)
+        // ADR-159: the prompt before it. Its committed reports keep the untagged name they were written under.
+        val promptBefore = RealSlmEvalMain.reportFileName(modelId = "m", promptLayout = PromptLayout.TRAINED)
+        assertEquals("slm_eval_m_iter2_grammar4_set5.json", promptBefore)
         assertEquals(
-            5,
-            setOf(shipped, preambleBefore, decodeShapeBefore, rowSet1, rowSet2).size,
+            6,
+            setOf(shipped, preambleBefore, decodeShapeBefore, rowSet1, rowSet2, promptBefore).size,
         )
     }
 
@@ -58,14 +62,14 @@ class EvalReportNamingTest {
         kotlin.test.assertEquals(tag, RealSlmEvalMain.preambleTagOf("Answer with JSON only."), "deterministic")
         kotlin.test.assertTrue(tag != RealSlmEvalMain.preambleTagOf("Answer with JSON only!"))
         val name = RealSlmEvalMain.reportFileName(modelId = "m", preambleTag = tag)
-        kotlin.test.assertEquals("slm_eval_m_iter${tag}_grammar4_set5.json", name)
+        kotlin.test.assertEquals("slm_eval_m_iter${tag}_grammar4_set5_prompt-NO_FORMAT.json", name)
         kotlin.test.assertTrue(name != RealSlmEvalMain.reportFileName(modelId = "m"))
     }
 
     @Test
     fun `a limited smoke run is tagged and never named like a full run`() {
         kotlin.test.assertEquals(
-            "slm_eval_m_iter2_grammar4_set5_limit3.json",
+            "slm_eval_m_iter2_grammar4_set5_prompt-NO_FORMAT_limit3.json",
             RealSlmEvalMain.reportFileName(modelId = "m", limit = 3),
         )
     }

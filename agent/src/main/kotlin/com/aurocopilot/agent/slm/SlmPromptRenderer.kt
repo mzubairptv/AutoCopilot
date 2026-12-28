@@ -17,7 +17,7 @@ import com.aurocopilot.domain.ToolSchema
  * The [USER REQUEST] section carries the current turn's utterance — the pack's LAST
  * ConversationTurnSummary (see [SlmOutputDecoder]'s attribution note / flagged spec gap).
  */
-class SlmPromptRenderer(private val layout: PromptLayout = PromptLayout.TRAINED) {
+class SlmPromptRenderer(private val layout: PromptLayout = PromptLayout.APP) {
 
     fun render(prompt: ContextPack, outputSchemaHint: ToolSchema? = null): String {
         val sections = mutableListOf<String>()
@@ -86,13 +86,16 @@ class SlmPromptRenderer(private val layout: PromptLayout = PromptLayout.TRAINED)
                 "uxMode=${driving.uxMode?.name?.lowercase() ?: "unknown"}"
         }
 
-        if (layout == PromptLayout.TRAINED) sections += format
+        if (layout == PromptLayout.TRAINED || (layout == PromptLayout.NO_FORMAT && outputSchemaHint != null)) sections += format
         if (layout == PromptLayout.FORMAT_FIRST_REQUEST_LAST && request != null) sections += request
 
         return sections.joinToString(SEPARATOR)
     }
 
     /**
+     * Left out of an ordinary turn by the app's own layout (ADR-159). A turn with a [ToolSchema] hint keeps it: the hint is
+     * stated nowhere else.
+     *
      * The output contract: the model must emit exactly the JSON envelope
      * [SlmOutputDecoder] decodes. Schema validation downstream — never prompt wording —
      * is the correctness mechanism; this text is documentation for the model, not a gate.
@@ -122,11 +125,11 @@ class SlmPromptRenderer(private val layout: PromptLayout = PromptLayout.TRAINED)
 
 /**
  * The order of the prompt's sections. The engine re-reads a prompt from its first changed token, and [TRAINED] puts the
- * constant output-format text AFTER the driver's words, so every turn re-reads about 100 tokens that never change. The
- * other layouts exist to measure what moving it costs in right answers (`suite=model_scan scan_set=prompt_layouts`): the
- * tuned model has only ever seen [TRAINED], and the app uses only [TRAINED].
+ * constant output-format text AFTER the driver's words, so every turn re-read about 100 tokens that never change. ADR-159:
+ * the app uses [NO_FORMAT] ([APP]). The others stay so they can be measured (`scan_set=prompt_layouts`).
  */
 enum class PromptLayout {
+    /** The app's order until ADR-159, and the one the round 1 and 2 fine-tunes were trained on. */
     TRAINED,
 
     /** The output format first, everything else in its old order. */
@@ -135,6 +138,15 @@ enum class PromptLayout {
     /** As above, and the driver's words last, so all before them could be read while the driver is still speaking. */
     FORMAT_FIRST_REQUEST_LAST,
 
-    /** No output-format section: the system preamble already states the same fields, and the grammar enforces them. */
+    /**
+     * No output-format section unless the turn has a tool-schema hint: the system preamble already states the same fields,
+     * and the grammar enforces them.
+     */
     NO_FORMAT,
+    ;
+
+    companion object {
+        /** What the app sends, and what a measurement uses unless it names another. */
+        val APP: PromptLayout = NO_FORMAT
+    }
 }

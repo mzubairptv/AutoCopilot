@@ -79,7 +79,8 @@ class OnDeviceSlmProviderTest {
         assertEquals(1, promptsSeen.size)
         // The labeled sections of Phase 0.4 §16 are present in the rendered prompt.
         assertTrue("[USER REQUEST]" in promptsSeen.single())
-        assertTrue("[OUTPUT FORMAT]" in promptsSeen.single())
+        // ADR-159: the format is stated once, in the system preamble, never again after the driver's words.
+        assertTrue("[OUTPUT FORMAT]" !in promptsSeen.single())
         assertTrue("temperature 22 pe set kar do" in promptsSeen.single())
     }
 

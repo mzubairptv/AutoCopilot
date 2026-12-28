@@ -231,8 +231,8 @@ class RealSlmEvalMain {
         // ADR-129: stop after this long and write what was measured, tagged `_partial`. A run that is
         // killed before its report loses its rows, which happened on the 7.6 GB dev host.
         timeBudgetMillis: Long? = null,
-        // An experimental section order, named in the provenance; the caller names it in [modelId] too, so the files differ.
-        promptLayout: PromptLayout = PromptLayout.TRAINED,
+        // The order of the prompt's sections (ADR-159), named in the filename and the provenance.
+        promptLayout: PromptLayout = PromptLayout.APP,
     ): Int {
         val adapter = MockVehicleAdapter()
         val capReg = CapabilityRegistry().apply { refresh(adapter.getCapabilities()) }
@@ -396,6 +396,7 @@ class RealSlmEvalMain {
                 rowSetTag = rowSetTag,
                 narrowed = toolRouting?.narrowGrammar ?: false,
                 partialRows = scored.size.takeIf { it < selected.size },
+                promptLayout = promptLayout,
             ),
         )
         out.writeText(report, Charsets.UTF_8)
@@ -462,7 +463,7 @@ class RealSlmEvalMain {
         engineLabel: String = "llama.cpp llama-server (dev/eval rung, ADR-028 D3)",
         toolRouting: ToolRoutingConfig? = null,
         rowsPlanned: Int = rows.size,
-        promptLayout: PromptLayout = PromptLayout.TRAINED,
+        promptLayout: PromptLayout = PromptLayout.APP,
     ): String {
         val parsed = rows.count { it.decodeState == "PARSED" }
         val rejected = rows.count { it.decodeState == "REJECTED" }
@@ -544,7 +545,7 @@ class RealSlmEvalMain {
             // ADR-129: what was on, so a routed report cannot pass for the measured path or for another setting.
             append("    \"toolRouting\": ${toolRouting?.let { "\"on, narrowGrammar=${it.narrowGrammar}\"" } ?: "\"off\""},\n")
             append("    \"rowsPlanned\": $rowsPlanned,\n")
-            if (promptLayout != PromptLayout.TRAINED) append("    \"promptLayout\": \"EXPERIMENTAL $promptLayout\",\n")
+            append("    \"promptLayout\": \"$promptLayout${if (promptLayout == PromptLayout.APP) "" else " (not the app's)"}\",\n")
             append("    \"baseUrl\": \"$baseUrl\",\n")
             // The prompt is versioned too (ADR-032): a measured row must name the prompt text
             // that produced it, or a later re-run against a changed preamble compares numbers
@@ -783,8 +784,11 @@ class RealSlmEvalMain {
             rowSetTag: String? = null,
             narrowed: Boolean = true,
             partialRows: Int? = null,
+            // ADR-159: reports from before it carry no tag, and their prompt was [PromptLayout.TRAINED].
+            promptLayout: PromptLayout = PromptLayout.APP,
         ): String =
             "slm_eval_${modelId}_iter${preambleTag ?: preambleIteration}_grammar${grammarIteration}_set${evalSetVersion}" +
+                (if (promptLayout != PromptLayout.TRAINED) "_prompt-$promptLayout" else "") +
                 (if (rowSetTag != null) "_rows-$rowSetTag" else "") +
                 (if (toolRouting) (if (narrowed) "_routing" else "_routing_nonarrow") else "") +
                 (if (partialRows != null) "_partial$partialRows" else "") +
@@ -817,7 +821,7 @@ fun main(args: Array<String>) {
     var preamble: String? = null
     var toolRouting: ToolRoutingConfig? = null
     var rowsFile: Path? = null
-    var promptLayout = PromptLayout.TRAINED
+    var promptLayout = PromptLayout.APP
     for (arg in args) {
         when {
             arg.startsWith("--reports-dir=") -> reportsDir = Paths.get(arg.substringAfter('='))

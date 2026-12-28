@@ -29,8 +29,8 @@
   ],
   "evalSetVersion": 5,
   "promptFormat": {
-    "note": "The rendered prompt the model is SERVED (SlmPromptRenderer). The eval harness renders with no tool-schema hint, so the training prompt must match this shape exactly. renderedTemplate is the pinned value; the notebooks substitute {utterance} into it.",
-    "renderedTemplate": "[USER REQUEST]\n{utterance}\n\n[OUTPUT FORMAT]\nRespond with ONLY a JSON object with fields: intent (string), requestedTool (string), target (string), confidence (number in [0,1]), language (one of EN, UR_SCRIPT, ROMAN_UR, MIXED), ambiguityState (one of UNRESOLVED, RESOLVED, NEEDS_CLARIFICATION), responseMode (one of CONFIRM_RESULT, SILENT, ASK_CLARIFICATION), arguments (object of scalar values)."
+    "note": "The rendered prompt the model is SERVED (SlmPromptRenderer). The eval harness renders with no tool-schema hint, so the training prompt must match this shape exactly. renderedTemplate is the pinned value; the notebooks substitute {utterance} into it. Since ADR-159 it has no [OUTPUT FORMAT] section; the round 1 and 2 notebooks carry their own copy of the earlier template.",
+    "renderedTemplate": "[USER REQUEST]\n{utterance}"
   },
   "harness": {
     "mainClass": "com.aurocopilot.app.eval.RealSlmEvalMainKt",

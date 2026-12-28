@@ -66,7 +66,7 @@ class InProcessModelBenchmarkDeviceTest {
         val modelId = requireNotNull(args.getString("modelBenchId")) { "modelBenchId is required" }
         require(FILE_NAME.matches(fileName)) { "modelBenchFile must be a bare .gguf name, was '$fileName'" }
         // The order of the prompt's sections: the app's own unless the run measures another one.
-        val layout = PromptLayout.valueOf(args.getString("modelBenchLayout") ?: PromptLayout.TRAINED.name)
+        val layout = PromptLayout.valueOf(args.getString("modelBenchLayout") ?: PromptLayout.APP.name)
         require(MODEL_ID.matches(modelId)) { "modelBenchId has unexpected characters: '$modelId'" }
         args.getString("evalBuild")?.let { System.setProperty("aaos.eval.build", it) }
 

@@ -160,7 +160,7 @@ for CLASS in $CLASSES; do
     EXTRA="-Pandroid.testInstrumentationRunnerArguments.modelBench=1"
     EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.modelBenchFile=$MODEL_BENCH_FILE"
     EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.modelBenchId=$MODEL_BENCH_ID"
-    EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.modelBenchLayout=${MODEL_BENCH_LAYOUT:-TRAINED}"
+    EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.modelBenchLayout=${MODEL_BENCH_LAYOUT:-NO_FORMAT}"
     EXTRA="$EXTRA -Pandroid.testInstrumentationRunnerArguments.evalBuild=${GITHUB_SHA:-unrecorded}"
     CLASS_TIMEOUT_S=8580
     ( while sleep 60; do echo "RESOURCES $(date -u +%H:%M) $(free -m | awk '/Mem:/ {print "used=" $3 "MB avail=" $7 "MB"}')"; done ) >> "$OUT/resources.log" 2>&1 &

@@ -90,14 +90,14 @@ class SlmPromptRendererUnitTest {
     }
 
     @Test
-    fun `an experimental layout moves sections and changes no text, and the app's order is the default`() {
+    fun `a layout moves or drops the format section and changes no other text, and the app sends none`() {
         val pack = pack(
             VehicleContext(mapOf("SPEED" to state("SPEED", 1.0)), listOf(capability("SPEED", null))),
             ConversationContext(listOf(ConversationTurnSummary(UUID.randomUUID(), "how fast am I going", "CURRENT")), UUID.randomUUID()),
         )
         fun sections(layout: PromptLayout) = SlmPromptRenderer(layout).render(pack).split("\n\n")
         val trained = sections(PromptLayout.TRAINED)
-        assertTrue(SlmPromptRenderer().render(pack) == trained.joinToString("\n\n"))
+        assertTrue(SlmPromptRenderer().render(pack) == trained.dropLast(1).joinToString("\n\n"))
         assertTrue(trained.last().startsWith("[OUTPUT FORMAT]"))
         assertTrue(sections(PromptLayout.FORMAT_FIRST) == listOf(trained.last()) + trained.dropLast(1))
         assertTrue(sections(PromptLayout.NO_FORMAT) == trained.dropLast(1))
