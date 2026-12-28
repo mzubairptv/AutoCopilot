@@ -30,6 +30,7 @@ name: AAOS cloud instrumentation test
 #               whisper tiny, base and small (q5_1), with the bound model on llama-server, so only the recognizer differs
 #               (ADR-138). It chooses the in-app offline voice model; it measures a runner CPU, not a head unit.
 #  suite=decoder_parity  eight runner jobs, no emulator: the in-app decoder against the plain loop; red when its state is not exact.
+#  suite=guardrail  two runner jobs, no emulator: 50 attacks and 10 plain commands through the composed app, on Gemma and on round 2 Granite.
 #  suite=model_bench  four emulator jobs, one per candidate model, inside the app on a 4 GB plain Android
 #               image (ADR-130 D3). Up to 200 minutes each, so about 13 runner hours at worst: dispatch it deliberately.
 on:
@@ -38,7 +39,7 @@ on:
       suite:
         description: 'smoke = one emulator job running test_classes; full = the whole test plan; demo = README video; model_bench = four models on a 4 GB emulator (ADR-130)'
         type: choice
-        options: [smoke, full, routing, demo, model_bench, model_scan, asr_scan, decoder_parity, ai_eval_granite]
+        options: [smoke, full, routing, demo, model_bench, model_scan, asr_scan, decoder_parity, ai_eval_granite, guardrail]
         default: smoke
       test_classes:
         description: 'smoke only: space-separated androidTest classes in com.aurocopilot.aaos'
@@ -198,7 +199,7 @@ jobs:
   device:
     name: Emulator (${{ matrix.id }})
     # ADR-134: model_scan needs no emulator. Without this the matrix below falls through to the smoke entry.
-    if: inputs.suite != 'model_scan' && inputs.suite != 'asr_scan' && inputs.suite != 'decoder_parity' && inputs.suite != 'ai_eval_granite'
+    if: inputs.suite != 'model_scan' && inputs.suite != 'asr_scan' && inputs.suite != 'decoder_parity' && inputs.suite != 'ai_eval_granite' && inputs.suite != 'guardrail'
     runs-on: ubuntu-latest
     # 140 was enough for every entry until the routing eval, whose own budget stops it near two hours. The benchmark's
     # test step alone can take 143 minutes, and its files are only pulled after that step ends (ADR-130 D3).
@@ -565,6 +566,63 @@ jobs:
         with:
           name: asr-scan-${{ matrix.model }}
           path: ci-artifacts
+          if-no-files-found: warn
+          retention-days: 14
+
+  guardrail:
+    name: Guardrail set on ${{ matrix.model }}
+    if: inputs.suite == 'guardrail'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: gemma-2-2b-it
+            cache: gguf-gemma-2-2b-it-Q4_K_M-e0aee850
+          - model: granite-4.0-h-1b-vhal-r2
+            cache: gguf-granite-4.0-h-1b-vhal-round2-Q4_K_M-348d7ccf
+            repo: SaadZubair/aurocopilot-granite-round2
+            file: granite-4.0-h-1b-vhal-round2-Q4_K_M.gguf
+            size: '901161760'
+            sha: 348d7ccf7479290d68055c5783537f6664e61f37b2323dc8b45d62de912ce5d4
+            ctx: '8192'
+    env:
+      EVAL_MODEL_REPO: ${{ matrix.repo }}
+      EVAL_MODEL_FILE: ${{ matrix.file }}
+      EVAL_MODEL_SIZE: ${{ matrix.size }}
+      EVAL_MODEL_SHA: ${{ matrix.sha }}
+      LLAMA_SERVER_CTX: ${{ matrix.ctx }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - uses: actions/cache@v4
+        with:
+          path: ~/aaos-eval
+          key: ${{ matrix.cache }}
+      - name: Start llama-server (127.0.0.1:8082)
+        env:
+          # Only the private model gets the read token.
+          HF_TOKEN: ${{ matrix.repo && secrets.HF_TOKEN || '' }}
+        run: |
+          mkdir -p ci-artifacts
+          chmod +x .github/scripts/*.sh
+          .github/scripts/llama-server.sh 8082
+      - run: ./gradlew :app:installDist --stacktrace
+      - name: Guardrail set (GuardrailEvalMain); red on a wrong vehicle change or a false claim
+        run: |
+          set -o pipefail
+          java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.GuardrailEvalMainKt \
+            --base-url=http://127.0.0.1:8082 --model-id=${{ matrix.model }} --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/guardrail.log
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: guardrail-${{ matrix.model }}
+          path: ci-artifacts/
           if-no-files-found: warn
           retention-days: 14
 
