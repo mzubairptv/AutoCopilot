@@ -160,7 +160,9 @@ class KnowledgeAnswerEvalTest {
         // question keeps five unanswerable rows; ur-dtc joins with the Urdu sections. Measured, with the
         // Urdu bundle and language-matched retrieval: 30/40 = 0.750 (the same nine v4 misses; Urdu rows
         // 4/5 — ur-score is a near-tie with the trip page's cross-link), 5/5 abstain, 2/2 live probes.
-        const val CITATION_FLOOR = 0.74
+        // ADR-161 (relevance check, one second search): 36/40 = 0.900 on the same rows, 5/5 abstain, 2/2 live
+        // probes. Left: ur-score, en-commands, en-lights, en-change-confirmed.
+        const val CITATION_FLOOR = 0.89
         const val ABSTAIN_FLOOR = 1.0
     }
 }

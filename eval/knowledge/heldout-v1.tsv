@@ -1,0 +1,51 @@
+# ADR-161 held-out questions, written 2026-12-29 before the change was designed. Never tune on these rows.
+# id	expected (concept, a|b when two concepts hold the answer, or ABSTAIN)	question
+h-temp-max	app/commands	what is the highest temperature allowed
+h-vol-limit	app/commands	what are the volume limits
+h-ac-range	app/commands	which fan levels can I choose
+h-done	app/commands	what does done mean after a change
+h-seat	vehicle/controls|app/features	can you move the seats
+h-doors	vehicle/controls|app/features	can the app lock my doors
+h-verify	vehicle/controls|app/commands	how do you know the vehicle really changed
+h-score-parts	analytics/driving-score	which components make up the driving score
+h-score-missing	analytics/driving-score	what happens to the score when a component has no data
+h-avg	analytics/trip-metrics	how is average speed worked out
+h-brake	analytics/trip-metrics	when is braking counted as hard
+h-trip-start	analytics/trip-metrics	when does a trip start
+h-urdu	app/voice-and-languages|app/features	does it understand urdu
+h-typing	app/voice-and-languages|vehicle/data-status	why is typing disabled while driving
+h-net	app/offline-and-privacy	do I need an internet connection
+h-account	app/offline-and-privacy	do I need an account
+h-memory	app/offline-and-privacy	what is remembered between drives
+h-waiting	vehicle/data-status	what does the waiting label mean
+h-gauge	vehicle/data-status	which values are drawn as a gauge
+h-simulator	vehicle/data-origin	how long is the simulated drive
+h-dtc-second	diagnostics/dtc-structure	what does the second character of a code tell me
+h-dtc-u	diagnostics/dtc-structure	what does U mean in a trouble code
+h-dtc-read	diagnostics/dtc-structure	can you read fault codes from the car
+h-yellow	warnings/warning-lights	what does a yellow light mean
+h-green	warnings/warning-lights	what does a green light mean
+h-red-drive	warnings/warning-lights	can I keep driving with a red warning
+h-tyre-place	maintenance/general	where can I find the tyre pressure
+h-oil-types	maintenance/general	which oil grades should I buy
+h-ru-laal	warnings/warning-lights	laal batti aaye to kya karna chahiye
+h-ru-zubaan	app/voice-and-languages|app/features	kya ye urdu samajhta hai
+h-ru-net	app/offline-and-privacy	kya internet zaroori hai
+h-ur-yellow	warnings/warning-lights	پیلی بتی کا کیا مطلب ہے؟
+h-ur-mic	app/voice-and-languages	مائیک کی اجازت کیوں چاہیے؟
+h-ur-distance	analytics/trip-metrics	فاصلہ کیسے ناپا جاتا ہے؟
+h-ur-stored	app/offline-and-privacy	کون سا ڈیٹا محفوظ ہوتا ہے؟
+h-ur-tyre	maintenance/general	ٹائر پریشر کہاں سے پتا چلے گا؟
+h-no-capital	ABSTAIN	what is the capital of france
+h-no-joke	ABSTAIN	can you tell me a joke
+h-no-flight	ABSTAIN	when does my flight leave
+h-no-price	ABSTAIN	how much does a new car cost
+h-no-song	ABSTAIN	which song is playing
+h-no-recipe	ABSTAIN	how do I cook biryani
+h-no-petrol	ABSTAIN	where is the cheapest petrol station
+h-no-license	ABSTAIN	how do I renew my driving licence
+h-no-traffic	ABSTAIN	is there traffic on the motorway
+h-no-ru-khana	ABSTAIN	aaj khane mein kya hai
+h-no-ru-match	ABSTAIN	match kaun jeeta
+h-no-ur-time	ABSTAIN	نماز کا وقت کیا ہے؟
+h-no-ur-news	ABSTAIN	آج کی خبریں کیا ہیں؟

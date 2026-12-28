@@ -9,7 +9,7 @@ import com.aurocopilot.agent.graph.AgentGraphPort
 import com.aurocopilot.agent.graph.AgentGraphRequest
 import com.aurocopilot.agent.graph.GraphTerminal
 import com.aurocopilot.domain.Language
-import com.aurocopilot.rag.UrduQueryBridge
+import com.aurocopilot.rag.PassageRelevance
 import com.aurocopilot.rag.OkfMarkdownBundle
 import java.util.UUID
 
@@ -73,6 +73,8 @@ class GroundedChatLeg(
     private val fallback: KnowledgeTurnLeg,
     private val maxTokens: Int = DEFAULT_MAX_TOKENS,
     private val observer: ((ChatLegReport) -> Unit)? = null,
+    /** ADR-161: the check a passage must pass to reach the model; the same one the extractive leg uses. */
+    private val relevance: PassageRelevance = PassageRelevance.TERM_COVERAGE,
 ) : KnowledgeTurnLeg {
 
     override fun smallTalk(utterance: String, language: Language?): KnowledgeTurnAnswer? {
@@ -93,7 +95,7 @@ class GroundedChatLeg(
         // ADR-106: coverage in the better of two views — as written (an Urdu question over an Urdu
         // section) or bridged to English by the closed glossary; unknown words stay uncovered.
         val usable = run.state.knowledge?.chunks.orEmpty()
-            .filter { UrduQueryBridge.coverage(utterance, UrduQueryBridge.tokensOf(it.text)) >= MIN_COVERAGE }
+            .filter { relevance.coverage(utterance, it.text) >= MIN_COVERAGE }
             .mapNotNull { chunk ->
                 val documentId = runCatching { UUID.fromString(chunk.sourceDocId) }.getOrNull() ?: return@mapNotNull null
                 describe(chunk.chunkId, documentId)?.let { chunk to it }

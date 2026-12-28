@@ -1071,6 +1071,9 @@ class AuroCopilotGraph(
     // model-free; the reranking MODEL cell likewise stays OPEN.
     private val ragReranker = QueryCoverageReranker()
 
+    /** ADR-161: one relevance check for retrieval and for both answering legs. */
+    private val ragRelevance = com.aurocopilot.rag.CorpusRelevance(ragSourceTexts)
+
     /**
      * The L4 corpus itself, held so the knowledge leg can turn a retrieved chunk into a citation
      * (retrieval results deliberately carry evidence, not titles). Read-only outside this graph.
@@ -1126,7 +1129,13 @@ class AuroCopilotGraph(
     val knowledgeSectionCount: Int get() = ragCorpus.currentDocuments.size
 
     val ragOrchestrator: RAGOrchestratorPort =
-        RagOrchestrator(ragCorpus, ragEmbeddingProvider, reranker = ragReranker)
+        RagOrchestrator(
+            ragCorpus,
+            ragEmbeddingProvider,
+            reranker = ragReranker,
+            queryRewriter = com.aurocopilot.rag.WordFormQueryRewriter(ragSourceTexts),
+            relevance = ragRelevance,
+        )
 
 
     /**
@@ -1281,8 +1290,9 @@ class AuroCopilotGraph(
             contextGraph = agentGraph,
             describe = ::describeSection,
             generator = chatGenerator,
-            fallback = RagKnowledgeTurnLeg(rag = ragOrchestrator, describe = ::describeSection),
+            fallback = RagKnowledgeTurnLeg(rag = ragOrchestrator, describe = ::describeSection, relevance = ragRelevance),
             observer = chatObserver,
+            relevance = ragRelevance,
         )
     }
 

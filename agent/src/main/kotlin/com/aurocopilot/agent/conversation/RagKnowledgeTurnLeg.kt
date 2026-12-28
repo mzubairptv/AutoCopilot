@@ -2,10 +2,10 @@ package com.aurocopilot.agent.conversation
 
 import com.aurocopilot.domain.Language
 import com.aurocopilot.rag.OkfMarkdownBundle
+import com.aurocopilot.rag.PassageRelevance
 import com.aurocopilot.rag.RAGOrchestratorPort
 import com.aurocopilot.rag.RagQuery
 import com.aurocopilot.rag.RagStatus
-import com.aurocopilot.rag.TokenCoverageQualityEvaluator
 import java.util.UUID
 
 /**
@@ -30,6 +30,8 @@ class RagKnowledgeTurnLeg(
     private val rag: RAGOrchestratorPort,
     private val describe: (chunkId: UUID, documentId: UUID) -> SectionDescription?,
     private val maxQuoteChars: Int = DEFAULT_MAX_QUOTE_CHARS,
+    /** ADR-161: the check a passage must pass to be quoted; the shipped app binds the corpus-weighted one. */
+    private val relevance: PassageRelevance = PassageRelevance.TERM_COVERAGE,
 ) : KnowledgeTurnLeg {
 
     /** What the leg needs to cite one retrieved chunk. */
@@ -57,7 +59,7 @@ class RagKnowledgeTurnLeg(
             .filter { !it.suspectedPromptInjection }
             // Relevance is not enough: BM25 ranks SOMETHING for any query with a shared word, so a
             // section is citable only if it covers enough of the question's content terms.
-            .filter { coverage.evaluate(query, listOf(it)) >= MIN_EVIDENCE_COVERAGE }
+            .filter { relevance.coverage(query, it.text) >= MIN_EVIDENCE_COVERAGE }
             .mapNotNull { evidence -> describe(evidence.chunkId, evidence.documentId)?.let { evidence to it } }
         val first = usable.firstOrNull() ?: return abstain(register, texts)
         val second = usable.drop(1).firstOrNull { (evidence, description) ->
@@ -86,8 +88,6 @@ class RagKnowledgeTurnLeg(
 
     private fun abstain(register: Language, texts: KnowledgeRegisterTexts): KnowledgeTurnAnswer =
         KnowledgeTurnAnswer(text = texts.noLocalKnowledge, language = register, grounded = false, sources = emptyList())
-
-    private val coverage = TokenCoverageQualityEvaluator()
 
     /**
      * Structured lookup (plan E.5): a diagnostic code is a STRUCTURE question — no bundle section
@@ -146,6 +146,19 @@ class RagKnowledgeTurnLeg(
             if (words.any { it in COMMAND_WORDS }) return false
             if (EXPLAIN_PHRASES.any { text.startsWith(it) || text.contains(" $it") }) return true
             return words.any { it in EXPLAIN_WORDS }
+        }
+
+        /**
+         * ADR-161: a question that may be answered from the documents where the reply would otherwise be
+         * "please say that more clearly". Narrower than [isQuestion]: a command verb or a number means the
+         * driver may want something done, so it keeps the clarification, and one content word alone ("what
+         * about the fan?") really is unclear.
+         */
+        fun isReferenceQuestion(utterance: String): Boolean {
+            if (!isQuestion(utterance) || isLiveStateQuestion(utterance)) return false
+            if (utterance.any { it.isDigit() } && !DTC.containsMatchIn(utterance)) return false
+            val words = utterance.lowercase().split(Regex("[\\s,.!؟?]+")).filter { it.isNotEmpty() }
+            return words.none { it in COMMAND_WORDS } && com.aurocopilot.rag.UrduQueryBridge.contentTerms(utterance).size >= 2
         }
 
         private val EXPLAIN_PHRASES = listOf(

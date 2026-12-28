@@ -57,6 +57,12 @@ class RagOrchestrator(
      */
     private val qualityEvaluator: RetrievalQualityEvaluator = TokenCoverageQualityEvaluator(),
     private val queryRewriter: QueryRewriter = FillerStrippingQueryRewriter(),
+    /**
+     * ADR-161: the check each passage must pass. Null (the default) keeps retrieval exactly as it was. When
+     * bound, a first pass whose best passage does not cover the question is searched once more
+     * ([retrieveGraded]), and a question no passage covers is LOW_RELEVANCE.
+     */
+    private val relevance: PassageRelevance? = null,
 ) : RAGOrchestratorPort {
 
     data class Config(
@@ -87,6 +93,39 @@ class RagOrchestrator(
     // glossary terms, so it says nothing about what the driver wrote.
     override fun retrieve(query: RagQuery): RagResult =
         retrieveCorrective(query.copy(text = UrduQueryBridge.retrievalText(query.text)), UrduQueryBridge.sectionLanguage(query.text))
+            .let { first -> if (relevance == null) first else retrieveGraded(query, first, relevance) }
+
+    /**
+     * ADR-161: grade, search again once, or say there is nothing. Grades are taken against the driver's own
+     * question, never the rewritten one. A first pass whose top passage is good is returned untouched, so
+     * only a weak one is ever reordered; the second pass goes through the same filters as the first.
+     */
+    private fun retrieveGraded(query: RagQuery, first: RagResult, relevance: PassageRelevance): RagResult {
+        fun grade(evidence: RetrievedEvidence) = relevance.grade(query.text, evidence.text)
+        if (first.evidence.firstOrNull()?.let { grade(it) >= GOOD_GRADE } == true) return first
+
+        val searched = UrduQueryBridge.retrievalText(query.text)
+        val rewritten = queryRewriter.rewrite(searched)
+        val second = if (rewritten == searched.trim()) {
+            null
+        } else {
+            retrieveOnce(query.copy(text = rewritten, topK = maxOf(query.topK, SECOND_PASS_TOP_K)), UrduQueryBridge.sectionLanguage(query.text))
+        }
+        val disclosures = (first.disclosures + second?.disclosures.orEmpty()).distinct().toMutableList()
+        // Ordered by the mean of the retrieval score and the grade: the first knows how close together the
+        // question's words stand, the second which of them matter. Equal scores keep retrieval's order.
+        val relevant = (first.evidence + second?.evidence.orEmpty())
+            .distinctBy { it.chunkId }
+            .filter { relevance.coverage(query.text, it.text) >= MIN_COVERAGE }
+            .map { it.copy(score = ((it.score + grade(it)) / 2).toFloat()) }
+            .sortedByDescending { it.score }
+        if (relevant.isEmpty()) {
+            disclosures.add("relevance check: no passage covers the question after ${if (second == null) "one pass" else "two passes"}")
+            return RagResult(RagStatus.LOW_RELEVANCE, emptyList(), first.retrievalMode, disclosures)
+        }
+        disclosures.add("relevance check: the first pass was weak, passages ordered by how well they cover the question")
+        return RagResult(RagStatus.EVIDENCE, selectEvidence(relevant, disclosures).take(query.topK), first.retrievalMode, disclosures)
+    }
 
     private fun retrieveCorrective(query: RagQuery, wanted: String?): RagResult {
         val primary = retrieveOnce(query, wanted)
@@ -319,6 +358,16 @@ class RagOrchestrator(
             evidence
         }
         return ordered
+    }
+
+    companion object {
+        /** ADR-161: a top passage covering this share of the question needs no second search. */
+        const val GOOD_GRADE: Double = 0.75
+
+        /** ADR-161: below this share a passage is not about the question (the floor ADR-104 cites at). */
+        const val MIN_COVERAGE: Double = 0.5
+
+        private const val SECOND_PASS_TOP_K = 10
     }
 }
 

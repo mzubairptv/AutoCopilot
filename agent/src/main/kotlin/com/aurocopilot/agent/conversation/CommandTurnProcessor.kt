@@ -764,6 +764,14 @@ class CommandTurnProcessor(
         )
     }
 
+    /** ADR-161: a GROUNDED answer to a reference question that would otherwise hear a clarification; else null. */
+    private fun documentedAnswerFor(normalized: String, language: Language?, turnId: UUID): CommandTurnOutcome? =
+        if (RagKnowledgeTurnLeg.isReferenceQuestion(normalized)) {
+            knowledgeOutcomeFor(normalized, language, turnId, allowAbstain = false)
+        } else {
+            null
+        }
+
     /**
      * Closed §13.2 answer classification (ADR-027): exact-match against a CLOSED set of
      * affirmations and negations in the three registers (EN / Roman Urdu / Urdu script).
@@ -888,6 +896,9 @@ class CommandTurnProcessor(
                 if (!legAsked) analyticsOutcomeFor(normalized, language, turnId)?.let { return it }
                 val allowAbstain = noToolMatched || (validation.intent.state != IntentState.REJECTED && !isQuestion)
                 knowledgeOutcomeFor(normalized, language, turnId, allowAbstain)?.let { return it }
+            } else if (readOnlyExits && validation.missingValueOf == null && validation.noChangeAsked == null) {
+                // ADR-161: before asking for a clearer wording, a question the documents answer is answered.
+                documentedAnswerFor(normalized, language, turnId)?.let { return it }
             }
             return CommandTurnOutcome(turnId = turnId, response = response, result = null)
         }
@@ -909,6 +920,9 @@ class CommandTurnProcessor(
             }
             if (routing.verdict == RoutingVerdict.ABSTAIN && readOnlyExits) {
                 knowledgeOutcomeFor(normalized, language, turnId, allowAbstain = true)?.let { return it.copy(routing = routing) }
+            }
+            if (routing.verdict == RoutingVerdict.CLARIFY && readOnlyExits) { // ADR-161
+                documentedAnswerFor(normalized, language, turnId)?.let { return it.copy(routing = routing) }
             }
             val response = if (routing.verdict == RoutingVerdict.CLARIFY) {
                 responder.clarification(language)
