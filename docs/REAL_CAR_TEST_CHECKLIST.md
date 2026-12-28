@@ -22,7 +22,7 @@ second person driving while you watch.
 | An **ELM327 Bluetooth** adapter (classic Bluetooth, not BLE-only) | v1.5 or a good clone. Some very cheap "v2.1" clones answer badly — if one fails, try another before blaming the app. |
 | A car from **2008 or later** (OBD-II port under the steering wheel) | Petrol cars almost always answer; for diesel/hybrid, note it. |
 | A USB cable and this PC (for installing) | Or copy the APK to a USB stick if the head unit cannot connect to the PC. |
-| The model files, on the PC | `ggml-small-q5_1.bin` (speech, 190 MB) and the Granite `.gguf` (language, ~900 MB), only if testing voice / the model. |
+| The model files, on the PC | `ggml-small-urdu-cs-round4-q5_1.bin` (speech, 190 MB, `round4/` of the private `aurocopilot-whisper` repository, ADR-160) and the Granite `.gguf` (language, ~900 MB), only if testing voice / the model. |
 
 ## 1. Build the app (on this PC; Claude can do it)
 
@@ -44,8 +44,8 @@ The APK is `aaos-shell/build/outputs/apk/debug/aaos-shell-debug.apk`. It runs on
 ```bash
 adb install -r aaos-shell-debug.apk
 # Models (only for the builds that use them) go into the app's own folder:
-adb push ggml-small-q5_1.bin /data/local/tmp/
-adb shell run-as com.aurocopilot.aaos sh -c 'mkdir -p files/models && cp /data/local/tmp/ggml-small-q5_1.bin files/models/'
+adb push ggml-small-urdu-cs-round4-q5_1.bin /data/local/tmp/
+adb shell run-as com.aurocopilot.aaos sh -c 'mkdir -p files/models && cp /data/local/tmp/ggml-small-urdu-cs-round4-q5_1.bin files/models/'
 # the same two lines for the .gguf file
 ```
 

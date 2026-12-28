@@ -10,7 +10,7 @@ import java.nio.file.Path
  * model. It gives voice to the devices the platform recognizer cannot serve: Android 10 to 12, and any head unit with no on-device
  * recognizer. No server, no INTERNET permission, and no audio leaves the app.
  *
- * The model is ADR-138's choice, whisper small-q5_1. It is side-loaded beside the language model and never ships in the APK.
+ * The model is the owner's round 4 fine-tune of whisper small-q5_1 (ADR-160). It is side-loaded beside the language model and never ships in the APK.
  *
  * ## Fail-closed
  *
@@ -88,8 +88,11 @@ class InProcessWhisperInference(
     }
 
     companion object {
-        /** ADR-138's choice. A bare name, resolved under the app's models directory. */
-        const val MODEL_FILE_NAME: String = "ggml-small-q5_1.bin"
+        /**
+         * ADR-160's choice. A bare name, resolved under the app's models directory. Another file, such as the stock
+         * `ggml-small-q5_1.bin`, is used only when the build names it (`-Paaos.asrModelFile`).
+         */
+        const val MODEL_FILE_NAME: String = "ggml-small-urdu-cs-round4-q5_1.bin"
 
         const val REQUIRED_SAMPLE_RATE_HZ: Int = 16_000
 

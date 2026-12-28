@@ -406,12 +406,15 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - name: Install the native toolchain and fetch the speech model (ADR-140)
         if: matrix.native == '1'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.31.6" > /dev/null
           mkdir -p "$HOME/aaos-asr"
-          curl -fsSL --retry 4 -o "$HOME/aaos-asr/ggml-small-q5_1.bin" \
-            https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
-          echo "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb  $HOME/aaos-asr/ggml-small-q5_1.bin" | sha256sum -c -
+          [ -n "$HF_TOKEN" ] || { echo "::error::the speech model is in a private repository (ADR-160): add the secret HF_TOKEN"; exit 1; }
+          printf 'header = "Authorization: Bearer %s"\n' "$HF_TOKEN" | curl -fsSL --retry 4 -K - -o "$HOME/aaos-asr/ggml-small-urdu-cs-round4-q5_1.bin" \
+            https://huggingface.co/SaadZubair/aurocopilot-whisper/resolve/main/round4/ggml-small-urdu-cs-round4-q5_1.bin
+          echo "ab08911d08082732323108e704a46fe3afc0b4b57e5740f0ac278ad5d43d02d4  $HOME/aaos-asr/ggml-small-urdu-cs-round4-q5_1.bin" | sha256sum -c -
       - name: Build app and instrumentation APKs
         run: |
           chmod +x gradlew .github/scripts/*.sh

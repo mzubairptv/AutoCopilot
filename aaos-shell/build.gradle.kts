@@ -226,7 +226,7 @@ android {
         // Plan Phase 2: the side-loaded model FILE NAME for IN_PROCESS_GGUF (blank = the engine's
         // measured default). A bare file name only — it always resolves under files/models/.
         buildConfigField("String", "SLM_MODEL_FILE", "\"${(findProperty("aaos.slmModelFile") as String? ?: "").substringAfterLast('/').substringAfterLast('\\')}\"")
-        // ACR-H6 (ADR-140): the same for -Paaos.asrBinding=IN_PROCESS_WHISPER (blank = ggml-small-q5_1.bin).
+        // ACR-H6 (ADR-140): the same for -Paaos.asrBinding=IN_PROCESS_WHISPER (blank = ggml-small-urdu-cs-round4-q5_1.bin, ADR-160).
         buildConfigField("String", "ASR_MODEL_FILE", "\"${(findProperty("aaos.asrModelFile") as String? ?: "").substringAfterLast('/').substringAfterLast('\\')}\"")
         // Empty means "use the transport's own default"; a non-empty value is the loopback
         // endpoint the caller started. Never a source literal (ADR-046 D8).

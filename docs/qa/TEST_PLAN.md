@@ -191,7 +191,7 @@ commands, knowledge questions and small talk. Three instruments use it:
   20 and 10 dB SNR, ends its capture after the speech and never inside it, as one utterance.
 - `PlatformAsrAudioDeviceTest` (every emulator job): every clip through the car's own on-device
   recognizer in the driver's language — a transcript or a stated unavailability per clip.
-- `VoiceAudioEvalMain` + `audio_gate.py` (ai-eval job): whisper.cpp small-q5_1 (ADR-115; told the
+- `VoiceAudioEvalMain` + `audio_gate.py` (ai-eval job): whisper.cpp with the round 4 model (ADR-160; told the
   driver's language), the deterministic parser (ADR-127) and the real SLM, clean and at 15 dB SNR, scored
   from what happened. The report's "decided by" line says how many clips the model actually decided.
 - `ParserShadow --gate` (ai-eval job, ADR-127): the deterministic parser scored alone on set 5, the corpus, this

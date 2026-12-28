@@ -505,7 +505,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # small-q5_1 is the app's model; the rounds are the owner's fine-tunes of it (ADR-148 gate 3).
+        # round4 is the app's model (ADR-160); round2 is the fine-tune before it, small the stock model they come from.
         model: [small-q5_1, round2-q5_1, round4-q5_1]
     env:
       WHISPER_MODEL: ${{ matrix.model }}
@@ -625,9 +625,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/aaos-asr
-          key: whisper-v1.9.2-small-q5_1-ae85e4a9
+          key: whisper-v1.9.2-round4-q5_1-ab08911d
       - name: Start whisper-server (127.0.0.1:8084)
         if: success() || failure()
+        env:
+          # The app's speech model is in a private repository (ADR-160).
+          WHISPER_MODEL: round4-q5_1
+          WHISPER_TUNED_REPO: SaadZubair/aurocopilot-whisper
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: .github/scripts/whisper-server.sh 8084
       - name: Spoken-corpus eval (VoiceAudioEvalMain, ADR-107)
         if: success() || failure()
@@ -640,7 +645,7 @@ jobs:
           WATCH=$!
           trap 'kill $WATCH 2>/dev/null || true' EXIT
           java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.VoiceAudioEvalMainKt \
-            --asr-url=http://127.0.0.1:8084 --asr-model=ggml-small-q5_1 --slm-url=http://127.0.0.1:8082 --corpus=eval/audio \
+            --asr-url=http://127.0.0.1:8084 --asr-model=ggml-small-urdu-cs-round4-q5_1 --slm-url=http://127.0.0.1:8082 --corpus=eval/audio \
             --noise-snr-db=15 --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/audio-eval.log
       - name: Spoken-corpus gate (docs/qa/TEST_PLAN.md section 6.3)
         if: success() || failure()
