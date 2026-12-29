@@ -420,6 +420,10 @@ jobs:
           chmod +x gradlew .github/scripts/*.sh
           # shellcheck disable=SC2086
           ./gradlew :aaos-shell:assembleDebug :aaos-shell:assembleDebugAndroidTest $GRADLE_PROPS --stacktrace
+          if [ "${{ matrix.native }}" = "1" ]; then
+            unzip -l aaos-shell/build/outputs/apk/debug/*.apk | grep -E "lib/.*\.so" | tee native-libs.txt
+            grep -q "libasr-ggml-cpu-haswell.so" native-libs.txt || { echo "::error::the per-chip speech libraries are not in the APK"; exit 1; }
+          fi
           # Free memory for the emulator; the connected task starts a fresh daemon.
           ./gradlew --stop
       - name: Enable KVM

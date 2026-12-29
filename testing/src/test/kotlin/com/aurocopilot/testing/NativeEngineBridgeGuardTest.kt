@@ -88,4 +88,16 @@ class NativeEngineBridgeGuardTest {
         assertTrue("useLegacyPackaging = true" in gradle, "the libraries must be files on the device to be chosen from")
         assertTrue("ggml_backend_load_all_from_path(" in cpp, "the bridge must load the variant for this chip")
     }
+
+    @Test
+    fun `the speech engine's per-chip libraries have their own names and are chosen by the bridge`() {
+        val native = repoRoot.resolve("whisper-native/src/main/cpp")
+        val cmake = Files.readString(native.resolve("CMakeLists.txt"))
+        val cpp = Files.readString(native.resolve("aurocopilot_asr.cpp"))
+        val gradle = Files.readString(repoRoot.resolve("aaos-shell/build.gradle.kts"))
+        assertTrue("set(GGML_CPU_ALL_VARIANTS \${AUROCOPILOT_CPU_VARIANTS}" in cmake && "OUTPUT_NAME \"asr-\${library}\"" in cmake)
+        // libggml-cpu-* is the language model's, of another ggml version: loading one here would crash or give wrong numbers.
+        assertTrue("libasr-ggml-cpu-" in cpp && "ggml_backend_load_all" !in cpp)
+        assertTrue(gradle.split("useLegacyPackaging = true").size == 3, "both engines need their libraries as files")
+    }
 }

@@ -443,6 +443,11 @@ android {
         packaging { jniLibs { useLegacyPackaging = true } }
     }
 
+    if (resolvedAsrBinding == "IN_PROCESS_WHISPER") {
+        // 2026-12-29: the speech engine's per-chip CPU libraries are chosen from files too.
+        packaging { jniLibs { useLegacyPackaging = true } }
+    }
+
     // ACR-H6 (ADR-140): both native engines ship libc++_shared from the same NDK; one copy is packaged.
     packaging {
         jniLibs {

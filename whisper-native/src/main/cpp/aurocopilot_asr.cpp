@@ -8,13 +8,18 @@
 
 #include <jni.h>
 #include <android/log.h>
+#include <dirent.h>
+#include <dlfcn.h>
 
+#include <mutex>
 #include <string>
 #include <vector>
 
+#include "ggml-backend.h"
 #include "whisper.h"
 
 #define LOG_TAG "aurocopilot_asr"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 namespace {
@@ -30,6 +35,41 @@ bool to_string(JNIEnv * env, jstring s, std::string & out) {
     return true;
 }
 
+// 2026-12-29: loads the CPU library that suits this chip best. ggml's own search looks for libggml-cpu-*, which are the language
+// model's files and another ggml version, so the choice is made here: each library says how well it fits (0 = cannot run).
+bool load_cpu_backend() {
+#ifdef GGML_BACKEND_DL
+    Dl_info self;
+    if (dladdr(reinterpret_cast<const void *>(&load_cpu_backend), &self) == 0 || self.dli_fname == nullptr) return false;
+    const std::string own = self.dli_fname;
+    const size_t slash = own.rfind('/');
+    if (slash == std::string::npos) return false;
+    const std::string directory = own.substr(0, slash);
+    DIR * files = opendir(directory.c_str());
+    if (files == nullptr) return false;
+    std::string best;
+    int best_score = 0;
+    while (const dirent * entry = readdir(files)) {
+        const std::string name = entry->d_name;
+        if (name.rfind("libasr-ggml-cpu-", 0) != 0) continue;
+        const std::string path = directory + "/" + name;
+        void * library = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+        if (library == nullptr) continue;
+        auto score = reinterpret_cast<int (*)()>(dlsym(library, "ggml_backend_score"));
+        const int fits = score != nullptr ? score() : 0;
+        if (fits > best_score) {
+            best_score = fits;
+            best = path;
+        }
+        dlclose(library);
+    }
+    closedir(files);
+    if (best.empty() || ggml_backend_load(best.c_str()) == nullptr) return false;
+    LOGI("CPU_BACKEND|%s|score=%d", best.substr(slash + 1).c_str(), best_score);
+#endif
+    return ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU) != nullptr;
+}
+
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
@@ -39,6 +79,13 @@ Java_com_aurocopilot_app_engine_NativeWhisperEngine_00024Jni_nativeLoad(JNIEnv *
     try {
         std::string path;
         if (!to_string(env, jpath, path)) return 0;
+        static std::once_flag backend_once;
+        static bool cpu_ready = false;
+        std::call_once(backend_once, [] { cpu_ready = load_cpu_backend(); });
+        if (!cpu_ready) {
+            LOGE("no CPU backend for this chip was found beside the library");
+            return 0;
+        }
         whisper_context_params cparams = whisper_context_default_params();
         cparams.use_gpu = false;
         whisper_context * ctx = whisper_init_from_file_with_params(path.c_str(), cparams);
