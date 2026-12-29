@@ -11,6 +11,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -494,6 +498,59 @@ class ShellAuditHostTest {
     fun `full length - every page, both languages`() {
         renderShell()
         for (lang in ChromeLanguage.entries) for (p in ShellDestination.entries) show("tall", p, lang)
+    }
+
+    // ------------------------------------------------------------------ the fixes that ARE gated
+
+    /** Moves the shell to a page without a capture. */
+    private fun go(p: ShellDestination, lang: ChromeLanguage, d: Data) {
+        compose.runOnIdle { page = p; language = lang; mode = UxMode.PARKED; data = d }
+        compose.waitForIdle()
+    }
+
+    private fun text(id: Int): String = org.robolectric.RuntimeEnvironment.getApplication().getString(id)
+
+    /** F01: Compose's default text colour is black, and these sentences were drawn with it on a near-black page. */
+    @Test
+    @Config(qualifiers = "w984dp-h554dp-land-mdpi")
+    fun `F01 - a page's fallback sentence is not drawn in black`() {
+        renderShell()
+        for ((p, id) in listOf(
+            ShellDestination.HOME to R.string.shell_vehicle_unavailable,
+            ShellDestination.TRIPS to R.string.shell_vehicle_unavailable,
+        )) {
+            go(p, ChromeLanguage.EN, Data.EMPTY)
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            compose.onNodeWithText(text(id)).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(layouts)
+            org.junit.Assert.assertEquals(com.aurocopilot.ui.analytics.theme.AuroColors.OnSurface, layouts.single().layoutInput.style.color)
+        }
+    }
+
+    /** F02: "Trips 0" for trips that exist and could not be read is a false statement. */
+    @Test
+    @Config(qualifiers = "w984dp-h2400dp-port-mdpi")
+    fun `F02 - an unreadable trip history is stated, never shown as no trips`() {
+        renderShell()
+        for (p in listOf(ShellDestination.TRIPS, ShellDestination.HOME)) {
+            go(p, ChromeLanguage.EN, Data.FAILING)
+            compose.onNodeWithTag("trip-history-problem").assertExists()
+            compose.onAllNodesWithText("No trip recorded", substring = true).assertCountEquals(0)
+            compose.onAllNodesWithText("No scored trip", substring = true).assertCountEquals(0)
+        }
+        go(ShellDestination.TRIPS, ChromeLanguage.EN, Data.FULL)
+        compose.onNodeWithTag("trip-history-problem").assertDoesNotExist()
+    }
+
+    /** F03: the Urdu page wrote its dates in the device's language. */
+    @Test
+    @Config(qualifiers = "w984dp-h2400dp-port-mdpi")
+    fun `F03 - Urdu pages write dates in Urdu`() {
+        renderShell()
+        go(ShellDestination.HOME, ChromeLanguage.UR, Data.FULL)
+        // The month's name, in whichever month the test runs; CLDR's Urdu keeps the Latin "AM" and "PM".
+        fun month(locale: java.util.Locale) = java.time.format.DateTimeFormatter.ofPattern("MMM", locale).format(now.atZone(java.time.ZoneId.systemDefault()))
+        org.junit.Assert.assertTrue(compose.onAllNodesWithText(month(java.util.Locale.forLanguageTag("ur")), substring = true).fetchSemanticsNodes().isNotEmpty())
+        compose.onAllNodesWithText(month(java.util.Locale.ENGLISH) + " ", substring = true).assertCountEquals(0)
     }
 }
 

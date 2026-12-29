@@ -229,8 +229,8 @@ fun MaintenanceSurface(
         SectionScaffold(R.string.analytics_service_history, if (log.history.isEmpty()) stringResource(R.string.analytics_service_history_empty) else null) {
             log.history.take(HISTORY_ROWS).forEach { record ->
                 Line(
-                    record.odometerKm?.let { stringResource(R.string.analytics_service_record_km, record.itemName, record.date.toString(), formatNumber(it, MetricDataType.FLOAT)) }
-                        ?: stringResource(R.string.analytics_service_record, record.itemName, record.date.toString()),
+                    record.odometerKm?.let { stringResource(R.string.analytics_service_record_km, record.itemName, chromeDate(record.date), formatNumber(it, MetricDataType.FLOAT)) }
+                        ?: stringResource(R.string.analytics_service_record, record.itemName, chromeDate(record.date)),
                 )
             }
         }

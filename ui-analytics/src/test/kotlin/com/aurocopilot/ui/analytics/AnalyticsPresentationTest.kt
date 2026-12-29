@@ -107,6 +107,8 @@ class AnalyticsPresentationTest {
     @Test
     fun `kilometre-scale values print without decimals`() {
         assertEquals("123", formatNumber(123.456, MetricDataType.FLOAT))
+        assertEquals("3000", formatNumber(3_000.0, MetricDataType.INT))
+        assertEquals("62,400", formatNumber(62_400.0, MetricDataType.FLOAT))
     }
 
     // ------------------------------------------------------------------ displayTrend

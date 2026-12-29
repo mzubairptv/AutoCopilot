@@ -2,6 +2,7 @@ package com.aurocopilot.ui.analytics
 
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -209,7 +210,7 @@ class ProfileSurfacesHostTest {
             str(R.string.analytics_activity_outcome_verified),
         ).joinToString(" · ")
         compose.onNodeWithText(verified).assertExists()
-        compose.onNodeWithText("2026-10-17 08:00 · ${str(R.string.analytics_activity_unattributed)}").assertExists()
+        compose.onNode(hasText("Oct 17, 2026", substring = true) and hasText(str(R.string.analytics_activity_unattributed), substring = true)).assertExists()
         compose.onNodeWithText(str(R.string.analytics_activity_count, 3)).assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/activity_log.png")
 

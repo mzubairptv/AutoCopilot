@@ -187,12 +187,15 @@ fun RadialGauge(
                     }
                 }
                 // The drawing range's two ends, under the arc's open bottom.
-                Row(
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = AuroSpacing.L),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                // UI audit F05: the arc never mirrors, as on a real instrument, so its ends must not either.
+                val ends = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = AuroSpacing.L)
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
                 ) {
-                    Text(formatNumber(scale.min, descriptor.dataType), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                    Text(formatNumber(scale.max, descriptor.dataType), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                    Row(modifier = ends, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(formatNumber(scale.min, descriptor.dataType), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                        Text(formatNumber(scale.max, descriptor.dataType), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                    }
                 }
             }
             if (display != null && isBeyondScale(display.value, scale)) {

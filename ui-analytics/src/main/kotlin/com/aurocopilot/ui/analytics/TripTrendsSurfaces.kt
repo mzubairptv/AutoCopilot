@@ -37,8 +37,6 @@ import com.aurocopilot.ui.analytics.theme.AuroColors
 import com.aurocopilot.ui.analytics.theme.AuroShape
 import com.aurocopilot.ui.analytics.theme.AuroSpacing
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * Trip-trends and favourites rung: the per-trip trend chart, the trip detail view, and the pin toggle.
@@ -152,7 +150,7 @@ internal fun TripDetail(trip: TripSummary, onBack: () -> Unit) {
         Text(
             stringResource(
                 R.string.analytics_trip_detail_started,
-                DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault()).format(trip.startTime),
+                chromeDateTime(trip.startTime, ZoneId.systemDefault()),
             ),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,

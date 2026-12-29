@@ -366,7 +366,7 @@
     <string name="analytics_drivers_title">Drivers</string>
     <string name="analytics_drivers_intro">Profiles live on this device only. A profile sets the language; it never changes what the car is allowed to do.</string>
     <string name="analytics_drivers_empty">No driver profiles yet. Add one below.</string>
-    <string name="analytics_drivers_active">Driving now</string>
+    <string name="analytics_drivers_active">Active driver</string>
     <string name="analytics_drivers_select">Switch to this driver</string>
     <string name="analytics_drivers_delete">Delete profile</string>
     <string name="analytics_drivers_delete_note">Deleting a profile also erases its activity.</string>

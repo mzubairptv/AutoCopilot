@@ -176,6 +176,8 @@ internal fun ChromeLanguageProvider(
     }
     CompositionLocalProvider(
         LocalContext provides localized,
+        // UI audit F03: dates and day names are formatted from this, so it must carry the chrome's language too.
+        LocalConfiguration provides localized.resources.configuration,
         LocalLayoutDirection provides language.layoutDirection,
         LocalChromeLanguage provides language,
         content = content,

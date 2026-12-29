@@ -140,7 +140,11 @@ fun formatNumber(value: Double, dataType: MetricDataType): String = when {
     else -> (kotlin.math.round(value * 100.0) / 100.0).stripTrailingZero()
 }
 
-private fun Double.roundToLongString(): String = kotlin.math.round(this).toLong().toString()
+/** Five digits and more are grouped (62,400), as on a car's own odometer read-out; "3000" rpm stays as it is. */
+private fun Double.roundToLongString(): String {
+    val whole = kotlin.math.round(this).toLong()
+    return if (abs(whole) >= 10_000) String.format(java.util.Locale.ROOT, "%,d", whole) else whole.toString()
+}
 
 private fun Double.stripTrailingZero(): String {
     val text = this.toString()

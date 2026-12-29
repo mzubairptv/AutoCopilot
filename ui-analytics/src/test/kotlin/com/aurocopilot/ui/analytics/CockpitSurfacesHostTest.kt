@@ -705,7 +705,7 @@ class CockpitSurfacesHostTest {
         render(state) { MaintenanceSurface(controller, it, today = { today }) }
 
         compose.onNodeWithTag(MAINTENANCE_SURFACE_TEST_TAG).assertExists()
-        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_service_odometer, "62400")).assertExists()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_service_odometer, "62,400")).assertExists()
         compose.onNodeWithTag("service-due-overdue").assertExists()   // oil: 10,400 km since the last service
         compose.onNodeWithTag("service-due-due_soon").assertExists()  // cabin filter: 10 days left of 12 months
         compose.onNodeWithTag("service-due-unknown").assertExists()   // tyres: no odometer recorded at the last service

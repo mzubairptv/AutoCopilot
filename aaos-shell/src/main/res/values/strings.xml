@@ -145,13 +145,13 @@
     <string name="shell_status_model_overridden">Language model: test engine</string>
     <string name="shell_status_model_ready">Language model: on this device, ready</string>
     <string name="shell_status_model_not_loaded">Language model: on this device, loads on first use</string>
-    <string name="shell_status_model_absent">Language model: model file not installed</string>
+    <string name="shell_status_model_absent">Language model: model file not installed. Ask the installer to add it. Fixed commands work without it.</string>
     <string name="shell_status_model_engine_absent">Language model: engine not included in this build</string>
     <string name="shell_status_model_not_enough_memory">Language model: not loaded, not enough free device memory (RAM). Closed commands and state questions don\'t need it.</string>
     <string name="shell_status_model_unavailable">Language model: unavailable</string>
     <string name="shell_status_knowledge">Knowledge: %1$s sections, available offline</string>
-    <string name="shell_status_knowledge_unavailable">Knowledge: not loaded</string>
-    <string name="shell_vehicle_unavailable">Vehicle data is not connected.</string>
+    <string name="shell_status_knowledge_unavailable">Knowledge: not loaded. Close the app and open it again.</string>
+    <string name="shell_vehicle_unavailable">Vehicle data is not connected. The System page shows the state of the connection.</string>
     <string name="shell_a11y_data_simulated">Vehicle data is simulated. No value shown comes from a real vehicle, and controls change the simulation only.</string>
     <string name="shell_a11y_data_info_only">Info only. This device has no connection to the car: no vehicle data is shown and no car control works.</string>
 

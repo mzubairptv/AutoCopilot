@@ -223,6 +223,8 @@ internal fun CockpitScreen(
     // ADR-102: the frame's own motion switch (the dashboards set theirs in DrivingModeLayout).
     androidx.compose.runtime.CompositionLocalProvider(
         com.aurocopilot.ui.analytics.theme.LocalAuroMotion provides com.aurocopilot.ui.analytics.liveShowsFullView(drivingMode),
+        // UI audit F01: no Surface sets this here, and Compose's own default is black, which is unreadable on this background.
+        androidx.compose.material3.LocalContentColor provides AuroColors.OnSurface,
     ) {
         // OBD-UI plan P6: test tags become resource ids, so UIAutomator and Maestro flows address the
         // same stable tags the Compose device tests use instead of bilingual on-screen text.

@@ -59,6 +59,8 @@ fun OverviewSurface(
     val drivingMode by uiState.drivingMode.collectAsState()
     val currentTrip by uiState.currentTrip.collectAsState()
     val recentTrips by uiState.recentTrips.collectAsState()
+    val historyProblem by uiState.tripHistoryProblem.collectAsState()
+    val historyProblemKind by uiState.tripHistoryProblemKind.collectAsState()
     val series by uiState.series.collectAsState()
     val descriptors = uiState.availableMetrics
     val now = rememberTickingNow()
@@ -171,12 +173,14 @@ fun OverviewSurface(
 
         // Trip: the one in progress, else the latest completed one.
         val trip = currentTrip ?: recentTrips.firstOrNull()
+        val historyFailed = historyProblem != null || historyProblemKind != null
         // ADR-144: a compact strip (the full list stays on Trips), then the last 7 days' distance.
         SectionScaffold(
             R.string.analytics_home_trip,
-            if (trip == null) stringResource(R.string.analytics_home_trip_none) else null,
+            if (trip == null && !historyFailed) stringResource(R.string.analytics_home_trip_none) else null,
             action = if (trip != null) ({ OpenLink(OverviewLink.TRIPS) }) else null,
         ) {
+            if (historyFailed) TripHistoryProblemLine(historyProblemKind)
             trip?.let { TripGlanceCard(it, zone) }
         }
         if (recentTrips.isNotEmpty()) DailyDistanceCard(recentTrips, today(), zone)

@@ -762,3 +762,12 @@ dropped a "nahin"). Nothing has changed; the same question stays open.
 | Key | Urdu / Roman Urdu | English | Reviewed |
 |---|---|---|---|
 | `CONFIRM_AGAIN` | صرف "جی" سنائی دیا۔ ابھی کچھ نہیں بدلا۔ "جی ہاں" یا "نہیں" کہیے۔ / Sirf "ji" sunai diya. Abhi kuch nahi badla. "Ji haan" ya "nahin" kahiye. | I only heard "jee". Nothing has changed yet. Please say "yes" or "no". | ☐ |
+
+## 2026-12-29 — UI audit fixes
+
+| Key | Urdu / Roman Urdu | English | Reviewed |
+|---|---|---|---|
+| `shell_status_model_absent` | زبان کا ماڈل: ماڈل فائل انسٹال نہیں۔ انسٹال کرنے والے سے کہیں کہ اسے شامل کرے۔ طے شدہ کمانڈز اس کے بغیر بھی چلتی ہیں۔ | Language model: model file not installed. Ask the installer to add it. Fixed commands work without it. |  |
+| `shell_status_knowledge_unavailable` | معلومات: لوڈ نہیں۔ ایپ بند کر کے دوبارہ کھولیں۔ | Knowledge: not loaded. Close the app and open it again. |  |
+| `shell_vehicle_unavailable` | گاڑی کا ڈیٹا منسلک نہیں۔ رابطے کی حالت سسٹم کے صفحے پر دیکھیں۔ | Vehicle data is not connected. The System page shows the state of the connection. |  |
+| `analytics_drivers_active` | موجودہ ڈرائیور | Active driver |  |

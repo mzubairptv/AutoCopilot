@@ -43,7 +43,6 @@ import com.aurocopilot.ui.analytics.theme.AuroShape
 import com.aurocopilot.ui.analytics.theme.AuroSpacing
 import com.aurocopilot.ui.drivingSurfaceLockFor
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -115,8 +114,6 @@ fun languageRes(language: ProfileLanguage): Int = when (language) {
     ProfileLanguage.EN -> R.string.analytics_drivers_language_en
     ProfileLanguage.UR -> R.string.analytics_drivers_language_ur
 }
-
-private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
 const val DRIVERS_SURFACE_TEST_TAG: String = "drivers-surface"
 const val DRIVERS_FORM_TEST_TAG: String = "drivers-form"
@@ -337,7 +334,7 @@ fun ActivityRow(entry: ActivityEntry, driverName: String?, zone: ZoneId, modifie
             color = if (activityOutcomeIsFailure(entry.outcome)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         )
         Line(
-            TIME_FORMAT.format(entry.at.atZone(zone)) + " · " + (driverName ?: stringResource(R.string.analytics_activity_unattributed)),
+            chromeDateTime(entry.at, zone) + " · " + (driverName ?: stringResource(R.string.analytics_activity_unattributed)),
             muted = true,
         )
     }

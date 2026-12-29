@@ -359,7 +359,7 @@
     <string name="analytics_drivers_title">ڈرائیور</string>
     <string name="analytics_drivers_intro">پروفائل صرف اسی ڈیوائس پر رہتے ہیں۔ پروفائل زبان طے کرتا ہے؛ یہ کبھی نہیں بدلتا کہ گاڑی کو کیا کرنے کی اجازت ہے۔</string>
     <string name="analytics_drivers_empty">ابھی کوئی ڈرائیور پروفائل نہیں۔ نیچے شامل کریں۔</string>
-    <string name="analytics_drivers_active">اب چلا رہے ہیں</string>
+    <string name="analytics_drivers_active">موجودہ ڈرائیور</string>
     <string name="analytics_drivers_select">اس ڈرائیور پر جائیں</string>
     <string name="analytics_drivers_delete">پروفائل حذف کریں</string>
     <string name="analytics_drivers_delete_note">پروفائل حذف کرنے سے اس کی سرگرمی بھی مٹ جاتی ہے۔</string>

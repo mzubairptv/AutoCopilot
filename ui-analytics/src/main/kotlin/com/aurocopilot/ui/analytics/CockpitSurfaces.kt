@@ -465,6 +465,9 @@ fun TripsSurface(
     val latestScore by uiState.latestScore.collectAsState()
     val drivingMode by uiState.drivingMode.collectAsState()
     val trip = currentTrip ?: recentTrips.firstOrNull()
+    val historyProblem by uiState.tripHistoryProblem.collectAsState()
+    val historyProblemKind by uiState.tripHistoryProblemKind.collectAsState()
+    val tripHistoryFailed = historyProblem != null || historyProblemKind != null
     // Trip-trends rung: the recorded trip the driver opened (by id, so it survives recreation).
     var openedTripId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -481,6 +484,19 @@ fun TripsSurface(
             return@DrivingModeLayout
         }
         // Dashboard-features rung, as tiles since ADR-142: totals over the recorded trips (the open trip excluded).
+        // UI audit F02: a history that could not be read is stated, and is never shown as "0 trips".
+        if (tripHistoryFailed) TripHistoryProblemLine(historyProblemKind)
+        if (tripHistoryFailed && recentTrips.isEmpty()) {
+            currentTrip?.let {
+                SectionScaffold(R.string.analytics_trip_summary, null) { TripSummaryCard(trip = it, isInProgress = it.isInProgress) }
+            }
+            // Without a score the card would say "No scored trip yet", which nobody can know here.
+            if (latestScore != null) {
+                AnalyticsSectionHeader(R.string.analytics_insights)
+                DrivingInsightsCard(latestScore)
+            }
+            return@DrivingModeLayout
+        }
         AnalyticsSectionHeader(R.string.analytics_totals_header)
         TripKpiRow(tripTotals(recentTrips))
         SectionScaffold(R.string.analytics_trip_summary, if (trip == null) stringResource(R.string.analytics_trip_none) else null) {
@@ -520,13 +536,7 @@ fun TripsSurface(
 private fun RecentTripRow(trip: TripSummary, zone: java.time.ZoneId, onOpen: () -> Unit) {
     val distance = trip.distanceKm?.let { stringResource(R.string.analytics_distance_km, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH
     val duration = trip.durationSeconds?.let { durationText(it) } ?: DASH
-    // Guardian F6: the app's own language, read observably, not the JVM default.
-    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0] ?: java.util.Locale.ROOT
-    val started = java.time.format.DateTimeFormatter
-        .ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
-        .withLocale(locale)
-        .withZone(zone)
-        .format(trip.startTime)
+    val started = chromeDateTime(trip.startTime, zone)
     val overall = trip.drivingScore?.overall
     Card(
         onClick = onOpen,

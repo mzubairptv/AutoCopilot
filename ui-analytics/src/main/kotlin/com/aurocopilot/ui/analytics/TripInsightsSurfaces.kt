@@ -449,12 +449,7 @@ internal fun TrendLineChart(metric: TripTrendMetric, values: List<Double?>, modi
  */
 @Composable
 internal fun TripGlanceCard(trip: TripSummary, zone: ZoneId, modifier: Modifier = Modifier) {
-    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0] ?: Locale.ROOT
-    val started = java.time.format.DateTimeFormatter
-        .ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
-        .withLocale(locale)
-        .withZone(zone)
-        .format(trip.startTime)
+    val started = chromeDateTime(trip.startTime, zone)
     InsightCard(modifier.testTag(TRIP_GLANCE_TEST_TAG)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.L)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
