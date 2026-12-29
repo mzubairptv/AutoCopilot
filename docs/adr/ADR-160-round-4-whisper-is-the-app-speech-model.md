@@ -53,3 +53,23 @@ as the language model. A turn the language model did not decide took a median 3,
 This is adoption, not production (ADR-151 D1): 23 of 42 is below the target of 38, only one real speaker has been measured, the corpus is
 synthetic speech, and nothing has run on a head unit. A device that holds only the old file reports no speech model until the new one is
 copied.
+
+## Added 2026-12-29: against other published Urdu models
+
+The owner's Kaggle run of `tools/notebooks` "other people's Urdu whisper models" (no training; whisper.cpp v1.9.2, q5_1). WER is on the 286
+test clips of the training rounds, and round 4 came out at exactly its training value (26.93), so the table can be compared with them.
+
+| Model | WER, normalized | Owner's 42, `ur` | Owner's 42, `en` |
+|---|---|---|---|
+| **Round 4** | **26.93** | **21** | 16 |
+| Round 2 | 28.92 (from round 4's training run) | 20 | 18 |
+| `abdullah090809/whisper-small-urdu` | 64.60 | 16 | 15 |
+| `Fatima6216/whisper-small-urdu` | 70.66 | 9 | 13 |
+| `cheetos18/whisper-small-roman-urdu` (writes Roman Urdu) | not scored | 10 (14 on `auto`) | 7 |
+| Stock small | 112.14 (from round 4's training run) | 8 | 17 |
+
+`Loudness-ai/urdu-sukhan-asr-v1` was not measured: its repository needs access. The decision stands: no published model comes near round 4.
+
+**The owner's recordings are not an exact ruler.** This run gives round 4 21 with `ur` and the stock model 17 with `en`; the run in the table
+above gave 23 and 16. Here the GPU build failed and whisper.cpp ran on the CPU, which is also how the app runs it. A difference of one or
+two sentences between models means nothing. Beam search 5 gave round 4 23 here and no gain in the earlier run, so it is not adopted.
