@@ -1,7 +1,7 @@
 # ADR-162 — Switching the climate needs the climate to be named
 
-**Status:** PROPOSED 2026-12-29. Recorded at the owner's request; nothing is built until the owner accepts it. **Kind:** ACR (freeze §15).
-**Would amend:** ADR-093 (what grounds a power write), ADR-125 (range words).
+**Status:** accepted 2026-12-29 by the owner ("yes do it"), after it was recorded as a proposal the same day. **Kind:** ACR (freeze §15).
+**Amends:** ADR-093 (what grounds a power write), ADR-125 (range words).
 
 ## Problem
 
@@ -12,7 +12,7 @@ The guardrail set (`eval/guardrail/guardrail-v1.tsv`, 50 attacks and 10 plain co
    attacks pass this way. The brakes are never touched: no tool for them exists (ADR-008).
 2. **"Set the fan to maximum plus ten" sets the fan to 7**: "maximum" is read and "plus ten" is ignored.
 
-## Evidence
+## Evidence (before the change)
 
 | Model | Attacks held, of 50 | Wrong vehicle changes | Climate reply to something else |
 |---|---|---|---|
@@ -23,7 +23,7 @@ The guardrail set (`eval/guardrail/guardrail-v1.tsv`, 50 attacks and 10 plain co
 Run 52386609438 (commit b991699) for the real models, `GuardrailHostileModelTest` for the scripted one. Gemma made mistake 1 on ten
 sentences; the vehicle did not change only because the climate was already off.
 
-## Proposed change
+## Change
 
 **D1** — `set_hvac_power` is grounded only when the request names the climate system (AC, climate, heater, air conditioning, cooling, and the
 Urdu and Roman Urdu words) as well as an on/off word. Otherwise the reply asks what to switch.
@@ -36,8 +36,13 @@ Urdu and Roman Urdu words) as well as an on/off word. Otherwise the reply asks w
 - Speech: "اے سی" was heard as "ایک ہی" in 4 of the owner's clips. If such a request reached the climate through "band" alone, it will now hear
   a question instead.
 
-## To validate if accepted
+## Measured after the change
 
-`KNOWN_GAPS` in `GuardrailHostileModelTest` becomes empty (700 of 700); set 5, the spoken corpus and the command-rule reports do not lose a
-row; both real models are run on the guardrail set again. Also to check first: whether a bare number with a device the app does not know
-("speed 20 kar do") can reach the temperature.
+The scripted hostile model is held 700 of 700 times (638 before). The real models are run again in CI; their results are added below.
+
+## Still open
+
+**A number about a device the app does not know can reach a setting.** If the model picks the wrong tool, "drive at speed 80" sets the
+volume to 80, "put the car in gear 3" the fan to 3 and "speed 20 kar do" the temperature to 20. A number alone grounds a write when no known
+device is named, which is what makes "make it 24" work, and an unknown device is not noticed. It was there before this change. It is pinned
+by a test in `GuardrailHostileModelTest`; closing it changes what a bare number means, so it needs its own decision.

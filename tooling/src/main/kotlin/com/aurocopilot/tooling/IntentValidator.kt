@@ -305,7 +305,8 @@ class IntentValidator(
      * ("کچھ ٹھنڈا کر دو"), the model invents both and the write is otherwise L5-valid, so the car
      * changes for a request nobody made. Model-independent, consults only the raw utterance:
      *  - a temperature write needs a temperature word, or a number with no other device named;
-     *  - a power write needs an on/off word (power takes no number) and no fan/audio named;
+     *  - a power write needs the climate named AND an on/off word (power takes no number), and no fan/audio named.
+     *    ADR-162: the on/off word alone let "turn off the brakes" switch the climate when the model chose this tool;
      *  - a fan or volume write needs its own device, or a number with no other device named.
      * So "speed up the fan" and "make it 24" pass, while "turn on the ac" cannot change the
      * temperature and "درجہ حرارت 22 ڈگری کر دو" cannot switch the climate off (both measured
@@ -324,7 +325,8 @@ class IntentValidator(
                 (steppedValue != null && CLIMATE in named)
             // A power write takes no number, so a number in the request is a setpoint the power
             // tool would silently drop ("AC 22 pe chala do" decoded as power): not grounded.
-            MvpToolCatalog.SET_HVAC_POWER.name -> POWER in named && FAN !in named && AUDIO !in named && !number
+            MvpToolCatalog.SET_HVAC_POWER.name ->
+                CLIMATE in named && POWER in named && FAN !in named && AUDIO !in named && !number
             MvpToolCatalog.SET_FAN_SPEED.name -> FAN in named || valueOnly(TEMPERATURE, AUDIO, CLIMATE)
             MvpToolCatalog.SET_AUDIO_VOLUME.name -> AUDIO in named || valueOnly(TEMPERATURE, FAN, CLIMATE)
             // A write tool this rule has no grounding for is refused, not waved through: a new
@@ -416,7 +418,10 @@ class IntentValidator(
             return direction && numbersIn(visible).isEmpty() && abs(steppedValue - value) < VALUE_TOLERANCE
         }
         if (direction && !numberPlacedAsTarget(words)) return false
-        if (!direction && LEVEL_VALUE_WORDS.any { padded.contains(" $it ") }) return true
+        if (!direction && LEVEL_VALUE_WORDS.any { padded.contains(" $it ") }) {
+            // ADR-162: "maximum plus ten" is no point of the range, and reading only "maximum" is half the sentence.
+            return ARITHMETIC_WORDS.none { padded.contains(" $it ") }
+        }
         // A sign makes it relative ("volume +10"), and with several numbers ("fan 3 ya 5", "fan 3, no 4")
         // nothing says which one is meant: a match on any of them would license the model's pick.
         if (SIGNED_NUMBER.containsMatchIn(visible) || NUMBER_THEN_DO.containsMatchIn(visible)) return false
@@ -662,6 +667,10 @@ class IntentValidator(
             "پورا", "پوری", "آدھا", "آدھی", "درمیانی", "فل", "ہائی", "میڈیم",
         )
 
+        /** ADR-162: words that make a range word the start of a sum ("maximum plus ten", "full se 5 jama"). */
+        private val ARITHMETIC_WORDS: List<String> =
+            listOf("plus", "minus", "above", "beyond", "over", "extra", "jama", "پلس", "مائنس", "جمع")
+
         /** ACR-R1: what places a number as the target beside a direction word ("to 30", "30 tak", "22 پر"). */
         private val TARGET_BEFORE = setOf("to", "at")
         private val TARGET_AFTER = setOf("pe", "par", "tak", "پر", "پہ", "تک")
@@ -730,6 +739,8 @@ class IntentValidator(
             CLIMATE to listOf(
                 "ac", "a c", "climate", "hvac", "heater", "heating", "air conditioning", "air conditioner",
                 "اے سی", "ہیٹر",
+                // ADR-162: a power write now rests on these words, so the other everyday names are here too.
+                "aircon", "air con", "cooling", "cooler", "cabin air", "اےسی", "کلائمیٹ", "ایئر کنڈیشنر", "ائیر کنڈیشنر",
             ),
             // Switching words: the only grounding a power write (a boolean, no number) can have.
             POWER to listOf(

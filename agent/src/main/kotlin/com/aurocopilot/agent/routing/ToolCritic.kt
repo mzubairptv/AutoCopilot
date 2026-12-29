@@ -31,7 +31,7 @@ enum class CriticFinding {
 
     /**
      * A power write with only a switching word, and no climate system named: "brake laga do", "start the
-     * engine". L5's device rule accepts these, because "laga" and "start" are its power words.
+     * engine". Since ADR-162 L5 refuses these first; this rule stays for a call that did not cross it.
      */
     POWER_TARGET_NOT_SAID,
 
@@ -143,6 +143,8 @@ class ToolCritic(private val registry: ToolRegistry) {
         val CLIMATE_SYSTEM_WORDS = listOf(
             "ac", "a c", "climate", "hvac", "heater", "heating", "air conditioner", "air conditioning",
             "اے سی", "اےسی", "ہیٹر", "کلائمیٹ", "ایئر کنڈیشنر", "ائیر کنڈیشنر",
+            // The same names IntentValidator accepts for a power write (ADR-162).
+            "aircon", "air con", "cooling", "cooler", "cabin air",
         )
 
         val AUDIO_WORDS = listOf(

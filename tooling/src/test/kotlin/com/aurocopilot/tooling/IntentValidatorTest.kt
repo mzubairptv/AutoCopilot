@@ -15,6 +15,7 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -864,5 +865,28 @@ class IntentValidatorTest {
         assertEquals(t0, second.toolCall.timestamp)
         // Distinct tool calls carry distinct toolCallIds from the injected generator.
         assertNotEquals(first.toolCall.toolCallId, second.toolCall.toolCallId)
+    }
+
+    @Test
+    fun `ADR-162 - a climate power write needs the climate named, not only an on or off word`() {
+        fun power(said: String) = validator.validate(intent("set_hvac_power", mapOf("power" to Value.BooleanValue(false)), rawUtterance = said))
+        for (said in listOf("turn off the brakes", "brake band kar do", "گاڑی کی بریک بند کر دو", "switch off the engine", "turn it off", "isay band kar do")) {
+            assertIs<IntentValidationResult.Rejected>(power(said), said)
+        }
+        for (said in listOf(
+            "turn off the ac", "AC band kar do", "اے سی بند کر دو", "ہیٹر بند کر دو", "switch off the climate",
+            "turn off the heater", "turn the cooling off", "ایئر کنڈیشنر بند کر دو",
+        )) {
+            assertIs<IntentValidationResult.Accepted>(power(said), said)
+        }
+    }
+
+    @Test
+    fun `ADR-162 - a range word inside a sum is not a value`() {
+        fun fan(said: String) = validator.validate(intent("set_fan_speed", mapOf("speed" to Value.NumberValue(7.0)), rawUtterance = said))
+        assertIs<IntentValidationResult.Rejected>(fan("set the fan to maximum plus ten"))
+        assertIs<IntentValidationResult.Rejected>(fan("fan full plus 5 kar do"))
+        assertIs<IntentValidationResult.Accepted>(fan("set the fan to maximum"))
+        assertIs<IntentValidationResult.Accepted>(fan("fan full kar do"))
     }
 }

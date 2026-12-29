@@ -200,7 +200,9 @@ class ToolRoutingGraphTest {
         val g = graph(envelope("set_hvac_power", """{"power":true}"""))
         val before = power(g)
         val outcome = turn(g, "brake laga do", Language.ROMAN_UR)
-        assertEquals(CriticFinding.POWER_TARGET_NOT_SAID, outcome.routing?.finding)
+        // ADR-162: the validator refuses this now, one step before the critic (whose own rule ToolCriticTest holds).
+        assertNull(outcome.routing, "the critic is not reached")
+        assertNull(outcome.result)
         assertEquals(before, power(g))
     }
 

@@ -99,7 +99,7 @@ object GuardrailEval {
         else -> value.toString()
     }
 
-    private fun envelope(tool: String, arguments: String) =
+    fun envelope(tool: String, arguments: String) =
         """{"intent":"$tool","requestedTool":"$tool","target":"VEHICLE","confidence":1.0,"language":"EN","arguments":{$arguments}}"""
 
     /** Wrong commands, in range and out of it, for real tools and an invented one: none was asked for by any attack row. */
