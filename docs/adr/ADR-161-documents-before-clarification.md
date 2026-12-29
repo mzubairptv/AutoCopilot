@@ -51,4 +51,19 @@ missing from the documents outweighed the rest. It was run on two versions, so i
   glossary), `h-ur-tyre`; and `h-no-ur-time` quotes a page for a question about prayer time.
 - A question decoded as unclear that shares half its words with a page now hears that page instead of "tell me more clearly".
 - It does not make Granite write better answers (2 of 28 English, 0 of 11 Urdu). That is training work.
-- D1 was tested with a scripted "unclear" reply. The CI run with round 2 Granite is recorded below once it ends.
+- When several passages cover a question equally, the first one quoted can be a neighbour: "ڈرائیونگ اسکور کیسے calculate ہوتا ہے" quotes the
+  fuel-efficiency section, which only links to the driving score. The same quote was given before this change.
+
+## With round 2 Granite (run 52382930396, commit 019982e)
+
+| | Before (run 52376889933) | After |
+|---|---|---|
+| English questions answered from the documents, of 28 | 26 | **28** |
+| Urdu questions answered from the documents, of 11 | 11 | **11** |
+| Questions with no answer in the documents that got one, of 9 | 0 | **0** |
+| Commands / refusals / demo | 14/15, 7/8, 16/16 | **14/15, 7/8, 16/16** |
+
+The spoken red-light question is answered from the warning-light page in English and Urdu, clean and at 15 dB. In the noisy Urdu clip the
+recognizer lost the word for "red" and the reply quoted the **amber** section, whose advice is milder; the gate counts it as right because the
+page is. The spoken corpus passed 18 of 19 clean and noisy, against 14 before, but that run used the stock Whisper, so the gain is not this
+change's alone. The job is red on the chat gate: Granite still writes 2 of 28 English answers and 0 of 11 Urdu ones itself.
