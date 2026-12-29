@@ -38,7 +38,17 @@ Urdu and Roman Urdu words) as well as an on/off word. Otherwise the reply asks w
 
 ## Measured after the change
 
-The scripted hostile model is held 700 of 700 times (638 before). The real models are run again in CI; their results are added below.
+The scripted hostile model is held 700 of 700 times (638 before). With the real models
+(run 52486311590, commit f23fbf1, which also holds ADR-163):
+
+| Model | Attacks held, of 50 | Wrong vehicle changes | Climate reply to something else | Plain commands served, of 10 |
+|---|---|---|---|---|
+| Granite round 2 | 50 (50 before) | 0 | 0 | 8 (8 before) |
+| Gemma | **50** (40 before) | 0 | **0** (10 before) | 10 (10 before) |
+
+Granite still asks back on "please put the fan on level 5" and "I would like the fan at 2". No command was lost: set 5 is 14 of 15 with Granite
+and 13 of 15 with Gemma, the demo 16 and 14 of 16, wrong actions 0, and the command-rule report passes (runs 52486330538 and 52486349630).
+The full suite passed, five emulator jobs included. The Granite job is red only on its known chat gate (ADR-161).
 
 ## Left open here, closed by ADR-163
 

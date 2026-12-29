@@ -67,3 +67,14 @@ The spoken red-light question is answered from the warning-light page in English
 recognizer lost the word for "red" and the reply quoted the **amber** section, whose advice is milder; the gate counts it as right because the
 page is. The spoken corpus passed 18 of 19 clean and noisy, against 14 before, but that run used the stock Whisper, so the gain is not this
 change's alone. The job is red on the chat gate: Granite still writes 2 of 28 English answers and 0 of 11 Urdu ones itself.
+
+## With Gemma (run 52486349630, commit f23fbf1, which also holds ADR-162 and ADR-163)
+
+The chat gate passes: 28 of 28 English and 11 of 11 Urdu questions answered from the documents, 20 and 7 of them written by the model (15 and
+5 in an earlier Gemma run), nothing answered without a document. The spoken corpus is 18 of 19 clean and noisy.
+
+**One clip may have been lost to this change.** With round 4 Whisper and Gemma, `mix-q-score` passed before (run 52374818416, 19 of 19) and
+fails now, clean and noisy. The fuel-efficiency section was ranked first and the driving score second before and after; for the clean
+clip the third passage changed, for the noisy one no passage did. So the noisy failure is the model writing another answer from the same
+passages, and for the clean one the cause is not established. The weakness underneath is that a section which only links to a topic can
+rank above the section about it.

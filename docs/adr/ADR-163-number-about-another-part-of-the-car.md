@@ -31,3 +31,6 @@ not affected: "fan speed 3 kar do" and "set the fan to 3 while I drive" work as 
 
 A model that writes exactly the number that was said, on each of the three settings: 13 sentences about other parts of the car, 39 attempts,
 none reached a setting; 6 ordinary commands still did. Host tests: tooling 198, agent 386, voice 66, app 446, all pass.
+
+In CI on commit f23fbf1 no command was lost (figures in ADR-162). These 13 sentences have been tried only with the scripted model: the
+guardrail set v1 was written before them and is not edited after a run, so a v2 is needed to try them on the real ones.
