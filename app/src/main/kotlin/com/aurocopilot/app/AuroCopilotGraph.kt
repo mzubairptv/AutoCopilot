@@ -436,7 +436,7 @@ class AuroCopilotGraph(
      * which is stated. The default file is resolved HERE, so callers never name the engine type.
      */
     slmModelDirectory: java.nio.file.Path? = null,
-    /** Plan Phase 2: a bare model file name overriding the measured default; null/blank = default. */
+    /** Plan Phase 2: a bare model file name overriding the measured default; null/blank = default. ADR-164: also names the answer shape. */
     slmModelFile: String? = null,
     /** ACR-H6 (ADR-140): the side-loaded whisper model's file name; null or blank = the measured default. */
     asrModelFile: String? = null,
@@ -1203,6 +1203,9 @@ class AuroCopilotGraph(
      */
     fun warmUpModel(): Boolean = inProcessEngine?.warmUp() ?: false
 
+    /** ADR-164: what the model behind a server binding writes, by the model file's name. */
+    private val servedEnvelope = com.aurocopilot.agent.slm.EnvelopeShape.forModel(slmModelFile)
+
     val model: LocalModelProvider = slmOverride
         ?.let { engine: OnDeviceLlmInference ->
             OnDeviceSlmProvider(
@@ -1211,6 +1214,7 @@ class AuroCopilotGraph(
                 idGenerator = ids,
                 clock = clock,
                 audit = auditLog,
+                envelope = servedEnvelope,
             )
         }
         // P7 (ADR-052): the config seam — an explicit transport selection, then the fake.
@@ -1224,11 +1228,13 @@ class AuroCopilotGraph(
                     // P13 (ADR-060): the endpoint is a caller-supplied fact, not a literal.
                     modelHandle = LlamaServerInferenceDeviceCapable(
                         baseUrl = slmBaseUrl ?: LlamaServerInference.DEFAULT_BASE_URL,
+                        envelope = servedEnvelope,
                     ),
                     streamingHandle = streamingOverride,
                     idGenerator = ids,
                     clock = clock,
                     audit = auditLog,
+                    envelope = servedEnvelope,
                 )
             SlmBinding.IN_PROCESS_GGUF ->
                 OnDeviceSlmProvider(
@@ -1237,16 +1243,19 @@ class AuroCopilotGraph(
                     idGenerator = ids,
                     clock = clock,
                     audit = auditLog,
+                    envelope = requireNotNull(inProcessEngine).envelope,
                 )
             SlmBinding.LLAMA_SERVER_JVM ->
                 OnDeviceSlmProvider(
                     modelHandle = LlamaServerInference(
                         baseUrl = slmBaseUrl ?: LlamaServerInference.DEFAULT_BASE_URL,
+                        envelope = servedEnvelope,
                     ),
                     streamingHandle = streamingOverride,
                     idGenerator = ids,
                     clock = clock,
                     audit = auditLog,
+                    envelope = servedEnvelope,
                 )
         }
 

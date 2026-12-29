@@ -65,6 +65,8 @@ class SlmOutputDecoder(
     private val idGenerator: () -> UUID = { UUID.randomUUID() },
     private val clock: () -> Instant = { Instant.now() },
     private val audit: SecurityAuditLog? = null,
+    /** ADR-164: the answer the bound model was trained to write. */
+    private val shape: EnvelopeShape = EnvelopeShape.FULL,
 ) {
 
     /** The decode outcome: a PARSED proposal, a REJECTED intent, and the failure detail. */
@@ -121,7 +123,11 @@ class SlmOutputDecoder(
     }
 
     private fun parsedIntent(envelope: Envelope, rawUtterance: String, prompt: ContextPack): Intent {
-        val intentName = envelope.intent?.trim().orEmpty()
+        val requestedTool = envelope.requestedTool?.trim()?.takeIf { it.isNotEmpty() }
+        val compactState = if (shape != EnvelopeShape.COMPACT) null else AmbiguityState.fromWire(
+            envelope.ambiguityState ?: throw IllegalArgumentException("envelope.ambiguityState is required in the compact envelope"),
+        )
+        val intentName = compactState?.let { EnvelopeShape.intentName(requestedTool, it) } ?: envelope.intent?.trim().orEmpty()
         if (intentName.isEmpty()) {
             throw IllegalArgumentException("envelope.intent is missing or blank")
         }
@@ -135,11 +141,11 @@ class SlmOutputDecoder(
         val language = Language.fromWire(languageRaw) // unknown -> rejected (closed enum, spec §0)
         val ambiguity = envelope.ambiguityState?.let { AmbiguityState.fromWire(it) }
             ?: AmbiguityState.RESOLVED
-        val responseMode = envelope.responseMode?.let { ResponseMode.fromWire(it) }
+        val responseMode = compactState?.let { EnvelopeShape.responseMode(requestedTool, it) }
+            ?: envelope.responseMode?.let { ResponseMode.fromWire(it) }
             ?: ResponseMode.CONFIRM_RESULT
         val arguments: Map<String, Value> =
             envelope.arguments?.mapValues { (_, element) -> element.toValue() } ?: emptyMap()
-        val requestedTool = envelope.requestedTool?.trim()?.takeIf { it.isNotEmpty() }
 
         return Intent(
             schemaVersion = CURRENT_SCHEMA_VERSION,

@@ -243,15 +243,17 @@ class RealSlmEvalMain {
             conversationManager = conversationManager,
             clock = clock,
         )
+        // ADR-164: named by the model, so a round 3 model is asked for the answer it was trained to write.
+        val envelope = com.aurocopilot.agent.slm.EnvelopeShape.forModel(modelId)
         val engine: OnDeviceLlmInference = if (engineOverride != null) {
             engineOverride
         } else if (experimentalPreamble == null) {
-            LlamaServerInference(baseUrl = baseUrl)
+            LlamaServerInference(baseUrl = baseUrl, envelope = envelope)
         } else {
-            LlamaServerInference(baseUrl = baseUrl, systemPreamble = experimentalPreamble)
+            LlamaServerInference(baseUrl = baseUrl, envelope = envelope, systemPreamble = experimentalPreamble)
         }
         val preambleTag = experimentalPreamble?.let { preambleTagOf(it) }
-        val provider = OnDeviceSlmProvider(modelHandle = engine, idGenerator = ids, clock = clock, promptRenderer = SlmPromptRenderer(promptLayout))
+        val provider = OnDeviceSlmProvider(modelHandle = engine, idGenerator = ids, clock = clock, promptRenderer = SlmPromptRenderer(promptLayout), envelope = envelope)
         val registry = ToolRegistry()
         val validator = IntentValidator(registry, ids, clock)
         val router = toolRouting?.let { ToolRouter(registry, it, ids, clock) }
@@ -551,13 +553,13 @@ class RealSlmEvalMain {
             // that produced it, or a later re-run against a changed preamble compares numbers
             // taken under a configuration that no longer exists.
             if (preambleTag == null) {
-                append("    \"prompt\": \"SlmPromptRenderer + envelope preamble iteration ${LlamaServerInference.PREAMBLE_ITERATION} (ADR-028 D2 / ADR-032)\",\n")
+                append("    \"prompt\": \"SlmPromptRenderer + envelope preamble iteration ${LlamaServerInference.preambleIterationOf(com.aurocopilot.agent.slm.EnvelopeShape.forModel(modelId))} (ADR-028 D2 / ADR-032)\",\n")
             } else {
                 append("    \"prompt\": \"SlmPromptRenderer + EXPERIMENTAL preamble $preambleTag (not a measured iteration)\",\n")
             }
             // The decode shape is versioned for the same reason (ADR-033 D1): the grammar is a
             // second axis of the measured configuration, and it moves independently of the prompt.
-            append("    \"grammar\": \"RESPONSE_JSON_SCHEMA iteration ${LlamaServerInference.GRAMMAR_ITERATION} (requestedTool: JSON null or one of the 9 catalog ids, ADR-033/ACR-N1; arguments: one closed object of the catalog's declared names and types, ADR-093)\",\n")
+            append("    \"grammar\": \"RESPONSE_JSON_SCHEMA iteration ${LlamaServerInference.grammarIterationOf(com.aurocopilot.agent.slm.EnvelopeShape.forModel(modelId))} (requestedTool: JSON null or one of the 9 catalog ids, ADR-033/ACR-N1; arguments: one closed object of the catalog's declared names and types, ADR-093)\",\n")
             // ADR-093: which code was measured. The eval MCP passes the commit (+dirty); a run
             // without it says so rather than implying a clean tree.
             append("    \"build\": ${jsonStr(System.getProperty("aaos.eval.build") ?: "unrecorded")},\n")
@@ -774,8 +776,8 @@ class RealSlmEvalMain {
          */
         fun reportFileName(
             modelId: String = LlamaServerInference.MODEL_ID,
-            preambleIteration: Int = LlamaServerInference.PREAMBLE_ITERATION,
-            grammarIteration: Int = LlamaServerInference.GRAMMAR_ITERATION,
+            preambleIteration: Int = LlamaServerInference.preambleIterationOf(com.aurocopilot.agent.slm.EnvelopeShape.forModel(modelId)),
+            grammarIteration: Int = LlamaServerInference.grammarIterationOf(com.aurocopilot.agent.slm.EnvelopeShape.forModel(modelId)),
             evalSetVersion: Int = EVAL_SET_VERSION,
             preambleTag: String? = null,
             limit: Int? = null,

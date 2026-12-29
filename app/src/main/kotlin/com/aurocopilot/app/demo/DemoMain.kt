@@ -45,10 +45,12 @@ fun main(args: Array<String>) {
     require(slmRung == null || slmRung == "llama-server") {
         "aaos.demo.slm must be unset or 'llama-server', got: $slmRung"
     }
+    val slmModel = System.getProperty("aaos.demo.slm.model") // ADR-164: the served model's name says which answer it writes
     val slmOverride: OnDeviceLlmInference? = slmRung?.let {
         LlamaServerInference(
             baseUrl = System.getProperty("aaos.demo.slm.baseUrl")
                 ?: LlamaServerInference.DEFAULT_BASE_URL,
+            envelope = com.aurocopilot.agent.slm.EnvelopeShape.forModel(slmModel),
         )
     }
 
@@ -60,6 +62,7 @@ fun main(args: Array<String>) {
                 modelScript = DemoSlmScripts.standard(),
                 speaker = speaker,
                 slmOverride = slmOverride,
+                slmModelFile = slmModel,
                 // ADR-127: the real-model rung proves the model, so the parser must not answer for it.
                 deterministicCommands = slmOverride == null,
             )

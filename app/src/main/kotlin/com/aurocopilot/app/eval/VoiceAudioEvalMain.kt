@@ -77,6 +77,8 @@ internal fun runAudioEval(
     asrUrl: String,
     snrDb: Double?,
     slmBinding: SlmBinding = SlmBinding.LLAMA_SERVER_JVM,
+    /** ADR-164: the served model's name, which says which answer it writes. */
+    slmModel: String? = null,
     beforeClip: (AudioClips.Clip) -> Unit = {},
     afterClip: (AudioRowResult) -> Unit = {},
 ): List<AudioRowResult> {
@@ -90,6 +92,7 @@ internal fun runAudioEval(
             okfBundleJson = bundleJson,
             slmBinding = slmBinding,
             slmBaseUrl = slmUrl.takeIf { slmBinding != SlmBinding.FAKE },
+            slmModelFile = slmModel,
             asrBinding = AsrBinding.LOCAL_SERVER,
             asrServerBaseUrl = asrUrl,
             asrLanguage = { language },
@@ -230,6 +233,7 @@ fun main(args: Array<String>) {
     // ADR-115: the CI reference recognizer (whisper-server.sh); a label in the report, not a setting.
     var asrModel = EvalDefaults.ASR_MODEL
     var oracle = false
+    var slmModel: String? = null
     for (arg in args) {
         when {
             arg.startsWith("--asr-url=") -> asrUrl = arg.substringAfter('=')
@@ -239,6 +243,7 @@ fun main(args: Array<String>) {
             arg.startsWith("--bundle=") -> bundle = Paths.get(arg.substringAfter('='))
             arg.startsWith("--noise-snr-db=") -> snr = arg.substringAfter('=').toDouble()
             arg.startsWith("--asr-model=") -> asrModel = arg.substringAfter('=')
+            arg.startsWith("--model-id=") -> slmModel = arg.substringAfter('=')
             arg == "--oracle-asr" -> oracle = true
         }
     }
@@ -276,8 +281,8 @@ fun main(args: Array<String>) {
         println(audioEvalLine(r) + "|clip $done/$total|heap ${(rt.totalMemory() - rt.freeMemory()) / 1_048_576} MB")
         System.out.flush()
     }
-    val clean = runAudioEval(clips, bundleJson, slmUrl, asrUrl, snrDb = null, beforeClip = setCurrent, afterClip = progress)
-    val noisy = snr?.let { runAudioEval(clips, bundleJson, slmUrl, asrUrl, snrDb = it, beforeClip = setCurrent, afterClip = progress) }.orEmpty()
+    val clean = runAudioEval(clips, bundleJson, slmUrl, asrUrl, snrDb = null, slmModel = slmModel, beforeClip = setCurrent, afterClip = progress)
+    val noisy = snr?.let { runAudioEval(clips, bundleJson, slmUrl, asrUrl, snrDb = it, slmModel = slmModel, beforeClip = setCurrent, afterClip = progress) }.orEmpty()
     stub?.stop(0)
     println("AUDIO_EVAL|SUMMARY|clean=${summaryJson(clean)}" + (if (noisy.isNotEmpty()) "|noisy=${summaryJson(noisy)}" else ""))
     Files.createDirectories(reportsDir)

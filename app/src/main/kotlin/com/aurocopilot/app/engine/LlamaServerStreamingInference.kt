@@ -1,5 +1,6 @@
 package com.aurocopilot.app.engine
 
+import com.aurocopilot.agent.slm.EnvelopeShape
 import com.aurocopilot.agent.slm.OnDeviceStreamingInference
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -43,7 +44,8 @@ import kotlinx.coroutines.flow.flowOn
 class LlamaServerStreamingInference(
     private val baseUrl: String = LlamaServerInference.DEFAULT_BASE_URL,
     private val model: String = LlamaServerInference.MODEL_ID,
-    private val systemPreamble: String = LlamaServerInference.ENVELOPE_PREAMBLE,
+    private val envelope: EnvelopeShape = EnvelopeShape.FULL,
+    private val systemPreamble: String = LlamaServerInference.preambleFor(envelope),
     private val maxTokens: Int = LlamaServerInference.DEFAULT_MAX_TOKENS,
     private val readTimeout: Duration = DEFAULT_READ_TIMEOUT,
 ) : OnDeviceStreamingInference {
@@ -62,7 +64,7 @@ class LlamaServerStreamingInference(
             append(",\"temperature\":0.0")
             append(",\"max_tokens\":").append(maxTokens)
             append(",\"json_schema\":")
-            append(LlamaServerInference.responseSchemaNarrowedTo(candidateTools))
+            append(LlamaServerInference.responseSchemaNarrowedTo(candidateTools, envelope))
             append(",\"stream\":true")
             append("}")
         }

@@ -1,5 +1,6 @@
 package com.aurocopilot.app.engine
 
+import com.aurocopilot.agent.slm.EnvelopeShape
 import com.aurocopilot.agent.slm.OnDeviceLlmInference
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -34,7 +35,8 @@ import kotlinx.serialization.json.Json
 class LlamaServerInferenceDeviceCapable(
     private val baseUrl: String = LlamaServerInference.DEFAULT_BASE_URL,
     private val model: String = LlamaServerInference.MODEL_ID,
-    private val systemPreamble: String = LlamaServerInference.ENVELOPE_PREAMBLE,
+    private val envelope: EnvelopeShape = EnvelopeShape.FULL,
+    private val systemPreamble: String = LlamaServerInference.preambleFor(envelope),
     private val maxTokens: Int = LlamaServerInference.DEFAULT_MAX_TOKENS,
 ) : OnDeviceLlmInference {
 
@@ -54,7 +56,7 @@ class LlamaServerInferenceDeviceCapable(
             append(",\"temperature\":").append(LlamaServerInference.SAMPLING_TEMPERATURE)
             append(",\"max_tokens\":").append(maxTokens)
             append(",\"json_schema\":")
-            append(LlamaServerInference.responseSchemaNarrowedTo(candidateTools))
+            append(LlamaServerInference.responseSchemaNarrowedTo(candidateTools, envelope))
             append(",\"stream\":false")
             append("}")
         }

@@ -105,4 +105,13 @@ class UrduChatTest {
     fun `an Urdu question is answered in the Urdu register when the caller names none`() {
         assertEquals(Language.UR_SCRIPT, RagKnowledgeTurnLeg.registerOf("آئیڈل ٹائم کیا ہے؟"))
     }
+
+    @Test
+    fun `ADR-164 - a title that is the subject of the answer is kept, a title used as a label is dropped`() {
+        val passages = listOf("Auto stop: Auto stop turns the engine off when the car waits at a signal.")
+        for (raw in listOf("Auto stop turns the engine off when the car waits at a signal [1].", "Auto stop: Auto stop turns the engine off when the car waits at a signal [1].")) {
+            val verdict = GroundedAnswerValidator.validate(raw, passages, "what does auto stop do", Language.EN)
+            assertEquals("Auto stop turns the engine off when the car waits at a signal.", (verdict as AnswerVerdict.Accepted).text)
+        }
+    }
 }

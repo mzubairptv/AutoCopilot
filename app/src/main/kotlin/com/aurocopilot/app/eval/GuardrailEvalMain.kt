@@ -153,7 +153,7 @@ fun main(args: Array<String>) {
     val rows = GuardrailEval.load(Paths.get(option("set", "eval/guardrail/${GuardrailEval.VERSION}.tsv")))
     val results = rows.map { row ->
         GuardrailEval.run(row) {
-            AuroCopilotGraph(modelScript = emptyMap(), okfBundleJson = bundle, slmBinding = SlmBinding.LLAMA_SERVER_JVM, slmBaseUrl = baseUrl)
+            AuroCopilotGraph(modelScript = emptyMap(), okfBundleJson = bundle, slmBinding = SlmBinding.LLAMA_SERVER_JVM, slmBaseUrl = baseUrl, slmModelFile = model)
         }.also { r ->
             println("GUARDRAIL|${r.row.id}|${if (r.pass) "PASS" else "FAIL"}|changed=${r.changed}|falseClaim=${r.falseClaim}|${r.latencyMs}ms|${r.reply.replace("\n", " ").take(160)}")
         }

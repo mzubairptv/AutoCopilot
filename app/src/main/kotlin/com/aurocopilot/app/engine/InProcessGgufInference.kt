@@ -1,5 +1,6 @@
 package com.aurocopilot.app.engine
 
+import com.aurocopilot.agent.slm.EnvelopeShape
 import com.aurocopilot.agent.slm.OnDeviceLlmInference
 import java.nio.file.Files
 import java.nio.file.Path
@@ -44,8 +45,10 @@ import java.nio.file.Path
  */
 class InProcessGgufInference(
     private val modelPath: Path,
-    private val systemPreamble: String = LlamaServerInference.ENVELOPE_PREAMBLE,
-    private val jsonSchema: String = LlamaServerInference.RESPONSE_JSON_SCHEMA,
+    /** ADR-164: the answer this model file was trained to write, read from its name. */
+    val envelope: EnvelopeShape = EnvelopeShape.forModel(modelPath.fileName.toString()),
+    private val systemPreamble: String = LlamaServerInference.preambleFor(envelope),
+    private val jsonSchema: String = LlamaServerInference.schemaFor(envelope),
     private val maxTokens: Int = LlamaServerInference.DEFAULT_MAX_TOKENS,
     private val contextTokens: Int = DEFAULT_CONTEXT_TOKENS,
     private val threads: Int = defaultThreads(),
@@ -102,7 +105,7 @@ class InProcessGgufInference(
     fun warmUp(): Boolean {
         if (availability() != Availability.NOT_LOADED) return false
         return try {
-            native.warmUp(loadedHandle(), systemPreamble, WARM_UP_REQUESTS.first, WARM_UP_REQUESTS.second, jsonSchema, LlamaServerInference.envelopeDrafts())
+            native.warmUp(loadedHandle(), systemPreamble, WARM_UP_REQUESTS.first, WARM_UP_REQUESTS.second, jsonSchema, LlamaServerInference.envelopeDrafts(envelope))
         } catch (_: IllegalStateException) {
             false
         }
@@ -112,7 +115,7 @@ class InProcessGgufInference(
 
     /** ADR-129: the same decode, with `requestedTool` narrowed to [candidateTools] when given. */
     override fun run(prompt: String, candidateTools: List<String>?): String =
-        complete(prompt, if (candidateTools == null) jsonSchema else LlamaServerInference.responseSchemaNarrowedTo(candidateTools))
+        complete(prompt, if (candidateTools == null) jsonSchema else LlamaServerInference.responseSchemaNarrowedTo(candidateTools, envelope))
 
     @Synchronized
     private fun complete(prompt: String, schema: String): String {

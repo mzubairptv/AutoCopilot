@@ -61,9 +61,11 @@ class OnDeviceSlmProvider(
     private val clock: () -> Instant = { Instant.now() },
     private val promptRenderer: SlmPromptRenderer = SlmPromptRenderer(),
     private val audit: SecurityAuditLog? = null,
+    /** ADR-164: the answer the bound model was trained to write; the engine must be given the same one. */
+    envelope: EnvelopeShape = EnvelopeShape.FULL,
 ) : LocalModelProvider {
 
-    private val decoder = SlmOutputDecoder(idGenerator, clock, audit)
+    private val decoder = SlmOutputDecoder(idGenerator, clock, audit, envelope)
 
     override fun generate(prompt: ContextPack): Intent = runInference(prompt, schemaHint = null)
 

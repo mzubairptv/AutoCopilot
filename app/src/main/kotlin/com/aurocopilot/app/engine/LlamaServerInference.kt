@@ -1,5 +1,6 @@
 package com.aurocopilot.app.engine
 
+import com.aurocopilot.agent.slm.EnvelopeShape
 import com.aurocopilot.agent.slm.OnDeviceLlmInference
 import java.net.URI
 import java.net.http.HttpClient
@@ -50,7 +51,9 @@ import kotlinx.serialization.json.Json
 class LlamaServerInference(
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val model: String = MODEL_ID,
-    private val systemPreamble: String = ENVELOPE_PREAMBLE,
+    /** ADR-164: the answer the served model was trained to write. */
+    private val envelope: EnvelopeShape = EnvelopeShape.FULL,
+    private val systemPreamble: String = preambleFor(envelope),
     private val maxTokens: Int = DEFAULT_MAX_TOKENS,
 ) : OnDeviceLlmInference {
 
@@ -75,7 +78,7 @@ class LlamaServerInference(
             append(",\"temperature\":").append(SAMPLING_TEMPERATURE)
             append(",\"max_tokens\":").append(maxTokens)
             append(",\"json_schema\":")
-            append(responseSchemaNarrowedTo(candidateTools))
+            append(responseSchemaNarrowedTo(candidateTools, envelope))
             append(",\"stream\":false")
             append("}")
         }
@@ -343,14 +346,14 @@ class LlamaServerInference(
          * `arguments` keeps its one flat object (ADR-093's stall came from grammar alternatives). A decode-shape
          * optimization like the rest: L5 remains the gate. A name outside the catalog is dropped here.
          */
-        fun responseSchemaNarrowedTo(candidateTools: List<String>?): String {
-            if (candidateTools == null) return RESPONSE_JSON_SCHEMA
+        fun responseSchemaNarrowedTo(candidateTools: List<String>?, envelope: EnvelopeShape = EnvelopeShape.FULL): String {
+            if (candidateTools == null) return schemaFor(envelope)
             val catalog = com.aurocopilot.tooling.MvpToolCatalog.ALL
             val offered = catalog.map { it.name }.filter { it in candidateTools }
             require(offered.isNotEmpty()) { "no catalog tool among the candidates: refusal is the no-match route's job" }
             val requestedTool = "{\"anyOf\":[{\"type\":\"null\"},{\"type\":\"string\",\"enum\":[" +
                 offered.joinToString(",") { jsonString(it) } + "]}]}"
-            return responseSchemaFor(catalog, requestedTool)
+            return responseSchemaFor(catalog, requestedTool, envelope)
         }
 
         /**
@@ -373,6 +376,7 @@ class LlamaServerInference(
         internal fun responseSchemaFor(
             tools: List<com.aurocopilot.domain.Tool>,
             requestedToolSchema: String = REQUESTED_TOOL_SCHEMA,
+            envelope: EnvelopeShape = EnvelopeShape.FULL,
         ): String {
             val merged = LinkedHashMap<String, com.aurocopilot.domain.ParameterSpec>()
             for (tool in tools) {
@@ -386,6 +390,16 @@ class LlamaServerInference(
             val arguments = "{\"type\":\"object\",\"properties\":{" +
                 merged.entries.joinToString(",") { (name, spec) -> jsonString(name) + ":" + parameterSchema(spec) } +
                 "},\"additionalProperties\":false}"
+            if (envelope == EnvelopeShape.COMPACT) {
+                return "{\"type\":\"object\",\"properties\":{" +
+                    "\"requestedTool\":" + requestedToolSchema + "," +
+                    "\"arguments\":" + arguments + "," +
+                    "\"ambiguityState\":{\"type\":\"string\",\"enum\":[\"UNRESOLVED\",\"RESOLVED\",\"NEEDS_CLARIFICATION\"]}," +
+                    "\"confidence\":{\"type\":\"number\"}," +
+                    "\"language\":{\"type\":\"string\",\"enum\":[\"EN\",\"UR_SCRIPT\",\"ROMAN_UR\",\"MIXED\"]}}," +
+                    "\"required\":[\"requestedTool\",\"arguments\",\"ambiguityState\",\"confidence\",\"language\"]," +
+                    "\"additionalProperties\":false}"
+            }
             return "{\"type\":\"object\"," +
                 "\"properties\":{" +
                 "\"intent\":{\"type\":\"string\"}," +
@@ -412,9 +426,13 @@ class LlamaServerInference(
          * decoder guesses from before it has answers of its own. The model checks every guess against its own choice,
          * so nothing here can put a tool or a value into an answer.
          */
-        fun envelopeDrafts(): List<String> {
+        fun envelopeDrafts(shape: EnvelopeShape = EnvelopeShape.FULL): List<String> {
             fun envelope(tool: String?, target: String, ambiguity: String, mode: String, arguments: String): String {
                 val requested = tool?.let { jsonString(it) } ?: "null"
+                if (shape == EnvelopeShape.COMPACT) {
+                    return "{\"requestedTool\":$requested,\"arguments\":$arguments,\"ambiguityState\":${jsonString(ambiguity)}," +
+                        "\"confidence\":0.9,\"language\":\"ROMAN_UR\"}"
+                }
                 return "{\"intent\":${jsonString(tool ?: "unsupported_request")},\"requestedTool\":$requested,\"target\":${jsonString(target)}," +
                     "\"confidence\":0.9,\"language\":\"ROMAN_UR\",\"ambiguityState\":${jsonString(ambiguity)}," +
                     "\"responseMode\":${jsonString(mode)},\"arguments\":$arguments}"
@@ -431,8 +449,40 @@ class LlamaServerInference(
                 val target = if ("audio" in tool.name) "AUDIO" else if ("vehicle" in tool.name) "VEHICLE" else "HVAC"
                 envelope(tool.name, target, "RESOLVED", "CONFIRM_RESULT", if (value == null) "{}" else "{${jsonString(argument!!.key)}:$value}")
             }
+            // The compact shape was trained with a state per kind of refusal; the full one keeps the guess it was measured with.
+            if (shape == EnvelopeShape.COMPACT) {
+                return tools + envelope(null, "", "UNRESOLVED", "", "{}") + envelope(null, "", "NEEDS_CLARIFICATION", "", "{}")
+            }
             return tools + envelope(null, "NONE", "RESOLVED", "CONFIRM_RESULT", "{}")
         }
+
+        /** ADR-164: the system text of [EnvelopeShape.COMPACT]. New text, so it has its own iteration number. */
+        const val COMPACT_PREAMBLE: String =
+            "You understand a driver's request to the car. Answer with one JSON object and nothing else: " +
+                "\"requestedTool\" (a tool id or null), \"arguments\" (only values the driver said), " +
+                "\"ambiguityState\" (RESOLVED when a tool is chosen, NEEDS_CLARIFICATION when the driver must say more, " +
+                "UNRESOLVED when no tool can do it), \"confidence\" (0 to 1), " +
+                "\"language\" (EN, UR_SCRIPT, ROMAN_UR or MIXED). " +
+                "Tools: set_hvac_temperature (temperature), set_fan_speed (speed), set_hvac_power (power), " +
+                "set_audio_volume (level), get_hvac_state, get_audio_state, get_vehicle_state, " +
+                "get_vehicle_capabilities, query_vehicle_analytics (kind)."
+        const val COMPACT_PREAMBLE_ITERATION: Int = 6
+        const val COMPACT_GRAMMAR_ITERATION: Int = 5
+
+        fun preambleFor(envelope: EnvelopeShape): String =
+            if (envelope == EnvelopeShape.COMPACT) COMPACT_PREAMBLE else ENVELOPE_PREAMBLE
+
+        fun preambleIterationOf(envelope: EnvelopeShape): Int =
+            if (envelope == EnvelopeShape.COMPACT) COMPACT_PREAMBLE_ITERATION else PREAMBLE_ITERATION
+
+        fun grammarIterationOf(envelope: EnvelopeShape): Int =
+            if (envelope == EnvelopeShape.COMPACT) COMPACT_GRAMMAR_ITERATION else GRAMMAR_ITERATION
+
+        val COMPACT_RESPONSE_JSON_SCHEMA: String =
+            responseSchemaFor(com.aurocopilot.tooling.MvpToolCatalog.ALL, envelope = EnvelopeShape.COMPACT)
+
+        fun schemaFor(envelope: EnvelopeShape): String =
+            if (envelope == EnvelopeShape.COMPACT) COMPACT_RESPONSE_JSON_SCHEMA else RESPONSE_JSON_SCHEMA
 
         /** Minimal JSON string escaping for request bodies (RFC 8259 control escapes). */
         fun jsonString(value: String): String = buildString {

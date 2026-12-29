@@ -704,7 +704,7 @@ jobs:
           trap 'kill $WATCH 2>/dev/null || true' EXIT
           java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.VoiceAudioEvalMainKt \
             --asr-url=http://127.0.0.1:8084 --asr-model=ggml-small-urdu-cs-round4-q5_1 --slm-url=http://127.0.0.1:8082 --corpus=eval/audio \
-            --noise-snr-db=15 --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/audio-eval.log
+            --noise-snr-db=15 --model-id="$AI_MODEL_ID" --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/audio-eval.log
       - name: Spoken-corpus gate (docs/qa/TEST_PLAN.md section 6.3)
         if: success() || failure()
         run: |
@@ -728,7 +728,7 @@ jobs:
       - name: §28 demo on the real model
         if: success() || failure()
         run: |
-          ./gradlew :app:run -Daaos.demo.slm=llama-server -Daaos.demo.slm.baseUrl=http://127.0.0.1:8082 \
+          ./gradlew :app:run -Daaos.demo.slm=llama-server -Daaos.demo.slm.baseUrl=http://127.0.0.1:8082 -Daaos.demo.slm.model="$AI_MODEL_ID" \
             -Daaos.demo.transcript="$GITHUB_WORKSPACE/ci-artifacts/demo-real-slm-transcript.json" \
             > ci-artifacts/demo-real-slm.log 2>&1 || true
           tail -40 ci-artifacts/demo-real-slm.log

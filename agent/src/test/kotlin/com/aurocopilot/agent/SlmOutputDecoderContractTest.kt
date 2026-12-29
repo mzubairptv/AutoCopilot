@@ -1,5 +1,7 @@
 package com.aurocopilot.agent
 
+import com.aurocopilot.domain.ResponseMode
+import com.aurocopilot.agent.slm.EnvelopeShape
 import com.aurocopilot.agent.slm.SlmOutputDecoder
 import com.aurocopilot.agent.slm.StructuredGenerationParser
 import com.aurocopilot.domain.CURRENT_SCHEMA_VERSION
@@ -230,5 +232,45 @@ class SlmOutputDecoderContractTest {
 
         assertEquals(Language.MIXED, decoded.intent.language)
         assertEquals("AC 22 pe kar do", decoded.intent.rawUtterance)
+    }
+
+    // ---- ADR-164: the compact envelope of round 3 ----
+
+    private fun compact(raw: String) =
+        SlmOutputDecoder(idGenerator = { ids.next() }, clock = { clock.tick() }, shape = EnvelopeShape.COMPACT).decode(raw, packFor(ids, "set the fan to 3")).intent
+
+    @Test
+    fun `the compact envelope decodes to the intent the full one gives`() {
+        val short = compact("""{"requestedTool":"set_fan_speed","arguments":{"speed":3},"ambiguityState":"RESOLVED","confidence":0.9,"language":"EN"}""")
+        val long = decoder().decode(
+            """{"intent":"set_fan_speed","requestedTool":"set_fan_speed","target":"","confidence":0.9,"language":"EN",""" +
+                """"ambiguityState":"RESOLVED","responseMode":"CONFIRM_RESULT","arguments":{"speed":3}}""",
+            packFor(ids, "set the fan to 3"),
+        ).intent
+        assertEquals(long.copy(intentId = short.intentId, turnId = short.turnId, userRequestId = short.userRequestId, timestamp = short.timestamp), short)
+    }
+
+    @Test
+    fun `a compact refusal keeps asking and declining apart`() {
+        val ask = compact("""{"requestedTool":null,"arguments":{},"ambiguityState":"NEEDS_CLARIFICATION","confidence":0.9,"language":"EN"}""")
+        assertEquals(listOf("ambiguous_request", ResponseMode.ASK_CLARIFICATION, null), listOf(ask.intent, ask.responseMode, ask.requestedTool))
+        val no = compact("""{"requestedTool":null,"arguments":{},"ambiguityState":"UNRESOLVED","confidence":0.9,"language":"EN"}""")
+        assertEquals(listOf("unsupported_request", ResponseMode.SILENT, null), listOf(no.intent, no.responseMode, no.requestedTool))
+    }
+
+    @Test
+    fun `a compact answer without its state or its confidence is REJECTED, and the full shape still needs its intent`() {
+        val noState = """{"requestedTool":"set_fan_speed","arguments":{"speed":3},"confidence":0.9,"language":"EN"}"""
+        assertEquals(IntentState.REJECTED, compact(noState).state)
+        assertEquals(IntentState.REJECTED, compact("""{"requestedTool":"set_fan_speed","arguments":{"speed":3},"ambiguityState":"RESOLVED","language":"EN"}""").state)
+        assertRejected(noState)
+    }
+
+    @Test
+    fun `the shape follows the model's name, and only round 3 is compact`() {
+        for (name in listOf("granite-4.0-h-1b-vhal-round3-Q4_K_M.gguf", "granite-4.0-h-1b-vhal-r3")) assertEquals(EnvelopeShape.COMPACT, EnvelopeShape.forModel(name), name)
+        for (name in listOf(null, "gemma-2-2b-it", "granite-4.0-h-1b-Q4_K_M.gguf", "granite-4.0-h-1b-vhal-round2-Q4_K_M.gguf", "granite-4.0-h-1b-vhal-r2", "x-r30")) {
+            assertEquals(EnvelopeShape.FULL, EnvelopeShape.forModel(name), name)
+        }
     }
 }

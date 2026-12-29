@@ -192,10 +192,16 @@ object GroundedAnswerValidator {
 
     private fun reject(reason: AnswerRejection) = AnswerVerdict.Rejected(reason)
 
-    /** ADR-106: a completion that opens by repeating a passage's "Title › Section:" label (measured in Urdu). */
+    /**
+     * ADR-106: a completion that opens by repeating a passage's "Title › Section:" label (measured in Urdu). ADR-164: only when it
+     * stands there as a label. "Auto stop turns the engine off" opens with a title too, as its subject, and cutting that left an
+     * answer without its topic, which was then refused as off topic.
+     */
     private fun stripTitleEcho(text: String, sources: List<String>): String {
         val title = sources.map { it.substringBefore(": ") }.firstOrNull { it.isNotBlank() && text.startsWith(it) } ?: return text
-        return text.removePrefix(title).trimStart(':', ' ', '-')
+        val rest = text.removePrefix(title).trimStart()
+        if ('›' !in title && !rest.startsWith(':') && !rest.startsWith('-')) return text
+        return rest.trimStart(':', ' ', '-')
     }
 
     private fun citedNumbers(text: String): List<Int> =

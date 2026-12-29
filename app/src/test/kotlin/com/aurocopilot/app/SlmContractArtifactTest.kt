@@ -148,4 +148,13 @@ class SlmContractArtifactTest {
         val template = contract["promptFormat"]!!.jsonObject.string("renderedTemplate")
         assertEquals(template.replace("{utterance}", utterance), rendered)
     }
+
+    @Test
+    fun `the compact envelope round 3 is trained on is the one the app serves (ADR-164)`() {
+        val compact = contract["compactEnvelope"]!!.jsonObject
+        assertEquals(LlamaServerInference.COMPACT_PREAMBLE, compact.string("envelopePreamble"))
+        assertEquals(LlamaServerInference.COMPACT_RESPONSE_JSON_SCHEMA, compact.string("responseJsonSchema"))
+        assertEquals(LlamaServerInference.COMPACT_PREAMBLE_ITERATION, compact.int("preambleIteration"))
+        assertEquals(LlamaServerInference.COMPACT_GRAMMAR_ITERATION, compact.int("grammarIteration"))
+    }
 }
