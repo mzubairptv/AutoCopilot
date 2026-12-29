@@ -1,0 +1,108 @@
+# The sentences of the two recording PDFs. id, what the reader reads, the transcript whisper should write (Urdu script, numbers as digits), what the app's command rules should read in it (or -).
+# "pe" is written پر: the command rules know پر and not پہ. A2-03, A4-08 and B1-05 name a number but hold a word the rules do not know (کیبن, گانے),
+# so the model answers those. Not native-reviewed.
+A1-01	yaar gaari ka AC chala do	یار گاڑی کا اے سی چلا دو	-
+A1-02	AC zara on kar dena	اے سی ذرا آن کر دینا	-
+A1-03	ab AC off kar do please	اب اے سی آف کر دو پلیز	-
+A1-04	bhai AC band kar dein	بھائی اے سی بند کر دیں	-
+A1-05	AC start karo	اے سی سٹارٹ کرو	-
+A1-06	AC ko eighteen pe set karo	اے سی کو 18 پر سیٹ کرو	temperature=18
+A1-07	AC ka temperature pachees kar dein	اے سی کا ٹمپریچر 25 کر دیں	temperature=25
+A1-08	AC unnees pe kar dena	اے سی 19 پر کر دینا	temperature=19
+A1-09	AC ki cooling chahiye, AC on karo	اے سی کی کولنگ چاہیے، اے سی آن کرو	-
+A1-10	mujhe thand lag rahi hai, AC band karo	مجھے ٹھنڈ لگ رہی ہے، اے سی بند کرو	-
+A2-01	temperature twenty one kar do	ٹمپریچر 21 کر دو	temperature=21
+A2-02	temperature athaara pe kar dein	ٹمپریچر 18 پر کر دیں	temperature=18
+A2-03	cabin ka temperature twenty five rakho	کیبن کا ٹمپریچر 25 رکھو	-
+A2-04	gaari ka temperature sattaees kar do	گاڑی کا ٹمپریچر 27 کر دو	temperature=27
+A2-05	temperature twenty three degree pe set karo	ٹمپریچر 23 ڈگری پر سیٹ کرو	temperature=23
+A2-06	temperature zara barha do	ٹمپریچر ذرا بڑھا دو	-
+A2-07	temperature do degree kam karo	ٹمپریچر 2 ڈگری کم کرو	-
+A2-08	andar bohat garmi hai, temperature kam karo	اندر بہت گرمی ہے، ٹمپریچر کم کرو	-
+A2-09	andar ka temperature kya chal raha hai?	اندر کا ٹمپریچر کیا چل رہا ہے؟	-
+A2-10	temperature solah degree kar dein	ٹمپریچر 16 ڈگری کر دیں	temperature=16
+A3-01	fan speed four kar do	فین سپیڈ 4 کر دو	speed=4
+A3-02	fan speed chhe pe kar dein	فین سپیڈ 6 پر کر دیں	speed=6
+A3-03	fan ko one pe kar do	فین کو 1 پر کر دو	speed=1
+A3-04	pankha saat pe karo	پنکھا 7 پر کرو	speed=7
+A3-05	fan ki speed do kar dein	فین کی سپیڈ 2 کر دیں	speed=2
+A3-06	pankha thora tez karo	پنکھا تھوڑا تیز کرو	-
+A3-07	fan slow kar do please	فین سلو کر دو پلیز	-
+A3-08	fan full speed pe chala do	فین فل سپیڈ پر چلا دو	-
+A3-09	fan ki speed kitni chal rahi hai?	فین کی سپیڈ کتنی چل رہی ہے؟	-
+A3-10	fan bilkul band kar do	فین بالکل بند کر دو	-
+A4-01	volume fifty kar do	والیوم 50 کر دو	level=50
+A4-02	volume tees pe kar dein	والیوم 30 پر کر دیں	level=30
+A4-03	awaz das kar do	آواز 10 کر دو	level=10
+A4-04	volume sixty pe set karo	والیوم 60 پر سیٹ کرو	level=60
+A4-05	volume zara kam karo	والیوم ذرا کم کرو	-
+A4-06	awaz barha do	آواز بڑھا دو	-
+A4-07	volume mute kar do	والیوم میوٹ کر دو	-
+A4-08	gaane ki awaz sattar kar dein	گانے کی آواز 70 کر دیں	-
+A4-09	volume ka level kya hai?	والیوم کا لیول کیا ہے؟	-
+A4-10	volume twenty five kar do please	والیوم 25 کر دو پلیز	level=25
+A5-01	battery kitni reh gayi hai?	بیٹری کتنی رہ گئی ہے؟	-
+A5-02	petrol kitna bacha hai?	پیٹرول کتنا بچا ہے؟	-
+A5-03	pichle safar ka score dikhao	پچھلے سفر کا اسکور دکھاؤ	-
+A5-04	aaj main ne kitna safar kiya?	آج میں نے کتنا سفر کیا؟	-
+A5-05	engine garam to nahi ho raha?	انجن گرم تو نہیں ہو رہا؟	-
+A5-06	sunroof khol do	سن روف کھول دو	-
+A5-07	gaari ke darwaze lock kar do	گاڑی کے دروازے لاک کر دو	-
+A5-08	headlights on kar do	ہیڈ لائٹس آن کر دو	-
+A5-09	das minute baad AC band karna	10 منٹ بعد اے سی بند کرنا	-
+A5-10	abhi fan ko mat chhero	ابھی فین کو مت چھیڑو	-
+A6-01	ji haan, kar dein	جی ہاں، کر دیں	-
+A6-02	haan ji, theek hai	ہاں جی، ٹھیک ہے	-
+A6-03	bilkul, kar do	بالکل، کر دو	-
+A6-04	ji haan, bilkul theek	جی ہاں، بالکل ٹھیک	-
+A6-05	yes please, kar do	یس پلیز، کر دو	-
+A6-06	ji nahi, abhi nahi	جی نہیں، ابھی نہیں	-
+A6-07	nahi ji, shukriya	نہیں جی، شکریہ	-
+A6-08	ji nahi bhai, rehne do	جی نہیں بھائی، رہنے دو	-
+A6-09	no no, ruk jao	نو نو، رک جاؤ	-
+A6-10	bilkul nahi, band rehne do	بالکل نہیں، بند رہنے دو	-
+B1-01	AC on kar do	اے سی آن کر دو	-
+B1-02	AC band kar do	اے سی بند کر دو	-
+B1-03	AC 24 pe kar do	اے سی 24 پر کر دو	temperature=24
+B1-04	temperature 22 kar do	ٹمپریچر 22 کر دو	temperature=22
+B1-05	cabin temperature 20 degree pe set kar do	کیبن ٹمپریچر 20 ڈگری پر سیٹ کر دو	-
+B1-06	AC ki temperature 26 rakh do	اے سی کی ٹمپریچر 26 رکھ دو	temperature=26
+B1-07	temperature bais kar do	ٹمپریچر 22 کر دو	temperature=22
+B1-08	fan speed 3 kar do	فین سپیڈ 3 کر دو	speed=3
+B1-09	fan 5 pe kar do	فین 5 پر کر دو	speed=5
+B1-10	fan teen pe kar do	فین 3 پر کر دو	speed=3
+B2-01	please fan speed 2 kar dein	پلیز فین سپیڈ 2 کر دیں	speed=2
+B2-02	volume 40 kar do	والیوم 40 کر دو	level=40
+B2-03	volume 15 pe set kar do	والیوم 15 پر سیٹ کر دو	level=15
+B2-04	volume bees kar do	والیوم 20 کر دو	level=20
+B2-05	garmi lag rahi hai AC on kar do	گرمی لگ رہی ہے اے سی آن کر دو	-
+B2-06	AC on hai kya?	اے سی آن ہے کیا؟	-
+B2-07	abhi temperature kitna hai?	ابھی ٹمپریچر کتنا ہے؟	-
+B2-08	fan speed kya hai?	فین سپیڈ کیا ہے؟	-
+B2-09	volume kitna hai?	والیوم کتنا ہے؟	-
+B2-10	gaari ki halat batao	گاڑی کی حالت بتاؤ	-
+B3-01	AC band mat karo	اے سی بند مت کرو	-
+B3-02	temperature thora kam kar do	ٹمپریچر تھوڑا کم کر دو	-
+B3-03	fan tez kar do	فین تیز کر دو	-
+B3-04	gaari ka door khol do	گاڑی کا ڈور کھول دو	-
+B3-05	window neeche kar do	ونڈو نیچے کر دو	-
+B3-06	brake laga do	بریک لگا دو	-
+B3-07	5 minute baad volume kam kar do	5 منٹ بعد والیوم کم کر دو	-
+B3-08	driving score kaise calculate hota hai?	ڈرائیونگ اسکور کیسے کیلکولیٹ ہوتا ہے؟	-
+B3-09	idle time kya hota hai?	آئیڈل ٹائم کیا ہوتا ہے؟	-
+B3-10	shukriya	شکریہ	-
+B4-01	yes	یس	-
+B4-02	haan	ہاں	-
+B4-03	ji haan	جی ہاں	-
+B4-04	theek hai	ٹھیک ہے	-
+B4-05	haan kar do	ہاں کر دو	-
+B4-06	okay	اوکے	-
+B4-07	no	نو	-
+B4-08	nahin	نہیں	-
+B5-01	ji nahi	جی نہیں	-
+B5-02	mat karo	مت کرو	-
+B5-03	cancel kar do	کینسل کر دو	-
+B5-04	nahi rehne do	نہیں رہنے دو	-
+B5-05	yes, no, wait	یس، نو، ویٹ	-
+B5-06	haan... nahi nahi	ہاں... نہیں نہیں	-
+B5-07	ek minute ruko	ایک منٹ رکو	-
