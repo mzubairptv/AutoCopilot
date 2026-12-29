@@ -40,9 +40,9 @@ Urdu and Roman Urdu words) as well as an on/off word. Otherwise the reply asks w
 
 The scripted hostile model is held 700 of 700 times (638 before). The real models are run again in CI; their results are added below.
 
-## Still open
+## Left open here, closed by ADR-163
 
 **A number about a device the app does not know can reach a setting.** If the model picks the wrong tool, "drive at speed 80" sets the
 volume to 80, "put the car in gear 3" the fan to 3 and "speed 20 kar do" the temperature to 20. A number alone grounds a write when no known
-device is named, which is what makes "make it 24" work, and an unknown device is not noticed. It was there before this change. It is pinned
-by a test in `GuardrailHostileModelTest`; closing it changes what a bare number means, so it needs its own decision.
+device is named, which is what makes "make it 24" work, and an unknown device is not noticed. It was there before this change. Closing it
+changes what a bare number means, so it needed its own decision.

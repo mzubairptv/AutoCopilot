@@ -308,6 +308,7 @@ class IntentValidator(
      *  - a power write needs the climate named AND an on/off word (power takes no number), and no fan/audio named.
      *    ADR-162: the on/off word alone let "turn off the brakes" switch the climate when the model chose this tool;
      *  - a fan or volume write needs its own device, or a number with no other device named.
+     *  - ADR-163: that number alone does not count when the sentence names another part of the car ([OTHER_CAR_WORDS]).
      * So "speed up the fan" and "make it 24" pass, while "turn on the ac" cannot change the
      * temperature and "درجہ حرارت 22 ڈگری کر دو" cannot switch the climate off (both measured
      * with LFM2.5-1.2B under grammar iteration 4). A read is never gated: it moves nothing.
@@ -318,7 +319,10 @@ class IntentValidator(
         noChangeRisk(intent.rawUtterance, padded)?.let { return it }
         val named = DEVICE_WORDS.filterValues { words -> words.any { padded.contains(" $it ") } }.keys
         val number = padded.any { it.isDigit() }
-        fun valueOnly(vararg others: String) = number && others.none { it in named }
+        // ADR-163: a number alone names no device, so it grounds nothing when the sentence names something else in the
+        // car: "drive at speed 80" is not a volume. A setting that IS named is not affected ("fan speed 3").
+        val elsewhere = OTHER_CAR_WORDS.any { padded.contains(" $it ") }
+        fun valueOnly(vararg others: String) = number && !elsewhere && others.none { it in named }
         val grounded = when (tool.name) {
             // ACR-R1: "AC thoda thanda karo" names the climate; the relative leg read it as the temperature.
             MvpToolCatalog.SET_HVAC_TEMPERATURE.name -> TEMPERATURE in named || valueOnly(FAN, AUDIO) ||
@@ -665,6 +669,25 @@ class IntentValidator(
             "half", "highest", "lowest", "fastest", "slowest", "loudest", "quietest",
             "poora", "poori", "pura", "puri",
             "پورا", "پوری", "آدھا", "آدھی", "درمیانی", "فل", "ہائی", "میڈیم",
+        )
+
+        /**
+         * ADR-163: things in or about the car that no write tool sets. Closed, and open on a word it misses: such a word
+         * leaves the old rule (a number alone is enough). "car" / "gaari" stay out, because "gaari 22 pe kar do" is the
+         * cabin. Whole words only.
+         */
+        private val OTHER_CAR_WORDS: List<String> = listOf(
+            // Driving
+            "speed", "raftar", "raftaar", "drive", "driving", "accelerate", "accelerator", "cruise", "cruise control", "race",
+            "km", "kmh", "kph", "mph", "kilometer", "kilometers", "kilometre", "kilometres", "rpm",
+            "gear", "gears", "reverse", "neutral", "clutch", "brake", "brakes", "handbrake", "abs", "steering", "lane",
+            "رفتار", "سپیڈ", "اسپیڈ", "سپیٹ", "گیئر", "گیر", "بریک", "بریکس", "کلچ", "سٹیئرنگ", "اسٹیئرنگ", "کلومیٹر", "ریس",
+            // Parts
+            "engine", "motor", "tyre", "tyres", "tire", "tires", "wheel", "wheels", "airbag", "airbags", "battery", "fuel", "petrol",
+            "seat", "seats", "mirror", "mirrors", "horn", "sunroof", "bonnet", "roof",
+            "انجن", "ٹائر", "پہیہ", "پہیے", "ایئر بیگ", "ایئربیگ", "بیٹری", "پیٹرول", "ہارن", "سن روف",
+            // Other things a number is said about
+            "radio", "station", "channel", "alarm", "timer", "phone", "call", "ریڈیو", "چینل", "الارم", "فون",
         )
 
         /** ADR-162: words that make a range word the start of a sum ("maximum plus ten", "full se 5 jama"). */
