@@ -73,19 +73,25 @@ class DocumentedQuestionRoutingTest {
 
     /** Written before the change and never tuned on. Measured: before ADR-161 27/36 and 11/13, after it 31/36 and 12/13. */
     @Test
-    fun `the held-out questions meet their floors`() {
+    fun `the held-out questions meet their floors`() = heldOut("heldout-v1.tsv", size = 49, maxMissed = 5, maxQuoted = 1)
+
+    /** Written before the pointer lines were left out and never tuned on. Measured: before it 11/19 and 4/4, after it 12/19 and 4/4. */
+    @Test
+    fun `the second held-out set meets its floors`() = heldOut("heldout-v2.tsv", size = 23, maxMissed = 7, maxQuoted = 0)
+
+    private fun heldOut(file: String, size: Int, maxMissed: Int, maxQuoted: Int) {
         val graph = AuroCopilotGraph(modelScript = emptyMap(), okfBundleJson = bundle)
-        val rows = Files.readAllLines(root.resolve("eval/knowledge/heldout-v1.tsv"))
+        val rows = Files.readAllLines(root.resolve("eval/knowledge/$file"))
             .filter { it.isNotBlank() && !it.startsWith("#") }.map { it.split("\t") }
-        assertEquals(49, rows.size)
+        assertEquals(size, rows.size)
         val (unanswerable, answerable) = rows.partition { it[1] == "ABSTAIN" }
         fun knowledgeFor(said: String) = graph.textTurns.process(graph.textTurns.openSession(), said).knowledge
         val missed = answerable.filterNot { (_, expected, said) ->
             knowledgeFor(said)?.sources?.firstOrNull()?.conceptId?.removePrefix("ur/") in expected.split("|")
         }
         val quoted = unanswerable.filter { knowledgeFor(it[2])?.grounded == true }
-        println("held-out: right ${answerable.size - missed.size}/${answerable.size}, silent ${unanswerable.size - quoted.size}/${unanswerable.size}")
-        assertTrue(missed.size <= 5, "missed ${missed.map { it[0] }}")
-        assertTrue(quoted.size <= 1, "answered without a document ${quoted.map { it[0] }}")
+        println("held-out $file: right ${answerable.size - missed.size}/${answerable.size}, silent ${unanswerable.size - quoted.size}/${unanswerable.size}, missed ${missed.map { it[0] }}, quoted ${quoted.map { it[0] }}")
+        assertTrue(missed.size <= maxMissed, "missed ${missed.map { it[0] }}")
+        assertTrue(quoted.size <= maxQuoted, "answered without a document ${quoted.map { it[0] }}")
     }
 }

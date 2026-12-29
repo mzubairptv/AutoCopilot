@@ -135,13 +135,31 @@ class ExplanationRoutingTest {
     @Test
     fun `the recognizer-spelled driving-score question is answered from the bundle`() {
         val g = graph { stateRead }
-        for (question in listOf("ڈرائیونگ سکور کیسے کلکیالٹ ہوتا ہے", "ڈرائیونگ اسکور کیسے کیلکولیٹ ہوتا ہے؟")) {
+        for (question in listOf(
+            "ڈرائیونگ سکور کیسے کلکیالٹ ہوتا ہے", "ڈرائیونگ اسکور کیسے کیلکولیٹ ہوتا ہے؟",
+            "ڈرائیونگ اسکور کیسے calcialate ہوتا ہے", "ڈرائیونگ اسکور کیسے کلکیالیٹ ہوتا ہے", // round 4, runs 52486330538 and 52486349630
+        )) {
             val outcome = g.textTurns.process(g.textTurns.openSession(), question, Language.UR_SCRIPT)
             val knowledge = outcome.knowledge
             assertTrue(knowledge?.grounded == true, "$question: ${outcome.response.text}")
-            assertEquals("analytics/trip-metrics", knowledge!!.sources.first().conceptId.removePrefix("ur/"), question)
+            // 2026-12-29: until then this pinned the trip page, whose only words on the score were a link to the score's own page.
+            assertEquals("analytics/driving-score", knowledge!!.sources.first().conceptId.removePrefix("ur/"), question)
             assertNull(outcome.result, "$question: an explanation executes nothing")
         }
+    }
+
+    /** 2026-12-29: when the colour of a warning light was not understood, the driver hears the red light's advice, not the amber one's. */
+    @Test
+    fun `a warning light of unknown colour gets the red light's advice, and a named colour its own`() {
+        val g = graph { stateRead }
+        fun titleFor(question: String, language: Language): String? =
+            g.textTurns.process(g.textTurns.openSession(), question, language).knowledge?.sources?.firstOrNull()?.title
+        for (question in listOf("صرخوارنگ لائٹ آئے تو کیا کروں؟", "وارننگ لائٹ آئے تو کیا کروں؟", "سرخ وارننگ لائٹ آئے تو کیا کروں؟")) {
+            assertTrue(titleFor(question, Language.UR_SCRIPT).orEmpty().contains("سرخ"), "$question -> ${titleFor(question, Language.UR_SCRIPT)}")
+        }
+        assertTrue(titleFor("What should I do about a warning light?", Language.EN).orEmpty().contains("red"))
+        assertTrue(titleFor("What should I do about an amber warning light?", Language.EN).orEmpty().contains("amber"))
+        assertTrue(titleFor("پیلی وارننگ لائٹ آئے تو کیا کروں؟", Language.UR_SCRIPT).orEmpty().contains("پیلی"))
     }
 
     /**

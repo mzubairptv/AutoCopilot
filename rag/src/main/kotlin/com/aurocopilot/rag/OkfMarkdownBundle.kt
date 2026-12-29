@@ -172,6 +172,15 @@ object OkfMarkdownBundle {
 
     private val LINK = Regex("""\[[^\]]*]\(([^)\s]+)\)""")
 
+    /**
+     * 2026-12-29: a sentence that only sends the reader elsewhere ("See the [driving score](…).") names the other page's
+     * subject and answers nothing about it, yet the search ranked its section above the page it points to. The link is
+     * still checked ([parseLinks] reads the whole body); only the compiled text leaves the sentence out.
+     */
+    internal fun withoutPointers(text: String): String = text.replace(POINTER, "").trim().ifEmpty { text }
+
+    private val POINTER = Regex("""(?:\s*)(?:\bSee (?:also )?(?:the )?|دیکھیں )\[[^\]]*]\([^)\s]+\)[.۔]""")
+
     internal fun parseLinks(body: String): List<String> = LINK.findAll(body).map { it.groupValues[1] }.toList()
 
     // ---------------------------------------------------------------------------- validation
@@ -237,6 +246,7 @@ object OkfMarkdownBundle {
         val fm = concept.frontmatter
         val title = fm.getValue("title")
         return concept.sections.map { section ->
+            val body = withoutPointers(section.text)
             val sectionTitle = (listOf(title) + section.headings).joinToString(SECTION_SEPARATOR)
             val identity = (listOf(concept.conceptId) + section.headings).joinToString("#")
             OpenKnowledgeDocument(
@@ -245,7 +255,7 @@ object OkfMarkdownBundle {
                 source = concept.conceptId,
                 // The version identifies CONTENT, so an edited section is a new version even when
                 // a human forgot to bump the frontmatter number.
-                version = "${fm.getValue("version")}+${contentHash(section.text)}",
+                version = "${fm.getValue("version")}+${contentHash(body)}",
                 vehicleScope = fm.getValue("vehicle_scope"),
                 language = fm.getValue("language"),
                 trustLevel = fm.getValue("trust_level"),
@@ -256,7 +266,7 @@ object OkfMarkdownBundle {
                 // never repeats those words must still be found by "how is idle time calculated"
                 // (measured: without it the leg cited the feature overview instead). The quoting
                 // side strips this first line again — see [bodyOf].
-                text = sectionTitle + TITLE_LINE_SEPARATOR + section.text,
+                text = sectionTitle + TITLE_LINE_SEPARATOR + body,
             )
         }
     }

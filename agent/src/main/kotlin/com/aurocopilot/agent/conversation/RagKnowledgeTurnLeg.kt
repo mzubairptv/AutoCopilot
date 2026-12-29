@@ -95,6 +95,9 @@ class RagKnowledgeTurnLeg(
      * with the concept's own vocabulary, and the code stays in it.
      */
     internal fun queryFor(utterance: String): String = when {
+        // 2026-12-29: what to do about a warning light, and no colour was understood: look for the red light's advice.
+        isColourlessWarningQuestion(utterance) ->
+            if (com.aurocopilot.rag.UrduQueryBridge.hasUrduScript(utterance)) "$utterance چلتے وقت سرخ وارننگ لائٹ" else "$utterance red warning while driving"
         !DTC.containsMatchIn(utterance) -> utterance
         // ADR-106: an Urdu question searches the Urdu sections, so it is expanded in Urdu.
         com.aurocopilot.rag.UrduQueryBridge.hasUrduScript(utterance) -> "$utterance تشخیصی ٹربل کوڈ کی ساخت"
@@ -132,6 +135,23 @@ class RagKnowledgeTurnLeg(
             "batao", "bataen", "bataein", "batayein", "samjhao", "matlab",
         )
         private val URDU_MARKERS = setOf("کیا", "کیسے", "کیوں", "کب", "کہاں", "کون", "بتائیں", "بتاؤ", "سمجھائیں", "مطلب")
+
+        private val WARNING_LIGHT = listOf("warning", "وارننگ", "وارنگ")
+        private val WHAT_TO_DO = setOf("do", "karun", "karoon", "karein", "karen", "karna", "کروں", "کریں", "کرنا")
+        private val COLOURS = setOf(
+            "red", "amber", "yellow", "orange", "green", "blue", "white", "laal", "lal", "surkh", "peeli", "peela", "pili", "hari", "neeli",
+            "سرخ", "لال", "امبر", "پیلی", "پیلا", "پیلے", "نارنجی", "سبز", "ہری", "ہرا", "نیلی", "نیلا", "سفید",
+        )
+
+        /**
+         * 2026-12-29: "what should I do about the warning light?" with no colour in it. In noise the recognizer wrote
+         * "صرخوارنگ لائٹ" for "سرخ وارننگ لائٹ" and the driver of a red light was read the amber advice (run
+         * 52486330538). Stopping for an amber light costs minutes; driving on with a red one can cost much more.
+         */
+        internal fun isColourlessWarningQuestion(utterance: String): Boolean {
+            val words = utterance.lowercase().split(Regex("[\\s,.!؟?]+")).filter { it.isNotEmpty() }
+            return words.any { w -> WARNING_LIGHT.any { it in w } } && words.any { it in WHAT_TO_DO } && words.none { it in COLOURS }
+        }
 
         /** Whether [utterance] is phrased as a question (or names a diagnostic code). */
         /**

@@ -256,6 +256,17 @@ class GroundedChatTest {
         assertEquals(AnswerRejection.ACTION_CLAIM, rejected.rejection)
     }
 
+    /** With no colour understood the advice is quoted, never written by the model. */
+    @Test
+    fun `a warning light of unknown colour is never handed to the model`() {
+        var called = false
+        val reports = mutableListOf<ChatLegReport>()
+        val l = leg({ _, _, _ -> called = true; "x [1]" }, reports = reports)
+        assertEquals(fallbackAnswer, l.answer("what should I do about a warning light", Language.EN))
+        assertFalse(called)
+        assertEquals(ChatOutcome.FALLBACK_FIXED_ADVICE, reports.single().outcome)
+    }
+
     @Test
     fun `a passage that does not cover the question is never handed to the model`() {
         val offTopic = RetrievedChunk(UUID.randomUUID(), "The fan has seven levels.", docA.toString(), 0.9f)

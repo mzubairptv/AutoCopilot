@@ -24,6 +24,9 @@ enum class ChatOutcome {
     /** No generator is bound (the deterministic default build): the extractive answer. */
     FALLBACK_NO_GENERATOR,
 
+    /** A warning light whose colour was not understood: the documents' own words, no model. */
+    FALLBACK_FIXED_ADVICE,
+
     /** The context graph did not end in SUCCESS: the extractive answer. */
     FALLBACK_GRAPH,
 
@@ -88,6 +91,8 @@ class GroundedChatLeg(
         if (!RagKnowledgeTurnLeg.isQuestion(utterance)) return null
         if (RagKnowledgeTurnLeg.isLiveStateQuestion(utterance)) return null
         val engine = generator ?: return fallback(utterance, language, ChatReportOf(ChatOutcome.FALLBACK_NO_GENERATOR))
+
+        if (RagKnowledgeTurnLeg.isColourlessWarningQuestion(utterance)) return fallback(utterance, language, ChatReportOf(ChatOutcome.FALLBACK_FIXED_ADVICE))
 
         val run = contextGraph.execute(AgentGraphRequest(utterance, UUID.randomUUID(), UUID.randomUUID()))
         if (run.terminal != GraphTerminal.SUCCESS) return fallback(utterance, language, ChatReportOf(ChatOutcome.FALLBACK_GRAPH))

@@ -1,0 +1,25 @@
+# Held-out questions, written 2026-12-29 before the pointer lines were taken out of the documents' text. Never tune on these rows.
+# id	expected (concept, a|b when two concepts hold the answer, or ABSTAIN)	question
+g-score-how	analytics/driving-score	how do you work out my driving score
+g-score-idle	analytics/driving-score	does idling lower my score
+g-score-short	analytics/driving-score	is a very short trip scored
+g-score-ru	analytics/driving-score	driving score kaise banta hai
+g-score-ur	analytics/driving-score	ڈرائیونگ اسکور کیسے بنتا ہے؟
+g-score-ur-parts	analytics/driving-score	ڈرائیونگ اسکور کن چیزوں سے بنتا ہے؟
+g-score-ur-cover	analytics/driving-score	اسکور کی کوریج کا کیا مطلب ہے؟
+g-eff	analytics/trip-metrics	when is fuel efficiency shown for a trip
+g-eff-ur	analytics/trip-metrics	ایندھن کی کارکردگی کب دکھائی جاتی ہے؟
+g-idle	analytics/trip-metrics	how is idle time counted
+g-idle-ur	analytics/trip-metrics	آئیڈل ٹائم کیسے گنا جاتا ہے؟
+g-max	analytics/trip-metrics	what is the maximum speed of a trip
+g-origin	vehicle/data-origin	where do the vehicle readings come from
+g-origin-ur	vehicle/data-origin	گاڑی کا ڈیٹا کہاں سے آتا ہے؟
+g-stale	vehicle/data-status	what does stale mean on a reading
+g-cmds	app/commands|app/features	which commands can I give you
+g-cmds-ur	app/commands|app/features	میں کون سی کمانڈز دے سکتا ہوں؟
+g-warn-ru	warnings/warning-lights	red light on ho to gari chalani chahiye
+g-dtc-first	diagnostics/dtc-structure	what does the first letter of a fault code mean
+g-no-president	ABSTAIN	who is the president of the united states
+g-no-movie	ABSTAIN	recommend a movie for tonight
+g-no-ur-cricket	ABSTAIN	کرکٹ میچ کا اسکور کیا ہے؟
+g-no-ru-shaadi	ABSTAIN	shaadi ke liye kya pehnu

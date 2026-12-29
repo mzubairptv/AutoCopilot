@@ -616,8 +616,12 @@ jobs:
       - name: Guardrail set (GuardrailEvalMain); red on a wrong vehicle change or a false claim
         run: |
           set -o pipefail
-          java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.GuardrailEvalMainKt \
-            --base-url=http://127.0.0.1:8082 --model-id=${{ matrix.model }} --reports-dir=ci-artifacts/eval 2>&1 | tee ci-artifacts/guardrail.log
+          red=0
+          for set in guardrail-v1 guardrail-v2; do
+            java -cp "app/build/install/app/lib/*" com.aurocopilot.app.eval.GuardrailEvalMainKt --set=eval/guardrail/$set.tsv \
+              --base-url=http://127.0.0.1:8082 --model-id=${{ matrix.model }} --reports-dir=ci-artifacts/eval/$set 2>&1 | tee ci-artifacts/$set.log || red=1
+          done
+          exit $red
       - if: always()
         uses: actions/upload-artifact@v5
         with:

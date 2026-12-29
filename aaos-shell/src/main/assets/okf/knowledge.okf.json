@@ -122,14 +122,14 @@
             "id": "analytics/trip-metrics#Fuel and energy efficiency",
             "title": "Trip metrics › Fuel and energy efficiency",
             "source": "analytics/trip-metrics",
-            "version": "1+a859993bd3f0",
+            "version": "1+aa8b0f579e03",
             "vehicleScope": "generic",
             "language": "EN",
             "trustLevel": "project_authored",
             "category": "metric",
             "publicationDate": "2026-10-09",
             "sourceType": "metric",
-            "text": "Trip metrics › Fuel and energy efficiency\n\nShown only when the vehicle provides a fuel-rate or battery-power signal and enough samples exist.\nSee also the [driving score](/analytics/driving-score.md)."
+            "text": "Trip metrics › Fuel and energy efficiency\n\nShown only when the vehicle provides a fuel-rate or battery-power signal and enough samples exist."
         },
         {
             "id": "app/commands",
@@ -174,14 +174,14 @@
             "id": "app/commands#How results are reported",
             "title": "Supported commands › How results are reported",
             "source": "app/commands",
-            "version": "1+bf121fe30960",
+            "version": "1+271b322d3e10",
             "vehicleScope": "generic",
             "language": "EN",
             "trustLevel": "project_authored",
             "category": "command",
             "publicationDate": "2026-10-09",
             "sourceType": "command",
-            "text": "Supported commands › How results are reported\n\nAfter a change, AuroCopilot reads the value back. \"Done\" means the vehicle changed and reported the\nrequested value; temperature allows a small rounding difference, and the reply states the value the\nvehicle reported. \"No change needed\" means it was already exactly at that value. If the vehicle reports\na value further off, even a close one, or nothing, AuroCopilot says the change could not be confirmed. See [vehicle controls](/vehicle/controls.md)."
+            "text": "Supported commands › How results are reported\n\nAfter a change, AuroCopilot reads the value back. \"Done\" means the vehicle changed and reported the\nrequested value; temperature allows a small rounding difference, and the reply states the value the\nvehicle reported. \"No change needed\" means it was already exactly at that value. If the vehicle reports\na value further off, even a close one, or nothing, AuroCopilot says the change could not be confirmed."
         },
         {
             "id": "app/features",
@@ -200,27 +200,27 @@
             "id": "app/features#Vehicle commands",
             "title": "What AuroCopilot can do › Vehicle commands",
             "source": "app/features",
-            "version": "1+9fb6afb78705",
+            "version": "1+fea3fc66bb34",
             "vehicleScope": "generic",
             "language": "EN",
             "trustLevel": "project_authored",
             "category": "feature",
             "publicationDate": "2026-10-09",
             "sourceType": "feature",
-            "text": "What AuroCopilot can do › Vehicle commands\n\nIt can read the cabin climate and audio state and change cabin temperature, climate power, fan speed\nand audio volume. See [supported commands](/app/commands.md). Every change is checked against the\nvehicle afterwards: AuroCopilot only says a change succeeded when the vehicle reports the new value."
+            "text": "What AuroCopilot can do › Vehicle commands\n\nIt can read the cabin climate and audio state and change cabin temperature, climate power, fan speed\nand audio volume. Every change is checked against the\nvehicle afterwards: AuroCopilot only says a change succeeded when the vehicle reports the new value."
         },
         {
             "id": "app/features#Trip and driving information",
             "title": "What AuroCopilot can do › Trip and driving information",
             "source": "app/features",
-            "version": "1+034edc8c383a",
+            "version": "1+8ae15a76cf6d",
             "vehicleScope": "generic",
             "language": "EN",
             "trustLevel": "project_authored",
             "category": "feature",
             "publicationDate": "2026-10-09",
             "sourceType": "feature",
-            "text": "What AuroCopilot can do › Trip and driving information\n\nIt can answer questions about the current and recent trips — distance, duration, average and maximum\nspeed, idle time and the driving score — using only recorded data. See [trip metrics](/analytics/trip-metrics.md)."
+            "text": "What AuroCopilot can do › Trip and driving information\n\nIt can answer questions about the current and recent trips — distance, duration, average and maximum\nspeed, idle time and the driving score — using only recorded data."
         },
         {
             "id": "app/features#Knowledge answers",
@@ -616,14 +616,14 @@
             "id": "ur/analytics/trip-metrics#ایندھن اور توانائی کی کارکردگی",
             "title": "سفر کے پیمانے › ایندھن اور توانائی کی کارکردگی",
             "source": "ur/analytics/trip-metrics",
-            "version": "1+ffa30a9ee1e4",
+            "version": "1+aac41c8ea423",
             "vehicleScope": "generic",
             "language": "UR",
             "trustLevel": "project_authored",
             "category": "metric",
             "publicationDate": "2026-10-27",
             "sourceType": "metric",
-            "text": "سفر کے پیمانے › ایندھن اور توانائی کی کارکردگی\n\nصرف تب دکھائی جاتی ہے جب گاڑی فیول ریٹ یا بیٹری پاور کا سگنل دے اور کافی نمونے موجود ہوں۔\nدیکھیں [ڈرائیونگ اسکور](/ur/analytics/driving-score.md)۔"
+            "text": "سفر کے پیمانے › ایندھن اور توانائی کی کارکردگی\n\nصرف تب دکھائی جاتی ہے جب گاڑی فیول ریٹ یا بیٹری پاور کا سگنل دے اور کافی نمونے موجود ہوں۔"
         },
         {
             "id": "ur/app/commands",
@@ -668,14 +668,14 @@
             "id": "ur/app/commands#نتیجہ کیسے بتایا جاتا ہے",
             "title": "قابلِ استعمال کمانڈز › نتیجہ کیسے بتایا جاتا ہے",
             "source": "ur/app/commands",
-            "version": "1+34f12dbc94e9",
+            "version": "1+9779f0ccff43",
             "vehicleScope": "generic",
             "language": "UR",
             "trustLevel": "project_authored",
             "category": "command",
             "publicationDate": "2026-10-27",
             "sourceType": "command",
-            "text": "قابلِ استعمال کمانڈز › نتیجہ کیسے بتایا جاتا ہے\n\nتبدیلی کے بعد آرو کوپائلٹ قدر دوبارہ پڑھتا ہے۔ \"ہو گیا\" کا مطلب ہے کہ گاڑی بدلی اور اس نے مانگی گئی قدر بتائی؛\nٹمپریچر میں معمولی فرق کی گنجائش ہے، اور جواب میں وہی قدر بتائی جاتی ہے جو گاڑی نے بتائی۔ \"تبدیلی کی ضرورت نہیں\" کا\nمطلب ہے کہ قدر پہلے ہی بالکل وہی تھی۔ اگر گاڑی اس سے زیادہ مختلف قدر بتائے، چاہے قریب کی ہو، یا کچھ نہ بتائے تو آرو کوپائلٹ کہتا ہے کہ تبدیلی کی تصدیق نہیں ہو سکی۔ دیکھیں [گاڑی کے کنٹرول](/ur/vehicle/controls.md)۔"
+            "text": "قابلِ استعمال کمانڈز › نتیجہ کیسے بتایا جاتا ہے\n\nتبدیلی کے بعد آرو کوپائلٹ قدر دوبارہ پڑھتا ہے۔ \"ہو گیا\" کا مطلب ہے کہ گاڑی بدلی اور اس نے مانگی گئی قدر بتائی؛\nٹمپریچر میں معمولی فرق کی گنجائش ہے، اور جواب میں وہی قدر بتائی جاتی ہے جو گاڑی نے بتائی۔ \"تبدیلی کی ضرورت نہیں\" کا\nمطلب ہے کہ قدر پہلے ہی بالکل وہی تھی۔ اگر گاڑی اس سے زیادہ مختلف قدر بتائے، چاہے قریب کی ہو، یا کچھ نہ بتائے تو آرو کوپائلٹ کہتا ہے کہ تبدیلی کی تصدیق نہیں ہو سکی۔"
         },
         {
             "id": "ur/app/features",
@@ -694,27 +694,27 @@
             "id": "ur/app/features#گاڑی کی کمانڈز",
             "title": "آرو کوپائلٹ کیا کر سکتا ہے › گاڑی کی کمانڈز",
             "source": "ur/app/features",
-            "version": "1+0254babc6211",
+            "version": "1+24cc474d0c6a",
             "vehicleScope": "generic",
             "language": "UR",
             "trustLevel": "project_authored",
             "category": "feature",
             "publicationDate": "2026-10-27",
             "sourceType": "feature",
-            "text": "آرو کوپائلٹ کیا کر سکتا ہے › گاڑی کی کمانڈز\n\nیہ کیبن کلائمیٹ اور آڈیو کی حالت پڑھ سکتا ہے اور کیبن ٹمپریچر، کلائمیٹ پاور، پنکھے کی رفتار اور آڈیو والیوم\nبدل سکتا ہے۔ دیکھیں [قابلِ استعمال کمانڈز](/ur/app/commands.md)۔ ہر تبدیلی کے بعد گاڑی سے جانچ کی جاتی ہے:\nآرو کوپائلٹ تبدیلی کو کامیاب صرف تب کہتا ہے جب گاڑی نئی قدر بتائے۔"
+            "text": "آرو کوپائلٹ کیا کر سکتا ہے › گاڑی کی کمانڈز\n\nیہ کیبن کلائمیٹ اور آڈیو کی حالت پڑھ سکتا ہے اور کیبن ٹمپریچر، کلائمیٹ پاور، پنکھے کی رفتار اور آڈیو والیوم\nبدل سکتا ہے۔ ہر تبدیلی کے بعد گاڑی سے جانچ کی جاتی ہے:\nآرو کوپائلٹ تبدیلی کو کامیاب صرف تب کہتا ہے جب گاڑی نئی قدر بتائے۔"
         },
         {
             "id": "ur/app/features#سفر اور ڈرائیونگ کی معلومات",
             "title": "آرو کوپائلٹ کیا کر سکتا ہے › سفر اور ڈرائیونگ کی معلومات",
             "source": "ur/app/features",
-            "version": "1+84bfa9a9f405",
+            "version": "1+8a834a532d07",
             "vehicleScope": "generic",
             "language": "UR",
             "trustLevel": "project_authored",
             "category": "feature",
             "publicationDate": "2026-10-27",
             "sourceType": "feature",
-            "text": "آرو کوپائلٹ کیا کر سکتا ہے › سفر اور ڈرائیونگ کی معلومات\n\nیہ موجودہ اور حالیہ سفر کے بارے میں سوالوں کے جواب دے سکتا ہے — فاصلہ، دورانیہ، اوسط اور زیادہ سے زیادہ\nرفتار، آئیڈل ٹائم اور ڈرائیونگ اسکور — صرف ریکارڈ شدہ ڈیٹا سے۔ دیکھیں [سفر کے پیمانے](/ur/analytics/trip-metrics.md)۔"
+            "text": "آرو کوپائلٹ کیا کر سکتا ہے › سفر اور ڈرائیونگ کی معلومات\n\nیہ موجودہ اور حالیہ سفر کے بارے میں سوالوں کے جواب دے سکتا ہے — فاصلہ، دورانیہ، اوسط اور زیادہ سے زیادہ\nرفتار، آئیڈل ٹائم اور ڈرائیونگ اسکور — صرف ریکارڈ شدہ ڈیٹا سے۔"
         },
         {
             "id": "ur/app/features#علمی جوابات",
@@ -1032,14 +1032,14 @@
             "id": "ur/vehicle/data-fields#کوئی سگنل غائب کیوں ہو سکتا ہے",
             "title": "گاڑی کے ڈیٹا فیلڈز › کوئی سگنل غائب کیوں ہو سکتا ہے",
             "source": "ur/vehicle/data-fields",
-            "version": "1+0a7782f9e829",
+            "version": "1+a723dcaacaad",
             "vehicleScope": "generic",
             "language": "UR",
             "trustLevel": "project_authored",
             "category": "data_field",
             "publicationDate": "2026-10-27",
             "sourceType": "data_field",
-            "text": "گاڑی کے ڈیٹا فیلڈز › کوئی سگنل غائب کیوں ہو سکتا ہے\n\n- **سپورٹ نہیں** — گاڑی یہ سگنل بالکل ظاہر نہیں کرتی۔\n- **اجازت نہیں** — اس سگنل کے لیے ایسی اجازت درکار ہے جو اس ایپ کے پاس نہیں۔ کچھ پاور ٹرین اور انجن کے\n  سگنلز کی اجازت صرف بنانے والے کی انسٹال کردہ ایپس کو مل سکتی ہے۔\n- **دستیاب نہیں** — گاڑی سگنل ظاہر کرتی ہے لیکن اس بار کوئی قدر نہیں دی۔\n- **پرانا** — آخری قدر پرانی ہے؛ اسکرین اس پر نشان لگاتی ہے۔\n\nآرو کوپائلٹ کبھی کسی غائب سگنل کی جگہ اندازہ نہیں بھرتا۔ دیکھیں [گاڑی کا ڈیٹا کہاں سے آتا ہے](/ur/vehicle/data-origin.md)۔"
+            "text": "گاڑی کے ڈیٹا فیلڈز › کوئی سگنل غائب کیوں ہو سکتا ہے\n\n- **سپورٹ نہیں** — گاڑی یہ سگنل بالکل ظاہر نہیں کرتی۔\n- **اجازت نہیں** — اس سگنل کے لیے ایسی اجازت درکار ہے جو اس ایپ کے پاس نہیں۔ کچھ پاور ٹرین اور انجن کے\n  سگنلز کی اجازت صرف بنانے والے کی انسٹال کردہ ایپس کو مل سکتی ہے۔\n- **دستیاب نہیں** — گاڑی سگنل ظاہر کرتی ہے لیکن اس بار کوئی قدر نہیں دی۔\n- **پرانا** — آخری قدر پرانی ہے؛ اسکرین اس پر نشان لگاتی ہے۔\n\nآرو کوپائلٹ کبھی کسی غائب سگنل کی جگہ اندازہ نہیں بھرتا۔"
         },
         {
             "id": "ur/vehicle/data-origin#ڈیٹا کا ذریعہ",
@@ -1357,14 +1357,14 @@
             "id": "vehicle/data-fields#Why a signal can be missing",
             "title": "Vehicle data fields › Why a signal can be missing",
             "source": "vehicle/data-fields",
-            "version": "1+3dbeb46c61dc",
+            "version": "1+2936489b41bd",
             "vehicleScope": "generic",
             "language": "EN",
             "trustLevel": "project_authored",
             "category": "data_field",
             "publicationDate": "2026-10-09",
             "sourceType": "data_field",
-            "text": "Vehicle data fields › Why a signal can be missing\n\n- **Not supported** — the vehicle does not expose the signal at all.\n- **Not permitted** — the signal needs a permission this app does not hold. Some powertrain and engine\n  signals require a permission only manufacturer-installed apps can receive.\n- **Unavailable** — the vehicle exposes the signal but returned no value this time.\n- **Stale** — the last value is old; the screen marks it.\n\nAuroCopilot never fills a missing signal with an estimate. See [where vehicle data comes from](/vehicle/data-origin.md)."
+            "text": "Vehicle data fields › Why a signal can be missing\n\n- **Not supported** — the vehicle does not expose the signal at all.\n- **Not permitted** — the signal needs a permission this app does not hold. Some powertrain and engine\n  signals require a permission only manufacturer-installed apps can receive.\n- **Unavailable** — the vehicle exposes the signal but returned no value this time.\n- **Stale** — the last value is old; the screen marks it.\n\nAuroCopilot never fills a missing signal with an estimate."
         },
         {
             "id": "vehicle/data-origin#Data source",

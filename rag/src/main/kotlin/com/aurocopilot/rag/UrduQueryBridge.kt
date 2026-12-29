@@ -76,7 +76,10 @@ object UrduQueryBridge {
      * Only glossary words are respelled; any other word is kept exactly as written.
      */
     internal fun canonical(token: String): String =
-        if (token in WORDS) token else FOLDED_SPELLING[fold(token)] ?: token
+        DOCUMENT_SPELLING[token] ?: if (token in WORDS) token else FOLDED_SPELLING[fold(token)] ?: token
+
+    /** 2026-12-29: glossary words with two correct spellings, of which the Urdu documents use one. */
+    private val DOCUMENT_SPELLING = mapOf("سکور" to "اسکور")
 
     /**
      * Share of the question's terms present in [tokens] (a section's normalised tokens), in whichever
