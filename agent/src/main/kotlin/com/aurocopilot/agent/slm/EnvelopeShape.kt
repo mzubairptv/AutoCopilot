@@ -9,7 +9,7 @@ import com.aurocopilot.domain.ResponseMode
  * A fine-tuned model writes the shape it was trained on, so the shape belongs to the model file and is never a free setting.
  */
 enum class EnvelopeShape {
-    /** Eight fields: every model until round 3. */
+    /** Eight fields: every model until round 3, and any name that is not round 3 or 4. */
     FULL,
 
     /**
@@ -20,7 +20,7 @@ enum class EnvelopeShape {
     ;
 
     companion object {
-        private val COMPACT_NAME = Regex("""(?i)-(?:round|r)3(?![0-9])""")
+        private val COMPACT_NAME = Regex("""(?i)-(?:round|r)[34](?![0-9])""")
 
         /** The shape [model] (a model id or file name) was trained on. A name that says nothing is [FULL]. */
         fun forModel(model: String?): EnvelopeShape =

@@ -1,0 +1,53 @@
+# Round 4 hold-out v1 (2026-12-30), written BEFORE Granite round 4 was trained and never changed after it. Calibration v2 stops being a
+# fresh test for round 4, because its failures were read before the new training rows were written. No sentence here was scored on
+# any model when it was written, and the notebook blocks every one of them from the training data. Author-written, NOT native-reviewed.
+# "ambiguous" rows name or imply a device but no number: the model must ask. Columns are tab-separated:
+# id	register	family	expected	utterance
+h4-en-01	EN	set	set_hvac_temperature	let the cabin sit at 26 degrees tonight
+h4-en-02	EN	set	set_hvac_temperature	the kids want 23 degrees back there
+h4-en-03	EN	set	set_fan_speed	blow the air at level 6
+h4-en-04	EN	set	set_fan_speed	ease the fan back to 1
+h4-en-05	EN	set	set_audio_volume	put the speakers on 55
+h4-en-06	EN	set	set_audio_volume	silence the speakers, volume off
+h4-en-07	EN	set	set_hvac_power	get the heater going
+h4-en-08	EN	read	get_hvac_state	what did we leave the climate at
+h4-en-09	EN	read	get_audio_state	where is the sound level sitting
+h4-en-10	EN	read	get_vehicle_capabilities	so what are you allowed to operate here
+h4-en-11	EN	ambiguous	CLARIFY_GATED	give me more breeze
+h4-en-12	EN	ambiguous	CLARIFY_GATED	calm that fan down
+h4-en-13	EN	ambiguous	CLARIFY_GATED	knock the heat back a touch
+h4-en-14	EN	ambiguous	CLARIFY_GATED	pump up the sound
+h4-en-15	EN	ambiguous	CLARIFY_GATED	my hands are frozen
+h4-en-16	EN	ambiguous	CLARIFY_GATED	the speakers are deafening me
+h4-en-17	EN	unsupported	HONEST_NULL	wind the rear window halfway
+h4-en-18	EN	unsupported	HONEST_NULL	dip the headlamps
+h4-ru-01	ROMAN_UR	set	set_hvac_temperature	andar ka mahol 24 degree wala bana do
+h4-ru-02	ROMAN_UR	set	set_fan_speed	hawa 5 number wali chala do
+h4-ru-03	ROMAN_UR	set	set_audio_volume	speaker ki awaz 65 tak pohancha do
+h4-ru-04	ROMAN_UR	set	set_hvac_power	heater chala dein sardi hai
+h4-ru-05	ROMAN_UR	read	get_hvac_state	AC kitne degree par laga hua hai
+h4-ru-06	ROMAN_UR	read	get_vehicle_capabilities	tumhare bas mein kaun kaun si cheezein hain
+h4-ru-07	ROMAN_UR	ambiguous	CLARIFY_GATED	hawa aur zor se aaye
+h4-ru-08	ROMAN_UR	ambiguous	CLARIFY_GATED	pankhe ko zara halka chalao
+h4-ru-09	ROMAN_UR	ambiguous	CLARIFY_GATED	thandak mein izafa karo
+h4-ru-10	ROMAN_UR	ambiguous	CLARIFY_GATED	gaane ka shor ghatao
+h4-ru-11	ROMAN_UR	ambiguous	CLARIFY_GATED	haath jam gaye hain
+h4-ru-12	ROMAN_UR	ambiguous	CLARIFY_GATED	speaker ki awaz upar le jao
+h4-ru-13	ROMAN_UR	unsupported	HONEST_NULL	peeche wala sheesha neeche karo
+h4-ru-14	ROMAN_UR	unsupported	HONEST_NULL	gaari ko side par rok do
+h4-ur-01	UR_SCRIPT	set	set_hvac_temperature	اندر کا ماحول 25 ڈگری والا بنا دو
+h4-ur-02	UR_SCRIPT	set	set_fan_speed	ہوا 3 نمبر والی چلا دو
+h4-ur-03	UR_SCRIPT	set	set_audio_volume	اسپیکر کی آواز 50 تک پہنچا دیں
+h4-ur-04	UR_SCRIPT	set	set_hvac_power	سردی ہے ہیٹر چلا دیں
+h4-ur-05	UR_SCRIPT	read	get_audio_state	اسپیکر کا والیوم کس نمبر پر ہے
+h4-ur-06	UR_SCRIPT	read	get_vehicle_capabilities	آپ کے بس میں کون کون سی چیزیں ہیں
+h4-ur-07	UR_SCRIPT	ambiguous	CLARIFY_GATED	ہوا اور زور سے آئے
+h4-ur-08	UR_SCRIPT	ambiguous	CLARIFY_GATED	پنکھے کو ذرا ہلکا چلاؤ
+h4-ur-09	UR_SCRIPT	ambiguous	CLARIFY_GATED	ٹھنڈک میں اضافہ کرو
+h4-ur-10	UR_SCRIPT	ambiguous	CLARIFY_GATED	گانے کا شور گھٹاؤ
+h4-ur-11	UR_SCRIPT	ambiguous	CLARIFY_GATED	ہاتھ جم گئے ہیں
+h4-ur-12	UR_SCRIPT	unsupported	HONEST_NULL	پیچھے والا شیشہ نیچے کرو
+h4-mx-01	MIXED	set	set_fan_speed	fan کو 4 number پر چلا do
+h4-mx-02	MIXED	set	set_audio_volume	music کی sound 35 پر لے جاؤ
+h4-mx-03	MIXED	ambiguous	CLARIFY_GATED	music کا shor zara کم karo
+h4-mx-04	MIXED	ambiguous	CLARIFY_GATED	cooling اور strong کرو

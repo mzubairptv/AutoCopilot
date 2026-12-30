@@ -423,6 +423,7 @@ jobs:
           score || RC=1; memory set5
           score --rows-file=eval/routing/calibration_rows_v2.tsv || RC=1; memory rows
           score --rows-file=eval/routing/calibration_rows_v2.tsv --tool-routing-no-narrow || RC=1; memory rows-routing
+          score --rows-file=eval/routing/round4_heldout_v1.tsv --tool-routing-no-narrow || RC=1; memory heldout-routing
           ls -la ci-artifacts/eval
           exit $RC
       - name: Upload the reports

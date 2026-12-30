@@ -1,0 +1,58 @@
+"""Round 4: pairs of made-up passages that share their key word but answer different questions.
+
+Round 3 answered "how is idle time calculated" with the formula of the idle SCORE, because the sources held both. Here a
+measured amount always stands beside the points or the warning made from it, so the question has to be read to its end.
+The facts are invented, as in round 3's chat_topics.py. Urdu and Roman Urdu are not native-reviewed.
+
+Each pair: two topics, each (id, EN title, EN text, UR title, UR text, [EN pairs], [UR pairs], [Roman Urdu pairs]).
+"""
+PAIRS = [
+(('coast_time', 'Coasting time', 'Coasting time is the total number of seconds the car rolls with no pedal pressed. Counting starts two seconds after the pedal is released.',
+  'رولنگ کا وقت', 'رولنگ کا وقت وہ کل سیکنڈ ہیں جن میں گاڑی بغیر پیڈل دبائے چلتی ہے۔ گنتی پیڈل چھوڑنے کے دو سیکنڈ بعد شروع ہوتی ہے۔',
+  [('how is coasting time counted', 'Coasting time is the total number of seconds the car rolls with no pedal pressed {c}.'),
+   ('when does the counting of coasting time start', 'Counting of coasting time starts two seconds after the pedal is released {c}.')],
+  [('رولنگ کا وقت کیسے گنا جاتا ہے؟', 'رولنگ کا وقت وہ کل سیکنڈ ہیں جن میں گاڑی بغیر پیڈل دبائے چلتی ہے {c}۔')],
+  [('coasting time kaise count hota hai', 'Coasting time total number of seconds hai jab car rolls with no pedal pressed {c}.')]),
+ ('coast_points', 'Coasting points', 'Coasting points are 40 + 2 × the coasting minutes, and never more than 90. They are one part of the eco rating.',
+  'رولنگ کے پوائنٹس', 'رولنگ کے پوائنٹس 40 + 2 × رولنگ کے منٹ ہیں اور کبھی 90 سے زیادہ نہیں ہوتے۔ یہ ایکو ریٹنگ کا ایک حصہ ہیں۔',
+  [('how are coasting points worked out', 'Coasting points are 40 + 2 × the coasting minutes, and never more than 90 {c}.'),
+   ('what are coasting points part of', 'Coasting points are one part of the eco rating {c}.')],
+  [('رولنگ کے پوائنٹس کیسے بنتے ہیں؟', 'رولنگ کے پوائنٹس 40 + 2 × رولنگ کے منٹ ہیں اور کبھی 90 سے زیادہ نہیں ہوتے {c}۔')],
+  [('coasting points kaise bante hain', 'Coasting points 40 + 2 × coasting minutes hain, never more than 90 {c}.')])),
+(('cable_time', 'Charging time', 'Charging time is measured from the moment the cable clicks in until the current falls below 2 amperes. Pauses are not counted.',
+  'چارجنگ کا وقت', 'چارجنگ کا وقت کیبل لگنے سے لے کر کرنٹ 2 ایمپیئر سے کم ہونے تک ناپا جاتا ہے۔ وقفے نہیں گنے جاتے۔',
+  [('how is charging time measured', 'Charging time is measured from the moment the cable clicks in until the current falls below 2 amperes {c}.'),
+   ('do pauses count in the charging time', 'Pauses are not counted in the charging time {c}.')],
+  [('چارجنگ کا وقت کیسے ناپا جاتا ہے؟', 'چارجنگ کا وقت کیبل لگنے سے لے کر کرنٹ 2 ایمپیئر سے کم ہونے تک ناپا جاتا ہے {c}۔')],
+  [('charging time kaise measure hota hai', 'Charging time cable clicks in se current falls below 2 amperes tak measured hota hai {c}.')]),
+ ('cable_grade', 'Charging grade', 'The charging grade is 100 − 5 × the hours above four. A grade under 60 is drawn in orange.',
+  'چارجنگ کا گریڈ', 'چارجنگ کا گریڈ 100 − 5 × چار سے زیادہ گھنٹے ہے۔ 60 سے کم گریڈ نارنجی رنگ میں دکھایا جاتا ہے۔',
+  [('how is the charging grade calculated', 'The charging grade is 100 − 5 × the hours above four {c}.'),
+   ('which grade is drawn in orange', 'A charging grade under 60 is drawn in orange {c}.')],
+  [('چارجنگ کا گریڈ کیسے نکلتا ہے؟', 'چارجنگ کا گریڈ 100 − 5 × چار سے زیادہ گھنٹے ہے {c}۔')],
+  [('charging grade kaise banta hai', 'Charging grade 100 − 5 × hours above four hai {c}.')])),
+(('tow_weight', 'Trailer weight', 'The trailer weight is read by a sensor in the hook while the car stands on level ground. It is shown in kilograms.',
+  'ٹریلر کا وزن', 'ٹریلر کا وزن ہک میں لگا سینسر ناپتا ہے جب گاڑی ہموار زمین پر کھڑی ہو۔ یہ کلوگرام میں دکھایا جاتا ہے۔',
+  [('how is the trailer weight read', 'The trailer weight is read by a sensor in the hook while the car stands on level ground {c}.'),
+   ('what unit is the trailer weight in', 'The trailer weight is shown in kilograms {c}.')],
+  [('ٹریلر کا وزن کیسے ناپا جاتا ہے؟', 'ٹریلر کا وزن ہک میں لگا سینسر ناپتا ہے جب گاڑی ہموار زمین پر کھڑی ہو {c}۔')],
+  [('trailer weight kaise read hota hai', 'Trailer weight hook ka sensor read karta hai jab car level ground par stands {c}.')]),
+ ('tow_warning', 'Trailer warning', 'The trailer warning sounds twice when the weight passes 750 kilograms. It stays on the screen until the engine stops.',
+  'ٹریلر کی وارننگ', 'وزن 750 کلوگرام سے بڑھ جائے تو ٹریلر کی وارننگ دو بار بجتی ہے۔ یہ انجن بند ہونے تک اسکرین پر رہتی ہے۔',
+  [('when does the trailer warning sound', 'The trailer warning sounds twice when the weight passes 750 kilograms {c}.'),
+   ('how long does the trailer warning stay on the screen', 'The trailer warning stays on the screen until the engine stops {c}.')],
+  [('ٹریلر کی وارننگ کب بجتی ہے؟', 'وزن 750 کلوگرام سے بڑھ جائے تو ٹریلر کی وارننگ دو بار بجتی ہے {c}۔')],
+  [('trailer warning kab sound karti hai', 'Trailer warning sounds twice jab weight 750 kilograms passes {c}.')])),
+(('break_time', 'Rest time', 'Rest time is the time the car stands with the engine off between two drives. Stops shorter than ten minutes are ignored.',
+  'آرام کا وقت', 'آرام کا وقت وہ وقت ہے جب دو ڈرائیوز کے درمیان گاڑی انجن بند کر کے کھڑی رہتی ہے۔ دس منٹ سے چھوٹے اسٹاپ نہیں گنے جاتے۔',
+  [('what counts as rest time', 'Rest time is the time the car stands with the engine off between two drives {c}.'),
+   ('which stops are ignored for rest time', 'Stops shorter than ten minutes are ignored for rest time {c}.')],
+  [('آرام کا وقت کیا ہوتا ہے؟', 'آرام کا وقت وہ وقت ہے جب دو ڈرائیوز کے درمیان گاڑی انجن بند کر کے کھڑی رہتی ہے {c}۔')],
+  [('rest time kya hota hai', 'Rest time woh time hai jab car stands with engine off between two drives {c}.')]),
+ ('break_level', 'Rest level', 'The rest level is the rest minutes ÷ the driving minutes × 100. A level under 10 brings a reminder to stop.',
+  'آرام کا لیول', 'آرام کا لیول آرام کے منٹ ÷ ڈرائیونگ کے منٹ × 100 ہے۔ 10 سے کم لیول پر رکنے کی یاد دہانی آتی ہے۔',
+  [('how is the rest level calculated', 'The rest level is the rest minutes ÷ the driving minutes × 100 {c}.'),
+   ('when does a reminder to stop come', 'A rest level under 10 brings a reminder to stop {c}.')],
+  [('آرام کا لیول کیسے نکلتا ہے؟', 'آرام کا لیول آرام کے منٹ ÷ ڈرائیونگ کے منٹ × 100 ہے {c}۔')],
+  [('rest level kaise calculate hota hai', 'Rest level rest minutes ÷ driving minutes × 100 hai {c}.')])),
+]

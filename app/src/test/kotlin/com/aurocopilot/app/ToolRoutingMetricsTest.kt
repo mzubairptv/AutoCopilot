@@ -70,6 +70,14 @@ class ToolRoutingMetricsTest {
     }
 
     @Test
+    fun `the round 4 hold-out has 24 tool rows and 24 refusals, none of them a calibration sentence`() {
+        val heldOut = RealSlmEvalMain.loadRows(repoRoot.resolve("eval/routing/round4_heldout_v1.tsv"))
+        assertEquals(24, heldOut.count { it.expectedTool != null })
+        assertEquals(24, heldOut.count { it.expectedRefusal != null })
+        assertEquals(emptySet(), heldOut.map { it.utterance }.toSet() intersect RealSlmEvalMain.loadRows(rowsFile).map { it.utterance }.toSet())
+    }
+
+    @Test
     fun `set 5's tool rows are all retrieved`() {
         for (row in RealSlmEvalMain().rows.filter { it.expectedTool != null }) {
             val found = retrieved(row.utterance)

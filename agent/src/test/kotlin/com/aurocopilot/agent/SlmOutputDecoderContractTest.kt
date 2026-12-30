@@ -267,9 +267,9 @@ class SlmOutputDecoderContractTest {
     }
 
     @Test
-    fun `the shape follows the model's name, and only round 3 is compact`() {
-        for (name in listOf("granite-4.0-h-1b-vhal-round3-Q4_K_M.gguf", "granite-4.0-h-1b-vhal-r3")) assertEquals(EnvelopeShape.COMPACT, EnvelopeShape.forModel(name), name)
-        for (name in listOf(null, "gemma-2-2b-it", "granite-4.0-h-1b-Q4_K_M.gguf", "granite-4.0-h-1b-vhal-round2-Q4_K_M.gguf", "granite-4.0-h-1b-vhal-r2", "x-r30")) {
+    fun `the shape follows the model's name, and only rounds 3 and 4 are compact`() {
+        for (name in listOf("granite-4.0-h-1b-vhal-round3-Q4_K_M.gguf", "granite-4.0-h-1b-vhal-r3", "granite-4.0-h-1b-vhal-round4-Q4_K_M.gguf", "granite-4.0-h-1b-vhal-r4")) assertEquals(EnvelopeShape.COMPACT, EnvelopeShape.forModel(name), name)
+        for (name in listOf(null, "gemma-2-2b-it", "granite-4.0-h-1b-Q4_K_M.gguf", "granite-4.0-h-1b-vhal-round2-Q4_K_M.gguf", "granite-4.0-h-1b-vhal-r2", "x-r30", "x-r40")) {
             assertEquals(EnvelopeShape.FULL, EnvelopeShape.forModel(name), name)
         }
     }

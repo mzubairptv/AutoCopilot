@@ -18,13 +18,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * ADR-164: round 3's grounded-answer rows against the app itself. A row is worth training on only if its prompt is the one
+ * ADR-164: the grounded-answer rows of rounds 3 and 4 against the app itself. A row is worth training on only if its prompt is the one
  * the app sends and its answer is one the app would show; and none may be a question the chat eval asks.
  */
 class GraniteRound3ChatRowsTest {
     private val root: Path = generateSequence(Paths.get(System.getProperty("user.dir")).toAbsolutePath()) { it.parent }
         .first { Files.exists(it.resolve("settings.gradle.kts")) }
-    private val rows: List<JsonObject> = Files.readAllLines(root.resolve("tools/notebooks/granite_round3/chat_rows.jsonl"))
+    private val rows: List<JsonObject> = listOf("granite_round3/chat_rows.jsonl", "granite_round4/pair_rows.jsonl")
+        .flatMap { Files.readAllLines(root.resolve("tools/notebooks/$it")) }
         .filter { it.isNotBlank() }.map { Json.parseToJsonElement(it).jsonObject }
 
     private fun JsonObject.text(key: String) = getValue(key).jsonPrimitive.content
