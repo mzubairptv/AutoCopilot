@@ -223,6 +223,21 @@ internal fun AuroCopilotScreen(
     androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val rowMode = inputRowMode(maxWidth - copilotSurfacePadding(InputRowMode.FULL) * 2)
         val compact = rowMode == InputRowMode.COMPACT
+        // ADR-156: the parked-only background clip, behind everything and measured by nothing — the
+        // column below is laid out exactly as before. The OBSERVED mode decides, never the bench gate.
+        val backdrop = backdropMode(
+            drivingMode = drivingMode,
+            // A null state is the graph still binding: no decoder beside the startup work.
+            launchCardShown = state != null && state.conversation.isEmpty(),
+            problemStated = turnFailure != null || micStatusLabel != null || state?.memoryError != null || state?.memoryWriteFailure != null,
+            panelOpen = memoryExpanded || analyticsExpanded,
+            turnPhase = turnPhase,
+            handsFreePhase = handsFreePhase,
+            animationsEnabled = deviceAnimationsEnabled(),
+            aspect = maxWidth / maxHeight,
+        )
+        var backdropFrameShown by remember { mutableStateOf(false) }
+        CopilotBackdrop(backdrop, backdropFrameShown, onFrameShown = { backdropFrameShown = it })
         Column(modifier = Modifier.fillMaxSize().padding(copilotSurfacePadding(rowMode))) {
 
             // ADR-143: the verification badge of the last command (the L1 "verification result" contract)
@@ -337,6 +352,7 @@ internal fun AuroCopilotScreen(
                         FirstRunCard(
                             lines = firstRunLines(dataOrigin),
                             onSuggest = if (suggestionsOffered(surfaceLock, submitEnabled)) onSend else null,
+                            overBackdrop = backdrop != BackdropMode.HIDDEN && backdropFrameShown,
                         )
                     }
                 }
@@ -418,11 +434,16 @@ internal fun AuroCopilotScreen(
             // different driver-facing facts and must not collapse into silence.
             // ADR-105: a running conversation's phase takes the same single line (no extra height).
             (handsFreePhase?.let { handsFreePhaseLabel(it) } ?: pushToTalkStatusLabel)?.let { label ->
+                // ADR-156: over the background clip this line can sit on the glow, so it gets a dark plate.
+                // Drawn outside the text's own bounds: the line's height is unchanged.
+                val plate = MaterialTheme.colorScheme.background
                 Text(
                     labelText(label),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(bottom = 4.dp),
+                    modifier = Modifier.padding(bottom = 4.dp).then(
+                        if (backdrop == BackdropMode.HIDDEN) Modifier else Modifier.backdropPlate(plate),
+                    ),
                 )
             }
 
@@ -1581,10 +1602,13 @@ private val PILL_RADIUS = 10.dp
  * added below the input row would have re-created exactly that defect the moment it was needed.
  */
 @Composable
-private fun FirstRunCard(lines: List<Int>, onSuggest: ((String) -> Unit)?) {
+private fun FirstRunCard(lines: List<Int>, onSuggest: ((String) -> Unit)?, overBackdrop: Boolean = false) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        // ADR-156: solid as before, except while the background clip is really showing behind it.
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = if (overBackdrop) BACKDROP_CARD_ALPHA else 1f),
+        ),
         border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(com.aurocopilot.ui.analytics.theme.AuroShape.CardRadius),
     ) {
@@ -1620,7 +1644,8 @@ private fun FirstRunCard(lines: List<Int>, onSuggest: ((String) -> Unit)?) {
                 Text(
                     labelText(LabelSpec(R.string.shell_first_run_try)),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.outline,
+                    // The quieter `outline` would fall under 4.5:1 on the see-through card.
+                    color = if (overBackdrop) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline,
                     modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
                 )
                 SuggestionChips(onSuggest)

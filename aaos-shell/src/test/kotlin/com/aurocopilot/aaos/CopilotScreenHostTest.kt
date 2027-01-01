@@ -72,6 +72,8 @@ class CopilotScreenHostTest {
         origin: VehicleDataOrigin = VehicleDataOrigin.PLATFORM,
         language: ChromeLanguage = ChromeLanguage.EN,
         phase: UiTurnPhase = UiTurnPhase.IDLE,
+        benchMode: Boolean = false,
+        micProblem: LabelSpec? = null,
     ) {
         compose.setContent {
             ChromeLanguageProvider(language) {
@@ -94,7 +96,7 @@ class CopilotScreenHostTest {
                             onSend = {},
                             onPushToTalk = {},
                             pushToTalkStatusLabel = null,
-                            micStatusLabel = null,
+                            micStatusLabel = micProblem,
                             micActionLabel = null,
                             onMicPermissionAction = {},
                             onTogglePersistence = { _, _ -> },
@@ -104,6 +106,7 @@ class CopilotScreenHostTest {
                             onResetMemory = {},
                             onRetryVehicleBind = {},
                             onDismissTurnFailure = {},
+                            benchMode = benchMode,
                         )
                     }
                 }
@@ -138,7 +141,49 @@ class CopilotScreenHostTest {
     fun `first launch - the welcome card and the input row`() {
         render(UiScreenState(conversation = emptyList(), lastOutcome = null))
         compose.onNodeWithTag(CONVERSATION_LIST_TEST_TAG).assertExists()
+        // ADR-156: the parked launch screen carries the background clip (Robolectric decodes no video, so
+        // the render shows its opaque cover — the same picture a clip that cannot play leaves).
+        compose.onNodeWithTag(BACKDROP_TEST_TAG).assertExists()
         capture("copilot_welcome")
+    }
+
+    /** ADR-156: the measured AAOS Copilot pane (1408x792 px at ~1.43, beside the rail) — much shorter than the render above. */
+    @Test
+    @Config(qualifiers = "w893dp-h554dp-land-mdpi")
+    fun `first launch at the automotive pane's own size`() {
+        render(UiScreenState(conversation = emptyList(), lastOutcome = null))
+        compose.onNodeWithTag(BACKDROP_TEST_TAG).assertExists()
+        capture("copilot_welcome_aaos_pane")
+    }
+
+    @Test
+    fun `the background clip never shows while driving`() {
+        render(UiScreenState(conversation = emptyList(), lastOutcome = null), mode = UxMode.DRIVING)
+        compose.onNodeWithTag(BACKDROP_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `an unknown driving state shows no clip, and bench mode does not open it`() {
+        render(UiScreenState(conversation = emptyList(), lastOutcome = null), mode = UxMode.UNKNOWN, origin = VehicleDataOrigin.INFO_ONLY, benchMode = true)
+        compose.onNodeWithTag(BACKDROP_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `no clip while the app is still starting`() {
+        render(state = null)
+        compose.onNodeWithTag(BACKDROP_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `no clip behind a stated microphone problem`() {
+        render(UiScreenState(conversation = emptyList(), lastOutcome = null), micProblem = LabelSpec(R.string.shell_mic_voice_unavailable))
+        compose.onNodeWithTag(BACKDROP_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the background clip goes away once a conversation starts`() {
+        render(UiScreenState(conversation = conversation.take(1), lastOutcome = null))
+        compose.onNodeWithTag(BACKDROP_TEST_TAG).assertDoesNotExist()
     }
 
     @Test
