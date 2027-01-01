@@ -54,6 +54,7 @@ object PushToTalkControllerFactory {
 
     private fun press(session: VoiceSession): UiPushToTalkOutcome =
         try {
+            val before = session.lastTurnOutcome
             kotlinx.coroutines.runBlocking { session.pushToTalk() }.let { result ->
                 // P8 (ADR-057): the session's §13.2 pending state rides the outcome so the
                 // shell can render the answerable Yes/No controls for a SPOKEN command —
@@ -67,7 +68,7 @@ object PushToTalkControllerFactory {
                     pendingLanguage = pendingLanguage,
                     // Only a press that produced a reply this time carries the session's citations.
                     sources = if (outcome.reply != null) session.lastKnowledgeSources else emptyList(),
-                )
+                ).withTurn(before, session.lastTurnOutcome)
             }
         } catch (e: VoiceSessionException) {
             // No capture provider bound — the fail-closed ADR-041 D2 posture, surfaced as the
@@ -86,6 +87,15 @@ object PushToTalkControllerFactory {
         }
 
     /**
+     * ADR-166: only a press that ran a turn of its own carries a command's result. Silence over a playing reply hands the
+     * old reply back, and that reply's result may be older than the one on screen.
+     */
+    internal fun UiPushToTalkOutcome.withTurn(before: com.aurocopilot.agent.conversation.VoiceTurnOutcome?, after: com.aurocopilot.agent.conversation.VoiceTurnOutcome?): UiPushToTalkOutcome {
+        val ran = reply != null && after !== before
+        return copy(result = if (ran) after?.result else null, newTurn = reply == null || ran)
+    }
+
+    /**
      * P8 (ADR-057): the session-backed §13.2 answer path. The WORD goes through the session's
      * own pending via `VoiceSession.answerPendingConfirmation` — the real correlation token
      * and target value never leave the layer the registry put them in.
@@ -93,7 +103,7 @@ object PushToTalkControllerFactory {
     fun confirmationAnswerer(session: VoiceSession): com.aurocopilot.ui.PushToTalkConfirmationAnswerer =
         com.aurocopilot.ui.PushToTalkConfirmationAnswerer { answer, language ->
             kotlinx.coroutines.runBlocking { session.answerPendingConfirmation(answer, language) }.let { outcome ->
-                com.aurocopilot.ui.UiAnswerOutcome(reply = outcome.response)
+                com.aurocopilot.ui.UiAnswerOutcome(reply = outcome.response, result = outcome.result)
             }
         }
 

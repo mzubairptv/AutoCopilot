@@ -63,6 +63,23 @@ class VoiceKnowledgeCitationTest {
         assertTrue(session.lastKnowledgeSources.isEmpty(), "a stale citation would attach to the wrong answer")
     }
 
+    /** ADR-166: the same mirror rule for a command's result, which the Copilot's horizon shows. */
+    @Test
+    fun `a spoken command leaves its result, a later spoken question replaces it, and a silent press carries none`() = runBlocking {
+        val g = graph()
+        val session = g.voiceSession
+        session.interaction(listOf(silenceChunk(), textChunk("set the temperature to 24")))
+        // A spoken write asks first, so its result is the question.
+        assertIs<com.aurocopilot.tooling.CommandResult.ConfirmationRequired>(session.lastTurnOutcome?.result)
+        val silent = g.pushToTalkController().beginPushToTalk() // no microphone is bound, so no reply
+        kotlin.test.assertNull(silent.reply)
+        kotlin.test.assertNull(silent.result, "an old result leaked onto a press with no reply")
+        session.awaitSpeechEnd()
+
+        session.interaction(listOf(silenceChunk(), textChunk("how is idle time calculated")))
+        kotlin.test.assertNull(session.lastTurnOutcome?.result, "a question must not keep the last command's result")
+    }
+
     @Test
     fun `a press that produced no reply carries no sources, even right after a cited spoken answer`() = runBlocking {
         val g = graph()

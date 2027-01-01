@@ -1,13 +1,19 @@
 package com.aurocopilot.aaos
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import com.aurocopilot.aaos.ui.theme.AuroCopilotTheme
 import com.aurocopilot.aaos.ui.theme.ChromeLanguage
 import com.aurocopilot.aaos.ui.theme.ChromeLanguageProvider
@@ -66,6 +72,9 @@ class CopilotScreenHostTest {
     @get:Rule(order = 1)
     val compose = createComposeRule()
 
+    /** A microphone problem that appears after the first frame. */
+    private var laterMicProblem by androidx.compose.runtime.mutableStateOf<LabelSpec?>(null)
+
     private fun render(
         state: UiScreenState?,
         mode: UxMode = UxMode.PARKED,
@@ -75,6 +84,12 @@ class CopilotScreenHostTest {
         benchMode: Boolean = false,
         micProblem: LabelSpec? = null,
         micAction: LabelSpec? = null,
+        failure: com.aurocopilot.ui.UiTurnFailure? = null,
+        handsFree: com.aurocopilot.ui.HandsFreePhase? = null,
+        micLine: LabelSpec? = null,
+        memoryExpanded: Boolean = false,
+        wakeWord: ShellWakeWord? = null,
+        onWakeWord: (Boolean) -> Unit = {},
     ) {
         compose.setContent {
             ChromeLanguageProvider(language) {
@@ -86,18 +101,19 @@ class CopilotScreenHostTest {
                             dataOrigin = origin,
                             turnPhase = phase,
                             partialTokenCount = 0,
-                            turnFailure = null,
+                            turnFailure = failure,
                             chromeLanguage = language,
                             onToggleChromeLanguage = {},
-                            memoryExpanded = false,
+                            memoryExpanded = memoryExpanded,
                             onToggleMemoryExpanded = {},
                             analyticsExpanded = false,
                             onToggleAnalyticsExpanded = {},
                             analyticsUiState = null,
                             onSend = {},
                             onPushToTalk = {},
-                            pushToTalkStatusLabel = null,
-                            micStatusLabel = micProblem,
+                            pushToTalkStatusLabel = micLine,
+                            handsFreePhase = handsFree,
+                            micStatusLabel = laterMicProblem ?: micProblem,
                             micActionLabel = micAction,
                             onMicPermissionAction = {},
                             onTogglePersistence = { _, _ -> },
@@ -108,6 +124,8 @@ class CopilotScreenHostTest {
                             onRetryVehicleBind = {},
                             onDismissTurnFailure = {},
                             benchMode = benchMode,
+                            wakeWord = wakeWord,
+                            onToggleWakeWord = onWakeWord,
                         )
                     }
                 }
@@ -209,19 +227,163 @@ class CopilotScreenHostTest {
     }
 
     @Test
+    @Config(qualifiers = AAOS_1408_WINDOW)
     fun `driving - text input is locked and the badge says why`() {
-        render(UiScreenState(conversation = conversation, lastOutcome = verified), mode = UxMode.DRIVING)
+        render(UiScreenState(conversation = conversation.take(2), lastOutcome = verified), mode = UxMode.DRIVING)
+        compose.onNodeWithText("Driving. Typing is locked, use the mic.").assertExists()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithTag(MORE_CONTROLS_TEST_TAG).assertDoesNotExist()
         capture("copilot_driving")
     }
 
     @Test
+    @Config(qualifiers = AAOS_1024_WINDOW)
+    fun `driving in Urdu on the smaller window`() {
+        render(
+            UiScreenState(conversation = listOf(urduTurn), lastOutcome = verified),
+            mode = UxMode.DRIVING, language = ChromeLanguage.UR, handsFree = com.aurocopilot.ui.HandsFreePhase.LISTENING,
+        )
+        capture("copilot_driving_urdu_1024")
+    }
+
+    // ------------------------------------------------------------------ ADR-166: the horizon
+
+    /** A row that appears under the conversation takes its height from the list; the answer must not end up behind it. */
+    @Test @Config(qualifiers = AAOS_1408_PANE)
+    fun `the newest answer stays whole when a row appears under it`() {
+        render(UiScreenState(conversation = conversation, lastOutcome = verified))
+        laterMicProblem = LabelSpec(R.string.shell_mic_permission_blocked)
+        compose.waitForIdle()
+        val answer = compose.onNodeWithText("An amber light means", substring = true).fetchSemanticsNode()
+        val list = compose.onNodeWithTag(CONVERSATION_LIST_TEST_TAG).fetchSemanticsNode().boundsInRoot
+        val bottom = answer.positionInRoot.y + answer.size.height
+        kotlin.test.assertTrue(bottom <= list.bottom + 1f, "the answer ends at $bottom, the list at ${list.bottom}")
+    }
+
+    private val urduTurn = UiConversationTurn("اے سی 22 کر دو", reply("ہو گیا — درجہ حرارت 22 °C ہے", Language.UR_SCRIPT))
+
+    private fun result() = compose.onNodeWithTag(HORIZON_RESULT_TEST_TAG)
+
+    @Test @Config(qualifiers = AAOS_1408_PANE)
+    fun `listening again keeps the last result beside it`() {
+        render(UiScreenState(conversation = conversation.take(2), lastOutcome = verified), handsFree = com.aurocopilot.ui.HandsFreePhase.LISTENING)
+        compose.onNodeWithText("Listening… speak now").assertExists()
+        result().assertTextEquals("Confirmed by the car: 22\u00A0°C")
+        assertListHeight("listening, last result on the same line", 200f)
+        capture("horizon_listening_with_result")
+    }
+
+    @Test @Config(qualifiers = AAOS_1024_PANE)
+    fun `on the smaller window a long result takes its own line and loses no word`() {
+        val close = UiCommandOutcome.VerifiedOutcome(VerificationState.CLOSE_MATCH, false, "22 °C", "21.5 °C", "HVAC_TEMPERATURE_CONTROL")
+        render(UiScreenState(conversation = conversation.take(2), lastOutcome = close), handsFree = com.aurocopilot.ui.HandsFreePhase.LISTENING)
+        result().assertTextEquals("Close, not exact — the car reports 21.5\u00A0°C, you asked for 22\u00A0°C")
+        val said = compose.onNodeWithText("Listening… speak now").fetchSemanticsNode().boundsInRoot
+        kotlin.test.assertTrue(result().fetchSemanticsNode().boundsInRoot.top >= said.bottom - 1f, "the result shares a line it does not fit")
+        assertListHeight("listening, result on its own line", 127f)
+        capture("horizon_close_match_1024")
+    }
+
+    @Test @Config(qualifiers = AAOS_1408_PANE)
+    fun `a denied command says the whole reason in the strip`() {
+        render(UiScreenState(conversation = listOf(oneTurn), lastOutcome = UiCommandOutcome.DeniedOutcome(com.aurocopilot.domain.DenyReason.CAPABILITY_ABSENT_ON_IMAGE)))
+        result().assertTextEquals("Denied: this vehicle does not expose that capability")
+        capture("horizon_denied")
+    }
+
+    @Test @Config(qualifiers = AAOS_1408_PANE)
+    fun `a failure has one row with its reason and Dismiss, and the microphone waits behind it`() {
+        render(
+            UiScreenState(conversation = listOf(oneTurn), lastOutcome = null),
+            failure = com.aurocopilot.ui.UiTurnFailure("IllegalStateException"),
+            micProblem = LabelSpec(R.string.shell_mic_permission_blocked), micAction = LabelSpec(R.string.shell_mic_action_settings),
+        )
+        compose.onNodeWithText("The request failed unexpectedly (IllegalStateException). Try again.").assertExists()
+        compose.onNodeWithText("Dismiss").assertExists()
+        compose.onNodeWithText("Mic: microphone blocked in system settings").assertDoesNotExist()
+        assertListHeight("failure", 127f)
+        capture("horizon_failure")
+    }
+
+    @Test @Config(qualifiers = AAOS_1408_PANE)
+    fun `a question comes before a failure and before the microphone`() {
+        render(
+            UiScreenState(
+                conversation = listOf(oneTurn), lastOutcome = UiCommandOutcome.ConfirmationOutcome,
+                confirmation = UiConfirmationPrompt("set_hvac_temperature", "temperature=20.0", "HVAC_TEMPERATURE_CONTROL", "20 °C"),
+            ),
+            failure = com.aurocopilot.ui.UiTurnFailure("IllegalStateException"), micProblem = LabelSpec(R.string.shell_mic_permission_blocked),
+        )
+        compose.onNodeWithTag(CONFIRMATION_CARD_TEST_TAG).assertExists()
+        compose.onNodeWithText("Dismiss").assertDoesNotExist()
+        result().assertTextEquals("Needs your answer")
+    }
+
+    @Test @Config(qualifiers = AAOS_1024_PANE)
+    fun `opening the memory settings leaves the conversation readable`() {
+        render(
+            UiScreenState(
+                conversation = listOf(oneTurn), lastOutcome = null, storedTurns = 12,
+                memoryPersistence = listOf(com.aurocopilot.memory.MemoryStoreId.CONVERSATION, com.aurocopilot.memory.MemoryStoreId.PREFERENCE, com.aurocopilot.memory.MemoryStoreId.VEHICLE_MEMORY)
+                    .map { com.aurocopilot.ui.UiMemoryScope(it, it.name, allowed = it == com.aurocopilot.memory.MemoryStoreId.CONVERSATION) },
+            ),
+            memoryExpanded = true,
+        )
+        assertListHeight("memory settings open", 48f)
+        capture("copilot_memory_open_1024")
+    }
+
+    @Test @Config(qualifiers = AAOS_1408_WINDOW)
+    fun `the wake word can be switched off while driving, from anywhere on its row`() {
+        var asked: Boolean? = null
+        render(
+            UiScreenState(conversation = conversation.take(1), lastOutcome = null), mode = UxMode.DRIVING,
+            wakeWord = ShellWakeWord(enabled = true, status = LabelSpec(R.string.shell_wake_word_listening)), onWakeWord = { asked = it },
+        )
+        compose.onNodeWithTag(WAKE_WORD_CARD_TEST_TAG).performClick()
+        kotlin.test.assertEquals(false, asked)
+        capture("copilot_wake_word_driving")
+    }
+
+    private fun suggestionsAreWhole() {
+        render(UiScreenState(conversation = emptyList(), lastOutcome = null))
+        val list = compose.onNodeWithTag(CONVERSATION_LIST_TEST_TAG).fetchSemanticsNode().boundsInRoot
+        val shown = SUGGESTIONS.indices.flatMap { compose.onAllNodesWithTag(suggestionTestTag(it)).fetchSemanticsNodes() }.filter { it.boundsInRoot.height > 0f }
+        kotlin.test.assertTrue(shown.size >= 4, "only ${shown.size} suggestions are shown")
+        shown.forEach {
+            kotlin.test.assertTrue(it.boundsInRoot.height >= 76f * compose.density.density - 1f, "a suggestion is cut: ${it.boundsInRoot}")
+            kotlin.test.assertTrue(it.boundsInRoot.bottom < list.bottom, "a suggestion touches the list's edge: ${it.boundsInRoot} in $list")
+        }
+    }
+
+    @Test @Config(qualifiers = AAOS_1408_PANE) fun `1408x792 - no suggestion is cut`() = suggestionsAreWhole()
+    @Test @Config(qualifiers = AAOS_1024_PANE) fun `1024x768 - no suggestion is cut`() = suggestionsAreWhole()
+
+    /** ADR-101's defect was a button squeezed into a column of letters and a field with no width. */
+    private fun inputRowIsOneLine(fieldMin: Float) {
+        render(UiScreenState(conversation = emptyList(), lastOutcome = null))
+        val d = compose.density.density
+        val controls = listOf("Start a voice conversation", "Send the request", "More controls: language, memory and analytics").map { compose.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot }
+        controls.forEach { kotlin.test.assertTrue(it.height in 75f * d..90f * d && it.width >= 75f * d, "$it") }
+        kotlin.test.assertTrue(controls.maxOf { it.top } - controls.minOf { it.top } < 8f * d)
+        val field = compose.onNode(androidx.compose.ui.test.hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+        kotlin.test.assertTrue(field.width >= fieldMin * d, "the field is ${field.width / d} dp wide")
+    }
+
+    @Test @Config(qualifiers = AAOS_1408_PANE) fun `1408x792 - the input row is one line`() = inputRowIsOneLine(300f)
+    @Test @Config(qualifiers = AAOS_1024_PANE) fun `1024x768 - the input row is one line`() = inputRowIsOneLine(200f)
+    @Test @Config(qualifiers = "w460dp-h500dp-land-mdpi") fun `a very narrow window - the input row is still one line`() = inputRowIsOneLine(INPUT_FIELD_MIN_WIDTH.value - 1f)
+
+    @Test
+    @Config(qualifiers = AAOS_1408_PANE)
     fun `urdu chrome with an urdu reply`() {
         render(
             UiScreenState(
                 conversation = listOf(
                     UiConversationTurn("آواز 40 کر دیں", reply("ہو گیا — آواز 40 ہے", Language.UR_SCRIPT)),
+                    urduTurn,
                 ),
-                lastOutcome = UiCommandOutcome.VerifiedOutcome(VerificationState.MATCHED, true, "40", "40", "AUDIO_VOLUME_CONTROL"),
+                lastOutcome = verified,
             ),
             language = ChromeLanguage.UR,
         )
@@ -323,5 +485,9 @@ class CopilotScreenHostTest {
         /** The app window after Android's own bars, minus the 96 dp rail. */
         const val AAOS_1408_PANE = "w888dp-h433dp-land-mdpi"
         const val AAOS_1024_PANE = "w620dp-h417dp-land-mdpi"
+
+        /** The same windows while driving: there is no rail. */
+        const val AAOS_1408_WINDOW = "w984dp-h433dp-land-mdpi"
+        const val AAOS_1024_WINDOW = "w716dp-h417dp-land-mdpi"
     }
 }

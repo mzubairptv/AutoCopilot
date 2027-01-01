@@ -15,13 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,9 +29,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -42,9 +40,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aurocopilot.aaos.ui.theme.ChromeLanguage
 import com.aurocopilot.aaos.ui.theme.ShellTypography
 import com.aurocopilot.aaos.ui.theme.TurnDirection
@@ -124,10 +122,12 @@ internal const val INFO_ONLY_CHIP_TEST_TAG = "info-only-chip"
 
 /** ADR-145: the §13.2 card's tag; the layout guard waits for the turn to settle around it. */
 internal const val CONFIRMATION_CARD_TEST_TAG = "confirmation-card"
-/** ADR-145: from this card width the question and its answers share one line. */
-private val CONFIRM_INLINE_MIN_WIDTH = 600.dp
-private val CONFIRM_ANSWER_MIN_WIDTH = 140.dp
-/** ADR-145: the in-flight / failure card's tag. */
+private val CONFIRM_ANSWER_MIN_WIDTH = 120.dp
+
+/** ADR-166: the car's answer while driving, read in one glance. */
+private val DRIVING_REPLY_SIZE = 28.sp
+
+/** ADR-145: on the words of a request in progress and on the failure row. */
 internal const val TURN_PROGRESS_TEST_TAG = "turn-progress"
 
 /**
@@ -219,10 +219,21 @@ internal fun AuroCopilotScreen(
         }
     }
 
-    // ADR-103: the row's mode follows the width the row will have (the surface minus its padding).
+    // ADR-166: the restrictive view has no rail, so it has the room for words that are read at a glance.
+    val driving = !surfaceLock.textInput
+    val presence = copilotPresence(
+        outcome = state?.lastOutcome,
+        confirmationPending = state?.confirmation != null,
+        conversationStarted = !state?.conversation.isNullOrEmpty(),
+        turnPhase = turnPhase,
+        partialTokenCount = partialTokenCount,
+        turnFailed = turnFailure != null,
+        handsFreePhase = handsFreePhase,
+        micStatus = pushToTalkStatusLabel,
+    )
+
     androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val rowMode = inputRowMode(maxWidth - copilotSurfacePadding(InputRowMode.FULL) * 2)
-        val compact = rowMode == InputRowMode.COMPACT
+        val wide = maxWidth >= COPILOT_WIDE_MIN_WIDTH
         // ADR-156: the parked-only background clip, behind everything and measured by nothing — the
         // column below is laid out exactly as before. The OBSERVED mode decides, never the bench gate.
         val backdrop = backdropMode(
@@ -238,54 +249,28 @@ internal fun AuroCopilotScreen(
         )
         var backdropFrameShown by remember { mutableStateOf(false) }
         CopilotBackdrop(backdrop, backdropFrameShown, onFrameShown = { backdropFrameShown = it })
-        Column(modifier = Modifier.fillMaxSize().padding(copilotSurfacePadding(rowMode))) {
-
-            // ADR-143: the verification badge of the last command (the L1 "verification result" contract)
-            // now SHARES the status row below as its first pill, instead of a line of its own. Same words,
-            // same spoken state; the conversation list gains the line it used to cost.
-
-            // Port-ladder rung 2 (ADR-064): the ambient driving-mode badge — never hidden with the
-            // lock, because an absent input with no stated reason is the dead-control shape P1 and P4
-            // both removed from this surface — SHARING this row with the response-language indicator
-            // rather than taking a line of its own.
-            //
-            // That is not a style choice. This rung's first draft gave the badge its own row, and the
-            // rung's own device run refuted it: +31dp of fixed chrome took launch from 235.46dp to
-            // 204.02dp, the mic-card state from 127.86dp to 96.42dp, the confirmation state from
-            // 99.21dp to 48.91dp — under their floors — and the EXPANDED memory card collapsed the
-            // conversation list to zero, which is ADR-046 D2's defect reintroduced. The fix is the one
-            // P2 and P3 both took: a control that costs the driver the reply is not worth its line, so
-            // the badge shares a line the surface already pays for. Both halves are ambient,
-            // glanceable, one-line facts, which is what makes sharing honest rather than a squeeze.
-            // ADR-143 (guardian F4): a FlowRow, so a pill that does not fit moves whole to a second line
-            // instead of squeezing the verdict. Two lines of pills (58 dp) are still shorter than the two
-            // text lines this row replaced (64 dp).
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = if (wide) 24.dp else 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // The ambient facts, one line of pills: a pill that does not fit moves whole to a second line.
+            // The mode badge is never hidden with the lock: it is what says why the typing is gone (ADR-064).
             androidx.compose.foundation.layout.FlowRow(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // ADR-143: the verdict first; it may wrap to two lines rather than lose its ending.
-                VerificationBadge(state?.lastOutcome)
-                // The mode badge is never weighted: the mode is load-bearing.
                 // ADR-136: in bench test mode the warning takes the badge's place — the badge would say
                 // "text input locked" above an open text field, and nothing may say "parked".
                 if (benchMode) BenchModeBanner() else DrivingModeBadge(drivingMode, pill = true)
-                // Plan Phase 5: the simulated-data chip SHARES this row, for the measured reason the
-                // badge does (an extra row costs conversation height under the device floors). Like
-                // the badge it is never weighted, so the language indicator is the one that ellipsizes.
                 if (dataOrigin == VehicleDataOrigin.SIMULATED) SimulatedDataChip(pill = true)
-                // ADR-135 (ACR-H3): same row, same reason — an INFO_ONLY build has no vehicle data at all.
+                // ADR-135 (ACR-H3): an INFO_ONLY build has no vehicle data at all.
                 if (dataOrigin == VehicleDataOrigin.INFO_ONLY) InfoOnlyChip(pill = true)
-                // Response-language indicator: which register the car is answering in, derived from the
-                // last reply because the pipeline picks the register per turn.
-                StatusPill(
-                    text = labelText(languageIndicatorLabel(state)),
-                    color = MaterialTheme.colorScheme.outline,
-                )
+                // Which register the car is answering in, from the last reply: the pipeline picks it per turn.
+                StatusPill(text = labelText(languageIndicatorLabel(state)), color = MaterialTheme.colorScheme.outline)
             }
 
-            // Error surface (ADR-037): a memory problem is STATED, never swallowed.
+            // Error surface (ADR-037): a memory problem is STATED, never swallowed, and keeps its own place.
             MemoryErrorSurface(
                 error = state?.memoryError,
                 writeFailure = state?.memoryWriteFailure,
@@ -293,338 +278,86 @@ internal fun AuroCopilotScreen(
                 onRetryVehicleBind = onRetryVehicleBind,
             )
 
-            // P4 (ADR-051): the turn-phase surface, from LIVE activity state — the mapped
-            // `state` only changes at settle points, while the phase changes mid-turn. Visible
-            // ONLY while a turn is genuinely in flight or a failure is standing: a settled turn
-            // shows its reply, its verification badge and its confirmation affordance, never a
-            // spinner over settled work.
-            TurnProgressSurface(
-                phase = turnPhase,
-                partialTokenCount = partialTokenCount,
-                failure = turnFailure,
-                onDismissFailure = onDismissTurnFailure,
-            )
-
-            // §13.2 affordance (ADR-037): present only while a confirmation is actually pending, so a
-            // button can never appear for a command the chain did not gate.
-            state?.confirmation?.let { prompt ->
-                ConfirmationControls(prompt = prompt, onConfirm = onConfirm, onDeny = onDeny)
-            }
-
-            // Conversation surface — latest turns, bounded for glanceability.
-            //
-            // Rung 27 (ADR-046 D2): the device proof MEASURED this list at ZERO height on the
-            // 792dp automotive screen — the fixed chrome below it (input row + the settings card)
-            // consumed every pixel the `weight(1f)` had to hand out, so the newest turn was not
-            // even composed. Two changes come from that finding: the settings card was made
-            // compact (see [MemoryControlSection]) and the list now anchors on the NEWEST turn,
-            // because a driver looking for a fraction of a second must see the reply that just
-            // happened, not the top of the oldest card.
-            //
-            // P2 (ADR-049): the chrome-language toggle was added to the INPUT ROW rather than as a
-            // new row of its own, precisely because of that measurement — a control with a 76dp
-            // touch target costs 76dp wherever it goes, and this row already pays that. P3's layout
-            // guard is what turns "the list is still visible" from a hope into an assertion.
+            // The conversation takes whatever the fixed rows leave. Its measured floors are what
+            // LayoutRegressionDeviceTest and CopilotScreenHostTest assert (ADR-046 D2: it was once zero).
             val listState = rememberLazyListState()
             LaunchedEffect(state?.conversation?.size) {
                 val newest = (state?.conversation?.size ?: 0) - 1
-                // scrollToItem, not animateScrollToItem: the anchor must be DETERMINISTIC for
-                // the rung-27 proof (no animation left in flight when the assertion reads the
-                // tree), and a driver looking for a moment does not need a glide to read.
-                if (newest >= 0) listState.scrollToItem(newest)
+                // scrollToItem, not animateScrollToItem: a driver looking for a moment does not need a glide.
+                // Also when the list changes height: a row that appears below it would otherwise cover the newest answer.
+                if (newest >= 0) snapshotFlow { listState.layoutInfo.viewportSize.height }.collect { listState.scrollToItem(newest) }
             }
             LazyColumn(
                 state = listState,
-                // P3 (ADR-050): a test tag, because the layout regression guard asserts this list's
-                // HEIGHT — and there is no text to match on when the list is empty, which is exactly
-                // the state the guard has to be able to measure.
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag(CONVERSATION_LIST_TEST_TAG),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // P3 (ADR-050): the launch surface lives in the conversation slot — see [FirstRunCard]
-                // for why it is here rather than below the input row.
-                // P6 (ADR-056): with restored history this condition is simply false — a returning
-                // driver sees their conversation, not the capability card they have outgrown.
+                // P6 (ADR-056): with restored history the launch card is simply not there.
                 if (state?.conversation.isNullOrEmpty()) {
                     // ADR-102: the suggestions submit through the SAME path as typing (onSend), so they
-                    // are offered only where typing is — never while the mode locks text input.
+                    // are offered only where typing is.
                     item {
                         FirstRunCard(
                             lines = firstRunLines(dataOrigin),
-                            onSuggest = if (suggestionsOffered(surfaceLock, submitEnabled)) onSend else null,
+                            onSuggest = if (suggestionsOffered(surfaceLock, typingEnabled)) onSend else null,
                             overBackdrop = backdrop != BackdropMode.HIDDEN && backdropFrameShown,
                         )
                     }
                 }
-                items(state?.conversation ?: emptyList()) { turn ->
-                    // ADR-102: chat bubbles — the driver's words on the trailing edge, the reply beside the
-                    // copilot's mark on the leading edge. Same nodes, same tags as the old turn card.
-                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            androidx.compose.material3.Surface(
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
-                                color = com.aurocopilot.ui.analytics.theme.AuroColors.AccentContainer,
-                                modifier = Modifier.fillMaxWidth(0.8f).wrapContentWidth(Alignment.End),
-                            ) {
-                            // P3 (ADR-050): the utterance node carries a tag so a device proof can
-                            // assert "this turn's card is on the surface, and it is displayed" without
-                            // matching on the utterance's TEXT. Text matching was the source of two
-                            // false markers on this rung: the `» ` prefix resource loses its trailing
-                            // space to the resource parser (so `»yes` renders, not `» yes`), and a
-                            // bare substring like "yes" also matches prompt prose in a reply. A tag
-                            // identifies the node the assertion is about, and nothing else.
-                            Text(
-                                turn.utterance,
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).testTag(TURN_UTTERANCE_TEST_TAG),
-                            )
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                            CopilotMark()
-                            androidx.compose.material3.Surface(
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp, 20.dp, 20.dp, 20.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
-                                modifier = Modifier.weight(1f, fill = false),
-                            ) {
-                                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { TurnReply(turn.reply) }
-                            }
-                        }
-                    }
+                items(state?.conversation ?: emptyList()) { turn -> TurnExchange(turn, large = driving) }
+            }
+
+            // ADR-150: the offline wake word. It stays on this screen, so it can be turned off while driving.
+            wakeWord?.let { wake -> WakeWordRow(wake, onToggleWakeWord) }
+
+            // ADR-166: what the driver is being asked for. One row at most, so the conversation never pays twice; what
+            // waits behind it appears when this is answered.
+            val confirmation = state?.confirmation
+            when {
+                // §13.2 (ADR-037): present only while a confirmation is actually pending.
+                confirmation != null -> ConfirmationControls(prompt = confirmation, onConfirm = onConfirm, onDeny = onDeny)
+                turnFailure != null -> TurnFailureRow(turnFailure, onDismissTurnFailure)
+                // P1 (ADR-048): the microphone's permission, whenever it is a problem, with the one action that can change it.
+                micStatusLabel != null -> ActionRow(labelText(micStatusLabel), MaterialTheme.colorScheme.error) {
+                    micActionLabel?.let { action -> Button(onClick = onMicPermissionAction, modifier = Modifier.heightIn(min = 76.dp)) { Text(labelText(action)) } }
                 }
             }
 
-            // P1 (ADR-048): the microphone's RUNTIME permission, stated whenever it is a problem,
-            // with the one action that can change it. Both the label and the action are null in the
-            // common path (granted, or not yet asked), so a working microphone costs no chrome at
-            // all — which matters, because rung 27 MEASURED what extra fixed chrome does to the
-            // conversation list above it. A permission the driver cannot see is a permission the
-            // driver cannot fix; that is the whole failure this rung removes.
-            micStatusLabel?.let { status ->
-                Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            labelText(status),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.weight(1f),
-                        )
-                        // The action is rendered only when one exists, and it is the action the
-                        // STATE selected — a re-request where the platform will still show a
-                        // dialog, a settings route where it never will.
-                        micActionLabel?.let { action ->
-                            Button(
-                                onClick = onMicPermissionAction,
-                                modifier = Modifier.heightIn(min = 76.dp),
-                            ) {
-                                Text(labelText(action))
-                            }
-                        }
-                    }
-                }
+            CopilotHorizon(
+                presence = presence,
+                outcome = state?.lastOutcome,
+                inFlight = turnPhase == UiTurnPhase.IN_FLIGHT,
+                large = driving,
+                overBackdrop = backdrop != BackdropMode.HIDDEN,
+            )
+
+            // P3 (ADR-050): the spoken label is the ACTION, not the visible word.
+            val mic = MicControl(
+                running = conversationRunning,
+                enabled = micEnabled,
+                description = labelText(micA11yLabel(conversationMode, conversationRunning)),
+                onPress = onPushToTalk,
+            )
+            val more = MoreControls(
+                chromeLanguage = chromeLanguage,
+                onToggleChromeLanguage = onToggleChromeLanguage,
+                memoryOffered = surfaceLock.memoryControl,
+                memoryExpanded = memoryExpanded,
+                onToggleMemoryExpanded = onToggleMemoryExpanded,
+                // Plan I-15: offered only when there IS a dashboard to open.
+                analyticsOffered = analyticsUiState != null,
+                analyticsExpanded = analyticsExpanded,
+                onToggleAnalyticsExpanded = onToggleAnalyticsExpanded,
+            )
+            // ADR-064: under the lock the field and its Send control are not rendered at all, rather than disabled.
+            if (surfaceLock.textInput) {
+                ParkedInputRow(mic, more, words = wide, input = input, onInput = { input = it }, typingEnabled = typingEnabled, onSend = { sendInput() })
+            } else {
+                DrivingInputRow(mic, more)
             }
 
-            // Push-to-talk (ADR-045): the mic control beside the text input. The status label is
-            // stated, never swallowed — "no microphone bound" and "no speech detected" are
-            // different driver-facing facts and must not collapse into silence.
-            // ADR-105: a running conversation's phase takes the same single line (no extra height).
-            (handsFreePhase?.let { handsFreePhaseLabel(it) } ?: pushToTalkStatusLabel)?.let { label ->
-                // ADR-156: over the background clip this line can sit on the glow, so it gets a dark plate.
-                // Drawn outside the text's own bounds: the line's height is unchanged.
-                val plate = MaterialTheme.colorScheme.background
-                Text(
-                    labelText(label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(bottom = 4.dp).then(
-                        if (backdrop == BackdropMode.HIDDEN) Modifier else Modifier.backdropPlate(plate),
-                    ),
-                )
-            }
-
-            // ADR-150: the offline wake word, off until the driver turns it on. Its status line always says what the
-            // microphone is doing, so "listening" is never a hidden state.
-            wakeWord?.let { wake -> WakeWordCard(wake, onToggleWakeWord) }
-
-            // Text input this sprint (voice capture on-device is a later rung — ADR-029 D4).
-            //
-            // Port-ladder rung 2 (ADR-064): while the mode is restrictive the field and its Send
-            // control are simply NOT RENDERED (see below), and the badge at the top of this surface is
-            // what states why. The second draft of this rung rendered a separate notice line here, and
-            // the device run refuted it too: the mode is UNKNOWN on the mock-backed states, so the
-            // locked path was live, and one redundant line took the confirmation state from 99.21dp to
-            // 75.46dp — under its floor. The badge already says "text input locked"; a line repeating
-            // it is chrome the driver pays for twice.
-            //
-            // The row is an [AdaptiveInputRow], not a plain `Row`: on the 1024x768 Automotive display
-            // (~528dp of row) the buttons alone overflow it, and a `Row` squeezed the last toggle into
-            // one letter per line and the field to zero width (2026-10-22 cloud run). Each child is tagged with its
-            // role so the toggles can wrap below the input group instead.
-            AdaptiveInputRow(
-                modifier = Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 12.dp),
-                spacing = 12.dp,
-            ) {
-                // P3 (ADR-050): the spoken label is the ACTION, not the visible word — "Mic" tells a
-                // screen-reader user what the button is called, not what pressing it does.
-                val micDescription = labelText(micA11yLabel(conversationMode, conversationRunning))
-                Button(
-                    onClick = onPushToTalk,
-                    enabled = micEnabled,
-                    modifier = Modifier
-                        .layoutId(InputRowRole.INPUT)
-                        .heightIn(min = 76.dp)
-                        .then(if (compact) Modifier.size(76.dp) else Modifier)
-                        .semantics { contentDescription = micDescription },
-                    contentPadding = if (compact) androidx.compose.foundation.layout.PaddingValues(0.dp) else androidx.compose.material3.ButtonDefaults.ContentPadding,
-                ) {
-                    // ADR-090: the glyph beside the word; the word stays (the row's measured height and
-                    // the button's accessible name are unchanged). ADR-103: COMPACT shows the glyph only;
-                    // the spoken name above is the same in both modes.
-                    androidx.compose.material3.Icon(
-                        if (conversationRunning) com.aurocopilot.ui.analytics.theme.AuroIcons.Stop else com.aurocopilot.ui.analytics.theme.AuroIcons.Mic,
-                        contentDescription = null,
-                        modifier = Modifier.padding(end = if (compact) 0.dp else 8.dp).size(if (compact) 30.dp else 24.dp),
-                    )
-                    if (!compact) Text(labelText(LabelSpec(if (conversationRunning) R.string.shell_mic_stop else R.string.shell_mic)))
-                }
-                // Port-ladder rung 2 (ADR-064): the field and its Send control are NOT RENDERED while
-                // the mode is restrictive, rather than rendered-disabled. A disabled field still
-                // invites the driver to try, and the notice above already states why it is gone; the
-                // mic button beside it keeps the row's 76dp height, so removing these two costs the
-                // conversation list nothing at all.
-                if (surfaceLock.textInput) {
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        modifier = Modifier.layoutId(InputRowRole.FIELD),
-                        label = { Text(labelText(LabelSpec(R.string.shell_input_hint))) },
-                        singleLine = true,
-                        // ADR-143: rounded and filled like the pill buttons beside it; same height as before.
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ),
-                        // P5 (ADR-055): Enter SUBMITS, matching the button — a keyboard whose
-                        // action did nothing was a dead control the mic row did not explain.
-                        enabled = typingEnabled,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { sendInput() }),
-                    )
-                    val sendDescription = labelText(LabelSpec(R.string.shell_a11y_send))
-                    Button(
-                        onClick = { sendInput() },
-                        enabled = typingEnabled,
-                        modifier = Modifier
-                            .layoutId(InputRowRole.INPUT)
-                            .padding(top = 4.dp)
-                            .heightIn(min = 76.dp)
-                            .then(if (compact) Modifier.size(76.dp) else Modifier)
-                            .semantics { contentDescription = sendDescription },
-                        contentPadding = if (compact) androidx.compose.foundation.layout.PaddingValues(0.dp) else androidx.compose.material3.ButtonDefaults.ContentPadding,
-                    ) {
-                        androidx.compose.material3.Icon(
-                            com.aurocopilot.ui.analytics.theme.AuroIcons.Send,
-                            contentDescription = null,
-                            modifier = Modifier.padding(end = if (compact) 0.dp else 8.dp).size(if (compact) 28.dp else 22.dp),
-                        )
-                        if (!compact) Text(labelText(LabelSpec(R.string.shell_send)))
-                    }
-                }
-                // P2 (ADR-049): the chrome-language toggle. It names the language it switches TO,
-                // in that language's own script — the one convention that works when the driver
-                // cannot read the language they are currently in.
-                val languageDescription = labelText(LabelSpec(R.string.shell_a11y_language_toggle))
-                if (compact) {
-                    CompactMoreControls(
-                        chromeLanguage = chromeLanguage,
-                        onToggleChromeLanguage = onToggleChromeLanguage,
-                        memoryOffered = surfaceLock.memoryControl,
-                        memoryExpanded = memoryExpanded,
-                        onToggleMemoryExpanded = onToggleMemoryExpanded,
-                        analyticsOffered = analyticsUiState != null,
-                        analyticsExpanded = analyticsExpanded,
-                        onToggleAnalyticsExpanded = onToggleAnalyticsExpanded,
-                    )
-                } else {
-                // ADR-102: the row's secondary controls are tonal; Mic and Send stay the filled primaries.
-                Button(
-                    onClick = onToggleChromeLanguage,
-                    colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
-                    modifier = Modifier
-                        .layoutId(InputRowRole.CONTROL)
-                        .heightIn(min = 76.dp)
-                        .semantics { contentDescription = languageDescription },
-                ) {
-                    Text(
-                        labelText(
-                            if (chromeLanguage == ChromeLanguage.EN) {
-                                LabelSpec(R.string.shell_language_switch_to_ur)
-                            } else {
-                                LabelSpec(R.string.shell_language_switch_to_en)
-                            },
-                        ),
-                    )
-                }
-                // P3 (ADR-050): the memory surface's OPEN control.
-                //
-                // It lives in this row, and the card it opens is COLLAPSED by default, because the
-                // device proof MEASURED what the alternative costs: with the card always on screen
-                // the conversation list was left 40dp of a 620dp window (ADR-046 D2's defect, still
-                // live when this rung measured it). The card is a control surface the driver opens
-                // deliberately, not a dashboard that is always present, so it trades list height for
-                // itself only when asked for — and the row already pays the 76dp this control needs.
-                // Port-ladder rung 2 (ADR-064): the §20 settings control is not offered while
-                // restrictive. This hides the CONTROL only: `MemoryErrorSurface` above is never
-                // collapsible, so a broken store still states itself to a moving driver (ADR-037's
-                // guarantee is not tradeable for a tidier locked layout).
-                if (surfaceLock.memoryControl) {
-                    val memoryDescription = labelText(memoryToggleA11yLabel(memoryExpanded))
-                    Button(
-                        onClick = onToggleMemoryExpanded,
-                        colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
-                        modifier = Modifier
-                            .layoutId(InputRowRole.CONTROL)
-                            .heightIn(min = 76.dp)
-                            .semantics { contentDescription = memoryDescription },
-                    ) {
-                        Text(labelText(LabelSpec(R.string.shell_memory_toggle)))
-                    }
-                }
-                // Sprint 30: analytics dashboard toggle — same discipline as memory (collapsed by
-                // default, control in the input row). The dashboard is glanceable (ADR-029 D4) so it
-                // renders even when driving; interactions are gated by DrivingModeLayout inside the
-                // dashboard itself.
-                // Plan I-15: offered only when there IS a dashboard to open — on a degraded bind (or
-                // before the bind lands) the toggle used to open nothing at all, a dead control.
-                if (analyticsUiState != null) {
-                    val analyticsDescription = labelText(analyticsToggleA11yLabel(analyticsExpanded))
-                    Button(
-                        onClick = onToggleAnalyticsExpanded,
-                        colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
-                        modifier = Modifier
-                            .layoutId(InputRowRole.CONTROL)
-                            .heightIn(min = 76.dp)
-                            .semantics { contentDescription = analyticsDescription },
-                    ) {
-                        Text(labelText(LabelSpec(R.string.shell_analytics_toggle)))
-                    }
-                }
-                }
-            }
-
-            // P3 (ADR-050): rendered only when the driver opened it — see the toggle above.
-            //
-            // The write-failure disclosure does NOT live only here: [MemoryErrorSurface] renders the
-            // "last turn was not stored" line whenever a write failed, and it is never collapsed. So
-            // collapsing this card cannot hide a broken store from the driver, which is the one thing
-            // ADR-037 requires this surface to guarantee.
+            // P3 (ADR-050): rendered only when the driver opened it. A failed write is also stated by
+            // [MemoryErrorSurface], so collapsing this card cannot hide a broken store.
             if (memoryExpanded) {
                 MemoryControlSection(
                     scopes = state?.memoryPersistence ?: emptyList(),
@@ -635,28 +368,51 @@ internal fun AuroCopilotScreen(
                 )
             }
 
-            // Sprint 30: analytics dashboard — rendered only when the driver opened it.
-            //
-            // The dashboard is glanceable (ADR-029 D4) so it renders even when driving; interactions
-            // are gated by DrivingModeLayout inside the dashboard itself. If analytics is not enabled
-            // in the graph, the state is null and the dashboard simply doesn't render.
+            // Sprint 30: the dashboard shares the leftover height with the conversation (two weights) and scrolls
+            // inside itself; without the weight it once starved the list to zero.
             if (analyticsExpanded) {
                 analyticsUiState?.let { uiState ->
-                    // Sprint 30 device pass: the dashboard shares the leftover height with the
-                    // conversation list instead of consuming all of it. Measured on emulator-5554,
-                    // 2026-10-03: as a non-weighted child the dashboard's intrinsic height starved
-                    // the weighted list to ZERO (ADR-046 D2's defect class, the newest turn not
-                    // even composed) and its own lower sections were unreachable — no scrollable
-                    // node existed in the rendered tree. Two weights split the space, and the
-                    // dashboard scrolls internally (DrivingModeLayout) so every section is
-                    // reachable.
-                    AnalyticsDashboard(
-                        uiState = uiState,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    AnalyticsDashboard(uiState = uiState, modifier = Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+/** From this width the pane pays 24 dp at its sides and the input row's buttons carry their words. */
+internal val COPILOT_WIDE_MIN_WIDTH = 760.dp
+
+/**
+ * One exchange. Parked: the driver's words in a bubble on the trailing edge, the car's answer as plain text. [large] is the
+ * restrictive view: both on the leading edge, the answer at 28 sp, nothing around it.
+ */
+@Composable
+private fun TurnExchange(turn: com.aurocopilot.ui.UiConversationTurn, large: Boolean) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // The tag identifies the utterance without matching its words (ADR-050).
+        if (large) {
+            Text(
+                turn.utterance,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag(TURN_UTTERANCE_TEST_TAG),
+            )
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                androidx.compose.material3.Surface(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
+                    color = com.aurocopilot.ui.analytics.theme.AuroColors.AccentContainer,
+                    modifier = Modifier.fillMaxWidth(0.8f).wrapContentWidth(Alignment.End),
+                ) {
+                    Text(
+                        turn.utterance,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag(TURN_UTTERANCE_TEST_TAG),
                     )
                 }
             }
         }
+        TurnReply(turn.reply, large)
     }
 }
 
@@ -670,18 +426,19 @@ internal fun AuroCopilotScreen(
  * guessing at content this layer has not inspected.
  */
 @Composable
-private fun TurnReply(reply: UiReply) {
+private fun TurnReply(reply: UiReply, large: Boolean) {
     val direction = layoutDirectionFor(textDirectionFor(reply.language))
     val text: @Composable () -> Unit = {
         Text(
-            reply.text,
+            isolateUnits(reply.text),
             // P5 (ADR-055): the AUTO path (a MIXED reply) declares TextDirection.Content —
             // the paragraph's own first strong character resolves the base direction, and
             // opposite-script runs take the Unicode bidi algorithm. This IMPLEMENTS the
             // decision ADR-049 D4 recorded ("let the text declare its own direction"); the
             // override-to-LTR alternative was its recorded rejection, not its implementation.
             style = MaterialTheme.typography.bodyLarge
-                .merge(replyTextStyle(textDirectionFor(reply.language))),
+                .merge(if (large) TextStyle(fontSize = DRIVING_REPLY_SIZE, lineHeight = DRIVING_REPLY_SIZE * 1.3f) else TextStyle.Default)
+                .merge(replyTextStyle(textDirectionFor(reply.language), large)),
             // ADR-143: the car's answer at full contrast, like the driver's own words.
             color = MaterialTheme.colorScheme.onSurface,
             // P3 (ADR-050): a test tag, because the direction proof needs a handle on the REPLY
@@ -689,7 +446,7 @@ private fun TurnReply(reply: UiReply) {
             // outcome family, and that family is a property of the image's CarService grants — so
             // matching on text made the direction assertion depend on which replies this AVD can
             // produce rather than on how the text lays out. The tag makes it independent.
-            modifier = Modifier.padding(top = 4.dp).testTag(TURN_REPLY_TEST_TAG),
+            modifier = Modifier.testTag(TURN_REPLY_TEST_TAG),
         )
     }
     // Plan Phase 6: where a knowledge answer came from — the corpus sections it quoted, so the
@@ -751,68 +508,53 @@ internal fun MemoryControlSection(
     onClear: () -> Unit,
 ) {
     if (scopes.isEmpty()) return
-    Card(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            // Rung 27 (ADR-046 D2): the title and Clear share a row, and the switches below
-            // share ONE row — not three stacked rows. The stacked form alone measured ~230px
-            // of this 620px screen in the device proof and left the conversation list with
-            // zero height. The 76dp targets stay: the change is layout, not touch size.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     labelText(LabelSpec(R.string.shell_memory_title)),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                 )
-                Button(
-                    onClick = onClear,
-                    modifier = Modifier.heightIn(min = 76.dp),
-                ) {
-                    Text(labelText(LabelSpec(R.string.shell_memory_clear)))
-                }
+                Text(
+                    labelText(LabelSpec(R.string.shell_memory_stored_turns, listOf(storedTurns.toString()))),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Text(
-                labelText(LabelSpec(R.string.shell_memory_stored_turns, listOf(storedTurns.toString()))),
-                style = MaterialTheme.typography.bodySmall,
-            )
             // A failed store write does not fail the turn (the command already ran and its
             // verification is the success authority), so it must be visible here instead —
             // otherwise "the count stopped going up" is the only hint that recording broke.
             writeFailure?.let { failure ->
                 Text(
-                    labelText(
-                        LabelSpec(
-                            R.string.shell_memory_write_failed,
-                            listOf(failure.speaker, failure.cause),
-                        ),
-                    ),
+                    labelText(LabelSpec(R.string.shell_memory_write_failed, listOf(failure.speaker, failure.cause))),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
+            // ADR-166: the switches and Clear share one 76 dp row, so opening this leaves the conversation readable.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 scopes.forEach { scope ->
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            labelText(scopeLabel(scope.store)),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        // P3 (ADR-050): a bare `Switch` has no label, so a screen reader announces
-                        // an unlabelled toggle and the driver cannot tell which scope they are
-                        // about to grant. The description names the ACTION for that store.
-                        val scopeDescription = labelText(scopeA11yLabel(scope.store))
-                        Switch(
-                            checked = scope.allowed,
-                            onCheckedChange = { allowed -> onToggle(scope.store, allowed) },
-                            modifier = Modifier.semantics { contentDescription = scopeDescription },
-                        )
+                    // P3 (ADR-050): a bare `Switch` is announced as an unlabelled toggle; this names its ACTION.
+                    val scopeDescription = labelText(scopeA11yLabel(scope.store))
+                    // The name and its switch are one target: a switch alone is smaller than 76 dp.
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 76.dp)
+                            .toggleable(value = scope.allowed, role = androidx.compose.ui.semantics.Role.Switch) { allowed -> onToggle(scope.store, allowed) }
+                            .semantics { contentDescription = scopeDescription },
+                    ) {
+                        Text(labelText(scopeLabel(scope.store)), style = MaterialTheme.typography.labelMedium)
+                        Switch(checked = scope.allowed, onCheckedChange = null)
                     }
+                }
+                Button(
+                    onClick = onClear,
+                    colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
+                    modifier = Modifier.heightIn(min = 76.dp).widthIn(max = 180.dp),
+                ) {
+                    Text(labelText(LabelSpec(R.string.shell_memory_clear)), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         }
@@ -832,54 +574,74 @@ private fun MemoryErrorSurface(
     onRetryVehicleBind: () -> Unit,
 ) {
     if (error == null && writeFailure == null) return
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        Column(modifier = Modifier.padding(12.dp)) {
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp, end = 4.dp)) {
+            // A3 startup-closure: a failed CarService handshake is not a memory condition. Its recovery is a
+            // RECONNECT, never the memory-erase action; the two share a card, never a wording.
             val bindFailure = error?.takeIf { it.cause == VEHICLE_BIND_FAILURE_CAUSE }
-            if (bindFailure != null) {
-                // A3 startup-closure: the degraded-bind surface — a failed CarService
-                // handshake, not a memory condition. Its recovery is a RECONNECT, never the
-                // memory-erase action below; the two failures share a card, never a wording.
-                Text(
-                    labelText(LabelSpec(R.string.shell_vehicle_bind_failed, listOf(bindFailure.cause))),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                Button(
-                    onClick = onRetryVehicleBind,
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .heightIn(min = 76.dp)
-                        .testTag(VEHICLE_RECONNECT_TEST_TAG),
-                ) {
-                    Text(labelText(LabelSpec(R.string.shell_vehicle_reconnect)))
-                }
-            } else error?.let { failure ->
-                Text(
-                    labelText(memoryErrorLabel(failure)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                if (failure.recoverable) {
-                    Button(
-                        onClick = onResetMemory,
-                        modifier = Modifier.padding(top = 8.dp).heightIn(min = 76.dp),
-                    ) {
-                        Text(labelText(LabelSpec(R.string.shell_memory_reset)))
+            if (error != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        labelText(if (bindFailure != null) LabelSpec(R.string.shell_vehicle_bind_failed, listOf(bindFailure.cause)) else memoryErrorLabel(error)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                    )
+                    if (bindFailure != null) {
+                        Button(onClick = onRetryVehicleBind, modifier = Modifier.heightIn(min = 76.dp).testTag(VEHICLE_RECONNECT_TEST_TAG)) {
+                            Text(labelText(LabelSpec(R.string.shell_vehicle_reconnect)))
+                        }
+                    } else if (error.recoverable) {
+                        Button(onClick = onResetMemory, modifier = Modifier.heightIn(min = 76.dp)) {
+                            Text(labelText(LabelSpec(R.string.shell_memory_reset)))
+                        }
                     }
                 }
             }
             writeFailure?.let { failure ->
                 Text(
-                    labelText(
-                        LabelSpec(
-                            R.string.shell_memory_not_saved,
-                            listOf(failure.speaker.lowercase(), failure.cause),
-                        ),
-                    ),
+                    labelText(LabelSpec(R.string.shell_memory_not_saved, listOf(failure.speaker.lowercase(), failure.cause))),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * ADR-166: the one row above the horizon: what is wanted, and the buttons that answer it. Its words are never cut short; a
+ * long sentence makes the row taller.
+ */
+@Composable
+private fun ActionRow(text: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    androidx.compose.material3.Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(38.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(start = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text, style = MaterialTheme.typography.titleSmall, color = color, modifier = Modifier.weight(1f))
+            actions()
+        }
+    }
+}
+
+/**
+ * P4 (ADR-051): a turn that threw outside the chain's closed vocabulary. It stays until the driver dismisses it: a notice
+ * that vanishes on the next success is how "the last one failed" becomes "everything is fine".
+ */
+@Composable
+private fun TurnFailureRow(failure: UiTurnFailure, onDismiss: () -> Unit) {
+    val description = labelText(LabelSpec(R.string.shell_turn_dismiss))
+    ActionRow(labelText(turnFailureLabel(failure)), MaterialTheme.colorScheme.error, Modifier.testTag(TURN_PROGRESS_TEST_TAG)) {
+        Button(onClick = onDismiss, modifier = Modifier.heightIn(min = 76.dp).semantics { contentDescription = description }) {
+            Text(labelText(LabelSpec(R.string.shell_turn_dismiss_short)))
         }
     }
 }
@@ -898,68 +660,19 @@ private fun ConfirmationControls(
     onConfirm: () -> Unit,
     onDeny: () -> Unit,
 ) {
-    // ADR-143: a waiting question wears the caveat tone (as its badge does), and its two answers look
-    // different. ADR-145: on a window wide enough, the question and its two answers share ONE line — the
-    // 1024x768 run measured this state at 101 dp against its 99 dp floor with the question on a line of its
-    // own, so the line it used to cost goes to the conversation. Narrower windows keep the stacked card.
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(CONFIRMATION_CARD_TEST_TAG),
-        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = androidx.compose.foundation.BorderStroke(1.dp, com.aurocopilot.aaos.ui.theme.ShellColors.ShellCaveat.copy(alpha = 0.55f)),
-    ) {
-        // P3 (ADR-050): "Yes"/"No" read in isolation say nothing about what is being answered,
-        // so the spoken labels name the consequence — and they are the SAME consequence the
-        // visible prompt states, never a stronger one: these buttons still only submit the
-        // answer word through the one §13.2 authority.
-        val confirmDescription = labelText(LabelSpec(R.string.shell_a11y_confirm))
-        val denyDescription = labelText(LabelSpec(R.string.shell_a11y_deny))
-        val promptText = labelText(confirmationPromptLabel(prompt))
-        @Composable
-        fun Answers(modifier: Modifier) {
-            Button(
-                onClick = onConfirm,
-                modifier = modifier
-                    .heightIn(min = 76.dp)
-                    .semantics { contentDescription = confirmDescription },
-            ) {
-                Text(labelText(LabelSpec(R.string.shell_confirm_yes)))
-            }
-            androidx.compose.material3.OutlinedButton(
-                onClick = onDeny,
-                modifier = modifier
-                    .heightIn(min = 76.dp)
-                    .semantics { contentDescription = denyDescription },
-            ) {
-                Text(labelText(LabelSpec(R.string.shell_confirm_no)))
-            }
+    // P3 (ADR-050): "Yes"/"No" read in isolation say nothing about what is being answered, so the spoken labels name the
+    // consequence, never a stronger one than the visible prompt states.
+    val confirmDescription = labelText(LabelSpec(R.string.shell_a11y_confirm))
+    val denyDescription = labelText(LabelSpec(R.string.shell_a11y_deny))
+    ActionRow(isolateUnits(labelText(confirmationPromptLabel(prompt))), MaterialTheme.colorScheme.onSurface, Modifier.testTag(CONFIRMATION_CARD_TEST_TAG)) {
+        Button(onClick = onConfirm, modifier = Modifier.heightIn(min = 76.dp).widthIn(min = CONFIRM_ANSWER_MIN_WIDTH).semantics { contentDescription = confirmDescription }) {
+            Text(labelText(LabelSpec(R.string.shell_confirm_yes)))
         }
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (maxWidth >= CONFIRM_INLINE_MIN_WIDTH) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        promptText,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Answers(Modifier.widthIn(min = CONFIRM_ANSWER_MIN_WIDTH))
-                }
-            } else {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(promptText, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Answers(Modifier.weight(1f))
-                    }
-                }
-            }
+        androidx.compose.material3.OutlinedButton(
+            onClick = onDeny,
+            modifier = Modifier.heightIn(min = 76.dp).widthIn(min = CONFIRM_ANSWER_MIN_WIDTH).semantics { contentDescription = denyDescription },
+        ) {
+            Text(labelText(LabelSpec(R.string.shell_confirm_no)))
         }
     }
 }
@@ -1178,14 +891,14 @@ internal fun memoryErrorLabel(error: UiMemoryError): LabelSpec =
  * the TurnDirection the reply already resolved (RTL ⇔ Urdu script), which keeps this function
  * pure over the same inputs it already took.
  */
-internal fun replyTextStyle(direction: TurnDirection?): TextStyle {
+internal fun replyTextStyle(direction: TurnDirection?, large: Boolean = false): TextStyle {
     val base = TextStyle(textDirection = TextDirection.Unspecified)
     val directed = when (direction) {
         null -> base.copy(textDirection = TextDirection.Content)
         else -> base
     }
     return if (direction == TurnDirection.RTL) {
-        directed.copy(lineHeight = urduAdjustedLineHeight(ShellTypography.bodyLarge.lineHeight))
+        directed.copy(lineHeight = urduAdjustedLineHeight(if (large) DRIVING_REPLY_SIZE * 1.3f else ShellTypography.bodyLarge.lineHeight))
     } else {
         directed
     }
@@ -1197,66 +910,6 @@ internal fun replyTextStyle(direction: TurnDirection?): TextStyle {
  * single-flight discipline means a second press queues behind work the driver cannot see.
  */
 internal fun submitEnabledFor(phase: UiTurnPhase): Boolean = phase != UiTurnPhase.IN_FLIGHT
-
-/**
- * P4 (ADR-051): the turn-phase surface — progress while work runs, a stated failure when
- * the turn throws outside the chain's closed vocabulary.
- *
- * The DISMISS control exists on the failure state for a measured reason: the failure line
- * is deliberately NOT auto-cleared by the next successful turn, because P3's own rule (a
- * stale failure must never outlive the success that followed it) cuts the other way here —
- * this is not a per-control status like [pushToTalkStatusLabel], it is a standing notice
- * about an UNEXPECTED break in the chain, and the driver (not the next turn) decides when
- * it stops being relevant. A notice that vanishes the moment the next command succeeds is
- * how "the last one failed" becomes "everything is fine".
- */
-@Composable
-private fun TurnProgressSurface(
-    phase: UiTurnPhase,
-    partialTokenCount: Int,
-    failure: UiTurnFailure?,
-    onDismissFailure: () -> Unit,
-) {
-    if (phase == UiTurnPhase.IDLE && failure == null) return
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(TURN_PROGRESS_TEST_TAG),
-        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            if (phase == UiTurnPhase.IN_FLIGHT) {
-                val label = turnPhaseLabel(phase, partialTokenCount)
-                if (label != null) {
-                    // P4 (ADR-051): the state description is RESOLVED ONCE, outside the
-                    // semantics block — `labelText` is a composable read and cannot run
-                    // inside `semantics {}`.
-                    val spokenState = labelText(turnPhaseStateDescription(phase))
-                    Text(
-                        labelText(label),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.semantics {
-                            stateDescription = spokenState
-                        },
-                    )
-                }
-            }
-            failure?.let { f ->
-                Text(
-                    labelText(turnFailureLabel(f)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                Button(
-                    onClick = onDismissFailure,
-                    modifier = Modifier.padding(top = 8.dp).heightIn(min = 76.dp),
-                ) {
-                    Text(labelText(LabelSpec(R.string.shell_turn_dismiss)))
-                }
-            }
-        }
-    }
-}
 
 /**
  * P4 (ADR-051): the in-flight label, as a pure function — outside Compose so the phase
@@ -1329,8 +982,8 @@ internal fun turnFailureLabel(failure: UiTurnFailure): LabelSpec =
 @Composable
 internal fun DrivingModeBadge(mode: UxMode, pill: Boolean = false) {
     val color = when (mode) {
-        // Restrictive and measured: the warning role.
-        UxMode.DRIVING -> MaterialTheme.colorScheme.error
+        // Restrictive and measured. Bright, not red: red is a stated failure (ADR-166), and driving is not one.
+        UxMode.DRIVING -> MaterialTheme.colorScheme.onSurface
         // Restrictive but UNMEASURED — distinct from DRIVING's colour so "we don't know" never
         // presents as "we know the car is moving", while the lock it implies is identical.
         UxMode.UNKNOWN -> MaterialTheme.colorScheme.tertiary
@@ -1533,28 +1186,6 @@ internal fun verificationBadgeTone(outcome: UiCommandOutcome?): BadgeTone = when
     is UiCommandOutcome.ReadOutcome -> BadgeTone.NEUTRAL
 }
 
-@Composable
-private fun VerificationBadge(outcome: UiCommandOutcome?, modifier: Modifier = Modifier) {
-    val color = when (verificationBadgeTone(outcome)) {
-        BadgeTone.NONE -> MaterialTheme.colorScheme.outline
-        // ADR-090: the verified colour by NAME — the scheme's primary is the neutral accent now.
-        BadgeTone.VERIFIED -> com.aurocopilot.aaos.ui.theme.ShellColors.ShellVerified
-        BadgeTone.CAVEAT -> com.aurocopilot.aaos.ui.theme.ShellColors.ShellCaveat
-        BadgeTone.FAILURE -> com.aurocopilot.aaos.ui.theme.ShellColors.ShellError
-        BadgeTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    // P3 (ADR-050): the verdict, spoken alongside the visible text — see
-    // [verificationStateDescription] for why the two are different strings.
-    val stateDescription = labelText(verificationStateDescription(outcome))
-    StatusPill(
-        text = labelText(verificationBadgeLabel(outcome)),
-        color = color,
-        maxLines = 2,
-        strong = verificationBadgeTone(outcome) != BadgeTone.NONE,
-        modifier = modifier.semantics { this.stateDescription = stateDescription },
-    )
-}
-
 /**
  * ADR-143: one status fact as a tinted pill — its tone colour as the text and a faint wash of it behind.
  * `labelMedium` with 3 dp of vertical padding, so a row of pills is no taller than the two text lines it
@@ -1612,44 +1243,31 @@ private fun FirstRunCard(lines: List<Int>, onSuggest: ((String) -> Unit)?, overB
         border = com.aurocopilot.ui.analytics.theme.AuroCardBorder,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(com.aurocopilot.ui.analytics.theme.AuroShape.CardRadius),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val quiet = MaterialTheme.colorScheme.onSurfaceVariant
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CopilotMark()
-                Column {
-                    // ADR-102: the wordmark wears the decorative brand gradient (no meaning attached).
-                    Text(
-                        labelText(LabelSpec(R.string.shell_brand)),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            brush = androidx.compose.ui.graphics.Brush.linearGradient(
-                                listOf(com.aurocopilot.ui.analytics.theme.AuroColors.BrandStart, com.aurocopilot.ui.analytics.theme.AuroColors.BrandEnd),
-                            ),
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                // ADR-102: the wordmark wears the decorative brand gradient (no meaning attached).
+                Text(
+                    labelText(LabelSpec(R.string.shell_brand)),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(com.aurocopilot.ui.analytics.theme.AuroColors.BrandStart, com.aurocopilot.ui.analytics.theme.AuroColors.BrandEnd),
                         ),
-                    )
-                    Text(
-                        labelText(LabelSpec(R.string.shell_first_run_title)),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-            }
-            lines.forEach { id ->
+                    ),
+                )
                 Text(
-                    labelText(LabelSpec(id)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
+                    labelText(LabelSpec(if (onSuggest != null) R.string.shell_first_run_try else R.string.shell_first_run_title)),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = quiet,
                 )
             }
+            // ADR-166: what can be pressed comes first and is never cut by the list's edge; what the car can do follows it.
             if (onSuggest != null) {
-                Text(
-                    labelText(LabelSpec(R.string.shell_first_run_try)),
-                    style = MaterialTheme.typography.labelLarge,
-                    // The quieter `outline` would fall under 4.5:1 on the see-through card.
-                    color = if (overBackdrop) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
-                )
                 SuggestionChips(onSuggest)
+                Text(labelText(LabelSpec(R.string.shell_first_run_title)), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
             }
+            lines.forEach { id -> Text(labelText(LabelSpec(id)), style = MaterialTheme.typography.bodyMedium, color = quiet) }
         }
     }
 }
@@ -1690,15 +1308,21 @@ internal fun firstRunLines(origin: VehicleDataOrigin): List<Int> = when (origin)
 internal fun suggestionsOffered(lock: com.aurocopilot.ui.DrivingSurfaceLock, submitEnabled: Boolean): Boolean =
     lock.textInput && submitEnabled
 
-/** ADR-102: the four suggestions for the chrome language; each submits its words as a typed turn. */
+/**
+ * ADR-102: the suggestions for the chrome language; each submits its words as a typed turn. ADR-166: only the rows that fit
+ * the launch view are shown, so the order is what a narrow window keeps.
+ */
 internal val SUGGESTIONS: List<Int> = listOf(
     R.string.shell_suggest_1,
     R.string.shell_suggest_2,
-    R.string.shell_suggest_3,
-    R.string.shell_suggest_4,
     // ADR-114 (U2): an Urdu question, on both cards.
     R.string.shell_suggest_5,
+    R.string.shell_suggest_3,
+    R.string.shell_suggest_4,
 )
+
+/** Two rows of 76 dp chips under the card's title are what the shortest known window (417 dp) shows whole. */
+private const val SUGGESTION_ROWS = 2
 
 internal fun suggestionTestTag(index: Int): String = "suggestion-$index"
 
@@ -1708,6 +1332,7 @@ private fun SuggestionChips(onSuggest: (String) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
+        maxLines = SUGGESTION_ROWS,
     ) {
         SUGGESTIONS.forEachIndexed { index, id ->
             val words = labelText(LabelSpec(id))
@@ -1715,8 +1340,7 @@ private fun SuggestionChips(onSuggest: (String) -> Unit) {
             androidx.compose.material3.Surface(
                 onClick = { onSuggest(words) },
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(38.dp),
-                color = com.aurocopilot.ui.analytics.theme.AuroColors.Surface,
-                border = androidx.compose.foundation.BorderStroke(1.dp, com.aurocopilot.ui.analytics.theme.AuroColors.BrandStart.copy(alpha = 0.45f)),
+                color = com.aurocopilot.ui.analytics.theme.AuroColors.SurfaceRaised,
                 // The 76 dp floor the rest of this surface keeps.
                 modifier = Modifier.heightIn(min = 76.dp).testTag(suggestionTestTag(index)).semantics {
                     contentDescription = spoken
@@ -1731,85 +1355,10 @@ private fun SuggestionChips(onSuggest: (String) -> Unit) {
     }
 }
 
-/**
- * ADR-103: the COMPACT row's "More" control — the language, Memory and Analytics toggles folded into
- * one 76 dp button and its menu. Each menu item keeps the toggle's own words, spoken name and 76 dp
- * target, and is offered under the same conditions the inline toggle is (Memory only where the
- * driving lock allows it, Analytics only when there is a dashboard to open).
- */
-@Composable
-private fun CompactMoreControls(
-    chromeLanguage: ChromeLanguage,
-    onToggleChromeLanguage: () -> Unit,
-    memoryOffered: Boolean,
-    memoryExpanded: Boolean,
-    onToggleMemoryExpanded: () -> Unit,
-    analyticsOffered: Boolean,
-    analyticsExpanded: Boolean,
-    onToggleAnalyticsExpanded: () -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    val moreDescription = labelText(LabelSpec(R.string.shell_a11y_more_controls))
-    Box(modifier = Modifier.layoutId(InputRowRole.INPUT)) {
-        Button(
-            onClick = { open = true },
-            colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-            modifier = Modifier
-                .size(76.dp)
-                .testTag(MORE_CONTROLS_TEST_TAG)
-                .semantics { contentDescription = moreDescription },
-        ) {
-            androidx.compose.material3.Icon(
-                com.aurocopilot.ui.analytics.theme.AuroIcons.More,
-                contentDescription = null,
-                modifier = Modifier.size(28.dp),
-            )
-        }
-        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            val languageDescription = labelText(LabelSpec(R.string.shell_a11y_language_toggle))
-            MoreItem(
-                text = labelText(
-                    if (chromeLanguage == ChromeLanguage.EN) LabelSpec(R.string.shell_language_switch_to_ur)
-                    else LabelSpec(R.string.shell_language_switch_to_en),
-                ),
-                description = languageDescription,
-                onClick = { open = false; onToggleChromeLanguage() },
-            )
-            if (memoryOffered) {
-                MoreItem(
-                    text = labelText(LabelSpec(R.string.shell_memory_toggle)),
-                    description = labelText(memoryToggleA11yLabel(memoryExpanded)),
-                    onClick = { open = false; onToggleMemoryExpanded() },
-                )
-            }
-            if (analyticsOffered) {
-                MoreItem(
-                    text = labelText(LabelSpec(R.string.shell_analytics_toggle)),
-                    description = labelText(analyticsToggleA11yLabel(analyticsExpanded)),
-                    onClick = { open = false; onToggleAnalyticsExpanded() },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MoreItem(text: String, description: String, onClick: () -> Unit) {
-    androidx.compose.material3.DropdownMenuItem(
-        text = { Text(text, style = MaterialTheme.typography.titleMedium) },
-        onClick = onClick,
-        modifier = Modifier.heightIn(min = 76.dp).semantics { contentDescription = description },
-    )
-}
-
 /** ADR-105: the System card's Voice / Text switch, for the proofs. */
 internal const val CONVERSATION_MODE_TEST_TAG = "conversation-mode-switch"
 
-/** ADR-103: the COMPACT row's More button, for the device proofs. */
-internal const val MORE_CONTROLS_TEST_TAG = "input-more-controls"
-
-/** ADR-102: the copilot's mark beside its replies — decorative (the reply text is the content). */
+/** ADR-102: the copilot's mark on the launch card, decorative. */
 @Composable
 private fun CopilotMark() {
     Box(
@@ -1838,27 +1387,25 @@ internal data class ShellWakeWord(val enabled: Boolean, val status: LabelSpec)
 internal const val WAKE_WORD_CARD_TEST_TAG = "wake_word_card"
 
 @Composable
-private fun WakeWordCard(wake: ShellWakeWord, onToggle: (Boolean) -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(WAKE_WORD_CARD_TEST_TAG)) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    labelText(LabelSpec(R.string.shell_wake_word_switch)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                val description = labelText(LabelSpec(R.string.shell_wake_word_switch_a11y))
-                Switch(
-                    checked = wake.enabled,
-                    onCheckedChange = onToggle,
-                    modifier = Modifier.semantics { contentDescription = description },
-                )
-            }
-            Text(
-                labelText(wake.status),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.outline,
-            )
+private fun WakeWordRow(wake: ShellWakeWord, onToggle: (Boolean) -> Unit) {
+    val description = labelText(LabelSpec(R.string.shell_wake_word_switch_a11y))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 76.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, androidx.compose.foundation.shape.RoundedCornerShape(38.dp))
+            .toggleable(value = wake.enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onToggle)
+            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .testTag(WAKE_WORD_CARD_TEST_TAG)
+            .semantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(labelText(LabelSpec(R.string.shell_wake_word_switch)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(labelText(wake.status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         }
+        // The whole row is the target, so the switch itself only shows the state.
+        Switch(checked = wake.enabled, onCheckedChange = null)
     }
 }

@@ -26,11 +26,11 @@
 
     <!-- ================================================================== conversation -->
 
-    <string name="shell_language_auto">زبان — خودکار (ابھی کوئی ٹرن نہیں)</string>
-    <string name="shell_language_en">زبان — انگریزی</string>
-    <string name="shell_language_roman_ur">زبان — رومن اردو</string>
-    <string name="shell_language_ur">زبان — اردو</string>
-    <string name="shell_language_mixed">زبان — مخلوط</string>
+    <string name="shell_language_auto">جواب آپ کی زبان میں</string>
+    <string name="shell_language_en">جواب انگریزی میں</string>
+    <string name="shell_language_roman_ur">جواب رومن اردو میں</string>
+    <string name="shell_language_ur">جواب اردو میں</string>
+    <string name="shell_language_mixed">جواب اردو اور انگریزی میں</string>
 
     <!-- ================================================================== verification badge -->
 
@@ -47,23 +47,23 @@
     <string name="shell_verify_failed_mismatch">گاڑی کچھ اور قدر بتا رہی ہے</string>
     <string name="shell_verify_failed_timeout">گاڑی نے وقت پر تصدیق نہیں کی</string>
     <string name="shell_verify_failed_stale">گاڑی کی ریڈنگ پرانی ہے</string>
-    <string name="shell_verify_read_on">پڑھا گیا — آن</string>
-    <string name="shell_verify_read_off">پڑھا گیا — بند</string>
+    <string name="shell_verify_read_on">پڑھا گیا: آن</string>
+    <string name="shell_verify_read_off">پڑھا گیا: بند</string>
     <string name="shell_verify_unverified">غیر تصدیق شدہ</string>
     <string name="shell_verify_denied">مسترد</string>
     <!-- ADR-067: one string per denial reason, mirroring values/strings.xml. Not native-reviewed
          (the standing caveat this file carries for every entry). -->
-    <string name="shell_verify_denied_permission_not_granted">مسترد — اجازت نہیں دی گئی</string>
-    <string name="shell_verify_denied_privileged_install">مسترد — مراعات یافتہ انسٹال درکار ہے</string>
-    <string name="shell_verify_denied_state_unknown">مسترد — اجازت کی حالت معلوم نہیں</string>
+    <string name="shell_verify_denied_permission_not_granted">مسترد: اجازت نہیں دی گئی</string>
+    <string name="shell_verify_denied_privileged_install">مسترد: مراعات یافتہ انسٹال درکار ہے</string>
+    <string name="shell_verify_denied_state_unknown">مسترد: اجازت کی حالت معلوم نہیں</string>
     <!-- ایڈاپٹر سائیڈ وجوہات (ADR-066 D2 / FEATURE_PLAN 2026-10-14 R4(b)): تین الگ حقائق،
          نہ ڈرائیور کا سبب بننے والی مستردی، نہ اجازت۔ -->
-    <string name="shell_verify_denied_permission_not_declared">مسترد — اس بلڈ میں اجازت کا اعلان نہیں ہوا</string>
-    <string name="shell_verify_denied_capability_absent">مسترد — یہ گاڑی یہ صلاحیت فراہم نہیں کرتی</string>
-    <string name="shell_verify_denied_value_out_of_range">مسترد — گاڑی نے حد سے باہر قدر بتائی</string>
-    <string name="shell_verify_confirmation">تصدیق درکار</string>
+    <string name="shell_verify_denied_permission_not_declared">مسترد: اس بلڈ میں اجازت کا اعلان نہیں ہوا</string>
+    <string name="shell_verify_denied_capability_absent">مسترد: یہ گاڑی یہ صلاحیت فراہم نہیں کرتی</string>
+    <string name="shell_verify_denied_value_out_of_range">مسترد: گاڑی نے حد سے باہر قدر بتائی</string>
+    <string name="shell_verify_confirmation">آپ کا جواب چاہیے</string>
     <string name="shell_verify_refused">انکار</string>
-    <string name="shell_verify_read">پڑھا گیا — %1$s</string>
+    <string name="shell_verify_read">پڑھا گیا: %1$s</string>
 
     <!-- ================================================================== driving mode (Port 2) -->
     <!-- Port-ladder rung 2 (ADR-064): three modes, three distinct resources — UNKNOWN has its own
@@ -127,13 +127,13 @@
     <string name="shell_a11y_data_info_only">صرف معلومات۔ یہ ڈیوائس گاڑی سے منسلک نہیں: گاڑی کا کوئی ڈیٹا نہیں دکھایا جاتا اور گاڑی کا کوئی کنٹرول کام نہیں کرتا۔</string>
 
     <!-- ================================================================== microphone -->
-    <string name="shell_mic_error">مائیک — %1$s</string>
-    <string name="shell_mic_no_speech">مائیک — کوئی آواز نہیں ملی</string>
-    <string name="shell_mic_recognition_failed">مائیک — آواز کی شناخت ابھی دستیاب نہیں۔ اپنی درخواست ٹائپ کریں۔</string>
+    <string name="shell_mic_error">مائیک: %1$s</string>
+    <string name="shell_mic_no_speech">مائیک: کوئی آواز نہیں ملی</string>
+    <string name="shell_mic_recognition_failed">مائیک: آواز کی شناخت ابھی دستیاب نہیں۔ اپنی درخواست ٹائپ کریں۔</string>
     <!-- ADR-135 D4.3: not native-reviewed. -->
-    <string name="shell_mic_voice_unavailable">مائیک — اس ڈیوائس پر آواز سے بات دستیاب نہیں (اینڈرائیڈ 13 یا اس سے نیا درکار ہے)۔ کچھ ریکارڈ نہیں ہوا۔</string>
-    <string name="shell_mic_permission_denied">مائیک — مائیکروفون کی اجازت نہیں دی گئی</string>
-    <string name="shell_mic_permission_blocked">مائیک — مائیکروفون کی اجازت سسٹم سیٹنگز میں بند ہے</string>
+    <string name="shell_mic_voice_unavailable">مائیک: اس ڈیوائس پر آواز سے بات دستیاب نہیں (اینڈرائیڈ 13 یا اس سے نیا درکار ہے)۔ کچھ ریکارڈ نہیں ہوا۔</string>
+    <string name="shell_mic_permission_denied">مائیک: مائیکروفون کی اجازت نہیں دی گئی</string>
+    <string name="shell_mic_permission_blocked">مائیک: مائیکروفون کی اجازت سسٹم سیٹنگز میں بند ہے</string>
     <string name="shell_mic_action_allow">مائیکروفون کی اجازت دیں</string>
     <string name="shell_mic_action_settings">سسٹم سیٹنگز کھولیں</string>
 
@@ -238,6 +238,9 @@
     <string name="shell_turn_in_flight">آپ کی درخواست پر کام جاری ہے… %1$s</string>
     <string name="shell_turn_failed">درخواست اچانک ناکام ہو گئی (%1$s)۔ دوبارہ کوشش کریں۔</string>
     <string name="shell_turn_dismiss">ناکامی کا نوٹس ہٹائیں</string>
+    <string name="shell_turn_dismiss_short">ہٹائیں</string>
+    <string name="shell_presence_failed">ایک درخواست ناکام ہوئی</string>
+    <string name="shell_presence_no_result">دکھانے کو کوئی نتیجہ نہیں</string>
 
     <!-- Redesign rung (ADR-102) — agent-reviewed, not native-reviewed -->
     <string name="shell_nav_graphs">گراف</string>

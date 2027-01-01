@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.aurocopilot.domain.UxMode
@@ -79,7 +80,8 @@ class DrivingModeSurfaceDeviceTest {
         // BOTH halves of the text input are absent — a field without its Send control (or the
         // reverse) would be a half-removed affordance the driver cannot use.
         composeTestRule.onNodeWithText(INPUT_HINT).assertDoesNotExist()
-        composeTestRule.onNodeWithText(SEND).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(A11Y_SEND).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(MORE_CONTROLS_TEST_TAG).assertDoesNotExist()
 
         // Voice is the driving-appropriate input and must survive the lock.
         composeTestRule.onNodeWithContentDescription(A11Y_MIC).assertExists()
@@ -102,7 +104,9 @@ class DrivingModeSurfaceDeviceTest {
         composeTestRule.onNodeWithText(MODE_PARKED).assertExists()
         // Both halves of the input are back.
         composeTestRule.onNodeWithText(INPUT_HINT).assertExists()
-        composeTestRule.onNodeWithText(SEND).assertExists()
+        composeTestRule.onNodeWithContentDescription(A11Y_SEND).assertExists()
+        // ADR-166: Memory is behind "More" on every window.
+        composeTestRule.openMoreControls()
         composeTestRule.onNodeWithContentDescription(A11Y_MEMORY_SHOW).assertExists()
 
         android.util.Log.i(
@@ -121,7 +125,8 @@ class DrivingModeSurfaceDeviceTest {
         // so in its own words, and the input is gone.
         composeTestRule.onNodeWithText(MODE_UNKNOWN).assertExists()
         composeTestRule.onNodeWithText(INPUT_HINT).assertDoesNotExist()
-        composeTestRule.onNodeWithText(SEND).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(A11Y_SEND).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(MORE_CONTROLS_TEST_TAG).assertDoesNotExist()
         composeTestRule.onNodeWithContentDescription(A11Y_MIC).assertExists()
 
         android.util.Log.i(
@@ -165,7 +170,7 @@ class DrivingModeSurfaceDeviceTest {
         const val MODE_PARKED = "Parked"
         const val MODE_UNKNOWN = "Driving state unknown. Typing is locked."
         const val INPUT_HINT = "Ask the car…"
-        const val SEND = "Send"
+        const val A11Y_SEND = "Send the request"
         const val A11Y_MIC = "Start a voice conversation" // ADR-105: the default VOICE mode's Mic
         const val A11Y_MEMORY_SHOW = "Show memory settings"
         const val A11Y_MODE_UNKNOWN =

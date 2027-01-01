@@ -66,7 +66,7 @@ from memory.
 | Presentation state, driving surface lock | `:ui:test` | Screen-state mapping, `DrivingSurfaceLock` table |
 | Dashboard and cockpit surfaces (Robolectric host renders) | `:ui-analytics:test` | Compose surfaces render; renders saved for the report |
 | Composition root, wiring, knowledge eval, demo harness | `:app:test` | Graph wiring, shipped bundle, `KnowledgeAnswerEvalTest` |
-| AAOS shell pure logic (labels, a11y, RTL, input-row plan, manifest) | `:aaos-shell:testDebugUnitTest` (+ release) | Shell rules as pure functions, incl. `AdaptiveInputRowTest` |
+| AAOS shell pure logic (labels, a11y, RTL, input-row plan, manifest) | `:aaos-shell:testDebugUnitTest` (+ release) | Shell rules as pure functions, incl. `CopilotScreenHostTest` |
 
 Also in E1:
 

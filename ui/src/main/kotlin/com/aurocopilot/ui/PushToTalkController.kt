@@ -60,6 +60,8 @@ fun interface PushToTalkConfirmationAnswerer {
 data class UiAnswerOutcome(
     val reply: TurnResponse,
     val commandResultJson: String? = null,
+    /** ADR-166: what the executor reported for the answered command, for [UiStateMapper]; null when none ran. */
+    val result: com.aurocopilot.tooling.CommandResult? = null,
 )
 
 /**
@@ -92,6 +94,16 @@ data class UiPushToTalkOutcome(
      * plain strings, display-only, rendered as the same "Source: …" line a typed answer gets.
      */
     val sources: List<String> = emptyList(),
+    /**
+     * ADR-166: what the executor reported for the spoken command, handed to [UiStateMapper] exactly as a typed
+     * command's is. Display only. Null when this press ran no command, so an older result never rides along.
+     */
+    val result: com.aurocopilot.tooling.CommandResult? = null,
+    /**
+     * False when the press heard nothing while a reply was playing: [reply] is then that same old reply, and what the
+     * screen shows about the last command still stands.
+     */
+    val newTurn: Boolean = true,
 ) {
     companion object {
         /** The stated failure for a session with no capture provider bound (ADR-041 D2). */

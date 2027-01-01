@@ -788,3 +788,19 @@ dropped a "nahin"). Nothing has changed; the same question stays open.
 | `analytics_scene_fuel` | ایندھن | Fuel | ☐ |
 | `analytics_scene_battery` | بیٹری | Battery | ☐ |
 | `analytics_scene_no_vehicle` | یہ ورژن گاڑی سے منسلک نہیں، اس لیے گاڑی اندھیری ہے۔ | This build is not connected to a vehicle, so the car stays dark. | ☐ |
+
+## 2027-01-01 — Copilot redesign (ADR-166; agent-written, not native-reviewed)
+
+| Key | Urdu | English | Reviewed |
+|---|---|---|---|
+| `shell_language_auto` | جواب آپ کی زبان میں | Answers in your language | ☐ |
+| `shell_language_en` | جواب انگریزی میں | Answers in English | ☐ |
+| `shell_language_roman_ur` | جواب رومن اردو میں | Answers in Roman Urdu | ☐ |
+| `shell_language_ur` | جواب اردو میں | Answers in Urdu | ☐ |
+| `shell_language_mixed` | جواب اردو اور انگریزی میں | Answers in mixed Urdu and English | ☐ |
+| `shell_verify_confirmation` | آپ کا جواب چاہیے | Needs your answer | ☐ |
+| `shell_turn_dismiss_short` | ہٹائیں | Dismiss | ☐ |
+| `shell_presence_failed` | ایک درخواست ناکام ہوئی | A request failed | ☐ |
+| `shell_presence_no_result` | دکھانے کو کوئی نتیجہ نہیں | No result to show | ☐ |
+
+In 15 more strings only the dash after the first word became a colon: `shell_verify_read_on`, `shell_verify_read_off`, `shell_verify_denied_permission_not_granted`, `shell_verify_denied_privileged_install`, `shell_verify_denied_state_unknown`, `shell_verify_denied_permission_not_declared`, `shell_verify_denied_capability_absent`, `shell_verify_denied_value_out_of_range`, `shell_verify_read`, `shell_mic_error`, `shell_mic_no_speech`, `shell_mic_recognition_failed`, `shell_mic_voice_unavailable`, `shell_mic_permission_denied`, `shell_mic_permission_blocked`.

@@ -56,7 +56,7 @@ Also in [`docs/media/`](../media/): `device_demo.gif` (README footage, `suite=de
 
 - **Good:**
   - 76 dp touch targets (layout floors are enforced by `LayoutRegressionDeviceTest` and
-    `AdaptiveInputRowTest`).
+    `CopilotScreenHostTest`).
   - Driving lock.
   - Status words never depend on colour alone.
   - The data origin is stated on every frame.

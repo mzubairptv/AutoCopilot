@@ -1,5 +1,7 @@
 # ADR-103 — A compact Copilot input row for narrow car displays: the 1024x768 floors met
 
+> **Amended by ADR-166 (2027-01-01):** `CopilotInputRow` replaces `AdaptiveInputRow`.
+
 **Status:** accepted 2026-10-26 (the user: "fix it", after the limitation was reported; standing
 delegation of decisions and ACRs, 2026-10-26)
 **Kind:** ADR-recordable — no ACR. No frozen boundary, wire shape, module edge, dependency, tool or

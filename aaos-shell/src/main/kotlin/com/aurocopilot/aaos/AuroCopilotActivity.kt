@@ -827,7 +827,7 @@ class AuroCopilotActivity : ComponentActivity() {
         // Render the control surface BEFORE the first turn, so what the app may record — and
         // how much it already holds — is visible at launch. The bind re-renders when it lands,
         // which is where a RESTART shows its restored turn count.
-        refreshScreen(lastResult = null)
+        refreshScreen(shell.lastResult)
 
         setContent {
             // P2 (ADR-049): the chrome language wraps the theme, so `stringResource` resolves
@@ -1345,7 +1345,7 @@ class AuroCopilotActivity : ComponentActivity() {
                 val outcome = withContext(Dispatchers.Default) { g.pushToTalkController().beginPushToTalk() }
                 applyVoiceOutcome(outcome)
                 pushToTalkStatusLabel = pushToTalkStatusLabel(outcome)
-                refreshScreen(lastResult = null)
+                refreshAfterSpokenTurn(outcome)
                 turnPhase = UiTurnPhase.IDLE
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -1402,8 +1402,9 @@ class AuroCopilotActivity : ComponentActivity() {
                     }
                     turns++
                     applyVoiceOutcome(outcome)
+                    // Before the phase settles, so the previous command's result never shows again in between.
+                    refreshAfterSpokenTurn(outcome)
                     turnPhase = UiTurnPhase.IDLE
-                    refreshScreen(lastResult = null)
                     failureLine = pushToTalkStatusLabel(outcome)
                     stop = com.aurocopilot.ui.HandsFreeConversation.afterTurn(outcome, turns, handsFreeStopRequested)
                     if (outcome.reply != null) {
@@ -1416,6 +1417,7 @@ class AuroCopilotActivity : ComponentActivity() {
                 throw e
             } catch (e: Exception) {
                 turnFailure = UiTurnFailure(cause = e.javaClass.simpleName)
+                shell.lastResult = null
                 stop = com.aurocopilot.ui.HandsFreeStop.FAILURE
             } finally {
                 pushToTalkPressHeld = false
@@ -1423,7 +1425,7 @@ class AuroCopilotActivity : ComponentActivity() {
                 handsFreeStopRequested = false
                 turnPhase = UiTurnPhase.IDLE
                 pushToTalkStatusLabel = stop?.let { handsFreeStopLabel(it, failureLine) }
-                refreshScreen(lastResult = null)
+                refreshScreen(shell.lastResult)
             }
         }
     }
@@ -1606,6 +1608,9 @@ class AuroCopilotActivity : ComponentActivity() {
         uiScope.launch { job.join(); withContext(Dispatchers.IO) { runCatching { listener.close() } } }
     }
 
+    private fun refreshAfterSpokenTurn(outcome: com.aurocopilot.ui.UiPushToTalkOutcome) =
+        refreshScreen(resultAfterSpokenTurn(outcome, shell.lastResult))
+
     /** One spoken turn's outcome into the visible conversation and the §13.2 prompt (shared by both modes). */
     private fun applyVoiceOutcome(outcome: com.aurocopilot.ui.UiPushToTalkOutcome) {
                 outcome.reply?.let { reply ->
@@ -1629,7 +1634,7 @@ class AuroCopilotActivity : ComponentActivity() {
     /** §20 grant/revoke for one scope. Takes effect on the NEXT write — the gate is live. */
     private fun setPersistence(store: MemoryStoreId, allowed: Boolean) {
         memoryPersistence.setAllowed(store, allowed)
-        refreshScreen(lastResult = null)
+        refreshScreen(shell.lastResult) // a memory switch is not a command
     }
 
     /**
@@ -1639,7 +1644,7 @@ class AuroCopilotActivity : ComponentActivity() {
      */
     private fun clearConversation() {
         graph?.conversationStore?.clear()
-        refreshScreen(lastResult = null)
+        refreshScreen(shell.lastResult)
     }
 
     /**
@@ -1681,7 +1686,7 @@ class AuroCopilotActivity : ComponentActivity() {
                     voicePendingToolName = null
                     voicePendingArgumentsSummary = null
                     voicePendingLanguage = null
-                    refreshScreen(lastResult = null)
+                    refreshScreen(outcome.result)
                     turnPhase = UiTurnPhase.IDLE
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -1814,6 +1819,7 @@ class AuroCopilotActivity : ComponentActivity() {
 
     /** Re-maps the L1 state from the visible turns + the live §20 control surface. */
     private fun refreshScreen(lastResult: CommandResult?) {
+        shell.lastResult = lastResult
         shell.systemStatus = systemStatus()
         // A3: a degraded bind still renders — with the stated bind failure. The graph-backed
         // facts (§20 counts, recorder failures) do not exist without a graph, so they fall to

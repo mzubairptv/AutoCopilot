@@ -129,6 +129,9 @@ internal class ShellSession : ViewModel() {
     /** Sprint 21 (ADR-037): every scope starts REVOKED; the driver's grants survive recreation. */
     val memoryPersistence = MemoryPersistenceSettings()
 
+    /** ADR-166: the result now on screen. It stays until the next turn, so a redraw for another reason keeps it. */
+    var lastResult: com.aurocopilot.tooling.CommandResult? = null
+
     var pending: PendingConfirmation? = null
     var pendingLanguage: Language? = null
     var voicePendingToolName: String? = null

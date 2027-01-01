@@ -110,6 +110,26 @@ class PushToTalkControllerFactoryTest {
         assertTrue(UiPushToTalkOutcome.NO_MICROPHONE.isNotBlank())
     }
 
+    /** ADR-166 (audit A2): the old reply comes back on such a press, and an older result must not come back with it. */
+    @Test
+    fun `silence over a playing reply is no new turn and carries no result`() {
+        val old = com.aurocopilot.agent.conversation.VoiceTurnOutcome(turnId = null, response = speaking().reply, result = com.aurocopilot.tooling.CommandResult.ReadResult(java.util.UUID.randomUUID(), com.aurocopilot.domain.Value.NumberValue(22.0)))
+        val new = old.copy()
+        with(PushToTalkControllerFactory) {
+            val silent = mapOutcome(speaking()).withTurn(before = old, after = old)
+            assertEquals(false, silent.newTurn)
+            assertNull(silent.result)
+
+            val spoken = mapOutcome(speaking()).withTurn(before = old, after = new)
+            assertEquals(true, spoken.newTurn)
+            assertEquals(new.result, spoken.result)
+
+            val failed = mapPress(InteractionResult.NoSpeech, lastAsrFailure = "AsrProviderException").withTurn(before = old, after = old)
+            assertEquals(true, failed.newTurn, "a failed press replaces what the screen shows")
+            assertNull(failed.result)
+        }
+    }
+
     @Test
     fun `no transcript after an engine failure is a stated recognition failure, not no-speech (ADR-088)`() {
         val outcome = PushToTalkControllerFactory.mapPress(InteractionResult.NoSpeech, lastAsrFailure = "AsrProviderException")

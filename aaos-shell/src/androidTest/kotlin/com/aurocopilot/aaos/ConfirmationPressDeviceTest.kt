@@ -32,7 +32,7 @@ import org.junit.runner.RunWith
  *   with the WORD ("yes"/"no") — never a verdict object — so the answer travels the same
  *   closed-set classifier, replay protection and consume-once registry a typed answer uses.
  *
- * Assertions are on the RENDERED tree: the CONFIRMATION REQUIRED badge, the prompt, and the
+ * Assertions are on the RENDERED tree: the Needs your answer badge, the prompt, and the
  * badge/affordance state after the answer. What a confirmed loop must close with — a
  * verification, not an acknowledgement — is asserted as the VERIFIED badge wording.
  */
@@ -151,10 +151,10 @@ class ConfirmationPressDeviceTest {
         const val SCRIPTED_COMMAND = "set the temperature to 24"
 
         /** The rendered wording, duplicated from the composable on purpose (rung-22 convention). */
-        const val BADGE_CONFIRMATION = "CONFIRMATION REQUIRED"
+        const val BADGE_CONFIRMATION = "Needs your answer"
         // ADR-113 (U1): was "VERIFIED —"; the MATCHED badge now reads "Confirmed by the car: 24 °C".
         const val BADGE_VERIFIED_PREFIX = "Confirmed by the car:"
-        const val BADGE_NO_COMMAND = "no command yet"
+        const val BADGE_NO_COMMAND = "No result to show"
         const val YES = "yes"
         const val NO = "no"
     }

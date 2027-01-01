@@ -375,7 +375,7 @@ class LayoutRegressionDeviceTest {
 
         /** Rendered wording, duplicated on the rung-22 convention: the guard fails if it changes. */
         const val FIRST_RUN_TITLE = "What this car can do"
-        const val MIC_BLOCKED = "MIC — microphone blocked in system settings"
+        const val MIC_BLOCKED = "Mic: microphone blocked in system settings"
         const val MIC_ACTION_SETTINGS = "Open system settings"
         const val CONFIRM_PROMPT_PREFIX = "Confirm: "
         const val MEMORY_CARD_TITLE = "Memory persistence — what this car may record"

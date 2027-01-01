@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -81,6 +82,11 @@ class AnalyticsDashboardDeviceTest {
      * neither label; a proof that clicked blind would be testing the wait, not the control.
      */
     private fun waitForAnalyticsControl() {
+        // ADR-166: parked, the toggle is an item of the "More" menu; driving, it is in the row.
+        composeTestRule.waitUntil(timeoutMillis = 30_000) {
+            isShowingControl() || isHidingControl() || composeTestRule.onAllNodesWithTag(MORE_CONTROLS_TEST_TAG).fetchSemanticsNodes().isNotEmpty()
+        }
+        if (!isShowingControl() && !isHidingControl()) composeTestRule.openMoreControls()
         composeTestRule.waitUntil(timeoutMillis = 30_000) {
             isShowingControl() || isHidingControl()
         }
@@ -126,14 +132,17 @@ class AnalyticsDashboardDeviceTest {
         // Collapsed by default: the control offers to SHOW it, and none of its content is on
         // screen. This is the ADR-046 D2 measurement — an always-rendered card leaves the
         // conversation list a fraction of the window.
+        waitForAnalyticsControl()
         composeTestRule.onNodeWithContentDescription(A11Y_ANALYTICS_SHOW).assertExists()
         composeTestRule.onNodeWithText(OVERVIEW_HEADER).assertDoesNotExist()
 
         toggleAnalytics()
+        waitForAnalyticsControl()
         composeTestRule.onNodeWithContentDescription(A11Y_ANALYTICS_HIDE).assertExists()
         composeTestRule.onNodeWithText(OVERVIEW_HEADER).assertIsDisplayed()
 
         toggleAnalytics()
+        waitForAnalyticsControl()
         composeTestRule.onNodeWithContentDescription(A11Y_ANALYTICS_SHOW).assertExists()
         composeTestRule.onNodeWithText(OVERVIEW_HEADER).assertDoesNotExist()
 
@@ -188,6 +197,7 @@ class AnalyticsDashboardDeviceTest {
         composeTestRule.onNodeWithText(LOCKED_UNKNOWN).assertDoesNotExist()
         // The shell's surface is whole again.
         composeTestRule.onNodeWithText(INPUT_HINT).assertExists()
+        composeTestRule.openMoreControls()
         composeTestRule.onNodeWithContentDescription(A11Y_MEMORY_SHOW).assertExists()
 
         android.util.Log.i(

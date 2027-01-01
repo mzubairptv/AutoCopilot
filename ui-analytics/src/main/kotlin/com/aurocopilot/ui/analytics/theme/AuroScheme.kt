@@ -30,9 +30,11 @@ fun auroColorScheme(): ColorScheme = darkColorScheme(
     onSurface = AuroColors.OnSurface,
     surfaceVariant = AuroColors.SurfaceVariant,
     onSurfaceVariant = AuroColors.OnSurfaceVariant,
+    surfaceContainerLowest = AuroColors.Background,
     surfaceContainerLow = AuroColors.SurfaceVariant,
     surfaceContainer = AuroColors.SurfaceVariant,
     surfaceContainerHigh = AuroColors.SurfaceRaised,
+    surfaceContainerHighest = AuroColors.SurfaceRaised,
     outline = AuroColors.Outline,
     outlineVariant = AuroColors.GaugeTrack,
 )

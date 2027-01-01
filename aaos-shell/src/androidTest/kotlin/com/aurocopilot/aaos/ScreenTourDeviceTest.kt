@@ -176,6 +176,6 @@ class ScreenTourDeviceTest {
         /** Rendered wording, duplicated on the rung-22 convention: the tour fails if it changes. */
         const val VERIFIED_PREFIX = "Done — "
         const val CONFIRM_PREFIX = "Confirm: "
-        const val MIC_BLOCKED = "MIC — microphone blocked in system settings"
+        const val MIC_BLOCKED = "Mic: microphone blocked in system settings"
     }
 }

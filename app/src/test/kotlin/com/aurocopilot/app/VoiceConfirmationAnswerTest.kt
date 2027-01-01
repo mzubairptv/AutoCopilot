@@ -112,6 +112,20 @@ class VoiceConfirmationAnswerTest {
         }
     }
 
+    /** ADR-166: the screen shows a spoken command's verification, so the seam must hand the executor's own result over. */
+    @Test
+    fun `the answer to a spoken command carries the executor's result to the screen`() {
+        runBlocking {
+            val g = graph()
+            g.voiceSession.interaction(listOf(silenceChunk(), textChunk("set the temperature to 24")))
+            assertIs<com.aurocopilot.tooling.CommandResult.ConfirmationRequired>(g.voiceSession.lastTurnOutcome?.result)
+            g.voiceSession.awaitSpeechEnd()
+
+            val answer = g.voiceAnswerConfirmation("yes", Language.EN)
+            assertIs<com.aurocopilot.tooling.CommandResult.Verified>(answer.result)
+        }
+    }
+
     @Test
     fun `a spoken turn with nothing to confirm leaves no pending behind`() = runBlocking {
         val g = graph()

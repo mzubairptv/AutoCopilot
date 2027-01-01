@@ -28,14 +28,14 @@ import org.junit.runner.RunWith
  * ## The expected outcome, and why it IS the proof
  *
  * The emulator's virtual microphone delivers silence. So the honest expected outcome of a press
- * is the STATED no-speech result — "MIC — no speech detected" — which is the fail-closed posture
+ * is the STATED no-speech result — "Mic: no speech detected" — which is the fail-closed posture
  * rendering correctly: the capture ran (30 s of silence, bounded by §19's transient rule), the
  * VAD found no speech segment, and the seam stated that as a NORMAL outcome rather than an
  * error or a fabricated reply. A capture REFUSAL (no mic on the image) renders a different
  * stated label; the test fails in that case with the rendered label recorded, because "the
  * microphone was unavailable" and "the driver said nothing" must remain different facts.
  *
- * The second proof is the fail-closed posture when the window is NOT bound: "MIC — no
+ * The second proof is the fail-closed posture when the window is NOT bound: "Mic: no
  * microphone bound" (ADR-045 D4), still true after the rung-27 binding exists.
  *
  * ## P1 (ADR-048) — the permission gate, added to this suite
@@ -104,7 +104,7 @@ class PushToTalkDeviceTest {
         pressMic()
 
         composeTestRule.waitUntil(timeoutMillis = 90_000) {
-            composeTestRule.onAllNodesWithText("MIC —", substring = true).fetchSemanticsNodes().isNotEmpty()
+            composeTestRule.onAllNodesWithText("Mic:", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
 
         // The device transcript: the whole rendered surface at the moment of the verdict.
@@ -143,7 +143,7 @@ class PushToTalkDeviceTest {
         pressMic()
 
         composeTestRule.waitUntil(timeoutMillis = 15_000) {
-            composeTestRule.onAllNodesWithText("MIC —", substring = true).fetchSemanticsNodes().isNotEmpty()
+            composeTestRule.onAllNodesWithText("Mic:", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onRoot().printToLog(LOG_TAG)
         composeTestRule.onNodeWithText(MIC_NO_MICROPHONE).assertExists()
@@ -223,7 +223,7 @@ class PushToTalkDeviceTest {
          * the test fails the moment the driver-facing wording changes.
          */
         const val VOICE_STOPPED_SILENCE = "I did not hear anything, so I stopped listening. Tap the mic to talk again."
-        const val MIC_NO_SPEECH = "MIC — no speech detected"
+        const val MIC_NO_SPEECH = "Mic: no speech detected"
 
         /**
          * The exact rendered wording, matching `UiPushToTalkOutcome.NO_MICROPHONE` — the fixed
@@ -232,16 +232,16 @@ class PushToTalkDeviceTest {
          * the rung-27 suite run caught the drift (ADR-046 D6): the harness must duplicate what
          * RENDERS, not what the ADR paraphrased.
          */
-        const val MIC_NO_MICROPHONE = "MIC — no microphone bound (capture unavailable)"
+        const val MIC_NO_MICROPHONE = "Mic: no microphone bound (capture unavailable)"
 
         /**
          * P1 (ADR-048): the permission surface's rendered wording, duplicated from
          * `MicPermission.kt` on the same rung-22 convention as the constants above — the test
          * fails the moment the driver-facing wording changes.
          */
-        const val MIC_PERMISSION_DENIED = "MIC — microphone permission not granted"
+        const val MIC_PERMISSION_DENIED = "Mic: microphone permission not granted"
         const val MIC_ACTION_ALLOW = "Allow microphone"
-        const val MIC_BLOCKED = "MIC — microphone blocked in system settings"
+        const val MIC_BLOCKED = "Mic: microphone blocked in system settings"
         const val MIC_ACTION_SETTINGS = "Open system settings"
     }
 }

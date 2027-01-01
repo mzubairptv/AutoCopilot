@@ -1,5 +1,7 @@
 # ADR-165 — The lit car: a new look, a five-button rail and a new Home
 
+> **Amended by ADR-166 (2027-01-01):** the car is drawn into a bitmap by the CPU; drawn directly it ended the AAOS emulator.
+
 **Status:** accepted 2027-01-01 by the owner (approval of the UI redesign plan, which names this record). **Kind:** ADR.
 It **amends** ADR-049 (type sizes change, the 16 sp floor stays), ADR-090 (rail, Home), ADR-102 (card borders, palette),
 ADR-143 (the wording of the mode and data badges) and ADR-144 (Home). No module edge, library, permission, manifest entry,

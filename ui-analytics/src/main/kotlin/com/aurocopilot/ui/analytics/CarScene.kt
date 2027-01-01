@@ -2,24 +2,34 @@ package com.aurocopilot.ui.analytics
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.aurocopilot.ui.analytics.theme.AuroColors
 import com.aurocopilot.ui.analytics.theme.animatedFraction
+import kotlin.math.ceil
 
 /**
  * The car, side on, standing on the horizon: one drawing, no maker's shape, every lit part one of [parts]. It faces the
@@ -49,6 +59,7 @@ fun CarScene(parts: List<PartReading>, energy: Float?, modifier: Modifier = Modi
             val ground = size.height - GROUND_INSET * density
             val scale = minOf((ground - 2f * density) / (CarShape.GROUND - CarShape.ROOF), size.width * MAX_CAR_WIDTH / CarShape.WIDTH)
             val left = (size.width - CarShape.WIDTH * scale) / 2f
+            val car = softwareLayer()
             onDrawBehind {
                 fun light(part: CarPart) = level.getValue(part).value
                 fun hue(part: CarPart) = if (part in warned) AuroColors.Error else AuroColors.CarLight
@@ -56,7 +67,10 @@ fun CarScene(parts: List<PartReading>, energy: Float?, modifier: Modifier = Modi
                 withTransform({ if (mirrored) scale(-1f, 1f) }) {
                     sky(ground, light(CarPart.OUTSIDE))
                     horizon(ground, 0.35f + 0.65f * any)
+                }
+                car.draw(this) {
                     withTransform({
+                        if (mirrored) scale(-1f, 1f)
                         translate(left, ground - CarShape.GROUND * scale)
                         scale(scale, scale, Offset.Zero)
                     }) {
@@ -76,6 +90,74 @@ fun CarScene(parts: List<PartReading>, energy: Float?, modifier: Modifier = Modi
             }
         },
     )
+}
+
+/**
+ * ADR-166: the same car, small, standing at the end of the Copilot's horizon. Only its cabin can light, in [cabin]'s colour,
+ * because everything a command can change (temperature, AC, fan, volume) is inside it. Null leaves it dark. Like [CarScene]
+ * it is decoration over words that are printed beside it, so it has no semantics of its own.
+ */
+@Composable
+fun CabinCar(cabin: Color?, modifier: Modifier = Modifier) {
+    val level = animatedFraction(if (cabin == null) 0f else 1f, label = "cabin")
+    val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // While the light fades out it keeps the colour it had.
+    val last = remember { mutableStateOf(AuroColors.CarLight) }
+    SideEffect { if (cabin != null) last.value = cabin }
+    Spacer(
+        modifier.drawWithCache {
+            val scale = minOf(size.height / (CarShape.GROUND - CarShape.ROOF), size.width / (CarShape.NOSE - CarShape.TAIL))
+            val hue = cabin ?: last.value
+            val car = softwareLayer()
+            onDrawBehind {
+                car.draw(this) {
+                    withTransform({
+                        if (mirrored) scale(-1f, 1f)
+                        translate(size.width - CarShape.NOSE * scale, size.height - CarShape.GROUND * scale)
+                        scale(scale, scale, Offset.Zero)
+                    }) {
+                        drawPath(CarShape.body, AuroColors.SurfaceRaised)
+                        drawPath(CarShape.glass, AuroColors.Background)
+                        if (level.value > 0f) {
+                            drawPath(CarShape.glass, hue.copy(alpha = 0.16f * level.value), style = line(70f))
+                            drawPath(CarShape.glass, hue.copy(alpha = 0.9f * level.value))
+                        }
+                        drawPath(CarShape.body, AuroColors.CarUnlit, style = line(9f))
+                        listOf(CarShape.REAR_WHEEL, CarShape.FRONT_WHEEL).forEach {
+                            drawCircle(AuroColors.Background, CarShape.WHEEL_RADIUS, it)
+                            drawCircle(AuroColors.CarUnlit, CarShape.WHEEL_RADIUS - 5f, it, style = Stroke(10f))
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+/**
+ * The car's curves are drawn into a bitmap by the CPU, and only that bitmap goes to the graphics driver. Drawn directly,
+ * they ended the whole AAOS emulator each time Home opened, and a car's driver is no better known than that one. The
+ * bitmap is redrawn only when a light changes.
+ */
+private class SoftwareLayer(private val image: ImageBitmap, private val bleed: Int) {
+    private val canvas = Canvas(image)
+    private val scope = CanvasDrawScope()
+
+    fun draw(target: DrawScope, block: DrawScope.() -> Unit) {
+        val whole = Size(target.size.width + 2f * bleed, target.size.height + 2f * bleed)
+        scope.draw(target, target.layoutDirection, canvas, whole) {
+            drawRect(Color.Transparent, blendMode = BlendMode.Clear)
+            inset(bleed.toFloat()) { block() }
+        }
+        target.drawImage(image, Offset(-bleed.toFloat(), -bleed.toFloat()))
+    }
+}
+
+/** As large as the drawing, and [BLEED] more on each side for the light that spills over its edge. */
+private fun CacheDrawScope.softwareLayer(): SoftwareLayer {
+    val bleed = ceil(BLEED * density).toInt()
+    fun whole(side: Float) = ceil(side).toInt().coerceAtLeast(1) + 2 * bleed
+    return SoftwareLayer(ImageBitmap(whole(size.width), whole(size.height)), bleed)
 }
 
 private fun line(width: Float) = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -111,6 +193,9 @@ private fun DrawScope.horizon(ground: Float, level: Float) {
         0.22f to AuroColors.BrandStart.copy(alpha = alpha * level),
         0.78f to AuroColors.BrandEnd.copy(alpha = alpha * level),
         1f to Color.Transparent,
+        // From just outside the line: on the AAOS emulator the pixel at the gradient's very start came out white.
+        startX = -2f,
+        endX = size.width + 2f,
     )
     listOf(14f to 0.08f, 6f to 0.18f, 1.5f to 0.9f).forEach { (width, alpha) ->
         drawLine(brush(alpha), Offset(0f, ground), Offset(size.width, ground), strokeWidth = width * density)
@@ -180,6 +265,7 @@ private fun DrawScope.wheel(center: Offset) {
 
 private const val DIM_LEVEL = 0.35f
 private const val GROUND_INSET = 6f
+private const val BLEED = 12f
 private const val MAX_CAR_WIDTH = 0.72f
 
 /** The car's outline in its own units, nose to the right. */
@@ -188,6 +274,7 @@ internal object CarShape {
     const val GROUND = 272f
     const val ROOF = 40f
     const val NOSE = 940f
+    const val TAIL = 56f
     const val WHEEL_RADIUS = 44f
     val REAR_WHEEL = Offset(238f, 228f)
     val FRONT_WHEEL = Offset(772f, 228f)

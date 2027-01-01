@@ -139,6 +139,13 @@ class VoiceSession(
     var lastKnowledgeSources: List<String> = emptyList()
         private set
 
+    /**
+     * ADR-166: the LAST turn this session ran, so the push-to-talk seam can show a spoken command's verification the way
+     * a typed one is shown. Display only, and a mirror: every spoken turn replaces it, one that ran no command included.
+     */
+    var lastTurnOutcome: VoiceTurnOutcome? = null
+        private set
+
     // Active speech bookkeeping (only one speech at a time — the §22 model).
     private var activePlayback: Job? = null
     private var activeSpeech: SpeechOutput? = null
@@ -418,6 +425,7 @@ class VoiceSession(
         lastPendingConfirmation = outcome.pendingConfirmation
         lastPendingLanguage = if (outcome.pendingConfirmation != null) outcome.response.language else null
         lastKnowledgeSources = outcome.knowledge?.takeIf { it.grounded }?.sources.orEmpty().map { it.title }
+        lastTurnOutcome = outcome
         startPlayback(speech)
         return InteractionResult.Speaking(
             transcript = transcription,

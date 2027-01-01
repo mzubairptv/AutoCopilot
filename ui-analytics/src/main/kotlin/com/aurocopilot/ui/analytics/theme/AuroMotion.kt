@@ -1,5 +1,6 @@
 package com.aurocopilot.ui.analytics.theme
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -8,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 
 /**
  * Redesign rung (ADR-102): whether surfaces may animate. [com.aurocopilot.ui.analytics.DrivingModeLayout]
@@ -30,6 +32,15 @@ const val VALUE_MOTION_MS: Int = 450
 fun animatedFraction(target: Float, label: String): State<Float> =
     if (LocalAuroMotion.current) {
         animateFloatAsState(target, tween(VALUE_MOTION_MS, easing = FastOutSlowInEasing), label = label)
+    } else {
+        rememberUpdatedState(target)
+    }
+
+/** ADR-166: a light that changes colour the same way: eased while motion is allowed, otherwise at once. */
+@Composable
+fun easedColor(target: Color, label: String): State<Color> =
+    if (LocalAuroMotion.current) {
+        animateColorAsState(target, tween(VALUE_MOTION_MS, easing = FastOutSlowInEasing), label = label)
     } else {
         rememberUpdatedState(target)
     }

@@ -1,6 +1,8 @@
 # ADR-143 — Copilot screen polish: one status row, the confirmation in words, host renders of the screen
 
 > **Amended by ADR-165 (2027-01-01):** the mode and data badges are in sentence case.
+>
+> **Amended by ADR-166 (2027-01-01):** the result is on the horizon above the input row, and spoken commands show theirs.
 
 **Status:** accepted 2026-11-18. The owner asked for the Copilot screen next ("yes start the copilot screen"), after
 ADR-142. Built and tested on this host; no device run.

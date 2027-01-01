@@ -83,7 +83,7 @@ class ShellOnDeviceProofTest {
      */
     @Test(timeout = 120_000)
     fun `the_language_indicator_renders_its_no-turn-yet_wording_on_the_device`() {
-        composeTestRule.onNodeWithText("LANGUAGE — auto (no turn yet)").assertExists()
+        composeTestRule.onNodeWithText("Answers in your language").assertExists()
     }
 
     /**
@@ -92,7 +92,7 @@ class ShellOnDeviceProofTest {
      */
     @Test(timeout = 120_000)
     fun `the_badge_renders_its_no-command-yet_state_before_any_turn`() {
-        composeTestRule.onNodeWithText("no command yet").assertExists()
+        composeTestRule.onNodeWithText("No command yet").assertExists()
     }
 
     /**
@@ -125,7 +125,7 @@ class ShellOnDeviceProofTest {
      * its initial state" while the code asserted exactly that. **That assertion was wrong on this
      * image and is withdrawn.** A turn whose outcome is a CAPABILITY_ERROR routes to
      * `responder.unsupported` with `result = null`, and the shell's badge is driven by
-     * `refreshScreen(lastResult)` — a null result leaves it at `no command yet`. So on a
+     * `refreshScreen(lastResult)` — a null result leaves it at its no-command words. So on a
      * non-allowlisted image the badge legitimately does not move, and asserting that it does encodes
      * this host's permission state as an expectation: the precise false-confidence failure mode the
      * paragraph above says this test exists to avoid. The badge is now **logged, not asserted**, and
@@ -196,7 +196,7 @@ class ShellOnDeviceProofTest {
         const val LOG_TAG = "AAOS_SHELL_DEVICE_PROOF"
 
         /** The badge's no-command wording — logged, never asserted (see the typed-turn KDoc). */
-        const val BADGE_NONE = "no command yet"
+        const val BADGE_NONE = "No command yet"
 
         /** Present in the shell's bound script (`DemoSlmScripts.standard()`). */
         const val SCRIPTED_UTTERANCE = "set the temperature to 24"

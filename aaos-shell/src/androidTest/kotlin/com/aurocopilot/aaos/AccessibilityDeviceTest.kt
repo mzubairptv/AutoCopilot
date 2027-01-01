@@ -97,6 +97,8 @@ class AccessibilityDeviceTest {
         // restrictive, ADR-064); the mic is. Waiting on the mic alone raced that observation (cloud
         // run 39968197384), so wait for the bind and for the control itself before asserting.
         composeTestRule.awaitBindSettled()
+        // ADR-166: the control is an item of the "More" menu, which a parked car offers.
+        composeTestRule.openMoreControls()
         composeTestRule.waitUntil(60_000) {
             composeTestRule.onAllNodesWithContentDescription(A11Y_MEMORY_SHOW).fetchSemanticsNodes().isNotEmpty()
         }
