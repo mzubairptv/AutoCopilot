@@ -1,5 +1,7 @@
 # ADR-128 — ACR-D4: your car, as the driver entered it
 
+> **Amended by ADR-168 (2027-01-01):** deleting the car's details asks first.
+
 **Status:** accepted 2026-11-02 under the owner's standing instructions ("auto approves acrs", 2026-10-26; "i will be
 unavailable so auto approve acrs", 2026-11-01) and "meanwhile it is running, complete other features". It implements
 `docs/review-pack/proposals/ACR-D4-pakistani-vehicle-profiles.md`, narrowed as listed below. **The owner has not

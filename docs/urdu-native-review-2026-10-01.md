@@ -817,3 +817,23 @@ In 15 more strings only the dash after the first word became a colon: `shell_ver
 | `analytics_service_remove_title` | %1$s ہٹا دیں؟ | Remove %1$s? | ☐ |
 | `analytics_service_remove_text` | اس کا شیڈول اس ایپ سے مٹ جائے گا۔ جو سروسز درج ہو چکی ہیں وہ ریکارڈ میں رہیں گی۔ | Its schedule is deleted from this app. Services already logged stay in the history. | ☐ |
 | `analytics_service_keep` | رہنے دیں | Keep it | ☐ |
+
+## 2027-01-02 — Trips, System, Drivers and Activity (ADR-168; agent-written, not native-reviewed)
+
+| Key | Urdu | English | Reviewed |
+|---|---|---|---|
+| `analytics_drivers_delete_title` | %1$s کا پروفائل مٹا دیں؟ | Delete %1$s's profile? | ☐ |
+| `analytics_drivers_delete_note` | پروفائل حذف کرنے سے اس کی سرگرمی بھی مٹ جاتی ہے۔ یہ واپس نہیں آ سکتا۔ | Deleting a profile also erases its activity. This cannot be undone. | ☐ |
+| `analytics_data_erase_trips_title` | سفر کا پورا ریکارڈ مٹا دیں؟ | Erase the whole trip history? | ☐ |
+| `analytics_data_erase_trips_text` | ہر محفوظ سفر اس ڈیوائس سے مٹ جائے گا۔ یہ واپس نہیں آ سکتا۔ | Every recorded trip is deleted from this device. This cannot be undone. | ☐ |
+| `analytics_data_erase_activity_title` | سرگرمی کی فہرست مٹا دیں؟ | Erase the activity list? | ☐ |
+| `analytics_data_erase_activity_text` | ہر اندراج اس ڈیوائس سے مٹ جائے گا۔ یہ واپس نہیں آ سکتا۔ | Every entry is deleted from this device. This cannot be undone. | ☐ |
+| `analytics_driving_data_erase_title` | ڈرائیونگ کا سارا ڈیٹا مٹا دیں؟ | Erase all driving data? | ☐ |
+| `analytics_driving_data_erase_text` | ہر محفوظ ریڈنگ اس ڈیوائس سے مٹ جائے گی۔ جو فائلیں آپ نکال چکے ہیں وہ رہیں گی۔ یہ واپس نہیں آ سکتا۔ | Every kept reading is deleted from this device. Files you already exported stay. This cannot be undone. | ☐ |
+| `analytics_car_delete_title` | اپنی گاڑی کی تفصیلات مٹا دیں؟ | Delete your car's details? | ☐ |
+| `analytics_car_delete_text` | یہ اس ڈیوائس سے مٹ جائیں گی۔ آپ دوبارہ درج کر سکتے ہیں۔ | They are deleted from this device. You can enter them again. | ☐ |
+| `analytics_data_shorter_title` | مدت کم کر کے %1$s کر دیں؟ | Shorten to %1$s? | ☐ |
+| `analytics_data_shorter_text` | اس سے پرانا سب کچھ ابھی اس ڈیوائس سے مٹ جائے گا۔ یہ واپس نہیں آ سکتا۔ | Everything older than that is deleted from this device now. This cannot be undone. | ☐ |
+| `analytics_data_shorter_action` | کم کریں | Shorten | ☐ |
+| `shell_agent_graph_show` | دکھائیں | Show | ☐ |
+| `shell_agent_graph_hide` | چھپائیں | Hide | ☐ |

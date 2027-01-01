@@ -5,10 +5,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -150,10 +149,12 @@ internal fun YourCarContent(
             CarForm(profile) { draft -> withContext(io) { book.save(draft) } }
             // An unreadable file holds no car to show, and the driver can still have it removed.
             if (profile != null || issue is BookIssue.Load) {
-                OutlinedButton(
-                    onClick = { scope.launch(io) { book.delete() } },
-                    modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("your-car-delete"),
-                ) { Text(stringResource(R.string.analytics_car_delete)) }
+                AskFirstButton(
+                    action = stringResource(R.string.analytics_car_delete),
+                    title = stringResource(R.string.analytics_car_delete_title),
+                    text = stringResource(R.string.analytics_car_delete_text),
+                    tag = "your-car-delete",
+                ) { scope.launchConfirmed { withContext(io) { book.delete() } } }
             }
         } else {
             Line(stringResource(R.string.analytics_car_form_locked), Modifier.testTag("your-car-locked"), muted = true)
@@ -224,16 +225,16 @@ private fun CarForm(profile: VehicleProfile?, onSave: suspend (VehicleProfileDra
     var refusal by rememberSaveable(profile) { mutableStateOf<VehicleProfileRefusal?>(null) }
     val chosen: CatalogModel? = VehicleCatalog.MODELS.getOrNull(chosenIndex)
 
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S), verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S), verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
         VehicleCatalog.MODELS.forEachIndexed { index, option ->
-            FilterChip(
+            ChoiceChip(
                 selected = chosenIndex == index,
                 onClick = { chosenIndex = index; otherChosen = false },
                 label = { Text("${option.make} ${option.model}") },
                 modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("your-car-model-$index"),
             )
         }
-        FilterChip(
+        ChoiceChip(
             selected = otherChosen,
             onClick = { chosenIndex = -1; otherChosen = true },
             label = { Text(stringResource(R.string.analytics_car_other)) },

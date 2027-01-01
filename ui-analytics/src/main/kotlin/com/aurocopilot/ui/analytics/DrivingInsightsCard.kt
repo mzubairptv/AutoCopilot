@@ -85,7 +85,7 @@ fun DrivingInsightsCard(
                         Text(
                             text = formatNumber(overallScore, MetricDataType.INT),
                             style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Medium),
-                            color = bandColor(band),
+                            color = readableOnDark(bandColor(band)), // the band colours are fills, too dark for text here
                         )
                         Text(
                             text = "/ 100",
@@ -95,7 +95,7 @@ fun DrivingInsightsCard(
                         Text(
                             text = stringResource(scoreBandLabelRes(band)),
                             style = MaterialTheme.typography.labelLarge,
-                            color = bandColor(band),
+                            color = readableOnDark(bandColor(band)),
                         )
                     }
                     Text(

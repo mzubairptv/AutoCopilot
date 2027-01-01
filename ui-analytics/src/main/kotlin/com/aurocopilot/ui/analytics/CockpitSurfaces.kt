@@ -2,13 +2,13 @@ package com.aurocopilot.ui.analytics
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,9 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -226,6 +226,7 @@ fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier,
         maintenanceLog?.items.orEmpty().map {
             com.aurocopilot.domain.analytics.maintenanceStatus(it, currentOdometerKm(readings, now), java.time.LocalDate.now())
         },
+        tripFileProblem = tripHistoryProblem != null || tripHistoryProblemKind != null,
     )
 
     DrivingModeLayout(drivingMode = drivingMode, modifier = modifier.testTag(DIAGNOSTICS_SURFACE_TEST_TAG)) {
@@ -459,8 +460,7 @@ fun DtcRow(
 }
 
 /**
- * Trips: the open or latest trip, the trip computer as four tiles, distance per day beside moving vs
- * idle, the per-trip trend, driving habits, the recent trips, and the score breakdown (ADR-142).
+ * Trips: the totals as four tiles, distance per day beside moving vs idle, the open or latest trip, the per-trip trend, driving habits, the recent trips, and the score breakdown (ADR-142).
  * [today] and [zone] decide which calendar days the distance chart shows; tests pin them.
  */
 @Composable
@@ -507,11 +507,8 @@ fun TripsSurface(
             }
             return@DrivingModeLayout
         }
-        AnalyticsSectionHeader(R.string.analytics_totals_header)
+        // ADR-168: the totals, the week and the latest trip carry their own titles; the page needs no heading above each.
         TripKpiRow(tripTotals(recentTrips))
-        SectionScaffold(R.string.analytics_trip_summary, if (trip == null) stringResource(R.string.analytics_trip_none) else null) {
-            trip?.let { TripSummaryCard(trip = it, isInProgress = it.isInProgress) }
-        }
         // ADR-142: distance per day and moving vs idle, side by side when the window is wide enough.
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
             val day = today()
@@ -526,6 +523,11 @@ fun TripsSurface(
                     TimeSplitCard(recentTrips)
                 }
             }
+        }
+        if (trip == null) {
+            SectionScaffold(R.string.analytics_trip_summary, stringResource(R.string.analytics_trip_none)) {}
+        } else {
+            TripSummaryCard(trip = trip, isInProgress = trip.isInProgress)
         }
         AnalyticsSectionHeader(R.string.analytics_trend_header)
         TripTrendCard(recentTrips)

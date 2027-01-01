@@ -1222,34 +1222,37 @@ class AuroCopilotActivity : ComponentActivity() {
                 onClear = { clearConversation() },
             )
         }
-        // ADR-105: Voice (default) / Text. The choice is a preference; the mic and typing both stay.
-        androidx.compose.material3.Text(
-            labelText(conversationModeLabel(conversationMode)),
-            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
-            modifier = androidx.compose.ui.Modifier.padding(vertical = 8.dp),
-        )
-        androidx.compose.material3.Button(
-            onClick = { toggleConversationMode() },
-            modifier = androidx.compose.ui.Modifier
-                .heightIn(min = 76.dp)
-                .padding(bottom = 12.dp)
-                .testTag(CONVERSATION_MODE_TEST_TAG),
-        ) {
-            androidx.compose.material3.Text(labelText(conversationModeSwitchLabel(conversationMode)))
-        }
         // Guardian F5: the same spoken description the Copilot surface's toggle carries.
         val languageDescription = labelText(LabelSpec(R.string.shell_a11y_language_toggle))
-        androidx.compose.material3.Button(
-            onClick = { toggleChromeLanguage() },
-            modifier = androidx.compose.ui.Modifier
-                .heightIn(min = 76.dp)
-                .semantics { contentDescription = languageDescription },
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
+            androidx.compose.material3.Button(
+                onClick = { toggleChromeLanguage() },
+                modifier = androidx.compose.ui.Modifier
+                    .heightIn(min = 76.dp)
+                    .semantics { contentDescription = languageDescription },
+            ) {
+                androidx.compose.material3.Text(
+                    labelText(
+                        if (chromeLanguage == ChromeLanguage.EN) LabelSpec(R.string.shell_language_switch_to_ur)
+                        else LabelSpec(R.string.shell_language_switch_to_en),
+                    ),
+                )
+            }
+            // ADR-105: Voice (default) / Text. The choice is a preference; the mic and typing both stay.
+            androidx.compose.material3.Button(
+                onClick = { toggleConversationMode() },
+                modifier = androidx.compose.ui.Modifier.heightIn(min = 76.dp).testTag(CONVERSATION_MODE_TEST_TAG),
+            ) {
+                androidx.compose.material3.Text(labelText(conversationModeSwitchLabel(conversationMode)))
+            }
             androidx.compose.material3.Text(
-                labelText(
-                    if (chromeLanguage == ChromeLanguage.EN) LabelSpec(R.string.shell_language_switch_to_ur)
-                    else LabelSpec(R.string.shell_language_switch_to_en),
-                ),
+                labelText(conversationModeLabel(conversationMode)),
+                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
             )
         }
     }

@@ -1,5 +1,7 @@
 # ADR-142 — Trip insights: the Trips screen as tiles and charts
 
+> **Amended by ADR-168 (2027-01-01):** the totals come first, and the latest trip follows the week.
+
 **Status:** accepted 2026-11-18. The owner asked for "more graphs and visualizations" and a better UI ("take it to next
 level"), and chose "Trips + history charts" as the first rung, built and tested on this host.
 **Kind:** ADR. Presentation only, in `:ui-analytics`. No module edge, dependency, manifest change, wire field, tool, vehicle

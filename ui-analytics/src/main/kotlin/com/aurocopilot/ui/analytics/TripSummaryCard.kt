@@ -1,6 +1,7 @@
 package com.aurocopilot.ui.analytics
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.analytics.MetricDataType
@@ -51,40 +54,26 @@ fun TripSummaryCard(
                 ),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface, // ADR-090: a title is not a verdict
+                modifier = Modifier.semantics { heading() },
             )
-            TripRow(
-                label = stringResource(R.string.analytics_distance),
-                value = trip.distanceKm?.let { stringResource(R.string.analytics_distance_km, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH,
+            val rows = listOfNotNull(
+                R.string.analytics_distance to (trip.distanceKm?.let { stringResource(R.string.analytics_distance_km, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH),
+                R.string.analytics_duration to (trip.durationSeconds?.let { durationText(it) } ?: DASH),
+                R.string.analytics_avg_speed to (trip.avgSpeedKph?.let { stringResource(R.string.analytics_speed_kph, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH),
+                R.string.analytics_max_speed to (trip.maxSpeedKph?.let { stringResource(R.string.analytics_speed_kph, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH),
+                R.string.analytics_idle_time to (trip.idleSeconds?.let { durationText(it) } ?: DASH),
+                R.string.analytics_hard_accelerations to (trip.hardAccelerationEvents?.toString() ?: DASH),
+                R.string.analytics_hard_brakings to (trip.hardBrakingEvents?.toString() ?: DASH),
+                trip.drivingScore?.overall?.let { R.string.analytics_driving_score to "${formatNumber(it, MetricDataType.INT)} / 100" },
             )
-            TripRow(
-                label = stringResource(R.string.analytics_duration),
-                value = trip.durationSeconds?.let { durationText(it) } ?: DASH,
-            )
-            TripRow(
-                label = stringResource(R.string.analytics_avg_speed),
-                value = trip.avgSpeedKph?.let { stringResource(R.string.analytics_speed_kph, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH,
-            )
-            TripRow(
-                label = stringResource(R.string.analytics_max_speed),
-                value = trip.maxSpeedKph?.let { stringResource(R.string.analytics_speed_kph, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH,
-            )
-            TripRow(
-                label = stringResource(R.string.analytics_idle_time),
-                value = trip.idleSeconds?.let { durationText(it) } ?: DASH,
-            )
-            TripRow(
-                label = stringResource(R.string.analytics_hard_accelerations),
-                value = trip.hardAccelerationEvents?.toString() ?: DASH,
-            )
-            TripRow(
-                label = stringResource(R.string.analytics_hard_brakings),
-                value = trip.hardBrakingEvents?.toString() ?: DASH,
-            )
-            trip.drivingScore?.overall?.let { score ->
-                TripRow(
-                    label = stringResource(R.string.analytics_driving_score),
-                    value = "${formatNumber(score, MetricDataType.INT)} / 100",
-                )
+            // ADR-168: two columns where each still has room for its longest label beside its value.
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = if (maxWidth >= TWO_COLUMNS) 2 else 1
+                Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                    rows.chunked((rows.size + columns - 1) / columns).forEach { part ->
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { part.forEach { (label, value) -> TripRow(stringResource(label), value) } }
+                    }
+                }
             }
         }
     }
@@ -112,3 +101,5 @@ private fun TripRow(label: String, value: String) {
 
 /** The one dash used for every unmeasured field, so "missing" looks the same everywhere. */
 internal const val DASH: String = "—"
+
+private val TWO_COLUMNS = 560.dp

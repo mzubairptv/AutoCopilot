@@ -318,7 +318,6 @@ internal fun CockpitScreen(
                     ShellDestination.SYSTEM -> Column(Modifier.fillMaxSize()) {
                         FrameHeader(shown, drivingMode, systemStatus.dataOrigin, benchMode, onNavigate)
                         SystemSurface(systemStatus, drivingMode, benchMode) {
-                            AgentGraphCard(contextProbe)
                             systemControls()
                             motionCard?.invoke()
                             profiles?.retention?.let { retention ->
@@ -332,6 +331,8 @@ internal fun CockpitScreen(
                                     drivingDataExport = profiles.drivingDataExport,
                                 )
                             }
+                            // ADR-168 (UI audit F19): an engineering view, so it is last and closed until asked for.
+                            AgentGraphCard(contextProbe)
                         }
                     }
                 }
@@ -474,7 +475,7 @@ private fun SystemSurface(status: UiSystemStatus, drivingMode: UxMode, benchMode
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(labelText(LabelSpec(R.string.shell_status_title)), style = MaterialTheme.typography.titleMedium)
                 systemStatusLines(status, drivingMode, benchMode).forEach { line ->
-                    Text(labelText(line), style = MaterialTheme.typography.bodyLarge)
+                    Text(labelText(line), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

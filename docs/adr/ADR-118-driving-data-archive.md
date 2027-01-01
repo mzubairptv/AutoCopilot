@@ -1,5 +1,7 @@
 # ADR-118 — ACR-D1: an opt-in, encrypted driving-data archive; a sealed trip file; CSV export the driver starts
 
+> **Amended by ADR-168 (2027-01-01):** erasing the driving data, and choosing a shorter period, ask first.
+
 **Status:** accepted 2026-10-30. **ACR-D1 was accepted by the owner** ("I accept ACR-D1, implement
 it"). The draft is `docs/review-pack/proposals/ACR-D1-data-foundation.md`.
 **Kind:** an ACR implementation. It moves the memory/data posture (Phase 0.4, Phase 0.5): a new

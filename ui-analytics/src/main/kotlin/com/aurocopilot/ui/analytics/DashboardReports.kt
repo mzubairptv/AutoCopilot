@@ -34,7 +34,7 @@ enum class HealthHeadline {
      */
     SERVICE_DUE,
 
-    /** Something is unread, stale or unavailable, or a service is due soon. */
+    /** Something is unread, stale or unavailable (the trip file too), or a service is due soon. */
     REVIEW,
 
     /** Nothing reported among the signals this app can read. */
@@ -73,6 +73,8 @@ fun healthReport(
     now: Instant,
     diagnostics: DiagnosticsReading?,
     maintenance: List<MaintenanceStatus>,
+    /** The trip file could not be read: "nothing reported" must not stand above that line. */
+    tripFileProblem: Boolean = false,
 ): HealthReport {
     val warnings = warningLines(descriptors, readings, origin, now)
     val statuses = descriptors.filter { it.id !in KNOWN_WARNING_METRICS }
@@ -93,7 +95,7 @@ fun healthReport(
     val headline = when {
         report.activeWarnings > 0 || (codes ?: 0) > 0 -> HealthHeadline.ATTENTION
         report.servicesOverdue > 0 -> HealthHeadline.SERVICE_DUE
-        report.staleSignals > 0 || report.missingSignals > 0 || report.servicesDueSoon > 0 -> HealthHeadline.REVIEW
+        report.staleSignals > 0 || report.missingSignals > 0 || report.servicesDueSoon > 0 || tripFileProblem -> HealthHeadline.REVIEW
         else -> HealthHeadline.NOTHING_REPORTED
     }
     return report.copy(headline = headline)

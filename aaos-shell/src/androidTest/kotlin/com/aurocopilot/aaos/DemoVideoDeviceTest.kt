@@ -139,6 +139,9 @@ class DemoVideoDeviceTest {
         // in ADR-102 D6; it is not a reason to retry.)
         onActivity { it.navigateTo(ShellDestination.SYSTEM) }
         Thread.sleep(2_000)
+        retrying("graph-open") {
+            composeTestRule.onNodeWithTag(AGENT_GRAPH_TOGGLE_TEST_TAG, useUnmergedTree = true).performScrollTo().performClick()
+        }
         val probed = retrying("probe-click") {
             composeTestRule.onNodeWithTag(agentGraphProbeTestTag(GraphProbe.MIXED), useUnmergedTree = true).performScrollTo().performClick()
         }

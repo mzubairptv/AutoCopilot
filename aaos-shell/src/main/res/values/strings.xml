@@ -385,4 +385,6 @@
     <string name="shell_wake_word_failed">The wake word stopped: %1$s. The mic button still works.</string>
     <string name="shell_wake_word_voice_unavailable">Voice input is not available on this device, so the wake word is off. Typing still works.</string>
     <string name="shell_wake_word_heard">Heard “Hey Copilot”. Listening…</string>
+    <string name="shell_agent_graph_show">Show</string>
+    <string name="shell_agent_graph_hide">Hide</string>
 </resources>

@@ -315,4 +315,6 @@
     <string name="shell_wake_word_failed">ویک ورڈ رک گیا: %1$s۔ مائیک کا بٹن پھر بھی کام کرتا ہے۔</string>
     <string name="shell_wake_word_voice_unavailable">اس ڈیوائس پر آواز سے بات دستیاب نہیں، اس لیے ویک ورڈ بند ہے۔ لکھ کر بات پھر بھی ہو سکتی ہے۔</string>
     <string name="shell_wake_word_heard">“Hey Copilot” سنا۔ سن رہا ہوں…</string>
+    <string name="shell_agent_graph_show">دکھائیں</string>
+    <string name="shell_agent_graph_hide">چھپائیں</string>
 </resources>

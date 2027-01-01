@@ -114,6 +114,7 @@ fun OverviewSurface(
             val report = healthReport(
                 descriptors, readings, uiState.dataOrigin, now, diagnostics,
                 services.map { maintenanceStatus(it, currentOdometerKm(readings, now), today()) },
+                tripFileProblem = historyProblem != null || historyProblemKind != null,
             )
             Column(Modifier.height(firstScreen), verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
                 if (descriptors.isEmpty()) {
@@ -326,6 +327,8 @@ private fun HealthPanel(report: HealthReport?, lines: List<WarningLine>, modifie
         }
         if (report?.headline == HealthHeadline.REVIEW && warnings != WarningHeadline.SOME_UNKNOWN) {
             val signals = report.staleSignals > 0 || report.missingSignals > 0
+            // Only the trip file: the trip panel beside this one states it.
+            if (!signals && report.servicesDueSoon == 0) return@Panel
             Text(
                 if (signals) stringResource(R.string.analytics_report_signals, report.freshSignals, report.staleSignals, report.missingSignals)
                 else stringResource(R.string.analytics_report_services, report.servicesOverdue, report.servicesDueSoon),

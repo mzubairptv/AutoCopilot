@@ -3,12 +3,14 @@ package com.aurocopilot.ui.analytics
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.UxMode
 import com.aurocopilot.domain.analytics.ActivityBook
 import com.aurocopilot.domain.analytics.ActivityEntry
@@ -162,9 +165,11 @@ fun DriversSurface(
 
     DrivingModeLayout(drivingMode = mode, modifier = modifier.testTag(DRIVERS_SURFACE_TEST_TAG)) {
         issue?.let { ProblemLine(bookIssueText(it, R.string.analytics_drivers_problem, R.string.analytics_drivers_save_failed), "drivers-problem") }
-        Line(stringResource(R.string.analytics_drivers_intro), muted = true)
-        SectionScaffold(R.string.analytics_drivers_title, if (state.profiles.isEmpty()) stringResource(R.string.analytics_drivers_empty) else null) {
-            Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
+        // ADR-168: no heading, the tab above already says "Drivers".
+        if (state.profiles.isEmpty()) {
+            Line(stringResource(R.string.analytics_drivers_empty))
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
                 state.profiles.forEach { profile ->
                     DriverRow(
                         profile = profile,
@@ -178,17 +183,19 @@ fun DriversSurface(
                             }
                         },
                         onDelete = {
-                            scope.launch(io) {
-                                if (roster.remove(profile.id) == null && roster.roster.value.profiles.none { it.id == profile.id }) {
-                                    activity?.removeForProfile(profile.id)
+                            scope.launchConfirmed {
+                                withContext(io) {
+                                    if (roster.remove(profile.id) == null && roster.roster.value.profiles.none { it.id == profile.id }) {
+                                        activity?.removeForProfile(profile.id)
+                                    }
                                 }
                             }
                         },
                     )
                 }
-                if (formAllowed && state.profiles.isNotEmpty()) Line(stringResource(R.string.analytics_drivers_delete_note), muted = true)
             }
         }
+        Line(stringResource(R.string.analytics_drivers_intro), muted = true)
         if (formAllowed) {
             AddDriverForm(onAdd = { name, language -> withContext(io) { roster.add(name, language) } })
         } else {
@@ -215,16 +222,20 @@ private fun DriverRow(profile: DriverProfile, active: Boolean, actionsAllowed: B
                 }
             }
             if (actionsAllowed) {
-                Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
-                    if (!active) {
-                        Button(onClick = onSelect, modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driver-select")) {
-                            Text(stringResource(R.string.analytics_drivers_select))
-                        }
-                    }
-                    OutlinedButton(onClick = onDelete, modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driver-delete")) {
-                        Text(stringResource(R.string.analytics_drivers_delete))
+                if (!active) {
+                    Button(onClick = onSelect, modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driver-select")) {
+                        Text(stringResource(R.string.analytics_drivers_select))
                     }
                 }
+                RowMoreMenu(
+                    name = profile.name,
+                    action = stringResource(R.string.analytics_drivers_delete),
+                    title = stringResource(R.string.analytics_drivers_delete_title, profile.name),
+                    text = stringResource(R.string.analytics_drivers_delete_note),
+                    tag = "driver-delete",
+                    moreTag = "driver-more-${profile.id}",
+                    onConfirm = onDelete,
+                )
             }
         }
     }
@@ -245,9 +256,9 @@ private fun AddDriverForm(onAdd: suspend (String, ProfileLanguage) -> RosterRefu
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("driver-field-name"),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
             ProfileLanguage.entries.forEach { option ->
-                FilterChip(
+                ChoiceChip(
                     selected = language == option,
                     onClick = { language = option },
                     label = { Text(stringResource(languageRes(option))) },
@@ -289,17 +300,16 @@ fun ActivitySurface(
 
     DrivingModeLayout(drivingMode = drivingMode ?: UxMode.UNKNOWN, modifier = modifier.testTag(ACTIVITY_SURFACE_TEST_TAG)) {
         issue?.let { ProblemLine(bookIssueText(it, R.string.analytics_activity_problem, R.string.analytics_activity_save_failed), "activity-problem") }
-        Line(stringResource(R.string.analytics_activity_privacy), muted = true)
         if (profiles.isNotEmpty()) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
-                FilterChip(
+            Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+                ChoiceChip(
                     selected = filterId == null,
                     onClick = { filter = null },
                     label = { Text(stringResource(R.string.analytics_activity_filter_all)) },
                     modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("activity-filter-all"),
                 )
                 profiles.forEach { p ->
-                    FilterChip(
+                    ChoiceChip(
                         selected = filterId == p.id,
                         onClick = { filter = p.id.toString() },
                         label = { Text(p.name) },
@@ -308,7 +318,9 @@ fun ActivitySurface(
                 }
             }
         }
-        SectionScaffold(R.string.analytics_activity_title, if (shown.isEmpty()) stringResource(R.string.analytics_activity_empty) else null) {
+        if (shown.isEmpty()) {
+            Line(stringResource(R.string.analytics_activity_empty))
+        } else {
             Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
                 Line(stringResource(R.string.analytics_activity_count, shown.size), muted = true)
                 shown.take(ACTIVITY_ROWS).forEach { entry ->
@@ -316,6 +328,7 @@ fun ActivitySurface(
                 }
             }
         }
+        Line(stringResource(R.string.analytics_activity_privacy), muted = true)
     }
 }
 
@@ -330,7 +343,7 @@ fun ActivityRow(entry: ActivityEntry, driverName: String?, zone: ZoneId, modifie
     FeatureCard(modifier.testTag(activityRowTestTag(entry.id))) {
         Text(
             what,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.titleMedium,
             color = if (activityOutcomeIsFailure(entry.outcome)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         )
         Line(
@@ -369,7 +382,7 @@ fun DataPrivacyCard(
     var erased by remember { mutableStateOf<Int?>(null) }
 
     fun choose(next: com.aurocopilot.domain.analytics.RetentionPolicy) {
-        scope.launch(io) { if (retention.set(next)) sweeper?.sweep() }
+        scope.launchConfirmed { withContext(io) { if (retention.set(next)) sweeper?.sweep() } }
     }
 
     FeatureCard(modifier.testTag(DATA_PRIVACY_TEST_TAG)) {
@@ -419,22 +432,26 @@ fun DataPrivacyCard(
         if (controlsAllowed && (onEraseTrips != null || activity != null)) {
             Row(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
                 onEraseTrips?.let { erase ->
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                val count = withContext(io) { erase() }
-                                erased = count
-                                if (count > 0) withContext(io) { activity?.record(ActivityKind.DATA_ERASED, null, null, null) }
-                            }
-                        },
-                        modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("erase-trips"),
-                    ) { Text(stringResource(R.string.analytics_data_erase_trips)) }
+                    AskFirstButton(
+                        action = stringResource(R.string.analytics_data_erase_trips),
+                        title = stringResource(R.string.analytics_data_erase_trips_title),
+                        text = stringResource(R.string.analytics_data_erase_trips_text),
+                        tag = "erase-trips",
+                    ) {
+                        scope.launchConfirmed {
+                            val count = withContext(io) { erase() }
+                            erased = count
+                            if (count > 0) withContext(io) { activity?.record(ActivityKind.DATA_ERASED, null, null, null) }
+                        }
+                    }
                 }
                 activity?.let { book ->
-                    OutlinedButton(
-                        onClick = { scope.launch { erased = withContext(io) { book.clear() } } },
-                        modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("erase-activity"),
-                    ) { Text(stringResource(R.string.analytics_data_erase_activity)) }
+                    AskFirstButton(
+                        action = stringResource(R.string.analytics_data_erase_activity),
+                        title = stringResource(R.string.analytics_data_erase_activity_title),
+                        text = stringResource(R.string.analytics_data_erase_activity_text),
+                        tag = "erase-activity",
+                    ) { scope.launchConfirmed { erased = withContext(io) { book.clear() } } }
                 }
             }
         }
@@ -445,20 +462,39 @@ fun DataPrivacyCard(
     }
 }
 
+/** The label and its choices on one line where both fit, else the choices under the label. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun PeriodRow(labelRes: Int, chosen: RetentionPeriod, enabled: Boolean, tag: String, onChoose: (RetentionPeriod) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
-        Line(stringResource(labelRes))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+    // ADR-168: a shorter period deletes at once, so it asks first; the question goes when the car moves ([enabled]).
+    var shorter by remember(enabled) { mutableStateOf<RetentionPeriod?>(null) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.L), itemVerticalAlignment = Alignment.CenterVertically) {
+        Line(stringResource(labelRes), Modifier.width(PERIOD_LABEL_WIDTH))
+        Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
             RetentionPeriod.entries.forEach { p ->
-                FilterChip(
+                ChoiceChip(
                     selected = p == chosen,
                     enabled = enabled,
-                    onClick = { onChoose(p) },
+                    onClick = { if (p.days < chosen.days) shorter = p else onChoose(p) },
                     label = { Text(pluralStringResource(R.plurals.analytics_data_days, p.days.toInt(), p.days.toInt())) },
                     modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("retention-$tag-${p.days}"),
                 )
             }
         }
     }
+    shorter?.let { p -> ShorterPeriodDialog(p, "retention-$tag-${p.days}", onConfirm = { onChoose(p) }, onDismiss = { shorter = null }) }
 }
+/** Asks before a shorter period deletes what is older than it. */
+@Composable
+internal fun ShorterPeriodDialog(period: RetentionPeriod, tag: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AskFirstDialog(
+        title = stringResource(R.string.analytics_data_shorter_title, pluralStringResource(R.plurals.analytics_data_days, period.days.toInt(), period.days.toInt())),
+        text = stringResource(R.string.analytics_data_shorter_text),
+        action = stringResource(R.string.analytics_data_shorter_action),
+        tag = tag,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+}
+
+private val PERIOD_LABEL_WIDTH = 280.dp

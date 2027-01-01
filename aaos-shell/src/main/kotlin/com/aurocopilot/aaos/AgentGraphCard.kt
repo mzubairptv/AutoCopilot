@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val AGENT_GRAPH_CARD_TEST_TAG = "agent-graph-card"
+internal const val AGENT_GRAPH_TOGGLE_TEST_TAG = "agent-graph-toggle"
 internal fun agentGraphProbeTestTag(probe: GraphProbe): String = "agent-graph-probe-${probe.name.lowercase()}"
 internal fun agentGraphNodeTestTag(node: String): String = "agent-graph-node-$node"
 
@@ -112,6 +113,7 @@ internal fun graphTerminalLabel(terminal: String): LabelSpec = when (terminal) {
 @Composable
 internal fun AgentGraphCard(probe: ((String) -> ContextGraphTrace?)?) {
     val scope = rememberCoroutineScope()
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var asked by remember { mutableStateOf<GraphProbe?>(null) }
     var running by remember { mutableStateOf(false) }
     var trace by remember { mutableStateOf<ContextGraphTrace?>(null) }
@@ -148,11 +150,18 @@ internal fun AgentGraphCard(probe: ((String) -> ContextGraphTrace?)?) {
                         color = AuroColors.Outline,
                     )
                 }
+                val action = labelText(LabelSpec(if (open) R.string.shell_agent_graph_hide else R.string.shell_agent_graph_show))
+                val spoken = labelText(LabelSpec(R.string.shell_agent_graph_title)) + ": " + action
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { open = !open },
+                    modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag(AGENT_GRAPH_TOGGLE_TEST_TAG).semantics { contentDescription = spoken },
+                ) { Text(action) }
             }
+            if (!open) return@Column
             Text(labelText(LabelSpec(R.string.shell_agent_graph_body)), style = MaterialTheme.typography.bodyMedium, color = AuroColors.OnSurfaceVariant)
 
             if (probe == null) {
-                Text(labelText(LabelSpec(R.string.shell_agent_graph_unavailable)), style = MaterialTheme.typography.bodyLarge, color = AuroColors.OnSurfaceVariant)
+                Text(labelText(LabelSpec(R.string.shell_agent_graph_unavailable)), style = MaterialTheme.typography.bodyMedium, color = AuroColors.OnSurfaceVariant)
                 return@Column
             }
 

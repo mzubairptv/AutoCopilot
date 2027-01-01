@@ -1,6 +1,7 @@
 package com.aurocopilot.ui.analytics
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -30,13 +33,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import com.aurocopilot.domain.analytics.MetricDataType
 import com.aurocopilot.domain.analytics.TripSummary
 import com.aurocopilot.ui.analytics.theme.AuroColors
 import com.aurocopilot.ui.analytics.theme.AuroShape
 import com.aurocopilot.ui.analytics.theme.AuroSpacing
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 
 /**
  * Trip-trends and favourites rung: the per-trip trend chart, the trip detail view, and the pin toggle.
@@ -62,12 +65,10 @@ internal fun TripTrendCard(trips: List<TripSummary>) {
         shape = RoundedCornerShape(AuroShape.CardRadius),
     ) {
         Column(Modifier.fillMaxWidth().padding(AuroSpacing.L), verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
                 offered.forEach { metric ->
                     val label = stringResource(trendMetricLabelRes(metric))
-                    val m = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("trend-${metric.name.lowercase()}")
-                    if (metric == chosen) Button(onClick = { chosen = metric }, modifier = m) { Text(label) }
-                    else OutlinedButton(onClick = { chosen = metric }, modifier = m) { Text(label) }
+                    ChoiceChip(metric == chosen, onClick = { chosen = metric }, label = { Text(label) }, modifier = Modifier.testTag("trend-${metric.name.lowercase()}"))
                 }
             }
             if (trend.values.isEmpty()) {

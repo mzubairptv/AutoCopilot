@@ -1,5 +1,7 @@
 package com.aurocopilot.ui.analytics
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.test.hasText
@@ -162,7 +164,15 @@ class ProfileSurfacesHostTest {
         assertEquals(a.id, book.active?.id)
         assertEquals(ActivityKind.DRIVER_SWITCHED, activity.entries.value.first().kind)
 
-        compose.onAllNodesWithTag("driver-delete")[1].performScrollTo().performClick()
+        // ADR-168: deleting is behind "more" and asks first.
+        compose.onNodeWithTag("driver-more-${a.id}").performScrollTo().performClick()
+        compose.onNodeWithTag("driver-delete").performClick()
+        compose.onNodeWithTag("driver-delete-keep").performClick()
+        compose.waitForIdle()
+        assertEquals(2, book.roster.value.profiles.size)
+        compose.onNodeWithTag("driver-more-${a.id}").performClick()
+        compose.onNodeWithTag("driver-delete").performClick()
+        compose.onNodeWithTag("driver-delete-confirm").performClick()
         compose.waitForIdle()
         assertTrue(activity.entries.value.none { it.profileId == a.id }, "Ayesha's activity went with her profile")
     }
@@ -174,6 +184,7 @@ class ProfileSurfacesHostTest {
         compose.onNodeWithTag(DRIVERS_FORM_TEST_TAG).assertDoesNotExist()
         compose.onNodeWithTag("driver-select").assertDoesNotExist()
         compose.onNodeWithTag("driver-delete").assertDoesNotExist()
+        compose.onNodeWithText("⋯").assertDoesNotExist()
         compose.onNodeWithText(str(R.string.analytics_drivers_form_locked)).assertExists()
     }
 
@@ -239,6 +250,43 @@ class ProfileSurfacesHostTest {
     // ------------------------------------------------------------------ data and privacy
 
     @Test
+    fun `erasing the activity list asks first`() {
+        val store = Activity(listOf(ActivityEntry(id(), t0, null, ActivityKind.TEXT_REQUEST, ActivityOutcome.ANSWERED, "knowledge")))
+        val activity = ActivityBook(store, { t0 }, ::id)
+        render { DataPrivacyCard(RetentionBook(Retention()), sweeper = null, onEraseTrips = null, activity = activity, drivingMode = UxMode.PARKED) }
+        compose.onNodeWithTag("erase-activity").performClick()
+        compose.waitForIdle()
+        assertEquals(1, activity.entries.value.size)
+        compose.onNodeWithTag("erase-activity-confirm").performClick()
+        compose.waitForIdle()
+        assertEquals(0, activity.entries.value.size)
+    }
+
+    /** The store writes one thing at a time; a confirmed erase waiting for its turn must survive the page going away. */
+    @Test
+    fun `a confirmed erase still happens when the page is left before it starts`() {
+        val queued = mutableListOf<Runnable>()
+        val slow = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { queued += block }
+        }
+        var shown by androidx.compose.runtime.mutableStateOf(true)
+        var erased = 0
+        render {
+            androidx.compose.runtime.CompositionLocalProvider(LocalStoreDispatcher provides slow) {
+                if (shown) DataPrivacyCard(RetentionBook(Retention()), sweeper = null, onEraseTrips = { erased++; 1 }, activity = null, drivingMode = UxMode.PARKED)
+            }
+        }
+        compose.onNodeWithTag("erase-trips").performClick()
+        compose.onNodeWithTag("erase-trips-confirm").performClick()
+        compose.waitForIdle()
+        shown = false
+        compose.waitForIdle()
+        compose.onNodeWithTag("erase-trips").assertDoesNotExist()
+        queued.toList().forEach { it.run() }
+        assertEquals(1, erased)
+    }
+
+    @Test
     fun `choosing a period saves it and sweeps, and the report states counts`() {
         val store = Retention()
         val book = RetentionBook(store)
@@ -247,13 +295,25 @@ class ProfileSurfacesHostTest {
         render { DataPrivacyCard(book, sweeper, onEraseTrips = { erased++; 7 }, activity = null, drivingMode = UxMode.PARKED) }
 
         compose.onNodeWithText(str(R.string.analytics_data_last_sweep_none)).assertExists()
+        // ADR-168: a shorter period deletes at once, so it asks; a longer one does not.
         compose.onNodeWithTag("retention-trips-7").performClick()
+        compose.onNodeWithTag("retention-trips-7-keep").performClick()
+        compose.waitForIdle()
+        assertEquals(null, store.saved)
+        compose.onNodeWithTag("retention-trips-365").performClick()
+        compose.waitForIdle()
+        assertEquals(RetentionPeriod.DAYS_365, store.saved?.trips)
+        compose.onNodeWithTag("retention-trips-7").performClick()
+        compose.onNodeWithTag("retention-trips-7-confirm").performClick()
         compose.waitForIdle()
         assertEquals(RetentionPeriod.DAYS_7, store.saved?.trips)
         compose.onNodeWithText(str(R.string.analytics_data_last_sweep, 4, 0, 2)).assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/data_privacy.png")
 
         compose.onNodeWithTag("erase-trips").performClick()
+        compose.waitForIdle()
+        assertEquals(0, erased, "the first press only asks")
+        compose.onNodeWithTag("erase-trips-confirm").performClick()
         compose.waitForIdle()
         assertEquals(1, erased)
         compose.onNodeWithText(str(R.string.analytics_data_erased, 7)).assertExists()
@@ -383,6 +443,9 @@ class ProfileSurfacesHostTest {
         compose.onNodeWithTag("driving-data-off").assertIsSelected()
         compose.onNodeWithTag("driving-data-30").performClick()
         compose.waitForIdle()
+        assertEquals(null, store.saved, "90 minutes are kept from before, and 30 days may delete some of them")
+        compose.onNodeWithTag("driving-data-30-confirm").performClick()
+        compose.waitForIdle()
         assertEquals(RetentionPeriod.DAYS_30, store.saved?.drivingData, "opted in")
         val res = RuntimeEnvironment.getApplication().resources
         compose.onNodeWithText(res.getQuantityString(R.plurals.analytics_driving_data_kept, 90, 90, "144 KB")).assertExists()
@@ -395,6 +458,7 @@ class ProfileSurfacesHostTest {
         compose.onNodeWithText(str(R.string.analytics_driving_data_exported, 1_200)).assertExists()
 
         compose.onNodeWithTag("driving-data-erase").performClick()
+        compose.onNodeWithTag("driving-data-erase-confirm").performClick()
         compose.waitForIdle()
         assertEquals(1, archive.erasedCalls)
         compose.onNodeWithText(res.getQuantityString(R.plurals.analytics_driving_data_erased, 90, 90)).assertExists()

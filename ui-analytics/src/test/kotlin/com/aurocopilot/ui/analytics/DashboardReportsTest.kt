@@ -91,6 +91,11 @@ class DashboardReportsTest {
 
     /** ADR-167: the page prints the figures and the names side by side, so the two must be the same signals. */
     @Test
+    fun `an unreadable trip file is not reported as nothing`() {
+        assertEquals(HealthHeadline.REVIEW, healthReport(emptyList(), emptyMap(), null, now, notAvailable, emptyList(), tripFileProblem = true).headline)
+    }
+
+    @Test
     fun `the named gaps are exactly the signals behind the stale and no-value figures`() {
         val fuel = metric(MetricIds.FUEL_LEVEL)
         val coolant = metric(MetricIds.COOLANT_TEMP)

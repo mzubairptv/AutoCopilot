@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -26,12 +25,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.analytics.MaintenanceDistance
 import com.aurocopilot.domain.analytics.MaintenanceDue
 import com.aurocopilot.domain.analytics.MaintenanceStatus
@@ -225,7 +222,7 @@ fun MaintenanceSurface(
                 MaintenanceRow(
                     status,
                     onDone = { scope.launch(io) { controller.markServiced(status.item.id, odometer) } },
-                    onDelete = { scope.launch(io) { controller.delete(status.item.id) } },
+                    onDelete = { scope.launchConfirmed { kotlinx.coroutines.withContext(io) { controller.delete(status.item.id) } } },
                     mayRemove = formAllowed,
                 )
             }
@@ -257,8 +254,6 @@ private fun dueLabelRes(status: MaintenanceStatus): Int = when (status.due) {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun MaintenanceRow(status: MaintenanceStatus, onDone: () -> Unit, onDelete: () -> Unit, mayRemove: Boolean) {
-    var menuOpen by rememberSaveable(status.item.id.toString()) { mutableStateOf(false) }
-    var asking by rememberSaveable(status.item.id.toString()) { mutableStateOf(false) }
     FeatureCard(Modifier.testTag("service-${status.item.id}")) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
@@ -293,40 +288,17 @@ private fun MaintenanceRow(status: MaintenanceStatus, onDone: () -> Unit, onDele
             }
             Button(onClick = onDone, modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget)) { Text(stringResource(R.string.analytics_service_mark_done)) }
             if (mayRemove) {
-                val more = stringResource(R.string.analytics_service_more, status.item.name)
-                androidx.compose.foundation.layout.Box {
-                    OutlinedButton(
-                        onClick = { menuOpen = true },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                        modifier = Modifier.size(AuroShape.MinTouchTarget).testTag("service-more-${status.item.id}").semantics { contentDescription = more },
-                    ) { Text("⋯", style = MaterialTheme.typography.titleLarge) }
-                    androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(stringResource(R.string.analytics_service_delete), style = MaterialTheme.typography.bodyMedium) },
-                            onClick = { menuOpen = false; asking = true },
-                            modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("service-remove"),
-                        )
-                    }
-                }
+                RowMoreMenu(
+                    name = status.item.name,
+                    action = stringResource(R.string.analytics_service_delete),
+                    title = stringResource(R.string.analytics_service_remove_title, status.item.name),
+                    text = stringResource(R.string.analytics_service_remove_text),
+                    tag = "service-remove",
+                    moreTag = "service-more-${status.item.id}",
+                    onConfirm = onDelete,
+                )
             }
         }
-    }
-    if (asking && mayRemove) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { asking = false },
-            title = { Text(stringResource(R.string.analytics_service_remove_title, status.item.name)) },
-            text = { Text(stringResource(R.string.analytics_service_remove_text), style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = {
-                Button(onClick = { asking = false; onDelete() }, modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("service-remove-confirm")) {
-                    Text(stringResource(R.string.analytics_service_delete))
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { asking = false }, modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("service-remove-keep")) {
-                    Text(stringResource(R.string.analytics_service_keep))
-                }
-            },
-        )
     }
 }
 

@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -105,9 +105,9 @@ fun MotionCard(
         )
 
         Line(stringResource(R.string.analytics_motion_limit))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
             (listOf<Int?>(null) + MotionSettings.SPEED_LIMIT_CHOICES_KPH).forEach { limit ->
-                FilterChip(
+                ChoiceChip(
                     selected = s.speedLimitKph == limit,
                     enabled = controls,
                     onClick = { scope.launch(io) { settings.set(s.copy(speedLimitKph = limit)) } },

@@ -770,6 +770,15 @@ class CockpitSurfacesHostTest {
         check(store.saved.items.map { it.name } == listOf("Oil change", "Cabin air filter", "Tyre rotation", "Brake fluid")) { store.saved.items.map { it.name }.toString() }
         compose.onAllNodesWithTag("service-form-error").assertCountEquals(0)
         compose.onNodeWithText("Brake fluid").assertExists()
+
+        // Confirmed: only the item goes, the services already logged stay as they were.
+        val logged = store.saved.copy(items = emptyList())
+        compose.onNodeWithTag("service-more-$oil").performScrollTo().performClick()
+        compose.onNodeWithTag("service-remove").performClick()
+        compose.onNodeWithTag("service-remove-confirm").performClick()
+        compose.waitForIdle()
+        check(store.saved.items.map { it.name } == listOf("Cabin air filter", "Tyre rotation", "Brake fluid")) { store.saved.items.map { it.name }.toString() }
+        check(store.saved.copy(items = emptyList()) == logged) { "the service history changed" }
     }
 }
 

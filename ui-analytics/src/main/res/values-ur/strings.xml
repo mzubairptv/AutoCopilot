@@ -191,7 +191,6 @@
     <string name="analytics_report_signals">سگنلز — موجودہ: %1$d · پرانے: %2$d · بغیر قدر: %3$d</string>
     <string name="analytics_report_services">آپ کی سروسز — تاخیر شدہ: %1$d · جلد واجب: %2$d</string>
     <string name="analytics_report_scope">یہ رپورٹ صرف اس پر مشتمل ہے جو گاڑی اس ایپ کو فراہم کرتی ہے اور آپ کا اپنا سروس شیڈول۔ یہ مکینیکل معائنہ نہیں ہے۔</string>
-    <string name="analytics_totals_header">ٹرپ کمپیوٹر</string>
     <string name="analytics_service_problem">سروس شیڈول کا مسئلہ: %1$s</string>
     <string name="analytics_service_odometer">گاڑی سے موجودہ اوڈومیٹر: %1$s کلومیٹر</string>
     <string name="analytics_service_odometer_none">گاڑی موجودہ اوڈومیٹر ریڈنگ فراہم نہیں کرتی، اس لیے فاصلے پر مبنی آئٹمز کا اندازہ نہیں لگایا جا سکتا۔</string>
@@ -325,7 +324,6 @@
     <string name="analytics_warning_oil_low">انجن آئل کم</string>
 
     <!-- Drivers, activity, data and privacy (ADR-089) — not native-reviewed -->
-    <string name="analytics_activity_title">سرگرمی</string>
     <string name="analytics_activity_privacy">صرف یہ محفوظ ہوتا ہے کہ کیا ہوا، یہ کبھی نہیں کہ کیا کہا گیا۔ صرف اسی ڈیوائس پر محفوظ۔</string>
     <string name="analytics_activity_empty">ابھی کوئی سرگرمی درج نہیں۔</string>
     <string name="analytics_activity_filter_all">سب</string>
@@ -356,13 +354,12 @@
     <string name="analytics_activity_subject_audio_state">آڈیو کی حالت</string>
     <string name="analytics_activity_subject_analytics">سفر اور ڈرائیونگ کا ڈیٹا</string>
     <string name="analytics_activity_subject_knowledge">معلوماتی جواب</string>
-    <string name="analytics_drivers_title">ڈرائیور</string>
     <string name="analytics_drivers_intro">پروفائل صرف اسی ڈیوائس پر رہتے ہیں۔ پروفائل زبان طے کرتا ہے؛ یہ کبھی نہیں بدلتا کہ گاڑی کو کیا کرنے کی اجازت ہے۔</string>
     <string name="analytics_drivers_empty">ابھی کوئی ڈرائیور پروفائل نہیں۔ نیچے شامل کریں۔</string>
     <string name="analytics_drivers_active">موجودہ ڈرائیور</string>
     <string name="analytics_drivers_select">اس ڈرائیور پر جائیں</string>
     <string name="analytics_drivers_delete">پروفائل حذف کریں</string>
-    <string name="analytics_drivers_delete_note">پروفائل حذف کرنے سے اس کی سرگرمی بھی مٹ جاتی ہے۔</string>
+    <string name="analytics_drivers_delete_note">پروفائل حذف کرنے سے اس کی سرگرمی بھی مٹ جاتی ہے۔ یہ واپس نہیں آ سکتا۔</string>
     <string name="analytics_drivers_add_title">ڈرائیور شامل کریں</string>
     <string name="analytics_drivers_field_name">نام</string>
     <string name="analytics_drivers_language_en">English</string>
@@ -617,4 +614,16 @@
     <string name="analytics_service_remove_title">%1$s ہٹا دیں؟</string>
     <string name="analytics_service_remove_text">اس کا شیڈول اس ایپ سے مٹ جائے گا۔ جو سروسز درج ہو چکی ہیں وہ ریکارڈ میں رہیں گی۔</string>
     <string name="analytics_service_keep">رہنے دیں</string>
+    <string name="analytics_drivers_delete_title">%1$s کا پروفائل مٹا دیں؟</string>
+    <string name="analytics_data_erase_trips_title">سفر کا پورا ریکارڈ مٹا دیں؟</string>
+    <string name="analytics_data_erase_trips_text">ہر محفوظ سفر اس ڈیوائس سے مٹ جائے گا۔ یہ واپس نہیں آ سکتا۔</string>
+    <string name="analytics_data_erase_activity_title">سرگرمی کی فہرست مٹا دیں؟</string>
+    <string name="analytics_data_erase_activity_text">ہر اندراج اس ڈیوائس سے مٹ جائے گا۔ یہ واپس نہیں آ سکتا۔</string>
+    <string name="analytics_driving_data_erase_title">ڈرائیونگ کا سارا ڈیٹا مٹا دیں؟</string>
+    <string name="analytics_driving_data_erase_text">ہر محفوظ ریڈنگ اس ڈیوائس سے مٹ جائے گی۔ جو فائلیں آپ نکال چکے ہیں وہ رہیں گی۔ یہ واپس نہیں آ سکتا۔</string>
+    <string name="analytics_car_delete_title">اپنی گاڑی کی تفصیلات مٹا دیں؟</string>
+    <string name="analytics_car_delete_text">یہ اس ڈیوائس سے مٹ جائیں گی۔ آپ دوبارہ درج کر سکتے ہیں۔</string>
+    <string name="analytics_data_shorter_title">مدت کم کر کے %1$s کر دیں؟</string>
+    <string name="analytics_data_shorter_text">اس سے پرانا سب کچھ ابھی اس ڈیوائس سے مٹ جائے گا۔ یہ واپس نہیں آ سکتا۔</string>
+    <string name="analytics_data_shorter_action">کم کریں</string>
 </resources>

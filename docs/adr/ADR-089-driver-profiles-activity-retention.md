@@ -1,5 +1,7 @@
 # ADR-089 — Driver profiles, the activity log, and automatic data retention (all on-device)
 
+> **Amended by ADR-168 (2027-01-01):** deleting a profile, erasing, and choosing a shorter period ask first.
+
 **Date:** 2026-10-17
 **Status:** ACCEPTED — implemented, JVM + host-render tested; device floors owed to the Firebase batch
 **Amended by:** ADR-141 (the sweep covers the driving-data archive while off, and per-signal limits)

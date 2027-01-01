@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -83,6 +84,7 @@ private fun InsightTitle(textRes: Int) {
         stringResource(textRes),
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.semantics { heading() },
     )
 }
 
@@ -197,9 +199,9 @@ internal fun DailyDistanceCard(trips: List<TripSummary>, today: LocalDate, zone:
         },
     )
     val measurer = rememberTextMeasurer()
-    val axisStyle = TextStyle(color = AuroColors.OnSurfaceVariant, fontSize = 12.sp)
+    val axisStyle = TextStyle(color = AuroColors.OnSurfaceVariant, fontSize = 16.sp)
     val todayStyle = axisStyle.copy(color = AuroColors.OnSurface, fontWeight = FontWeight.SemiBold)
-    val valueStyle = TextStyle(color = AuroColors.OnSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    val valueStyle = TextStyle(color = AuroColors.OnSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     val maxKm = days.mapNotNull { it.km }.maxOrNull()?.takeIf { it > 0.0 }
     val barColor = graphSeriesColor(0)
     val grid = AuroColors.Outline.copy(alpha = AuroAlpha.TINT)
@@ -207,8 +209,8 @@ internal fun DailyDistanceCard(trips: List<TripSummary>, today: LocalDate, zone:
     InsightCard(modifier.testTag(DAILY_DISTANCE_TEST_TAG)) {
         InsightTitle(R.string.analytics_daily_header)
         if (days.any { it.kind != DayDistanceKind.NO_TRIP }) Canvas(Modifier.fillMaxWidth().height(DAILY_CHART_HEIGHT).semantics { contentDescription = described }) {
-            val bottomGutter = 24.dp.toPx()
-            val topGutter = 20.dp.toPx()
+            val bottomGutter = 30.dp.toPx()
+            val topGutter = 26.dp.toPx()
             val plotH = size.height - bottomGutter - topGutter
             val baseY = topGutter + plotH
             val slot = size.width / days.size
@@ -278,7 +280,7 @@ internal fun TimeSplitCard(trips: List<TripSummary>, modifier: Modifier = Modifi
         val described = stringResource(R.string.analytics_split_a11y, moving, idle, percent.toString())
         val measurer = rememberTextMeasurer()
         val bigStyle = TextStyle(color = AuroColors.OnSurface, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-        val smallStyle = TextStyle(color = AuroColors.OnSurfaceVariant, fontSize = 13.sp)
+        val smallStyle = TextStyle(color = AuroColors.OnSurfaceVariant, fontSize = 16.sp)
         val idleWord = stringResource(R.string.analytics_split_idle_share)
         val percentText = stringResource(R.string.analytics_split_percent, percent)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.L)) {
@@ -367,7 +369,7 @@ internal fun TrendLineChart(metric: TripTrendMetric, values: List<Double?>, modi
     val points = trendPoints(values, axis)
     val runs = trendRuns(points)
     val measurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(color = AuroColors.Outline, fontSize = 11.sp)
+    val labelStyle = TextStyle(color = AuroColors.Outline, fontSize = 16.sp)
     val grid = AuroColors.Outline.copy(alpha = AuroAlpha.TINT)
     val line = graphSeriesColor(0)
     val bands = if (metric == TripTrendMetric.SCORE) {
@@ -381,9 +383,9 @@ internal fun TrendLineChart(metric: TripTrendMetric, values: List<Double?>, modi
     }
     val dataType = if (metric == TripTrendMetric.SCORE) MetricDataType.INT else MetricDataType.FLOAT
     Canvas(modifier.fillMaxWidth().height(TREND_CHART_HEIGHT)) {
-        val leftGutter = 36.dp.toPx()
-        val rightGutter = if (bands.isEmpty()) 8.dp.toPx() else 72.dp.toPx()
-        val topPad = 8.dp.toPx()
+        val leftGutter = 48.dp.toPx()
+        val rightGutter = if (bands.isEmpty()) 8.dp.toPx() else 96.dp.toPx()
+        val topPad = 12.dp.toPx()
         val plotW = size.width - leftGutter - rightGutter
         val plotH = size.height - topPad * 2
         fun y(fr: Float) = topPad + plotH * (1f - fr)

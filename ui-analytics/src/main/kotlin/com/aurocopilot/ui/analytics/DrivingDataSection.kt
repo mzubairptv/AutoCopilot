@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,10 +80,20 @@ internal fun DrivingDataSection(
     }
     val exported = export?.outcome?.collectAsState()?.value
 
+    // ADR-168: a shorter period deletes at once, so with readings kept (or not yet counted) it asks first.
+    var shorter by remember(controlsAllowed) { mutableStateOf<RetentionPeriod?>(null) }
+    fun keepFor(p: RetentionPeriod) {
+        scope.launchConfirmed {
+            withContext(io) { if (retention.set(retention.policy.value.copy(drivingData = p))) sweeper?.sweep() }
+            refresh++
+        }
+    }
+    shorter?.let { p -> ShorterPeriodDialog(p, "driving-data-${p.days}", onConfirm = { keepFor(p) }, onDismiss = { shorter = null }) }
+
     Line(stringResource(R.string.analytics_driving_data_title), strong = true)
     Line(stringResource(R.string.analytics_driving_data_explain), muted = true)
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
-        FilterChip(
+    Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+        ChoiceChip(
             selected = policy.drivingData == null,
             enabled = controlsAllowed,
             // Guardian G3: off drops the minute being collected — nothing more is written after opt-out.
@@ -99,17 +109,10 @@ internal fun DrivingDataSection(
             modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driving-data-off"),
         )
         DRIVING_DATA_CHOICES.forEach { p: RetentionPeriod ->
-            FilterChip(
+            ChoiceChip(
                 selected = policy.drivingData == p,
                 enabled = controlsAllowed,
-                onClick = {
-                    scope.launch(io) {
-                        if (retention.set(policy.copy(drivingData = p))) {
-                            sweeper?.sweep()
-                            refresh++
-                        }
-                    }
-                },
+                onClick = { if (p.days < policy.drivingDataKeptFor.days && status?.anythingKept != false) shorter = p else keepFor(p) },
                 label = { Text(pluralStringResource(R.plurals.analytics_data_days, p.days.toInt(), p.days.toInt())) },
                 modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driving-data-${p.days}"),
             )
@@ -154,17 +157,19 @@ internal fun DrivingDataSection(
                     ) { Text(stringResource(R.string.analytics_driving_data_export_all)) }
                 }
             }
-            OutlinedButton(
-                onClick = {
-                    scope.launch {
-                        val count = withContext(io) { archive.erase() }
-                        erased = count
-                        if (count > 0) withContext(io) { activity?.record(ActivityKind.DATA_ERASED, null, null, null) }
-                        refresh++
-                    }
-                },
-                modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driving-data-erase"),
-            ) { Text(stringResource(R.string.analytics_driving_data_erase)) }
+            AskFirstButton(
+                action = stringResource(R.string.analytics_driving_data_erase),
+                title = stringResource(R.string.analytics_driving_data_erase_title),
+                text = stringResource(R.string.analytics_driving_data_erase_text),
+                tag = "driving-data-erase",
+            ) {
+                scope.launchConfirmed {
+                    val count = withContext(io) { archive.erase() }
+                    erased = count
+                    if (count > 0) withContext(io) { activity?.record(ActivityKind.DATA_ERASED, null, null, null) }
+                    refresh++
+                }
+            }
         }
     }
     erased?.let { Line(pluralStringResource(R.plurals.analytics_driving_data_erased, it, it), modifier = Modifier.testTag("driving-data-erased")) }
@@ -202,22 +207,24 @@ private fun SignalLimitRow(
     choose: (DrivingSignalLimit?) -> Unit,
 ) {
     val groupLabel = stringResource(signalGroupLabel(group))
+    val same = stringResource(R.string.analytics_driving_signal_same)
     Line(groupLabel)
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
-        FilterChip(
+    Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+        ChoiceChip(
             selected = selected == null,
             enabled = enabled,
             onClick = { choose(null) },
-            label = { Text(stringResource(R.string.analytics_driving_signal_same)) },
-            modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driving-signal-${group.name}-same").semantics { contentDescription = groupLabel },
+            label = { Text(same) },
+            modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driving-signal-${group.name}-same").semantics { contentDescription = "$groupLabel: $same" },
         )
         DrivingSignalLimit.entries.forEach { limit ->
-            FilterChip(
+            val days = pluralStringResource(R.plurals.analytics_data_days, limit.days, limit.days)
+            ChoiceChip(
                 selected = selected == limit,
                 enabled = enabled,
                 onClick = { choose(limit) },
-                label = { Text(pluralStringResource(R.plurals.analytics_data_days, limit.days, limit.days)) },
-                modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driving-signal-${group.name}-${limit.days}").semantics { contentDescription = groupLabel },
+                label = { Text(days) },
+                modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("driving-signal-${group.name}-${limit.days}").semantics { contentDescription = "$groupLabel: $days" },
             )
         }
     }

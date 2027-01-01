@@ -212,6 +212,7 @@ class YourCarCardHostTest {
         render(store)
         compose.onNodeWithTag("your-car-problem").assertExists()
         compose.onNodeWithTag("your-car-delete").performScrollTo().performClick()
+        compose.onNodeWithTag("your-car-delete-confirm").performClick()
         compose.waitForIdle()
         gone("your-car-problem")
         gone("your-car-delete")
@@ -222,6 +223,7 @@ class YourCarCardHostTest {
         val store = Store(civic).apply { failDelete = true }
         render(store)
         compose.onNodeWithTag("your-car-delete").performScrollTo().performClick()
+        compose.onNodeWithTag("your-car-delete-confirm").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("your-car-problem").assertTextContains(str(R.string.analytics_car_delete_failed, "IOException"))
         compose.onNodeWithTag("your-car-name").assertExists()
@@ -236,8 +238,35 @@ class YourCarCardHostTest {
         // A digit added to "47" is outside the bound whichever end it lands on: refused, and stated.
         compose.onNodeWithTag("your-car-form-error").assertExists()
         compose.onNodeWithTag("your-car-delete").performScrollTo().performClick()
+        compose.onNodeWithTag("your-car-delete-confirm").performClick()
         compose.waitForIdle()
         gone("your-car-form-error")
+    }
+
+    /** ADR-168: erasing asks first, and a car that starts to move takes the question away with the form. */
+    @Test
+    fun `an open question about deleting is gone once the car moves, and nothing was deleted`() {
+        val store = Store(civic)
+        val book = VehicleProfileBook(store) { id }
+        var mode by androidx.compose.runtime.mutableStateOf<UxMode?>(UxMode.PARKED)
+        compose.setContent {
+            MaterialTheme(colorScheme = com.aurocopilot.ui.analytics.theme.auroColorScheme()) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalStoreDispatcher provides kotlinx.coroutines.Dispatchers.Unconfined) {
+                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                        YourCarContent(book, fuel(50.0), DataStatus.LIVE, VehicleDataOrigin.OBD_ADAPTER, emptyList(), mode)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("your-car-delete").performScrollTo().performClick()
+        compose.onNodeWithTag("your-car-delete-confirm").assertExists()
+        mode = UxMode.DRIVING
+        compose.waitForIdle()
+        gone("your-car-delete-confirm")
+        mode = UxMode.PARKED
+        compose.waitForIdle()
+        gone("your-car-delete-confirm")
+        assertEquals(civic, store.saved)
     }
 
     @Test
@@ -326,6 +355,7 @@ class YourCarCardHostTest {
         val store = Store(civic)
         render(store)
         compose.onNodeWithTag("your-car-delete").performScrollTo().performClick()
+        compose.onNodeWithTag("your-car-delete-confirm").performClick()
         compose.waitForIdle()
         assertEquals(null, store.saved)
         compose.onNodeWithTag("your-car-none").assertExists()

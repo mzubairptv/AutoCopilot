@@ -83,6 +83,7 @@ fun RadialGauge(
     val valueText = display?.let { formatNumber(it.value, descriptor.dataType) }
     val unitText = displayUnit(descriptor.unit)
     val statusText = stringResource(dataStatusLabelRes(status))
+    val beyond = if (display != null && isBeyondScale(display.value, scale)) stringResource(R.string.analytics_gauge_beyond_scale) else null
 
     Card(
         modifier = modifier
@@ -90,7 +91,7 @@ fun RadialGauge(
             .clip(RoundedCornerShape(AuroShape.CardRadius))
             .then(if (onClick != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick) else Modifier)
             .semantics {
-                contentDescription = listOfNotNull(label, valueText?.let { v -> "$v ${unitText.orEmpty()}" }, statusText)
+                contentDescription = listOfNotNull(label, valueText?.let { v -> "$v ${unitText.orEmpty()}" }, beyond, statusText)
                     .joinToString(", ")
             },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -214,9 +215,9 @@ fun RadialGauge(
                         }
                     }
                 }
-                if (display != null && isBeyondScale(display.value, scale)) {
+                if (beyond != null) {
                     Text(
-                        text = stringResource(R.string.analytics_gauge_beyond_scale),
+                        text = beyond,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
