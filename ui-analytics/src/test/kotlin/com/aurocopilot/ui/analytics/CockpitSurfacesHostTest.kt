@@ -782,6 +782,27 @@ class CockpitSurfacesHostTest {
     }
 }
 
+/** The owner's order for units in Urdu: "22 °C", on dials and graphs too. */
+@RunWith(org.robolectric.RobolectricTestRunner::class)
+@Config(sdk = [35])
+class UnitOrderHostTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun `an amount keeps its order on a right-to-left page`() {
+        val seen = mutableListOf<String>()
+        compose.setContent {
+            listOf(androidx.compose.ui.unit.LayoutDirection.Ltr, androidx.compose.ui.unit.LayoutDirection.Rtl).forEach { direction ->
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides direction) {
+                    seen += amountText("44.6", "°C"); seen += leftToRightHere("°C"); seen += amountText("3", null)
+                }
+            }
+        }
+        compose.waitForIdle()
+        check(seen.take(6) == listOf("44.6 °C", "°C", "3", "\u206644.6 °C\u2069", "\u2066°C\u2069", "3")) { seen.toString() }
+    }
+}
+
 private fun androidx.compose.ui.test.SemanticsNodeInteractionCollection.assertCountEquals(expected: Int) {
     val actual = fetchSemanticsNodes().size
     check(actual == expected) { "expected $expected nodes, found $actual" }

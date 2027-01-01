@@ -74,10 +74,7 @@ fun GraphCard(
                     )
                     if (displayPoints.isNotEmpty()) {
                         Text(
-                            text = buildString {
-                                append(formatNumber(displayPoints.last().value, descriptor.dataType))
-                                unit?.let { append(" ").append(it) }
-                            },
+                            text = amountText(formatNumber(displayPoints.last().value, descriptor.dataType), unit),
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
                             color = accent,
                         )
@@ -93,7 +90,7 @@ fun GraphCard(
                         Text(
                             text = stringResource(
                                 R.string.analytics_chart_max,
-                                formatNumber(max, descriptor.dataType) + (unit?.let { " $it" } ?: ""),
+                                amountText(formatNumber(max, descriptor.dataType), unit),
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline,
@@ -101,7 +98,7 @@ fun GraphCard(
                         Text(
                             text = stringResource(
                                 R.string.analytics_chart_min,
-                                formatNumber(min, descriptor.dataType) + (unit?.let { " $it" } ?: ""),
+                                amountText(formatNumber(min, descriptor.dataType), unit),
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline,

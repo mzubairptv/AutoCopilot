@@ -261,13 +261,16 @@ private fun StripChartCard(descriptor: MetricDescriptor, view: GraphSeries, acce
             Box(Modifier.size(10.dp).background(accent, CircleShape))
             Text(label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             view.stats?.let {
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
-                    Text(
-                        formatNumber(it.latest, descriptor.dataType),
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    view.unit?.let { u -> Text(u, style = MaterialTheme.typography.titleSmall, color = accent, modifier = Modifier.padding(bottom = 4.dp)) }
+                // Number first, then its unit, in every language.
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
+                        Text(
+                            formatNumber(it.latest, descriptor.dataType),
+                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        view.unit?.let { u -> Text(u, style = MaterialTheme.typography.titleSmall, color = accent, modifier = Modifier.padding(bottom = 4.dp)) }
+                    }
                 }
             }
             DataStatusChip(status)
@@ -306,7 +309,7 @@ private fun OverlayChartCard(
                     Box(Modifier.size(width = 18.dp, height = 4.dp).background(colorOf(d), RoundedCornerShape(2.dp)))
                     Text(metricLabel(d), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        v.stats?.let { formatNumber(it.latest, d.dataType) + (v.unit?.let { u -> " $u" } ?: "") } ?: DASH,
+                        v.stats?.let { amountText(formatNumber(it.latest, d.dataType), v.unit) } ?: DASH,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -356,7 +359,7 @@ private fun ObservationsCard(views: List<Pair<MetricDescriptor, GraphSeries>>, c
         }
         notes.forEach { (d, note) ->
             val unit = displayUnit(d.unit)
-            fun amount(v: Double) = formatNumber(v, d.dataType) + (unit?.let { " $it" } ?: "")
+            @Composable fun amount(v: Double) = amountText(formatNumber(v, d.dataType), unit)
             val span = durationText(note.spanSeconds)
             val text = when (note.direction) {
                 GraphTrend.RISING -> stringResource(R.string.analytics_graphs_trend_rising, metricLabel(d), amount(note.change), span)
@@ -518,7 +521,7 @@ private fun timeTickLabels(window: GraphWindow): List<String> {
 
 @Composable
 private fun statsLine(stats: SeriesStats, d: MetricDescriptor, unit: String?): String {
-    fun v(x: Double) = formatNumber(x, d.dataType) + (unit?.let { " $it" } ?: "")
+    @Composable fun v(x: Double) = amountText(formatNumber(x, d.dataType), unit)
     return stringResource(R.string.analytics_graphs_stats, v(stats.min), v(stats.avg), v(stats.max))
 }
 

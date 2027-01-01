@@ -184,6 +184,15 @@ internal fun readingText(value: Value, descriptor: MetricDescriptor): String {
     return if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) keepLeftToRight(joined) else joined
 }
 
+/** [number] and its [unit], number first on a right-to-left page too. */
+@Composable
+internal fun amountText(number: String, unit: String?): String = if (unit == null) number else leftToRightHere("$number $unit")
+
+/** A unit or an amount drawn on its own: on a right-to-left page "°C" would otherwise read "C°". */
+@Composable
+internal fun leftToRightHere(text: String): String =
+    if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) keepLeftToRight(text) else text
+
 /** Wraps [text] in a left-to-right isolate (U+2066 … U+2069). */
 internal fun keepLeftToRight(text: String): String = "\u2066$text\u2069"
 

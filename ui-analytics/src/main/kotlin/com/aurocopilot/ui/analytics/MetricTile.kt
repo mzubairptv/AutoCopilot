@@ -161,7 +161,7 @@ fun SectionScaffold(
                 text = emptyText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(AuroSpacing.Xs),
+                modifier = Modifier.padding(vertical = AuroSpacing.Xs),
             )
         } else {
             content()

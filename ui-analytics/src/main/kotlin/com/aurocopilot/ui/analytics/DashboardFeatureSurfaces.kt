@@ -125,8 +125,7 @@ internal fun SensorDetail(
             }
             Line(stringResource(originLabelRes(origin)), muted = true)
             if (aggregate != null && isQuantifiable(descriptor)) {
-                val unit = displayUnit(descriptor.unit)?.let { " $it" }.orEmpty()
-                fun shown(v: Double) = formatNumber(displayNumber(v, descriptor.unit).value, descriptor.dataType) + unit
+                @Composable fun shown(v: Double) = amountText(formatNumber(displayNumber(v, descriptor.unit).value, descriptor.dataType), displayUnit(descriptor.unit))
                 Line(stringResource(R.string.analytics_detail_window, shown(aggregate.min), shown(aggregate.avg), shown(aggregate.max), aggregate.count.toInt()))
             } else {
                 Line(stringResource(R.string.analytics_detail_window_none), muted = true)

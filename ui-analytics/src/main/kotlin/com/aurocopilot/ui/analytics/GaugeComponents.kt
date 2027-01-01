@@ -109,7 +109,8 @@ fun RadialGauge(
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    // One step smaller than a tile's name, so "Coolant temperature" is whole in a row of four.
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     // Two lines for every dial of a narrow row, so a long name is whole and the dials stay level.
                     minLines = if (compact) 2 else 1,
@@ -200,7 +201,7 @@ fun RadialGauge(
                             maxLines = 1,
                         )
                         unitText?.let {
-                            Text(it, style = MaterialTheme.typography.labelLarge, color = accent.copy(alpha = 0.9f))
+                            Text(leftToRightHere(it), style = MaterialTheme.typography.labelLarge, color = accent.copy(alpha = 0.9f))
                         }
                     }
                     // The drawing range's two ends, under the arc's open bottom.
