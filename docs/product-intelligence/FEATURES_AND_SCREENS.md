@@ -4,6 +4,10 @@
 this document maps features to screens and evidence. Screenshots marked **viewed** were opened and
 inspected in this pass; the others are listed from their folder README.*
 
+*2027-01-02: the screens were redesigned (ADR-165 to ADR-168) and the pictures in `docs/media/` were replaced. The notes,
+findings and **viewed** marks below still describe the screens of 2026-10-28. The rail now has five buttons, with the other
+pages as tabs; every page is pictured in the [README](../../README.md#screens).*
+
 ## 1. Navigation
 
 A left rail (`aaos-shell/.../CockpitScreen.kt:53`, `ShellDestination`) with ten destinations:
@@ -26,11 +30,11 @@ COPILOT, HOME, LIVE, GRAPHS, DIAGNOSTICS, TRIPS, SERVICE, ACTIVITY, DRIVERS, SYS
 | **Copilot: driving** | `drivingSurfaceLockFor` (`:ui`) | [`device_copilot-driving.png`](../media/device_copilot-driving.png) (**viewed**) | "DRIVING — text input locked, use the mic". The field, Send and Memory are hidden; Mic, language and Analytics remain. Good glanceability |
 | **Copilot: hands-free states** (Listening / Thinking / Speaking / Stop; ADR-105) | `AuroCopilotScreen.kt` (status line, mic glyph), `HandsFree.kt` | **No screenshot.** One emulator test asserts the "did not hear anything" end line (`PushToTalkDeviceTest`, CI run 40524185583) | Needs captures: listening, the Stop glyph, every end-state label in EN and UR |
 | **Copilot: knowledge answer with sources** | `TurnReply` + `generatedSourcesLabel` | No dedicated capture | The label "Written on-device from: …" for model-written answers, "Source: …" for quotes |
-| **Home** | `ui-analytics` home overview | [`device_home.png`](../media/device_home.png) (**viewed**); host renders `docs/evaluation/host-renders/2026-10-17-ui/home_overview_*.png` | Speed gauge, fuel, range, each with a "Simulated" status chip; "No driver selected" |
-| **Live** | `ui-analytics` | [`device_live-gauges.png`](../media/device_live-gauges.png), [`live_gauges.gif`](../media/live_gauges.gif) | Gauges only for speed, rpm, coolant and percentages (bundle `vehicle/data-status`) |
-| **Graphs** | `ui-analytics` (ADR-102) | [`device_graphs-stacked.png`](../media/device_graphs-stacked.png), [`device_graphs-overlay.png`](../media/device_graphs-overlay.png), GIFs | OBD-II-style time series |
-| **Diagnostics** | `ui-analytics` | [`device_diagnostics.png`](../media/device_diagnostics.png); host renders `2026-10-11/`, `2026-10-12-fuel-range-oil/`, `2026-10-22-ev-status-units/` | Only vehicle-reported warnings; demo codes on SIMULATED builds |
-| **Trips** | `ui-analytics` | [`device_trips.png`](../media/device_trips.png); `2026-10-11-trends/` | Trip computer, trends, score |
+| **Home** | `ui-analytics` home overview | [`device_page-home-en.png`](../media/device_page-home-en.png) (**viewed**); host renders `docs/evaluation/host-renders/2026-10-17-ui/home_overview_*.png` | Speed gauge, fuel, range, each with a "Simulated" status chip; "No driver selected" |
+| **Live** | `ui-analytics` | [`device_page-live-en.png`](../media/device_page-live-en.png), [`live_gauges.gif`](../media/live_gauges.gif) | Gauges only for speed, rpm, coolant and percentages (bundle `vehicle/data-status`) |
+| **Graphs** | `ui-analytics` (ADR-102) | [`device_graphs-stacked.png`](../media/device_graphs-stacked.png), [`graphs_overlay.png`](../media/graphs_overlay.png), GIFs | OBD-II-style time series |
+| **Diagnostics** | `ui-analytics` | [`device_page-diagnostics-en.png`](../media/device_page-diagnostics-en.png); host renders `2026-10-11/`, `2026-10-12-fuel-range-oil/`, `2026-10-22-ev-status-units/` | Only vehicle-reported warnings; demo codes on SIMULATED builds |
+| **Trips** | `ui-analytics` | [`device_page-trips-en.png`](../media/device_page-trips-en.png); `2026-10-11-trends/` | Trip computer, trends, score |
 | **Service** | `ui-analytics` | [`cockpit_service_schedule.png`](../evaluation/host-renders/2026-10-11-dashboard/cockpit_service_schedule.png) (host) | No emulator capture found |
 | **Activity / Drivers / Data privacy** | `ui-analytics` profiles (ADR-089) | `docs/evaluation/host-renders/2026-10-17-profiles/*.png`, `docs/media/activity_log.png`, `drivers_parked.png` | Host renders only |
 | **System** (agent graph, memory, language, conversation mode) | `CockpitScreen.kt` + `AgentGraphCard.kt` + `AuroCopilotActivity.SystemControls` | [`device_system-agent-graph.png`](../media/device_system-agent-graph.png) (**viewed**) | **Finding, fixed in this pass:** the card said "live answers do not go through it yet", which has been false since ADR-104. The ADR-105 Voice/Text switch has no capture |
