@@ -1,14 +1,13 @@
 package com.aurocopilot.ui.analytics
 
-import com.aurocopilot.ui.analytics.theme.AuroAlpha
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,6 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -45,7 +46,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -58,10 +58,10 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aurocopilot.domain.analytics.MetricDescriptor
+import com.aurocopilot.ui.analytics.theme.AuroAlpha
 import com.aurocopilot.ui.analytics.theme.AuroCardBorder
 import com.aurocopilot.ui.analytics.theme.AuroColors
 import com.aurocopilot.ui.analytics.theme.AuroShape
@@ -141,14 +141,12 @@ fun GraphsSurface(
             return@DrivingModeLayout
         }
 
-        // Compact controls (measured on the 1408x792 AAOS window, ~985x554 dp at its density): the window
-        // and layout groups and Pause share ONE row, the chips scroll sideways in one row, so the first
-        // chart starts in the upper half of the screen. The page title is the frame's header.
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
+        // One row of controls at every width; where it does not fit it scrolls sideways, as the chips do, so the first
+        // chart is on the screen without scrolling the page.
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M),
-            verticalArrangement = Arrangement.spacedBy(AuroSpacing.S),
-            itemVerticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Segmented(
                 label = stringResource(R.string.analytics_graphs_window),
@@ -182,17 +180,9 @@ fun GraphsSurface(
             )
         }
 
-        // Signal chips: one sideways-scrolling row; the limit is stated as the row's own description.
         val limitText = stringResource(R.string.analytics_graphs_signals_limit, MAX_GRAPH_SIGNALS)
         val signalsText = stringResource(R.string.analytics_graphs_signals)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .semantics { contentDescription = "$signalsText, $limitText" },
-            horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val chips: @Composable (Modifier) -> Unit = { chipModifier ->
             graphable.forEach { d ->
                 val chosen = d.id in selection
                 SignalChip(
@@ -201,38 +191,62 @@ fun GraphsSurface(
                     selected = chosen,
                     enabled = chosen || selection.size < MAX_GRAPH_SIGNALS,
                     onClick = { savedSelection = toggleGraphSelection(selection, d.id).joinToString(",") },
+                    modifier = chipModifier,
                 )
             }
         }
-        Text(
-            if (pausedAt != null) stringResource(R.string.analytics_graphs_paused)
-            else stringResource(R.string.analytics_graphs_subtitle, MAX_GRAPH_SIGNALS),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        val chosen = selection.mapNotNull { id -> graphable.firstOrNull { it.id == id } }
-        if (chosen.isEmpty()) {
-            Text(stringResource(R.string.analytics_graphs_pick_one), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // ADR-146: the patterns do not depend on the plotted selection.
-            DrivingPatternsSection(plotted, descriptors)
-            return@DrivingModeLayout
-        }
-        val views = chosen.map { d -> d to graphSeries(plotted[d.id], d, window, rightEdge) }
-        val colorOf = { d: MetricDescriptor -> graphSeriesColor(selection.indexOf(d.id)) }
-        val status = { d: MetricDescriptor -> dataStatusOf(true, readings[d.id], uiState.dataOrigin, now) }
-
-        when (layout) {
-            GraphLayout.STACKED -> views.forEach { (d, view) ->
-                StripChartCard(d, view, colorOf(d), status(d), window, rightEdge)
+        val charts: @Composable () -> Unit = {
+            if (pausedAt != null) Hint(stringResource(R.string.analytics_graphs_paused))
+            val chosen = selection.mapNotNull { id -> graphable.firstOrNull { it.id == id } }
+            if (chosen.isEmpty()) {
+                Text(stringResource(R.string.analytics_graphs_pick_one), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                val views = chosen.map { d -> d to graphSeries(plotted[d.id], d, window, rightEdge) }
+                val colorOf = { d: MetricDescriptor -> graphSeriesColor(selection.indexOf(d.id)) }
+                val status = { d: MetricDescriptor -> dataStatusOf(true, readings[d.id], uiState.dataOrigin, now) }
+                when (layout) {
+                    GraphLayout.STACKED -> views.forEach { (d, view) -> StripChartCard(d, view, colorOf(d), status(d), window, rightEdge) }
+                    GraphLayout.OVERLAY -> OverlayChartCard(views, colorOf, status, window, rightEdge)
+                }
+                Hint(stringResource(R.string.analytics_graphs_subtitle, MAX_GRAPH_SIGNALS))
+                ObservationsCard(views, colorOf)
             }
-            GraphLayout.OVERLAY -> OverlayChartCard(views, colorOf, status, window, rightEdge)
+            // ADR-146: engine speed against road speed, and time at each speed, from the same session series. They do not
+            // depend on the plotted selection.
+            DrivingPatternsSection(plotted, descriptors)
         }
 
-        ObservationsCard(views, colorOf)
-        // ADR-146: engine speed against road speed, and time at each speed, from the same session series.
-        DrivingPatternsSection(plotted, descriptors)
+        // ADR-167: where the page is wide the signals stand beside the charts, which then start right under the controls.
+        // In a narrow window they stay one sideways-scrolling row. The limit is stated as the list's own description.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= WIDE_LAYOUT) {
+                Row(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
+                    Column(
+                        Modifier.width(SIGNAL_LIST_WIDTH).semantics { contentDescription = "$signalsText, $limitText" },
+                        verticalArrangement = Arrangement.spacedBy(AuroSpacing.S),
+                    ) { chips(Modifier.fillMaxWidth()) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) { charts() }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .semantics { contentDescription = "$signalsText, $limitText" },
+                        horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { chips(Modifier) }
+                    charts()
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** One signal on its own axis: name, latest value, status, the chart, then min / avg / max. */
@@ -338,7 +352,7 @@ private fun ObservationsCard(views: List<Pair<MetricDescriptor, GraphSeries>>, c
             }
         }
         if (notes.isEmpty()) {
-            Text(stringResource(R.string.analytics_graphs_observations_none), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.analytics_graphs_observations_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         notes.forEach { (d, note) ->
             val unit = displayUnit(d.unit)
@@ -351,8 +365,7 @@ private fun ObservationsCard(views: List<Pair<MetricDescriptor, GraphSeries>>, c
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
                 // The sentence carries the meaning; the arrow is a decorative glyph (no spoken text),
-                // tilted for the direction and mirrored under RTL with the reading order.
-                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                // tilted for the direction. It points the way the charts run, left to right.
                 androidx.compose.material3.Icon(
                     com.aurocopilot.ui.analytics.theme.AuroIcons.Arrow,
                     contentDescription = null,
@@ -363,10 +376,9 @@ private fun ObservationsCard(views: List<Pair<MetricDescriptor, GraphSeries>>, c
                             GraphTrend.FALLING -> 35f
                             GraphTrend.STEADY -> 0f
                         }
-                        scaleX = if (rtl) -1f else 1f
                     },
                 )
-                Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("graph-note-${d.id}"))
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("graph-note-${d.id}"))
             }
         }
     }
@@ -379,7 +391,8 @@ private class ChartLine(val series: GraphSeries, val color: Color, val axis: Axi
  * The chart canvas: gridlines, time ticks, each line with a fading fill, a halo on the newest
  * reading, and a marker the driver places by tapping or dragging (tap again to hide). With [yAxis]
  * the gridlines are labelled in that signal's units; without it (overlay) the lines are normalised.
- * Under RTL the time axis mirrors, newest at the reading edge.
+ * ADR-167 (UI audit F22): time runs left to right in every language, as on the car's own instruments; the words around the
+ * chart still follow the language.
  */
 @Composable
 private fun LiveChart(
@@ -389,14 +402,13 @@ private fun LiveChart(
     yAxis: Pair<AxisRange, MetricDescriptor>?,
     modifier: Modifier = Modifier,
 ) {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val measurer = rememberTextMeasurer()
     var marker by remember { mutableStateOf<Float?>(null) }
-    val labelStyle = TextStyle(color = AuroColors.Outline, fontSize = 11.sp)
+    val labelStyle = TextStyle(color = AuroColors.Outline, fontSize = 16.sp)
     val tickLabels = timeTickLabels(window)
     val gridColor = AuroColors.Outline.copy(alpha = AuroAlpha.TINT)
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
-    val valueStyle = TextStyle(color = AuroColors.OnSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    val valueStyle = TextStyle(color = AuroColors.OnSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
 
     Canvas(
         modifier = modifier
@@ -407,23 +419,24 @@ private fun LiveChart(
                 detectHorizontalDragGestures { change, _ -> marker = (change.position.x / size.width).coerceIn(0f, 1f) }
             },
     ) {
-        val leftGutter = if (yAxis != null) Y_GUTTER.toPx() else 0f
-        val bottomGutter = X_GUTTER.toPx()
+        val ticks = yAxis?.first?.ticks ?: listOf(0.0, 0.25, 0.5, 0.75, 1.0)
+        val yLabels = yAxis?.let { (_, d) -> ticks.map { measurer.measure(formatNumber(it, d.dataType), labelStyle) } }
+        // As wide as the widest label, so "62,400" is never cut.
+        val leftGutter = yLabels?.maxOfOrNull { it.size.width }?.plus(AXIS_GAP.toPx()) ?: 0f
+        val bottomGutter = measurer.measure("0", labelStyle).size.height + AXIS_GAP.toPx()
         val plotW = size.width - leftGutter
         val plotH = size.height - bottomGutter
-        fun x(fr: Float) = if (rtl) leftGutter + plotW * (1f - fr) else leftGutter + plotW * fr
+        fun x(fr: Float) = leftGutter + plotW * fr
         fun y(fr: Float) = plotH * (1f - fr) * 0.92f + plotH * 0.04f
 
         // Horizontal gridlines (labelled on a single-signal chart).
-        val ticks = yAxis?.first?.ticks ?: listOf(0.0, 0.25, 0.5, 0.75, 1.0)
-        ticks.forEach { t ->
+        ticks.forEachIndexed { i, t ->
             val fr = yAxis?.let { yFraction(t, it.first) } ?: t.toFloat()
             val yy = y(fr)
             drawLine(gridColor, Offset(leftGutter, yy), Offset(size.width, yy), strokeWidth = 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
-            if (yAxis != null) {
-                val text = formatNumber(t, yAxis.second.dataType)
-                val layout = measurer.measure(text, labelStyle)
-                drawText(layout, topLeft = Offset(leftGutter - layout.size.width - 6f, yy - layout.size.height / 2f))
+            yLabels?.get(i)?.let { label ->
+                val top = (yy - label.size.height / 2f).coerceIn(0f, plotH - label.size.height)
+                drawText(label, topLeft = Offset(leftGutter - label.size.width - AXIS_GAP.toPx() / 2, top))
             }
         }
         // Vertical time divisions and their labels (oldest … now).
@@ -467,9 +480,9 @@ private fun LiveChart(
 
         // The reading marker.
         marker?.let { m ->
-            val fr = if (rtl) 1f - m else m
-            val xx = (leftGutter + plotW * fr).coerceIn(leftGutter, size.width)
-            val tsFr = ((xx - leftGutter) / plotW).let { if (rtl) 1f - it else it }
+            // [m] is the finger's place across the whole canvas, the labels' gutter included.
+            val xx = (m * size.width).coerceIn(leftGutter, size.width)
+            val tsFr = (xx - leftGutter) / plotW
             val ts = rightEdge - ((1f - tsFr) * window.millis).toLong()
             drawLine(AuroColors.OnSurface.copy(alpha = 0.6f), Offset(xx, 0f), Offset(xx, plotH), strokeWidth = 1.5f)
             var labelY = 4f
@@ -574,7 +587,7 @@ private fun <T> Segmented(
 
 /** A signal chip: its category dot, its name; selected chips are filled and outlined in that hue. */
 @Composable
-private fun SignalChip(descriptor: MetricDescriptor, color: Color?, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun SignalChip(descriptor: MetricDescriptor, color: Color?, selected: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     // A chosen chip wears its line's colour (the chips double as the legend); others stay neutral.
     val accent = color ?: AuroColors.OnSurfaceVariant
     Surface(
@@ -583,7 +596,7 @@ private fun SignalChip(descriptor: MetricDescriptor, color: Color?, selected: Bo
         shape = RoundedCornerShape(SEGMENT_HEIGHT / 2),
         color = if (selected) accent.copy(alpha = AuroAlpha.TINT) else AuroColors.Surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) accent.copy(alpha = 0.7f) else AuroColors.GaugeTrack),
-        modifier = Modifier
+        modifier = modifier
             .heightIn(min = SEGMENT_HEIGHT)
             .testTag(graphChipTestTag(descriptor.id))
             .semantics {
@@ -629,7 +642,7 @@ private const val GRAPH_TICK_MS = 1_000L
 private const val TIME_DIVISIONS = 4
 private val STRIP_HEIGHT = 168.dp
 private val OVERLAY_HEIGHT = 260.dp
-private val Y_GUTTER = 44.dp
-private val X_GUTTER = 22.dp
+private val AXIS_GAP = 10.dp
+private val SIGNAL_LIST_WIDTH = 252.dp
 /** The shell's 76 dp touch floor, applied to every chip and segment (ADR-046/050). */
 private val SEGMENT_HEIGHT = AuroShape.MinTouchTarget

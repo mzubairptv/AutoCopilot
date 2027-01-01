@@ -246,7 +246,7 @@ internal fun DailyDistanceCard(trips: List<TripSummary>, today: LocalDate, zone:
                 days.count { it.kind != DayDistanceKind.NO_TRIP },
                 days.size,
             ),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
         if (days.any { it.partial }) Muted(stringResource(R.string.analytics_daily_partial))
@@ -312,7 +312,7 @@ internal fun TimeSplitCard(trips: List<TripSummary>, modifier: Modifier = Modifi
 private fun LegendLine(color: Color, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
         Box(Modifier.size(12.dp).background(color, RoundedCornerShape(3.dp)))
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -350,7 +350,7 @@ private fun HabitColumn(modifier: Modifier, labelRes: Int, rate: Double?, count:
                 Text(stringResource(R.string.analytics_habits_per_100), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = AuroSpacing.Xs))
             }
         }
-        Text(stringResource(R.string.analytics_habits_counted, count, km), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        Text(stringResource(R.string.analytics_habits_counted, count, km), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 

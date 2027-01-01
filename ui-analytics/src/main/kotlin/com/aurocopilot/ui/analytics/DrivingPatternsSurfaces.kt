@@ -65,15 +65,15 @@ private fun SpeedRpmCard(pairs: SpeedRpmPairs) {
         val xAxis = niceAxis(0.0, pairs.points.maxOf { it.speedKmh }.coerceAtLeast(1.0))
         val yAxis = niceAxis(0.0, pairs.points.maxOf { it.rpm }.coerceAtLeast(1.0))
         val measurer = rememberTextMeasurer()
-        val labelStyle = TextStyle(color = AuroColors.Outline, fontSize = 11.sp)
+        val labelStyle = TextStyle(color = AuroColors.Outline, fontSize = 16.sp)
         val dot = graphSeriesColor(0)
         val grid = AuroColors.Outline.copy(alpha = AuroAlpha.TINT)
         val kmh = stringResource(R.string.analytics_unit_kmh)
         val rpmUnit = stringResource(R.string.analytics_unit_rpm)
         val described = stringResource(R.string.analytics_patterns_rpm_a11y, pairs.points.size)
         Canvas(Modifier.fillMaxWidth().height(SCATTER_HEIGHT).semantics { contentDescription = described }) {
-            val left = 48.dp.toPx()
-            val bottom = 24.dp.toPx()
+            val left = 56.dp.toPx()
+            val bottom = 30.dp.toPx()
             val plotW = size.width - left - 8.dp.toPx()
             val plotH = size.height - bottom - 8.dp.toPx()
             fun x(v: Double) = left + plotW * yFraction(v, xAxis)
@@ -120,7 +120,7 @@ private fun SpeedBandsCard(time: SpeedBandTime?) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M),
             ) {
-                Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(BAND_LABEL_WIDTH))
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(BAND_LABEL_WIDTH))
                 Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(AuroColors.GaugeTrack)) {
                     if (share > 0) Box(Modifier.fillMaxWidth(share.toFloat().coerceIn(0.02f, 1f)).height(14.dp).background(bar, RoundedCornerShape(7.dp)))
                 }
@@ -157,5 +157,5 @@ const val SPEED_BANDS_TEST_TAG: String = "patterns-speed-bands"
 /** Fewer pairs than this is not a pattern; the card says so instead of drawing two dots. */
 const val MIN_SCATTER_POINTS: Int = 5
 private val SCATTER_HEIGHT = 220.dp
-private val BAND_LABEL_WIDTH = 120.dp
+private val BAND_LABEL_WIDTH = 136.dp
 private val BAND_VALUE_WIDTH = 150.dp

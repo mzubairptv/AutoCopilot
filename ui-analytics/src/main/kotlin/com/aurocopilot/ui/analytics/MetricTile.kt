@@ -91,20 +91,21 @@ fun metricTileTestTag(metricId: String): String = "metric-tile-$metricId"
 
 @Composable
 private fun MetricTileBody(descriptor: MetricDescriptor, reading: MetricValue?, status: DataStatus, spark: List<SparkPoint>? = null) {
-    run {
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = AuroSpacing.L, vertical = AuroSpacing.M), verticalAlignment = Alignment.CenterVertically) {
+    // The name has the tile's whole width; the recent shape stands beside the value only.
+    Column(Modifier.fillMaxWidth().padding(horizontal = AuroSpacing.L, vertical = AuroSpacing.M), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
+            // The category's identity hue (never a status): a small dot beside the name.
+            Box(Modifier.size(8.dp).background(categoryColor(descriptor.category), CircleShape))
+            Text(
+                text = metricLabel(descriptor),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
-                    // The category's identity hue (never a status): a small dot beside the name.
-                    Box(Modifier.size(8.dp).background(categoryColor(descriptor.category), CircleShape))
-                    Text(
-                        text = metricLabel(descriptor),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
                 val success = (reading as? MetricValue.Success)?.takeIf { status.hasValue() }
                 Text(
                     text = success?.let { readingText(it.value, descriptor) } ?: DASH,

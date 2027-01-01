@@ -134,7 +134,7 @@ internal fun bookIssueText(issue: BookIssue, loadRes: Int, saveRes: Int, deleteR
 
 @Composable
 internal fun ProblemLine(text: String, tag: String) {
-    Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag(tag))
+    Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag(tag))
 }
 
 // ====================================================================== drivers
@@ -330,7 +330,7 @@ fun ActivityRow(entry: ActivityEntry, driverName: String?, zone: ZoneId, modifie
     FeatureCard(modifier.testTag(activityRowTestTag(entry.id))) {
         Text(
             what,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
             color = if (activityOutcomeIsFailure(entry.outcome)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         )
         Line(

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -25,8 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.analytics.MaintenanceDistance
 import com.aurocopilot.domain.analytics.MaintenanceDue
 import com.aurocopilot.domain.analytics.MaintenanceStatus
@@ -68,7 +73,7 @@ internal fun FeatureCard(modifier: Modifier = Modifier, content: @Composable () 
 internal fun Line(text: String, modifier: Modifier = Modifier, strong: Boolean = false, muted: Boolean = false) {
     Text(
         text = text,
-        style = if (strong) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodyLarge,
+        style = if (strong) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodyMedium,
         color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = modifier,
     )
@@ -140,12 +145,14 @@ internal fun SensorDetail(
 
 /** The one-glance health summary: vehicle-raised warnings, stored codes, data freshness and service due — each stated, never inferred. */
 @Composable
-internal fun HealthReportCard(report: HealthReport) {
+internal fun HealthReportCard(report: HealthReport, gaps: SignalGaps = SignalGaps(emptyList(), emptyList()), problems: @Composable () -> Unit = {}) {
     FeatureCard(Modifier.testTag(HEALTH_REPORT_TEST_TAG)) {
-        Line(
+        Text(stringResource(R.string.analytics_report_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
             stringResource(healthHeadlineRes(report.headline)),
-            strong = true,
-            modifier = Modifier.testTag("health-headline-${report.headline.name.lowercase()}"),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface, // ADR-090: a headline is not a verdict colour
+            modifier = Modifier.testTag("health-headline-${report.headline.name.lowercase()}").semantics { heading() },
         )
         Line(
             if (report.warningSignals == 0) stringResource(R.string.analytics_report_warnings_none_offered)
@@ -153,6 +160,11 @@ internal fun HealthReportCard(report: HealthReport) {
         )
         Line(report.storedCodes?.let { stringResource(R.string.analytics_report_codes, it) } ?: stringResource(R.string.analytics_report_codes_unavailable))
         Line(stringResource(R.string.analytics_report_signals, report.freshSignals, report.staleSignals, report.missingSignals))
+        // The signals behind the last two figures, by name.
+        val separator = stringResource(R.string.analytics_list_separator)
+        if (gaps.stale.isNotEmpty()) Line(stringResource(R.string.analytics_report_stale_names, gaps.stale.map { metricLabel(it) }.joinToString(separator)), muted = true)
+        if (gaps.missing.isNotEmpty()) Line(stringResource(R.string.analytics_report_missing_names, gaps.missing.map { metricLabel(it) }.joinToString(separator)), muted = true)
+        problems()
         if (report.servicesOverdue + report.servicesDueSoon > 0) {
             Line(stringResource(R.string.analytics_report_services, report.servicesOverdue, report.servicesDueSoon))
         }
@@ -199,7 +211,7 @@ fun MaintenanceSurface(
                     is StoreIssue.SaveFailed -> stringResource(R.string.analytics_service_save_failed, issue.cause)
                 },
                 color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.testTag("service-problem"),
             )
         }
@@ -214,6 +226,7 @@ fun MaintenanceSurface(
                     status,
                     onDone = { scope.launch(io) { controller.markServiced(status.item.id, odometer) } },
                     onDelete = { scope.launch(io) { controller.delete(status.item.id) } },
+                    mayRemove = formAllowed,
                 )
             }
         }
@@ -237,39 +250,83 @@ private fun dueLabelRes(status: MaintenanceStatus): Int = when (status.due) {
     null -> R.string.analytics_service_unknown
 }
 
+/**
+ * One service item: its name and due state, the figures behind it, and ONE button. Removing it is behind "More" and asks
+ * first (UI audit F15). "Due soon" wears the caveat amber, "Overdue" the failure red; both always as words too.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun MaintenanceRow(status: MaintenanceStatus, onDone: () -> Unit, onDelete: () -> Unit) {
+private fun MaintenanceRow(status: MaintenanceStatus, onDone: () -> Unit, onDelete: () -> Unit, mayRemove: Boolean) {
+    var menuOpen by rememberSaveable(status.item.id.toString()) { mutableStateOf(false) }
+    var asking by rememberSaveable(status.item.id.toString()) { mutableStateOf(false) }
     FeatureCard(Modifier.testTag("service-${status.item.id}")) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
                 Line(status.item.name, strong = true)
                 Text(
                     stringResource(dueLabelRes(status)),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (status.due == MaintenanceDue.OVERDUE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = when (status.due) {
+                        MaintenanceDue.OVERDUE -> MaterialTheme.colorScheme.error
+                        MaintenanceDue.DUE_SOON -> com.aurocopilot.ui.analytics.theme.AuroColors.Caveat
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
                     modifier = Modifier.testTag("service-due-${(status.due?.name ?: "unknown").lowercase()}"),
                 )
-                status.kmRemaining?.let {
-                    Line(
-                        if (it >= 0) stringResource(R.string.analytics_service_km_left, formatNumber(it, MetricDataType.FLOAT))
-                        else stringResource(R.string.analytics_service_km_over, formatNumber(-it, MetricDataType.FLOAT)),
-                        muted = true,
-                    )
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.Xl)) {
+                    status.kmRemaining?.let {
+                        Line(
+                            if (it >= 0) stringResource(R.string.analytics_service_km_left, formatNumber(it, MetricDataType.FLOAT))
+                            else stringResource(R.string.analytics_service_km_over, formatNumber(-it, MetricDataType.FLOAT)),
+                            muted = true,
+                        )
+                    }
+                    status.daysRemaining?.let {
+                        Line(
+                            if (it >= 0) stringResource(R.string.analytics_service_days_left, it) else stringResource(R.string.analytics_service_days_over, -it),
+                            muted = true,
+                        )
+                    }
+                    Line(stringResource(R.string.analytics_service_last, chromeDate(status.item.lastServiceDate)), muted = true)
                 }
                 if (status.distance == MaintenanceDistance.UNKNOWN) Line(stringResource(R.string.analytics_service_km_unknown), muted = true)
-                status.daysRemaining?.let {
-                    Line(
-                        if (it >= 0) stringResource(R.string.analytics_service_days_left, it) else stringResource(R.string.analytics_service_days_over, -it),
-                        muted = true,
-                    )
-                }
-                Line(stringResource(R.string.analytics_service_last, status.item.lastServiceDate.toString()), muted = true)
             }
-            Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
-                Button(onClick = onDone, modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget)) { Text(stringResource(R.string.analytics_service_mark_done)) }
-                OutlinedButton(onClick = onDelete, modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget)) { Text(stringResource(R.string.analytics_service_delete)) }
+            Button(onClick = onDone, modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget)) { Text(stringResource(R.string.analytics_service_mark_done)) }
+            if (mayRemove) {
+                val more = stringResource(R.string.analytics_service_more, status.item.name)
+                androidx.compose.foundation.layout.Box {
+                    OutlinedButton(
+                        onClick = { menuOpen = true },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                        modifier = Modifier.size(AuroShape.MinTouchTarget).testTag("service-more-${status.item.id}").semantics { contentDescription = more },
+                    ) { Text("⋯", style = MaterialTheme.typography.titleLarge) }
+                    androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(stringResource(R.string.analytics_service_delete), style = MaterialTheme.typography.bodyMedium) },
+                            onClick = { menuOpen = false; asking = true },
+                            modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("service-remove"),
+                        )
+                    }
+                }
             }
         }
+    }
+    if (asking && mayRemove) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(stringResource(R.string.analytics_service_remove_title, status.item.name)) },
+            text = { Text(stringResource(R.string.analytics_service_remove_text), style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = {
+                Button(onClick = { asking = false; onDelete() }, modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("service-remove-confirm")) {
+                    Text(stringResource(R.string.analytics_service_delete))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { asking = false }, modifier = Modifier.heightIn(min = AuroShape.MinTouchTarget).testTag("service-remove-keep")) {
+                    Text(stringResource(R.string.analytics_service_keep))
+                }
+            },
+        )
     }
 }
 
@@ -290,7 +347,7 @@ private fun AddMaintenanceForm(onAdd: suspend (MaintenanceInput.Valid) -> Boolea
             OutlinedTextField(value = months, onValueChange = { months = it }, label = { Text(stringResource(R.string.analytics_service_field_months)) }, singleLine = true, keyboardOptions = numbers, modifier = Modifier.weight(1f).testTag("service-field-months"))
             OutlinedTextField(value = lastKm, onValueChange = { lastKm = it }, label = { Text(stringResource(R.string.analytics_service_field_last_km)) }, singleLine = true, keyboardOptions = numbers, modifier = Modifier.weight(1f).testTag("service-field-last-km"))
         }
-        error?.let { Text(stringResource(inputErrorRes(it)), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("service-form-error")) }
+        error?.let { Text(stringResource(inputErrorRes(it)), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("service-form-error")) }
         Button(
             onClick = {
                 when (val parsed = parseMaintenanceInput(name, km, months, lastKm)) {

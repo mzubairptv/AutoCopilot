@@ -804,3 +804,16 @@ dropped a "nahin"). Nothing has changed; the same question stays open.
 | `shell_presence_no_result` | دکھانے کو کوئی نتیجہ نہیں | No result to show | ☐ |
 
 In 15 more strings only the dash after the first word became a colon: `shell_verify_read_on`, `shell_verify_read_off`, `shell_verify_denied_permission_not_granted`, `shell_verify_denied_privileged_install`, `shell_verify_denied_state_unknown`, `shell_verify_denied_permission_not_declared`, `shell_verify_denied_capability_absent`, `shell_verify_denied_value_out_of_range`, `shell_verify_read`, `shell_mic_error`, `shell_mic_no_speech`, `shell_mic_recognition_failed`, `shell_mic_voice_unavailable`, `shell_mic_permission_denied`, `shell_mic_permission_blocked`.
+
+## 2027-01-01 — Car pages (ADR-167; agent-written, not native-reviewed)
+
+| Key | Urdu | English | Reviewed |
+|---|---|---|---|
+| `analytics_metric_hvac_temperature` | مقررہ درجہ حرارت | Set temperature | ☐ |
+| `analytics_other_signals` | باقی سگنلز | Other signals | ☐ |
+| `analytics_report_stale_names` | حال میں نہیں پڑھے گئے: %1$s | Not read recently: %1$s | ☐ |
+| `analytics_report_missing_names` | کوئی قدر نہیں: %1$s | No value: %1$s | ☐ |
+| `analytics_service_more` | %1$s کے مزید اختیارات | More for %1$s | ☐ |
+| `analytics_service_remove_title` | %1$s ہٹا دیں؟ | Remove %1$s? | ☐ |
+| `analytics_service_remove_text` | اس کا شیڈول اس ایپ سے مٹ جائے گا۔ جو سروسز درج ہو چکی ہیں وہ ریکارڈ میں رہیں گی۔ | Its schedule is deleted from this app. Services already logged stay in the history. | ☐ |
+| `analytics_service_keep` | رہنے دیں | Keep it | ☐ |

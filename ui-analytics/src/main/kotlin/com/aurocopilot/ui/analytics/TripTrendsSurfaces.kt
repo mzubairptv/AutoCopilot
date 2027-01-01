@@ -71,7 +71,7 @@ internal fun TripTrendCard(trips: List<TripSummary>) {
                 }
             }
             if (trend.values.isEmpty()) {
-                Text(stringResource(R.string.analytics_trend_no_trips), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.analytics_trend_no_trips), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
             }
             val present = trend.values.filterNotNull()
@@ -127,7 +127,7 @@ internal fun TripTrendCard(trips: List<TripSummary>) {
                 fun shown(v: Double) = formatNumber(v, if (chosen == TripTrendMetric.SCORE) MetricDataType.INT else MetricDataType.FLOAT) + (unit?.let { " $it" } ?: "")
                 Text(
                     stringResource(R.string.analytics_trend_range, shown(present.min()), shown(present.max()), shown(present.last())),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -182,7 +182,7 @@ internal fun PinToggle(controller: PinnedSignalsController, metricId: String) {
                 is PinProblem.Load -> stringResource(R.string.analytics_pin_load_problem, stringResource(storeProblemRes(p.kind)))
             },
             color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.testTag("pin-problem"),
         )
     }

@@ -94,7 +94,7 @@ fun ObdAdapterCard(
                     Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) {
                         state.paired.forEach { adapter ->
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
-                                Text(adapter.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                Text(adapter.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                 if (actions) {
                                     OutlinedButton(
                                         onClick = { onChoose(adapter) },

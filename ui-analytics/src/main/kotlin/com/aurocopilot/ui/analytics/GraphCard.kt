@@ -21,10 +21,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.aurocopilot.domain.analytics.MetricDescriptor
 
@@ -34,8 +32,7 @@ import com.aurocopilot.domain.analytics.MetricDescriptor
  * newest sample. The window label is DERIVED from the series' own timestamps — it states
  * what was actually plotted, not a promised range.
  *
- * RTL: the time axis mirrors (newest sample at the reading edge), matching how the rest of
- * the shell's surfaces flow under an RTL locale.
+ * ADR-167: time runs left to right in every language, as on the Graphs page.
  */
 @Composable
 fun GraphCard(
@@ -45,7 +42,6 @@ fun GraphCard(
 ) {
     val accent = categoryAccentColor(descriptor.category)
     val surface = MaterialTheme.colorScheme.surface
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     val displayPoints = remember(series.points, descriptor.unit) {
         displayPointsOf(series, descriptor.unit)
@@ -137,7 +133,7 @@ fun GraphCard(
                     val path = Path()
                     val area = Path()
                     displayPoints.forEachIndexed { index, point ->
-                        val x = if (isRtl) width - index * step else index * step
+                        val x = index * step
                         val normalized = ((point.value - minY) / range).toFloat()
                         val y = height - normalized * height * 0.9f - height * 0.05f
                         if (index == 0) {
@@ -151,8 +147,8 @@ fun GraphCard(
 
                     // The Compose graphics API has no Path copy constructor, so the fill
                     // area is traced alongside the stroke line and closed on the baseline.
-                    area.lineTo(if (isRtl) 0f else width, height)
-                    area.lineTo(if (isRtl) width else 0f, height)
+                    area.lineTo(width, height)
+                    area.lineTo(0f, height)
                     area.close()
                     drawPath(area, color = accent.copy(alpha = 0.15f), style = Fill)
                     drawPath(path, color = accent, style = Stroke(width = 2.5f, cap = StrokeCap.Round))
@@ -160,7 +156,7 @@ fun GraphCard(
                     val last = displayPoints.last()
                     val lastNormalized = ((last.value - minY) / range).toFloat()
                     val lastY = height - lastNormalized * height * 0.9f - height * 0.05f
-                    val lastX = if (isRtl) 0f else width
+                    val lastX = width
                     drawCircle(color = accent, radius = 6f, center = Offset(lastX, lastY))
                     drawCircle(color = surface, radius = 3f, center = Offset(lastX, lastY))
                 }

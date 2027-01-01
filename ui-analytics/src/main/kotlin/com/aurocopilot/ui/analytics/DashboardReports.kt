@@ -99,6 +99,20 @@ fun healthReport(
     return report.copy(headline = headline)
 }
 
+/** The signals behind the report's "stale" and "no value" figures, so the page can name them. */
+data class SignalGaps(val stale: List<MetricDescriptor>, val missing: List<MetricDescriptor>)
+
+/** The same rule [healthReport] counts by, so the names and the figures cannot disagree. */
+fun signalGaps(descriptors: List<MetricDescriptor>, readings: Map<String, MetricValue>, origin: VehicleDataOrigin?, now: Instant): SignalGaps {
+    val unknownWarnings = warningLines(descriptors, readings, origin, now).filter { it.state == WarningState.UNKNOWN }.map { it.metricId }
+    val plain = descriptors.filter { it.id !in KNOWN_WARNING_METRICS }.map { it to dataStatusOf(true, readings[it.id], origin, now) }
+    return SignalGaps(
+        stale = plain.filter { it.second == DataStatus.STALE }.map { it.first },
+        missing = plain.filter { it.second == DataStatus.WAITING || it.second == DataStatus.UNAVAILABLE || it.second == DataStatus.UNSUPPORTED }.map { it.first } +
+            descriptors.filter { it.id in unknownWarnings },
+    )
+}
+
 // ---------------------------------------------------------------------- trip computer
 
 /** Totals over the RECORDED trips only; every figure states how many trips it covers. */

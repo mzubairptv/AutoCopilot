@@ -1,14 +1,9 @@
 package com.aurocopilot.ui.analytics
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,7 +23,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -100,6 +94,11 @@ fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier, pins: 
             return@DrivingModeLayout
         }
 
+        // ADR-167: a signal stands once on this page: pinned, else as a dial, else as a tile. The tiles' lines are the
+        // last two minutes; the full charts are one tab away.
+        val spark = { d: MetricDescriptor -> if (chartableMetrics(listOf(d)).isEmpty()) null else sparkline(series[d.id], now.toEpochMilli()) }
+        val pinnedShown = pins?.pins?.collectAsState()?.value?.pinnedMetricIds.orEmpty().toSet()
+
         // Favourites rung: the driver's pinned signals first (parked view only; the driving glance
         // above stays the fixed safety set). A pin of a signal this car does not offer shows nothing
         // but is counted, so it never silently disappears.
@@ -109,7 +108,7 @@ fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier, pins: 
                 Text(
                     stringResource(R.string.analytics_pin_load_problem, stringResource(storeProblemRes(pinProblem.kind))),
                     color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.testTag("pin-load-problem"),
                 )
             }
@@ -119,7 +118,7 @@ fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier, pins: 
                 SectionScaffold(R.string.analytics_pinned, null, Modifier.testTag(PINNED_SECTION_TEST_TAG)) {
                     if (pinned.isNotEmpty()) {
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            TileGrid(pinned, readings, status, columns = if (maxWidth >= WIDE_LAYOUT) 3 else 2, onOpen = { selectedId = it })
+                            TileGrid(pinned, readings, status, columns = if (maxWidth >= WIDE_LAYOUT) 3 else 2, onOpen = { selectedId = it }, spark = spark)
                         }
                     }
                     val absent = pinnedIds.size - pinned.size
@@ -134,29 +133,28 @@ fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier, pins: 
             }
         }
 
-        val gauges = gaugeMetrics(descriptors)
-        SectionScaffold(R.string.analytics_gauges, if (gauges.isEmpty()) stringResource(R.string.analytics_no_signals) else null) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val perRow = if (maxWidth >= WIDE_LAYOUT) MAX_GAUGES else 2
-                Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
-                    gauges.chunked(perRow).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
-                            row.forEach { d ->
-                                val scale = gaugeScaleFor(d) ?: return@forEach
-                                if (d.unit == "%") {
-                                    LinearGauge(d, scale, readings[d.id], status(d), Modifier.weight(1f))
-                                } else {
-                                    RadialGauge(d, scale, readings[d.id], status(d), Modifier.weight(1f))
+        val gauges = gaugeMetrics(descriptors.filter { it.id !in pinnedShown })
+        if (gauges.isNotEmpty()) {
+            SectionScaffold(R.string.analytics_gauges, null) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val perRow = if (maxWidth >= FOUR_DIALS_WIDTH) MAX_GAUGES else 2
+                    Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
+                        gauges.chunked(perRow).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
+                                row.forEach { d ->
+                                    val scale = gaugeScaleFor(d) ?: return@forEach
+                                    RadialGauge(d, scale, readings[d.id], status(d), Modifier.weight(1f), onClick = { selectedId = d.id })
                                 }
+                                repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
                             }
-                            repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
             }
         }
 
-        SectionScaffold(R.string.analytics_all_signals, null) {
+        val rest = descriptors.filter { it.id !in pinnedShown && it !in gauges }
+        SectionScaffold(if (rest.size == descriptors.size) R.string.analytics_all_signals else R.string.analytics_other_signals, null) {
             val discoveredIds = descriptors.map { it.id }.toSet()
             val known = KNOWN_VEHICLE_METRICS.size
             Text(
@@ -171,7 +169,7 @@ fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier, pins: 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                TileGrid(descriptors, readings, status, columns = if (maxWidth >= WIDE_LAYOUT) 3 else 2, onOpen = { selectedId = it })
+                TileGrid(rest, readings, status, columns = if (maxWidth >= WIDE_LAYOUT) 3 else 2, onOpen = { selectedId = it }, spark = spark)
             }
             val missing = unsupportedMetricIds(discoveredIds)
             if (missing.isNotEmpty()) {
@@ -187,9 +185,6 @@ fun LiveSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier, pins: 
                 }
             }
         }
-
-        AnalyticsSectionHeader(R.string.analytics_live_charts)
-        ChartsSection(descriptors = descriptors, series = series)
     }
 }
 
@@ -200,12 +195,13 @@ private fun TileGrid(
     status: (MetricDescriptor) -> DataStatus,
     columns: Int,
     onOpen: ((String) -> Unit)? = null,
+    spark: (MetricDescriptor) -> List<SparkPoint>? = { null },
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
         metrics.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
                 row.forEach { d ->
-                    MetricTile(d, readings[d.id], status(d), Modifier.weight(1f), onClick = onOpen?.let { open -> { open(d.id) } })
+                    MetricTile(d, readings[d.id], status(d), Modifier.weight(1f), onClick = onOpen?.let { open -> { open(d.id) } }, spark = spark(d))
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -213,24 +209,16 @@ private fun TileGrid(
     }
 }
 
-/** Diagnostics: the stored codes (or the stated reason there are none) and the data-health card. */
+/** Diagnostics: one health report, the car's own warnings, and the stored codes (or the stated reason there are none). */
 @Composable
 fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier, maintenance: MaintenanceController? = null) {
     val diagnostics by uiState.diagnostics.collectAsState()
     val readings by uiState.latestReadings.collectAsState()
-    val latestScore by uiState.latestScore.collectAsState()
     val tripHistoryProblem by uiState.tripHistoryProblem.collectAsState()
     val tripHistoryProblemKind by uiState.tripHistoryProblemKind.collectAsState()
     val drivingMode by uiState.drivingMode.collectAsState()
     val descriptors = uiState.availableMetrics
     val now = rememberTickingNow()
-    val health = remember(descriptors, readings, latestScore, tripHistoryProblem, tripHistoryProblemKind, now, diagnostics) {
-        buildVehicleHealth(
-            descriptors, readings, latestScore, tripHistoryProblem, now,
-            diagnosticSourceAvailable = diagnostics is DiagnosticsReading.Codes,
-            tripHistoryProblemKind = tripHistoryProblemKind,
-        )
-    }
 
     val maintenanceLog = maintenance?.log?.collectAsState()?.value
     val report = healthReport(
@@ -241,9 +229,20 @@ fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier,
     )
 
     DrivingModeLayout(drivingMode = drivingMode, modifier = modifier.testTag(DIAGNOSTICS_SURFACE_TEST_TAG)) {
-        // Dashboard-features rung: the one-glance report first, then the evidence it summarises.
-        AnalyticsSectionHeader(R.string.analytics_report_title)
-        HealthReportCard(report)
+        // ADR-167: one report with one count, then the evidence it summarises: the car's own warnings, then its codes.
+        val warnings = warningLines(descriptors, readings, uiState.dataOrigin, now)
+        ReportAndWarnings(
+            report = {
+                HealthReportCard(report, signalGaps(descriptors, readings, uiState.dataOrigin, now)) {
+                    if (tripHistoryProblem != null || tripHistoryProblemKind != null) TripHistoryProblemLine(tripHistoryProblemKind)
+                }
+            },
+            warnings = {
+                SectionScaffold(R.string.analytics_warnings, if (warnings.isEmpty()) stringResource(R.string.analytics_warnings_no_signals) else null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.S)) { warnings.forEach { WarningRow(it) } }
+                }
+            },
+        )
         val reading = diagnostics
         val empty = when (reading) {
             null -> stringResource(R.string.analytics_dtc_no_source)
@@ -302,14 +301,7 @@ fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier,
                 modifier = Modifier.testTag("dtc-read-at"),
             )
         }
-        val warnings = warningLines(descriptors, readings, uiState.dataOrigin, now)
-        SectionScaffold(R.string.analytics_warnings, if (warnings.isEmpty()) stringResource(R.string.analytics_warnings_no_signals) else null) {
-            warnings.forEach { WarningRow(it) }
-        }
-        AnalyticsSectionHeader(R.string.analytics_health)
-        VehicleHealthCard(health)
-
-        // EV telemetry rung 3 (ADR-085), positioned per that record: after the health card,
+        // EV telemetry rung 3 (ADR-085): after the report and its evidence,
         // before the surface terminates. The four EV metrics are plain vehicle readings —
         // the surface renders what arrived and never computes or fills a value.
         val evBatteryLevel by uiState.evBatteryLevel.collectAsState()
@@ -363,6 +355,24 @@ fun DiagnosticsSurface(uiState: AnalyticsUiState, modifier: Modifier = Modifier,
     }
 }
 
+/** The report beside the warnings where the page is wide enough, above them where it is not. */
+@Composable
+private fun ReportAndWarnings(report: @Composable () -> Unit, warnings: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= WIDE_LAYOUT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AuroSpacing.Xl)) {
+                androidx.compose.foundation.layout.Box(Modifier.weight(3f)) { report() }
+                androidx.compose.foundation.layout.Box(Modifier.weight(2f)) { warnings() }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(AuroSpacing.M)) {
+                report()
+                warnings()
+            }
+        }
+    }
+}
+
 /** One vehicle-raised warning: its name, what the vehicle says, and the value's status. */
 @Composable
 private fun WarningRow(line: WarningLine) {
@@ -380,7 +390,7 @@ private fun WarningRow(line: WarningLine) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
                 Text(
                     text = warningLabelRes(line.metricId)?.let { stringResource(it) } ?: line.metricId,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
@@ -432,7 +442,7 @@ fun DtcRow(
                         stringResource(dtcSystemLabelRes(code.system)),
                         stringResource(if (code.isManufacturerSpecific) R.string.analytics_dtc_manufacturer else R.string.analytics_dtc_generic),
                     ),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (origin == VehicleDataOrigin.SIMULATED) {
@@ -631,3 +641,6 @@ const val TRIPS_SURFACE_TEST_TAG: String = "trips-surface"
 private const val RECENT_TRIP_ROWS = 5
 /** ADR-165: 760, not 900, which no real window reached once the rail and Android's bars were taken off. */
 internal val WIDE_LAYOUT = 760.dp
+
+/** Four dials side by side fit from here: the page is 572 dp wide on the 1024x768 display. */
+private val FOUR_DIALS_WIDTH = 520.dp

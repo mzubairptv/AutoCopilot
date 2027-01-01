@@ -284,26 +284,26 @@ internal fun CockpitScreen(
                     ShellDestination.SERVICE -> Column(Modifier.fillMaxSize()) {
                         FrameHeader(shown, drivingMode, systemStatus.dataOrigin, benchMode, onNavigate)
                         if (maintenance != null) {
-                            MaintenanceSurface(maintenance, analyticsUiState, Modifier.fillMaxSize().padding(24.dp))
+                            MaintenanceSurface(maintenance, analyticsUiState, Modifier.fillMaxSize().padding(PAGE_PADDING))
                         } else {
-                            Text(labelText(LabelSpec(R.string.shell_service_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
+                            Text(labelText(LabelSpec(R.string.shell_service_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(PAGE_PADDING))
                         }
                     }
                     ShellDestination.ACTIVITY -> Column(Modifier.fillMaxSize()) {
                         FrameHeader(shown, drivingMode, systemStatus.dataOrigin, benchMode, onNavigate)
                         val activity = profiles?.activity
                         if (activity != null) {
-                            com.aurocopilot.ui.analytics.ActivitySurface(activity, profiles.roster, drivingMode, Modifier.fillMaxSize().padding(24.dp))
+                            com.aurocopilot.ui.analytics.ActivitySurface(activity, profiles.roster, drivingMode, Modifier.fillMaxSize().padding(PAGE_PADDING))
                         } else {
                             val reason = if (profiles?.activityCustodyUnavailable == true) R.string.shell_activity_custody_unavailable else R.string.shell_profiles_unavailable
-                            Text(labelText(LabelSpec(reason)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
+                            Text(labelText(LabelSpec(reason)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(PAGE_PADDING))
                         }
                     }
                     ShellDestination.DRIVERS -> Column(Modifier.fillMaxSize()) {
                         FrameHeader(shown, drivingMode, systemStatus.dataOrigin, benchMode, onNavigate)
                         val roster = profiles?.roster
                         if (roster != null) {
-                            com.aurocopilot.ui.analytics.DriversSurface(roster, profiles.activity, drivingMode, Modifier.fillMaxSize().padding(24.dp)) {
+                            com.aurocopilot.ui.analytics.DriversSurface(roster, profiles.activity, drivingMode, Modifier.fillMaxSize().padding(PAGE_PADDING)) {
                                 val car = profiles.vehicleProfile
                                 if (car != null) {
                                     com.aurocopilot.ui.analytics.YourCarCard(car, analyticsUiState, drivingMode)
@@ -312,7 +312,7 @@ internal fun CockpitScreen(
                                 }
                             }
                         } else {
-                            Text(labelText(LabelSpec(R.string.shell_profiles_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp))
+                            Text(labelText(LabelSpec(R.string.shell_profiles_unavailable)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(PAGE_PADDING))
                         }
                     }
                     ShellDestination.SYSTEM -> Column(Modifier.fillMaxSize()) {
@@ -439,7 +439,7 @@ private fun VehicleSurface(
     if (analyticsUiState != null) {
         // Full height: each surface scrolls internally (DrivingModeLayout) and gates its own
         // content while driving.
-        val modifier = Modifier.fillMaxSize().padding(24.dp)
+        val modifier = Modifier.fillMaxSize().padding(PAGE_PADDING)
         when (destination) {
             ShellDestination.LIVE -> LiveSurface(analyticsUiState, modifier, pins)
             ShellDestination.GRAPHS -> com.aurocopilot.ui.analytics.GraphsSurface(analyticsUiState, modifier)
@@ -454,7 +454,7 @@ private fun VehicleSurface(
                 else LabelSpec(R.string.shell_vehicle_unavailable),
             ),
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(PAGE_PADDING),
         )
     }
 }
@@ -462,7 +462,7 @@ private fun VehicleSurface(
 @Composable
 private fun SystemSurface(status: UiSystemStatus, drivingMode: UxMode, benchMode: Boolean, controls: @Composable () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxSize().padding(PAGE_PADDING).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Card(
@@ -483,6 +483,9 @@ private fun SystemSurface(status: UiSystemStatus, drivingMode: UxMode, benchMode
 }
 
 private val NAV_RAIL_WIDTH = 96.dp
+
+/** Every page under its header: the header row already separates it, and the window is only 417 dp high on some displays. */
+private val PAGE_PADDING = androidx.compose.foundation.layout.PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 12.dp)
 
 /** No gap: the selection is a pill behind the glyph, so items stay distinct without one. */
 internal val RAIL_GAP = 0.dp

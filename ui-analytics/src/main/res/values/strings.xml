@@ -104,7 +104,7 @@
     <string name="analytics_metric_fuel_level">Fuel level</string>
     <string name="analytics_metric_odometer">Odometer</string>
     <string name="analytics_metric_ambient_temp">Ambient temperature</string>
-    <string name="analytics_metric_hvac_temperature">Cabin temperature</string>
+    <string name="analytics_metric_hvac_temperature">Set temperature</string>
     <string name="analytics_metric_hvac_power">Climate power</string>
     <string name="analytics_metric_hvac_fan">Fan speed</string>
     <string name="analytics_metric_audio_volume">Audio volume</string>
@@ -617,4 +617,11 @@
     <string name="analytics_scene_fuel">Fuel</string>
     <string name="analytics_scene_battery">Battery</string>
     <string name="analytics_scene_no_vehicle">This build is not connected to a vehicle, so the car stays dark.</string>
+    <string name="analytics_other_signals">Other signals</string>
+    <string name="analytics_report_stale_names">Not read recently: %1$s</string>
+    <string name="analytics_report_missing_names">No value: %1$s</string>
+    <string name="analytics_service_more">More for %1$s</string>
+    <string name="analytics_service_remove_title">Remove %1$s?</string>
+    <string name="analytics_service_remove_text">Its schedule is deleted from this app. Services already logged stay in the history.</string>
+    <string name="analytics_service_keep">Keep it</string>
 </resources>

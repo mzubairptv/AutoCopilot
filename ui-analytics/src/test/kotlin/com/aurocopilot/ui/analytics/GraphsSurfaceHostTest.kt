@@ -119,7 +119,7 @@ class GraphsSurfaceHostTest {
     @Test
     fun `overlay draws every chosen signal in one chart with a legend`() {
         render(parked())
-        compose.onNodeWithTag(graphLayoutTestTag(GraphLayout.OVERLAY)).performClick()
+        compose.onNodeWithTag(graphLayoutTestTag(GraphLayout.OVERLAY)).performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(GRAPH_OVERLAY_TEST_TAG).assertExists()
         compose.onAllNodesWithTag(graphChartTestTag(speed.id)).assertCountEquals(0)
@@ -131,10 +131,10 @@ class GraphsSurfaceHostTest {
     fun `chips toggle the plot, and a fifth signal is refused at the cap`() {
         render(parked())
         compose.onNodeWithTag(graphChipTestTag(fuel.id)).assertIsNotEnabled()
-        compose.onNodeWithTag(graphChipTestTag(speed.id)).performClick()
+        compose.onNodeWithTag(graphChipTestTag(speed.id)).performScrollTo().performClick()
         compose.waitForIdle()
         compose.onAllNodesWithTag(graphChartTestTag(speed.id)).assertCountEquals(0)
-        compose.onNodeWithTag(graphChipTestTag(fuel.id)).performClick()
+        compose.onNodeWithTag(graphChipTestTag(fuel.id)).performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(graphChartTestTag(fuel.id)).assertExists()
     }
@@ -142,11 +142,11 @@ class GraphsSurfaceHostTest {
     @Test
     fun `the window changes what is plotted and pause states itself`() {
         render(parked())
-        compose.onNodeWithTag(graphWindowTestTag(GraphWindow.SECONDS_30)).performClick()
+        compose.onNodeWithTag(graphWindowTestTag(GraphWindow.SECONDS_30)).performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(graphWindowTestTag(GraphWindow.SECONDS_30)).assertIsSelected()
         compose.onNodeWithTag(graphWindowTestTag(GraphWindow.MINUTE_1)).assertIsNotSelected()
-        compose.onNodeWithTag(GRAPHS_PAUSE_TEST_TAG).performClick()
+        compose.onNodeWithTag(GRAPHS_PAUSE_TEST_TAG).performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText(str(R.string.analytics_graphs_paused)).assertExists()
         compose.onNodeWithText(str(R.string.analytics_graphs_resume)).assertExists()

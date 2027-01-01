@@ -73,7 +73,7 @@ class CockpitSurfacesHostTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun str(id: Int): String = RuntimeEnvironment.getApplication().getString(id)
+    private fun str(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
 
     private val now: Instant = Instant.now()
     private val fresh: Instant = now.minusSeconds(3)
@@ -235,8 +235,8 @@ class CockpitSurfacesHostTest {
 
         compose.onNodeWithTag(LIVE_SURFACE_TEST_TAG).assertExists()
         compose.onNodeWithText(str(R.string.analytics_gauges)).assertExists()
-        compose.onAllNodesWithTag(dataStatusTestTag(DataStatus.LIVE)).fetchSemanticsNodes().let { check(it.isNotEmpty()) { "no Live chip" } }
-        compose.onAllNodesWithTag(dataStatusTestTag(DataStatus.SIMULATED)).assertCountEquals(0)
+        compose.onAllNodesWithTag(dataStatusTestTag(DataStatus.LIVE), useUnmergedTree = true).fetchSemanticsNodes().let { check(it.size == 6) { "every signal states its status: ${it.size}" } }
+        compose.onAllNodesWithTag(dataStatusTestTag(DataStatus.SIMULATED), useUnmergedTree = true).assertCountEquals(0)
         // Known signals this vehicle does not publish are listed, never drawn as a zero.
         compose.onAllNodesWithTag(dataStatusTestTag(DataStatus.UNSUPPORTED)).fetchSemanticsNodes().let { check(it.size == 1) { "expected one unsupported line" } }
         // The fuel/range/oil signals this car does not publish are named in that line, by name.
@@ -247,6 +247,17 @@ class CockpitSurfacesHostTest {
         compose.onAllNodesWithText("FUEL_LEVEL_LOW", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("_", substring = true).assertCountEquals(0)
         capture("cockpit_live_parked")
+    }
+
+    /** ADR-167 (UI audit F16): one signal, one place. Coolant used to stand in Pinned, Gauges, All signals and Live charts. */
+    @Test
+    fun `no signal stands twice on Live, pinned or not`() {
+        val metrics = listOf(speed, rpm, coolant, fuel, fuelLow, cabin, ignition, oil, range)
+        val pins = PinnedSignalsController(MemoryPins(DashboardPreferences(listOf(coolant.id, cabin.id))))
+        val readings = metrics.associate { it.id to if (it.id == fuelLow.id) b(false) else n(2.0) }
+        render(FakeAnalyticsUiState(metrics, readings, VehicleDataOrigin.PLATFORM)) { LiveSurface(it, pins = pins) }
+        metrics.forEach { d -> compose.onAllNodesWithTag(metricTileTestTag(d.id)).fetchSemanticsNodes().let { check(it.size == 1) { "${d.id} stands ${it.size} times" } } }
+        compose.onNodeWithText(str(R.string.analytics_other_signals)).assertExists()
     }
 
     @Test
@@ -396,7 +407,7 @@ class CockpitSurfacesHostTest {
         compose.onAllNodesWithText("no warnings", substring = true, ignoreCase = true).assertCountEquals(0)
         compose.onAllNodesWithText(str(R.string.analytics_warning_clear)).assertCountEquals(0)
         compose.onAllNodesWithText(str(R.string.analytics_dtc_none)).assertCountEquals(0) // unavailable is not "none stored"
-        compose.onAllNodesWithText(str(R.string.analytics_health_diagnostics_unavailable)).assertCountEquals(1)
+        compose.onNodeWithText(str(R.string.analytics_report_codes_unavailable)).assertExists()
         capture("cockpit_diagnostics_no_warning_signal")
     }
 
@@ -413,6 +424,10 @@ class CockpitSurfacesHostTest {
         compose.onNodeWithText(str(R.string.analytics_warning_unknown)).assertExists()
         compose.onAllNodesWithText(str(R.string.analytics_warning_active)).assertCountEquals(0)
         compose.onAllNodesWithTag(dataStatusTestTag(DataStatus.STALE)).fetchSemanticsNodes().let { check(it.isNotEmpty()) { "no Stale chip" } }
+        // ADR-167: the report names the signals behind its figures, and there is no second card with a count of its own.
+        compose.onNodeWithText(str(R.string.analytics_report_stale_names, str(R.string.analytics_metric_fuel_level))).assertExists()
+        compose.onNodeWithText(str(R.string.analytics_report_missing_names, str(R.string.analytics_warning_fuel_low))).assertExists()
+        compose.onAllNodesWithText(str(R.string.analytics_health)).assertCountEquals(0)
         capture("cockpit_diagnostics_warning_no_current_value")
     }
 
@@ -731,6 +746,16 @@ class CockpitSurfacesHostTest {
         compose.onNodeWithTag("service-due-unknown").assertExists()   // tyres: no odometer recorded at the last service
         compose.onNodeWithText(str(R.string.analytics_service_own_intervals)).assertExists()
         capture("cockpit_service_schedule")
+
+        // ADR-167 (UI audit F15): removing asks first, "Keep it" keeps it, and the log of done services is not touched.
+        val oil = UUID.nameUUIDFromBytes("oil".toByteArray())
+        compose.onAllNodesWithText(str(R.string.analytics_service_delete)).assertCountEquals(0)
+        compose.onNodeWithTag("service-more-$oil").performScrollTo().performClick()
+        compose.onNodeWithTag("service-remove").performClick()
+        compose.onNodeWithText(str(R.string.analytics_service_remove_title, "Oil change")).assertExists()
+        compose.onNodeWithTag("service-remove-keep").performClick()
+        compose.waitForIdle()
+        check(store.saved.items.size == 3) { "Keep it removed the item" }
 
         // An empty name is refused with its stated reason; nothing is saved.
         compose.onNodeWithTag("service-add").performScrollTo().performClick()

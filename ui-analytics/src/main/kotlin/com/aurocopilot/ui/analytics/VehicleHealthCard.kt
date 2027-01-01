@@ -135,7 +135,7 @@ private const val ISSUE_LIST_LIMIT: Int = 6
 @Composable
 internal fun TripHistoryProblemLine(
     kind: com.aurocopilot.domain.analytics.TripHistoryProblem?,
-    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium,
 ) {
     Text(
         text = stringResource(R.string.analytics_health_trip_history_problem, stringResource(tripHistoryProblemRes(kind))),

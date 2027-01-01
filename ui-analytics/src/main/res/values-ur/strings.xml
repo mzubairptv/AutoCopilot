@@ -101,7 +101,7 @@
     <string name="analytics_metric_fuel_level">ایندھن کی سطح</string>
     <string name="analytics_metric_odometer">اوڈومیٹر</string>
     <string name="analytics_metric_ambient_temp">بیرونی درجہ حرارت</string>
-    <string name="analytics_metric_hvac_temperature">کیبن کا درجہ حرارت</string>
+    <string name="analytics_metric_hvac_temperature">مقررہ درجہ حرارت</string>
     <string name="analytics_metric_hvac_power">کلائمیٹ پاور</string>
     <string name="analytics_metric_hvac_fan">پنکھے کی رفتار</string>
     <string name="analytics_metric_audio_volume">آواز کی بلندی</string>
@@ -610,4 +610,11 @@
     <string name="analytics_scene_fuel">ایندھن</string>
     <string name="analytics_scene_battery">بیٹری</string>
     <string name="analytics_scene_no_vehicle">یہ ورژن گاڑی سے منسلک نہیں، اس لیے گاڑی اندھیری ہے۔</string>
+    <string name="analytics_other_signals">باقی سگنلز</string>
+    <string name="analytics_report_stale_names">حال میں نہیں پڑھے گئے: %1$s</string>
+    <string name="analytics_report_missing_names">کوئی قدر نہیں: %1$s</string>
+    <string name="analytics_service_more">%1$s کے مزید اختیارات</string>
+    <string name="analytics_service_remove_title">%1$s ہٹا دیں؟</string>
+    <string name="analytics_service_remove_text">اس کا شیڈول اس ایپ سے مٹ جائے گا۔ جو سروسز درج ہو چکی ہیں وہ ریکارڈ میں رہیں گی۔</string>
+    <string name="analytics_service_keep">رہنے دیں</string>
 </resources>

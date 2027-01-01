@@ -89,6 +89,22 @@ class DashboardReportsTest {
         assertEquals(HealthHeadline.NOTHING_REPORTED, lowLevel.headline)
     }
 
+    /** ADR-167: the page prints the figures and the names side by side, so the two must be the same signals. */
+    @Test
+    fun `the named gaps are exactly the signals behind the stale and no-value figures`() {
+        val fuel = metric(MetricIds.FUEL_LEVEL)
+        val coolant = metric(MetricIds.COOLANT_TEMP)
+        val old = now.minus(STALE_AFTER).minusSeconds(1)
+        val descriptors = listOf(speed, fuel, coolant, low)
+        val readings = mapOf(speed.id to ok(Value.NumberValue(1.0)), fuel.id to ok(Value.NumberValue(40.0), old), low.id to ok(Value.BooleanValue(true), old))
+        val report = healthReport(descriptors, readings, VehicleDataOrigin.PLATFORM, now, notAvailable, emptyList())
+        val gaps = signalGaps(descriptors, readings, VehicleDataOrigin.PLATFORM, now)
+        assertEquals(listOf(fuel), gaps.stale)
+        assertEquals(listOf(coolant, low), gaps.missing) // a warning signal with no current value has no value to state
+        assertEquals(report.staleSignals, gaps.stale.size)
+        assertEquals(report.missingSignals, gaps.missing.size)
+    }
+
     // ------------------------------------------------------------------ trip computer
 
     @Test
