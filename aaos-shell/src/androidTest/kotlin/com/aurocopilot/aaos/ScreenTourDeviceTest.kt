@@ -134,6 +134,12 @@ class ScreenTourDeviceTest {
         onActivity { it.navigateTo(ShellDestination.COPILOT) }
         onActivity { it.toggleChromeLanguage() }
         capture("20-copilot-urdu-chrome")
+        // Every page mirrored too: right-to-left faults do not show in the English tour.
+        DESTINATIONS.forEachIndexed { index, destination ->
+            onActivity { it.navigateTo(destination) }
+            capture("%02d-%s-urdu".format(30 + index, destination.name.lowercase()))
+        }
+        onActivity { it.navigateTo(ShellDestination.COPILOT) }
         onActivity { it.toggleChromeLanguage() }
 
         onActivity { it.installMicTestSeam(MicPermissionState.PERMANENTLY_DENIED, MicActionRecorder()) }
@@ -167,8 +173,8 @@ class ScreenTourDeviceTest {
             ShellDestination.SYSTEM,
         )
 
-        /** 6 Copilot states + the 9 destinations + Urdu chrome, mic card and the driving lock. */
-        val EXPECTED_CAPTURES = 6 + DESTINATIONS.size + 3
+        /** 6 Copilot states + the 9 destinations in both languages + Urdu chrome, mic card and the driving lock. */
+        val EXPECTED_CAPTURES = 6 + 2 * DESTINATIONS.size + 3
 
         const val KNOWLEDGE_QUESTION = "how is idle time calculated"
         const val COMMAND = "set the temperature to 24"

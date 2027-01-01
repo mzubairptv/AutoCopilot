@@ -79,7 +79,7 @@ class DemoVideoDeviceTest {
         shell("screencap -p $DEMO_DIR/${"%02d".format(++stills)}-$name.png")
     }
 
-    @Test(timeout = 300_000)
+    @Test(timeout = 600_000)
     fun `a_paced_walk_through_the_redesigned_shell`() {
         shell("rm -rf $DEMO_DIR")
         shell("mkdir -p $DEMO_DIR")
@@ -165,6 +165,19 @@ class DemoVideoDeviceTest {
         shell("pkill -INT screenrecord")
         Thread.sleep(3_000)
         recording.close()
+
+        // After the film: one still of every page in both languages, parked, then the driving screen.
+        listOf("en", "ur").forEach { language ->
+            onActivity { it.installDrivingModeTestSeam(UxMode.PARKED) }
+            ShellDestination.entries.forEach { page ->
+                onActivity { it.navigateTo(page) }
+                hold("page-${page.name.lowercase()}-$language", ms = PAGE_MS)
+            }
+            onActivity { it.navigateTo(ShellDestination.COPILOT) }
+            onActivity { it.installDrivingModeTestSeam(UxMode.DRIVING) }
+            hold("page-driving-$language", ms = PAGE_MS)
+            onActivity { it.toggleChromeLanguage() }
+        }
         android.util.Log.i(TAG, "DEVICE_PROOF|DEMO|stills=$stills")
         assertTrue("the demo kept $stills stills", stills == EXPECTED_STILLS)
     }
@@ -176,7 +189,9 @@ class DemoVideoDeviceTest {
         const val HOLD_MS = 3_500L
         const val WAIT_MS = 60_000L
         const val RETRY_MS = 20_000L
-        const val EXPECTED_STILLS = 11
+        /** The film's 11, then the pages and the driving screen in two languages. */
+        val EXPECTED_STILLS = 11 + 2 * (ShellDestination.entries.size + 1)
+        const val PAGE_MS = 2_000L
         const val RECORD_LIMIT_S = 175
         const val VIDEO_NAME = "aurocopilot-demo.mp4"
     }
