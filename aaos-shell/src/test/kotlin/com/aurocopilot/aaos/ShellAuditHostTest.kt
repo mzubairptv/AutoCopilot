@@ -101,10 +101,11 @@ import org.robolectric.annotation.GraphicsMode
  * empty and with stated failures. Evidence for a human review, NOT a gate: nothing here asserts a design rule, and the
  * measurements below are written to `build/outputs/ui-audit/` for the report rather than asserted.
  *
- * Windows (dp, derived from the device runs; still approximations):
- * - AAOS 1408x792 at density ~1.43: a 983.8 dp window about 554 dp tall (LayoutRegressionDeviceTest).
- * - AAOS 1024x768: the Copilot pane beside the 140 dp rail is about 650 dp wide (ADR-145), so ~790 x 540 dp.
- * - Android 13 head unit, 7in WSVGA at mdpi: 1024 x ~528 dp after the status and navigation bars.
+ * Windows (dp): what the app is left with after Android's own bars, which take 172 px on the AAOS images. The earlier
+ * sizes here (984x554, 790x540, 1024x528) were taller than any real window, so the renders showed room nobody has.
+ * - AAOS 1408x792: 984 x 433 dp.
+ * - AAOS 1024x768: 716 x 417 dp.
+ * - Android 13 head unit, 7in WSVGA at mdpi: 1024 x 516 dp.
  *
  * What this is NOT: an AAOS display (no system bars, Robolectric's fonts and an approximated window), real data (the
  * fixtures are fakes), or the System page's memory/language controls (an Activity member; the CI screen tour has them).
@@ -465,7 +466,7 @@ class ShellAuditHostTest {
 
     /** AAOS 1408x792: every page in both languages, driving, then empty and failing states. */
     @Test
-    @Config(qualifiers = "w984dp-h554dp-land-mdpi")
+    @Config(qualifiers = "w984dp-h433dp-land-mdpi")
     fun `aaos 1408x792 - every page, both languages, populated, empty and failing`() {
         renderShell()
         everyPage("a1408")
@@ -479,14 +480,14 @@ class ShellAuditHostTest {
     }
 
     @Test
-    @Config(qualifiers = "w790dp-h540dp-land-mdpi")
+    @Config(qualifiers = "w716dp-h417dp-land-mdpi")
     fun `aaos 1024x768 - every page, both languages`() {
         renderShell()
         everyPage("a1024")
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h528dp-land-mdpi")
+    @Config(qualifiers = "w1024dp-h516dp-land-mdpi")
     fun `android 13 head unit 1024x600 - every page, both languages`() {
         renderShell()
         everyPage("hu1024")

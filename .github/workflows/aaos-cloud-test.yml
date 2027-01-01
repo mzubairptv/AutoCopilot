@@ -37,9 +37,9 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: 'smoke = one emulator job running test_classes; full = the whole test plan; demo = README video; model_bench = four models on a 4 GB emulator (ADR-130)'
+        description: 'smoke = one emulator job running test_classes; full = the whole test plan; ui = JVM tests, lint and renders of the two screen modules, no emulator; demo = README video; model_bench = four models on a 4 GB emulator (ADR-130)'
         type: choice
-        options: [smoke, full, routing, demo, model_bench, model_scan, asr_scan, decoder_parity, ai_eval_granite, guardrail]
+        options: [smoke, full, ui, routing, demo, model_bench, model_scan, asr_scan, decoder_parity, ai_eval_granite, guardrail]
         default: smoke
       test_classes:
         description: 'smoke only: space-separated androidTest classes in com.aurocopilot.aaos'
@@ -82,6 +82,39 @@ env:
   SLM_BASELINE: docs/evaluation/slm_eval_gemma-2-2b-it_2026-10-18_iter2_grammar4_set5.json
 
 jobs:
+  ui:
+    name: Screen tests, lint and renders (no emulator)
+    if: inputs.suite == 'ui'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Tests of the two screen modules, and lint
+        run: ./gradlew :ui-analytics:testDebugUnitTest :aaos-shell:testDebugUnitTest :ui-analytics:lintDebug :aaos-shell:lintDebug --continue --stacktrace
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p out
+          for m in aaos-shell ui-analytics; do
+            mkdir -p "out/$m"
+            cp -r "$m/build/outputs/roborazzi" "$m/build/outputs/ui-audit" "$m/build/reports/lint-results-debug.txt" "out/$m/" 2>/dev/null || true
+            mkdir -p "out/junit/$m"; cp -r "$m/build/test-results/." "out/junit/$m/" 2>/dev/null || true
+          done
+          python3 .github/scripts/junit_summary.py --title "Screen modules" --json out/summary.json --md out/summary.md out/junit
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          rm -rf out/junit
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: ui-results
+          path: out/
+          retention-days: 14
+
   jvm:
     name: JVM tests, lint, deterministic demo
     if: inputs.suite == 'full'

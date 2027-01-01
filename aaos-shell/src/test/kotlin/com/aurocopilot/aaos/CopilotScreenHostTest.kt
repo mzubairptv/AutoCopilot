@@ -74,6 +74,7 @@ class CopilotScreenHostTest {
         phase: UiTurnPhase = UiTurnPhase.IDLE,
         benchMode: Boolean = false,
         micProblem: LabelSpec? = null,
+        micAction: LabelSpec? = null,
     ) {
         compose.setContent {
             ChromeLanguageProvider(language) {
@@ -97,7 +98,7 @@ class CopilotScreenHostTest {
                             onPushToTalk = {},
                             pushToTalkStatusLabel = null,
                             micStatusLabel = micProblem,
-                            micActionLabel = null,
+                            micActionLabel = micAction,
                             onMicPermissionAction = {},
                             onTogglePersistence = { _, _ -> },
                             onClearConversation = {},
@@ -266,5 +267,61 @@ class CopilotScreenHostTest {
         kotlin.test.assertTrue(card.height < 110f * compose.density.density, "card is ${card.height / compose.density.density} dp tall")
         kotlin.test.assertTrue(prompt.top > card.top && prompt.bottom < card.bottom)
         capture("copilot_confirmation_650dp")
+    }
+
+    // ------------------------------------------------------------------ the conversation list's height, at the real panes
+
+    /**
+     * The same three states and floors as `LayoutRegressionDeviceTest`, on the JVM, so a layout that starves the
+     * conversation is seen before an emulator runs. The panes are what the Copilot really gets (the window after
+     * Android's bars, minus the rail). Fonts differ from a device, so the device test stays the proof.
+     */
+    private fun assertListHeight(state: String, floorDp: Float) {
+        val height = compose.onNodeWithTag(CONVERSATION_LIST_TEST_TAG).fetchSemanticsNode().size.height / compose.density.density
+        val window = compose.onRoot().fetchSemanticsNode().size
+        val out = java.io.File("build/outputs/ui-audit/list-heights.tsv")
+        out.parentFile.mkdirs()
+        out.appendText("${window.width}x${window.height}\t$state\t$height\tfloor $floorDp\n")
+        kotlin.test.assertTrue(height >= floorDp - 1f, "$state at ${window.width}x${window.height}: the list is $height dp, the floor is $floorDp dp")
+    }
+
+    private val oneTurn = UiConversationTurn("set the temperature to 24", reply("That isn't something I can do yet."))
+
+    private fun listAtLaunch() {
+        render(UiScreenState(conversation = emptyList(), lastOutcome = null))
+        assertListHeight("launch", 200f)
+    }
+
+    private fun listWithTheMicBlocked() {
+        render(
+            UiScreenState(conversation = listOf(oneTurn), lastOutcome = null),
+            micProblem = LabelSpec(R.string.shell_mic_permission_blocked),
+            micAction = LabelSpec(R.string.shell_mic_action_settings),
+        )
+        assertListHeight("mic blocked", 127f)
+    }
+
+    private fun listWhileAsking() {
+        render(
+            UiScreenState(
+                conversation = listOf(UiConversationTurn("set the temperature to 24", reply("Set the temperature to 24 °C? Say yes or no."))),
+                lastOutcome = UiCommandOutcome.ConfirmationOutcome,
+                confirmation = UiConfirmationPrompt("set_hvac_temperature", "temperature=24.0", "HVAC_TEMPERATURE_CONTROL", "24 °C"),
+            ),
+        )
+        assertListHeight("asking", 99f)
+    }
+
+    @Test @Config(qualifiers = AAOS_1408_PANE) fun `1408x792 - the list at launch`() = listAtLaunch()
+    @Test @Config(qualifiers = AAOS_1408_PANE) fun `1408x792 - the list with the microphone blocked`() = listWithTheMicBlocked()
+    @Test @Config(qualifiers = AAOS_1408_PANE) fun `1408x792 - the list while the car asks yes or no`() = listWhileAsking()
+    @Test @Config(qualifiers = AAOS_1024_PANE) fun `1024x768 - the list at launch`() = listAtLaunch()
+    @Test @Config(qualifiers = AAOS_1024_PANE) fun `1024x768 - the list with the microphone blocked`() = listWithTheMicBlocked()
+    @Test @Config(qualifiers = AAOS_1024_PANE) fun `1024x768 - the list while the car asks yes or no`() = listWhileAsking()
+
+    private companion object {
+        /** The app window after Android's own bars, minus the 140 dp rail. */
+        const val AAOS_1408_PANE = "w844dp-h433dp-land-mdpi"
+        const val AAOS_1024_PANE = "w576dp-h417dp-land-mdpi"
     }
 }
