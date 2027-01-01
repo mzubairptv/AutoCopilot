@@ -44,5 +44,11 @@ entry changes.
 - Broken on purpose (run 53183858579): an erase button that does not ask failed 7 tests.
 - The guardian's audit found no blocker. Its points on the retention periods, the wording, the cancelled erase, the headings
   and the spoken labels are fixed above. The retention question and the erase that outlives its page each have a test.
-- Renders: `docs/evaluation/host-renders/2027-01-01-ui-step5-trips-and-more/`. The device run comes with the last step of the
-  plan; nothing here has run on a real head unit.
+- Renders: `docs/evaluation/host-renders/2027-01-01-ui-step5-trips-and-more/`. Nothing here has run on a
+  real head unit.
+- Emulators (run 53187405111, commit a64f465, 2027-01-01), 0 failed: 68 cases at 1408×792, 15 at 1024×768, 8 on the 1024×600
+  Android 13 head-unit build, 3 with the real model. The conversation list measured 243.8 dp at launch and 160 dp with a card
+  or a question at 1408×792; 227.1 and 143.2 dp at 1024×768 (floors 200, 127 and 99).
+- The emulator's Urdu tour showed a unit drawn alone as "C°". Fixed on the dials and graphs in 1ad6e7a, with a test (screen
+  suite, run 53189517639: 493 of 496 passed, 0 failed, 3 skipped), and filmed again in run 53190123676. Those pictures are the
+  README's.

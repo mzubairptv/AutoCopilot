@@ -87,11 +87,11 @@ before saying "done".
 | 💬 | **Grounded on-device chat** *(new)* | Ask about the car in your own words: the on-device SLM writes a short answer from the owner's-manual sections it retrieved, cites them, and is checked by a deterministic validator before you see it. Greetings and thanks get friendly replies. |
 | 📚 | **Owner's-manual answers** | The knowledge base is an [Open Knowledge Format](knowledge/okf/index.md) bundle: hybrid lexical + vector retrieval, a reranker, and cited answers. When the model is not available, or its answer fails validation, the relevant section is quoted instead. |
 | 📈 | **Live graphs** *(new)* | OBD-II-app-style plotter: up to 4 signals, 30 s – 10 min windows, stacked or overlay, pause, drag-to-read marker, min/avg/max and "Copilot observations". |
-| 🎛️ | **Live dashboard** | Graduated radial gauges, bar gauges and a tile for every signal the car exposes, each with its data status (Live · Simulated · Stale · Waiting · Not available). |
+| 🎛️ | **Live dashboard** | Each signal the car exposes stands once: pinned, as a graduated dial, or as a tile with its last two minutes, each with its data status (Live · Simulated · Stale · Waiting · Not available). |
 | 🩺 | **Diagnostics** | A health report, vehicle-raised warnings and stored trouble codes, read-only, through the platform or a paired **ELM327 OBD-II** adapter. |
 | 🧭 | **Trips and driving score** | Movement-defined trips, a trip computer, trends across trips and a per-trip driving-score breakdown. |
 | 🔧 | **Service schedule** | Driver-entered maintenance items with calendar and distance reminders. |
-| 👥 | **Drivers and privacy** | Up to 8 local driver profiles (each with a language), an encrypted activity log, per-store retention and one-tap erase. |
+| 👥 | **Drivers and privacy** | Up to 8 local driver profiles (each with a language), an encrypted activity log, per-store retention, and erase that asks first. |
 | 🕸️ | **Agent-graph explorer** *(new)* | Shows how the LangGraph-style context graph routes a question, step by step: route, executed nodes, terminal, and the context each source gave. |
 | 🚗 | **Driving-aware UI** | While moving (or when the state is unknown), the cockpit drops to a glance-only surface: no rail, no text input, no charts, no motion. |
 
@@ -286,24 +286,38 @@ names and types, and a scored **evaluation harness** with frozen gates in CI.
 
 ## Screens
 
-| Home | Live |
-|---|---|
-| <img src="docs/media/home_overview_parked.png" alt="Home overview"> | <img src="docs/media/cockpit_live_parked.png" alt="Live gauges and signals"> |
-| **Diagnostics** | **Trips** |
-| <img src="docs/media/cockpit_diagnostics_health_report.png" alt="Diagnostics health report"> | <img src="docs/media/cockpit_trips_computer.png" alt="Trip computer"> |
-| **Trip trends and score** | **Drivers** |
-| <img src="docs/media/cockpit_trip_trends_score.png" alt="Trip trends and driving score"> | <img src="docs/media/drivers_parked.png" alt="Driver profiles"> |
+Every page, in English and Urdu, on the Android Automotive API 35 emulator at 1408×792. The build is the simulated-drive one,
+so every value is labelled as simulated. Nothing here has run on a real head unit yet.
 
-<sub>Host renders (Robolectric + Roborazzi) of the production composables, in the app's own theme.</sub>
+| | English | Urdu |
+|---|---|---|
+| **Copilot** | <img src="docs/media/device_page-copilot-en.png" alt="Copilot, in English"> | <img src="docs/media/device_page-copilot-ur.png" alt="Copilot, in Urdu"> |
+| **Home** | <img src="docs/media/device_page-home-en.png" alt="Home, in English"> | <img src="docs/media/device_page-home-ur.png" alt="Home, in Urdu"> |
+| **Live** | <img src="docs/media/device_page-live-en.png" alt="Live, in English"> | <img src="docs/media/device_page-live-ur.png" alt="Live, in Urdu"> |
+| **Graphs** | <img src="docs/media/device_page-graphs-en.png" alt="Graphs, in English"> | <img src="docs/media/device_page-graphs-ur.png" alt="Graphs, in Urdu"> |
+| **Diagnostics** | <img src="docs/media/device_page-diagnostics-en.png" alt="Diagnostics, in English"> | <img src="docs/media/device_page-diagnostics-ur.png" alt="Diagnostics, in Urdu"> |
+| **Service** | <img src="docs/media/device_page-service-en.png" alt="Service, in English"> | <img src="docs/media/device_page-service-ur.png" alt="Service, in Urdu"> |
+| **Trips** | <img src="docs/media/device_page-trips-en.png" alt="Trips, in English"> | <img src="docs/media/device_page-trips-ur.png" alt="Trips, in Urdu"> |
+| **System** | <img src="docs/media/device_page-system-en.png" alt="System, in English"> | <img src="docs/media/device_page-system-ur.png" alt="System, in Urdu"> |
+| **Drivers** | <img src="docs/media/device_page-drivers-en.png" alt="Drivers, in English"> | <img src="docs/media/device_page-drivers-ur.png" alt="Drivers, in Urdu"> |
+| **Activity** | <img src="docs/media/device_page-activity-en.png" alt="Activity, in English"> | <img src="docs/media/device_page-activity-ur.png" alt="Activity, in Urdu"> |
+| **While driving** | <img src="docs/media/device_page-driving-en.png" alt="While driving, in English"> | <img src="docs/media/device_page-driving-ur.png" alt="While driving, in Urdu"> |
+
+<sub>Made by the cloud workflow (<code>suite=demo</code>, <code>DemoVideoDeviceTest</code>) and copied here by
+<code>tools/media/build_readme_media.py --device</code>.</sub>
 
 ### Design system
 
-- **Night palette** tuned for glare: deep navy-black window, layered surfaces, 1 dp hairlines.
+- **The lit car.** A car drawn in code on Home: each part is lit by a reading the car gives now, dimmed by an old one and
+  dark when there is none. On the Copilot screen its cabin turns green only when the car confirmed the change.
+- **Night palette** tuned for glare: true black behind borderless panels; only what can be pressed is raised.
+- **B612 for titles and numbers**, the typeface made for aircraft cockpit screens.
 - **Colour that means what it says.** Green is reserved for *verified*, amber for *caveat* and red
   for *failure*. Category and chart colours stay cool so a normal reading never looks like an alarm,
   and a JVM test pins the hue distances.
 - **Motion only while parked.** Gauges and the rail indicator ease into place when the car is
   parked; while driving every value jumps straight to the reading.
+- **Five buttons** in the rail, with tabs inside Car and More, so every page is at most two presses away.
 - **76 dp touch targets** everywhere, and bilingual resources with RTL layouts and Nastaliq-aware
   line heights for Urdu.
 
