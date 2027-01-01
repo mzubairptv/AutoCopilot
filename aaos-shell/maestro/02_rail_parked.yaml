@@ -24,6 +24,8 @@ tags:
         id: "nav-rail"
     commands:
       - tapOn:
+          id: "nav-section-car"
+      - tapOn:
           id: "nav-live"
       - assertVisible:
           id: "live-surface"
@@ -35,6 +37,8 @@ tags:
           id: "nav-trips"
       - assertVisible:
           id: "trips-surface"
+      - tapOn:
+          id: "nav-section-more"
       - tapOn:
           id: "nav-system"
       - assertVisible:

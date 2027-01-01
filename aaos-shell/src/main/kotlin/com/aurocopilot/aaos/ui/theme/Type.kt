@@ -6,6 +6,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import com.aurocopilot.ui.analytics.theme.AuroNumerals
 
 /**
  * P2 (ADR-049): the glanceable type scale.
@@ -28,8 +29,8 @@ internal val ShellTypography = Typography(
     bodyLarge = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 30.sp,
+        fontSize = 24.sp,
+        lineHeight = 32.sp,
     ),
     // The utterance on a card, and the confirmation prompt's title.
     titleMedium = TextStyle(
@@ -56,20 +57,40 @@ internal val ShellTypography = Typography(
     labelMedium = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
+        fontSize = 20.sp,
+        lineHeight = 27.sp,
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
         lineHeight = 22.sp,
+    ),
+    // ADR-165: unset, this was Material's 11 sp, under the 16 sp floor.
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Normal,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+    ),
+    // Page and section titles, in the cockpit face.
+    headlineSmall = TextStyle(
+        fontFamily = AuroNumerals,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 32.sp,
+    ),
+    titleLarge = TextStyle(
+        fontFamily = AuroNumerals,
+        fontWeight = FontWeight.Bold,
+        fontSize = 20.sp,
+        lineHeight = 28.sp,
     ),
 )
 
@@ -83,8 +104,8 @@ internal val ShellTypography = Typography(
  * broken on screen” defect, and it is a metrics defect, not a translation one: the words can
  * be right and the text still unreadable.
  *
- * [URDU_LINE_HEIGHT_SCALE] raises each declared line height to ~2.2× its font size (30 × 1.6
- * = 48sp for the 22sp reply, 22 × 1.6 = 35.2sp for the 16sp status lines). It is applied in
+ * [URDU_LINE_HEIGHT_SCALE] raises each declared line height to ~2.2× its font size (32 × 1.6
+ * = 51.2sp for the 24sp reply, 24 × 1.6 = 38.4sp for the 18sp status lines). It is applied in
  * exactly two places, matching the two independent language questions this surface already
  * separates (ADR-049 D4):
  *
@@ -120,6 +141,9 @@ internal fun typographyFor(chromeLanguage: ChromeLanguage): Typography =
             labelMedium = ShellTypography.labelMedium.nastaliqLineHeight(),
             bodyMedium = ShellTypography.bodyMedium.nastaliqLineHeight(),
             bodySmall = ShellTypography.bodySmall.nastaliqLineHeight(),
+            labelSmall = ShellTypography.labelSmall.nastaliqLineHeight(),
+            headlineSmall = ShellTypography.headlineSmall.nastaliqLineHeight(),
+            titleLarge = ShellTypography.titleLarge.nastaliqLineHeight(),
         )
     }
 

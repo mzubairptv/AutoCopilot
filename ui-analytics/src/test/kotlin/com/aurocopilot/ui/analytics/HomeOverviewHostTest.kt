@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -39,13 +41,12 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * ADR-144, host-side and with no emulator: Home's tiles carry a two-minute shape while parked and none
- * while driving, a last single tile spans its row, the trip is a compact strip, and the "See all" links sit
- * in the section headers. Same caveats as CockpitSurfacesHostTest: an approximate theme, not an AAOS display.
+ * ADR-165, host-side and with no emulator: the car, its readings, the health headline and the trip fill the window
+ * while parked, with the week below; while driving only the glance readings and the warnings are left. Same caveats as CockpitSurfacesHostTest: an approximate theme, not an AAOS display.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w1240dp-h792dp-land-mdpi")
+@Config(sdk = [35], qualifiers = "w888dp-h377dp-land-mdpi")
 class HomeOverviewHostTest {
 
     @get:Rule
@@ -107,24 +108,25 @@ class HomeOverviewHostTest {
     private fun capture(name: String) = compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
 
     @Test
-    fun `parked - shapes on the charted tiles, links in the headers, the trip strip and the week`() {
+    fun `parked - the car, the headline and the trip without scrolling, the week below`() {
         render(UxMode.PARKED)
-        // Coolant and fuel have two minutes of history; range has none, and ignition is a code: two shapes.
-        compose.onAllNodesWithTag(SPARKLINE_TEST_TAG).assertCountEquals(2)
-        compose.onNodeWithTag(overviewLinkTestTag(OverviewLink.LIVE)).assertExists()
+        listOf(OverviewLink.LIVE, OverviewLink.DIAGNOSTICS, OverviewLink.TRIPS).forEach { link ->
+            val node = compose.onNodeWithTag(overviewLinkTestTag(link)).fetchSemanticsNode()
+            kotlin.test.assertTrue(node.boundsInRoot.height >= node.size.height - 0.5f, "$link is not whole on the first screen")
+        }
+        // No speed here: Home opens only in a parked car, where it was always 0.
+        compose.onAllNodesWithText(app.getString(R.string.analytics_metric_vehicle_speed)).assertCountEquals(0)
         capture("home_parked_top")
 
-        compose.onNodeWithTag(TRIP_GLANCE_TEST_TAG).performScrollTo()
         compose.onNodeWithText(app.getString(R.string.analytics_trip_latest)).assertExists()
         compose.onNodeWithText(app.getString(R.string.analytics_distance_km, "12.4")).assertExists()
         compose.onNode(hasContentDescription(app.getString(R.string.analytics_trip_score_line, "84", app.getString(R.string.analytics_band_good)))).assertExists()
-        compose.onNodeWithTag(overviewLinkTestTag(OverviewLink.TRIPS)).assertExists()
         compose.onNodeWithTag(DAILY_DISTANCE_TEST_TAG).performScrollTo()
         capture("home_parked_trip_week")
     }
 
     @Test
-    fun `driving or unknown - figures only, no shapes, no trip, no week, no links`() {
+    fun `driving or unknown - the glance readings only, no trip, no week, no links`() {
         val state = render(UxMode.DRIVING)
         checkLocked()
         capture("home_driving")
@@ -134,8 +136,54 @@ class HomeOverviewHostTest {
         checkLocked()
     }
 
+    @Test
+    fun `a stale reading is dimmed and dated, and a vehicle warning marks its part`() {
+        val stale = now.minus(STALE_AFTER).minusSeconds(300)
+        val fuelLow = metric(MetricIds.FUEL_LEVEL_LOW, MetricCategory.ENERGY, MetricDataType.BOOLEAN, null)
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(fuel, fuelLow, range, coolant, ignition),
+            readings = mapOf(
+                fuel.id to n(6.0), fuelLow.id to MetricValue.Success(Value.BooleanValue(true), now.minusSeconds(2)),
+                range.id to n(38_000.0), coolant.id to MetricValue.Success(Value.NumberValue(88.0), stale), ignition.id to n(4.0),
+            ),
+            origin = VehicleDataOrigin.PLATFORM,
+        )
+        compose.setContent {
+            MaterialTheme(colorScheme = com.aurocopilot.ui.analytics.theme.auroColorScheme()) {
+                Box(Modifier.fillMaxSize().background(AuroColors.Background)) { OverviewSurface(state, zone = ZoneOffset.UTC, today = { today }) }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(dataStatusTestTag(DataStatus.STALE), useUnmergedTree = true).assertExists()
+        val fuelLowName = app.getString(R.string.analytics_warning_fuel_low)
+        compose.onNodeWithText(app.getString(R.string.analytics_home_warnings_reported, fuelLowName)).assertExists()
+        // The warning is written on the part, not only coloured; the stale one is not "Live".
+        compose.onNodeWithTag(carPartTestTag(CarPart.ENERGY)).assert(androidx.compose.ui.test.hasText(fuelLowName, substring = true))
+        compose.onNodeWithTag(carPartTestTag(CarPart.ENGINE)).assert(androidx.compose.ui.test.hasText(app.getString(R.string.analytics_status_live), substring = true).not())
+        capture("home_stale_and_warning")
+    }
+
+    @Test
+    fun `a restrictive mode states the vehicle's warnings only, not codes or services`() {
+        val fuelLow = metric(MetricIds.FUEL_LEVEL_LOW, MetricCategory.ENERGY, MetricDataType.BOOLEAN, null)
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(fuel, fuelLow),
+            readings = mapOf(fuel.id to n(41.0), fuelLow.id to MetricValue.Success(Value.BooleanValue(false), now.minusSeconds(2))),
+            origin = VehicleDataOrigin.PLATFORM,
+            mode = UxMode.UNKNOWN,
+            diagnostics = com.aurocopilot.domain.analytics.DiagnosticsReading.Codes(
+                listOf(com.aurocopilot.domain.analytics.TroubleCode("P0133")), VehicleDataOrigin.OBD_ADAPTER, now,
+            ),
+        )
+        compose.setContent { MaterialTheme(colorScheme = com.aurocopilot.ui.analytics.theme.auroColorScheme()) { OverviewSurface(state, zone = ZoneOffset.UTC, today = { today }) } }
+        compose.waitForIdle()
+        compose.onNodeWithText(app.getString(R.string.analytics_home_warnings_nothing)).assertExists()
+        compose.onAllNodesWithTag("overview-stored-codes").assertCountEquals(0)
+        compose.onAllNodesWithText(app.getString(R.string.analytics_report_attention)).assertCountEquals(0)
+    }
+
     private fun checkLocked() {
-        compose.onAllNodesWithTag(SPARKLINE_TEST_TAG).assertCountEquals(0)
+        compose.onAllNodesWithTag(carPartTestTag(CarPart.CABIN)).assertCountEquals(0)
         compose.onAllNodesWithTag(TRIP_GLANCE_TEST_TAG).assertCountEquals(0)
         compose.onAllNodesWithTag(DAILY_DISTANCE_TEST_TAG).assertCountEquals(0)
         OverviewLink.entries.forEach { compose.onAllNodesWithTag(overviewLinkTestTag(it)).assertCountEquals(0) }

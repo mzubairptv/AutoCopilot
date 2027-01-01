@@ -36,6 +36,18 @@ object AuroIcons {
         }
     }
 
+    val Car: ImageVector by lazy {
+        glyph("car") {
+            // side view, nose to the right
+            moveTo(4f, 16.5f); lineTo(2.5f, 16.5f); lineTo(2.5f, 12f); lineTo(6f, 11f); lineTo(9f, 7f); lineTo(14f, 7f); lineTo(17.5f, 11f); lineTo(21.5f, 12.5f); lineTo(21.5f, 16.5f); lineTo(20f, 16.5f)
+            moveTo(8.5f, 16.5f); lineTo(15.5f, 16.5f)
+            moveTo(4f, 16.5f); arcTo(2.2f, 2.2f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 8.4f, y1 = 16.5f)
+            arcTo(2.2f, 2.2f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 4f, y1 = 16.5f)
+            moveTo(15.6f, 16.5f); arcTo(2.2f, 2.2f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 20f, y1 = 16.5f)
+            arcTo(2.2f, 2.2f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 15.6f, y1 = 16.5f)
+        }
+    }
+
     val Gauge: ImageVector by lazy {
         glyph("gauge") {
             // open dial + needle

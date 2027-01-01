@@ -151,6 +151,8 @@ class ShellAuditHostTest {
     private val load = metric(MetricIds.ENGINE_LOAD, MetricCategory.ENERGY, MetricDataType.FLOAT, "%")
     private val fuel = metric(MetricIds.FUEL_LEVEL, MetricCategory.ENERGY, MetricDataType.FLOAT, "%")
     private val fuelLow = metric(MetricIds.FUEL_LEVEL_LOW, MetricCategory.ENERGY, MetricDataType.BOOLEAN, null)
+    private val outside = metric(MetricIds.AMBIENT_TEMP, MetricCategory.ENVIRONMENT, MetricDataType.FLOAT, "°C")
+    private val ignition = metric(MetricIds.IGNITION_STATE, MetricCategory.POWERTRAIN, MetricDataType.INT, "code")
     private val cabin = metric(MetricIds.HVAC_TEMPERATURE, MetricCategory.HVAC, MetricDataType.FLOAT, "°C")
     private val oil = metric(MetricIds.ENGINE_OIL_LEVEL, MetricCategory.POWERTRAIN, MetricDataType.INT, "code")
     private val range = metric(MetricIds.RANGE_REMAINING, MetricCategory.ENERGY, MetricDataType.FLOAT, "m")
@@ -192,9 +194,9 @@ class ShellAuditHostTest {
     private val trips = listOf(trip(0, 12.4, 24), trip(1, 6.1, 15), trip(2, 31.8, 47), trip(4, 3.2, 9), trip(6, 18.5, 33))
 
     private fun fullAnalytics(mode: UxMode) = AuditAnalyticsState(
-        metrics = listOf(speed, rpm, coolant, load, fuel, fuelLow, cabin, oil, range, odometer),
+        metrics = listOf(speed, rpm, coolant, load, fuel, fuelLow, cabin, oil, range, odometer, outside, ignition),
         readings = driveSeries.mapValues { (_, s) -> MetricValue.Success(Value.NumberValue(s.points.last().value), Instant.ofEpochMilli(s.points.last().timestampEpochMs)) } +
-            mapOf(fuelLow.id to b(false), cabin.id to n(21.5), oil.id to n(2.0), range.id to n(412_000.0), odometer.id to n(62_400.0)),
+            mapOf(fuelLow.id to b(false), cabin.id to n(21.5), oil.id to n(2.0), range.id to n(412_000.0), odometer.id to n(62_400.0), outside.id to n(31.0), ignition.id to n(4.0)),
         origin = VehicleDataOrigin.PLATFORM,
         diagnostics = DiagnosticsReading.Codes(listOf(TroubleCode("P0133")), VehicleDataOrigin.OBD_ADAPTER, now, pendingCodes = listOf(TroubleCode("P0301"))),
         mode = mode,

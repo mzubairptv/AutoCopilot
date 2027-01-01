@@ -133,10 +133,13 @@ private const val ISSUE_LIST_LIMIT: Int = 6
 /** The localised sentence for a trip-history problem; null (unknown kind) gets the generic one. */
 /** The stated trip-history failure, for the pages that would otherwise show an empty list (UI audit F02). */
 @Composable
-internal fun TripHistoryProblemLine(kind: com.aurocopilot.domain.analytics.TripHistoryProblem?) {
+internal fun TripHistoryProblemLine(
+    kind: com.aurocopilot.domain.analytics.TripHistoryProblem?,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge,
+) {
     Text(
         text = stringResource(R.string.analytics_health_trip_history_problem, stringResource(tripHistoryProblemRes(kind))),
-        style = MaterialTheme.typography.bodyLarge,
+        style = style,
         color = MaterialTheme.colorScheme.error,
         modifier = Modifier.testTag(TRIP_HISTORY_PROBLEM_TEST_TAG),
     )

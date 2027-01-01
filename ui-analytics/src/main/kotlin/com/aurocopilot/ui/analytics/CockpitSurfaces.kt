@@ -615,8 +615,7 @@ private fun evReadingText(
 ): String {
     val descriptor = descriptors.firstOrNull { it.id == metricId }
     if (descriptor != null) {
-        val unit = numberUnit(reading.value, descriptor)
-        return successText(reading.value, descriptor) + (unit?.let { " $it" } ?: "")
+        return readingText(reading.value, descriptor)
     }
     return when (val value = reading.value) {
         is Value.NumberValue -> formatNumber(value.v, MetricDataType.FLOAT)
@@ -630,4 +629,5 @@ const val LIVE_SURFACE_TEST_TAG: String = "live-surface"
 const val DIAGNOSTICS_SURFACE_TEST_TAG: String = "diagnostics-surface"
 const val TRIPS_SURFACE_TEST_TAG: String = "trips-surface"
 private const val RECENT_TRIP_ROWS = 5
-internal val WIDE_LAYOUT = 900.dp
+/** ADR-165: 760, not 900, which no real window reached once the rail and Android's bars were taken off. */
+internal val WIDE_LAYOUT = 760.dp

@@ -69,9 +69,9 @@
     <!-- Port-ladder rung 2 (ADR-064): three modes, three distinct resources — UNKNOWN has its own
          wording so it can never resolve from the parked string. Not native-reviewed (the same
          standing caveat P2 recorded for every string in this file). -->
-    <string name="shell_driving_mode_driving">گاڑی چل رہی ہے — ٹائپنگ بند، مائیک استعمال کریں</string>
+    <string name="shell_driving_mode_driving">گاڑی چل رہی ہے۔ ٹائپنگ بند ہے، مائیک استعمال کریں۔</string>
     <string name="shell_driving_mode_parked">گاڑی کھڑی ہے</string>
-    <string name="shell_driving_mode_unknown">گاڑی کی حالت معلوم نہیں — ٹائپنگ بند</string>
+    <string name="shell_driving_mode_unknown">گاڑی کی حالت معلوم نہیں۔ ٹائپنگ بند ہے۔</string>
     <string name="shell_a11y_driving_mode_driving">ڈرائیونگ موڈ: گاڑی چل رہی ہے۔ ٹائپنگ دستیاب نہیں؛ آواز دستیاب ہے۔</string>
     <string name="shell_a11y_driving_mode_parked">ڈرائیونگ موڈ: گاڑی کھڑی ہے۔ تمام کنٹرول دستیاب ہیں۔</string>
     <!-- "گاڑی چل رہی سمجھی جائے گی" (treated as driving) is the natural phrasing for the
@@ -79,7 +79,7 @@
     <string name="shell_a11y_driving_mode_unknown">ڈرائیونگ موڈ: نامعلوم، گاڑی چل رہی سمجھی جائے گی۔ ٹائپنگ دستیاب نہیں؛ آواز دستیاب ہے۔</string>
     <string name="shell_data_simulated">مصنوعی ڈیٹا</string>
     <!-- ADR-135: not native-reviewed. -->
-    <string name="shell_data_info_only">صرف معلومات · گاڑی کا ڈیٹا دستیاب نہیں</string>
+    <string name="shell_data_info_only">صرف معلومات، گاڑی کا ڈیٹا دستیاب نہیں</string>
     <!-- ADR-136: not native-reviewed. -->
     <string name="shell_bench_mode">بینچ ٹیسٹ موڈ — ڈرائیونگ کے لیے نہیں · گاڑی کی حالت معلوم نہیں</string>
     <string name="shell_a11y_bench_mode">بینچ ٹیسٹ موڈ۔ ڈرائیونگ کے لیے نہیں۔ گاڑی کی حالت معلوم نہیں؛ ٹائپنگ صرف کھڑی حالت میں ٹیسٹ کے لیے کھلی ہے۔</string>
@@ -88,6 +88,8 @@
     <string name="shell_reply_sources_separator">"؛ "</string>
     <!-- Plan Phase 6: the cockpit rail and the System surface. -->
     <string name="shell_nav_copilot">معاون</string>
+    <string name="shell_nav_car">گاڑی</string>
+    <string name="shell_nav_more">مزید</string>
     <string name="shell_nav_home">جائزہ</string>
     <string name="shell_nav_live">براہِ راست</string>
     <string name="shell_nav_diagnostics">تشخیص</string>

@@ -444,55 +444,6 @@ internal fun TrendLineChart(metric: TripTrendMetric, values: List<Double?>, modi
 // ---------------------------------------------------------------------- ADR-144: the trip glance
 
 /**
- * Home's trip strip: the open or latest trip, when it started, four figures in a row and its score
- * badge. A figure the trip did not record is a dash, never a zero; the full list stays on Trips.
- */
-@Composable
-internal fun TripGlanceCard(trip: TripSummary, zone: ZoneId, modifier: Modifier = Modifier) {
-    val started = chromeDateTime(trip.startTime, zone)
-    InsightCard(modifier.testTag(TRIP_GLANCE_TEST_TAG)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AuroSpacing.L)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
-                Text(
-                    stringResource(if (trip.isInProgress) R.string.analytics_trip_in_progress else R.string.analytics_trip_latest),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Muted(started)
-            }
-            trip.drivingScore?.overall?.let { ScoreBadge(it) }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AuroSpacing.L)) {
-            GlanceStat(
-                Modifier.weight(1f), R.string.analytics_distance,
-                trip.distanceKm?.let { stringResource(R.string.analytics_distance_km, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH,
-            )
-            GlanceStat(Modifier.weight(1f), R.string.analytics_duration, trip.durationSeconds?.let { durationText(it) } ?: DASH)
-            GlanceStat(
-                Modifier.weight(1f), R.string.analytics_avg_speed,
-                trip.avgSpeedKph?.let { stringResource(R.string.analytics_speed_kph, formatNumber(it, MetricDataType.FLOAT)) } ?: DASH,
-            )
-            GlanceStat(Modifier.weight(1f), R.string.analytics_idle_time, trip.idleSeconds?.let { durationText(it) } ?: DASH)
-        }
-    }
-}
-
-@Composable
-private fun GlanceStat(modifier: Modifier, labelRes: Int, value: String) {
-    // Guardian F7: one announcement per figure, and a value too wide for its column ends in an ellipsis.
-    Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(AuroSpacing.Xs)) {
-        Text(
-            stringResource(labelRes), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-        )
-        Text(
-            value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/**
  * A driving score as a badge in its band colour, with the band word under it; text that passes 4.5:1 on
  * every band (ADR-142 F5), and one announcement for the badge and its word.
  */

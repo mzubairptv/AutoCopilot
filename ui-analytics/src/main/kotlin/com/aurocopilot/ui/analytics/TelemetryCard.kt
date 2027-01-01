@@ -101,19 +101,12 @@ private fun MetricReading(
             val value = reading.value
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = successText(value, descriptor),
+                    text = readingText(value, descriptor),
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                numberUnit(value, descriptor)?.let { unit ->
-                    Text(
-                        text = " $unit",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 trend?.let { TrendIndicator(it) }
             }
         }
@@ -182,6 +175,17 @@ internal fun numberUnit(value: Value, descriptor: MetricDescriptor): String? {
     if (descriptor.unit == ENUM_CODE_UNIT) return null
     return displayNumber(number.v, descriptor.unit).unit
 }
+
+/** A reading with its unit. In an Urdu line "22 °C" keeps that order instead of turning into "°C 22". */
+@Composable
+internal fun readingText(value: Value, descriptor: MetricDescriptor): String {
+    val number = successText(value, descriptor)
+    val joined = "$number ${numberUnit(value, descriptor) ?: return number}"
+    return if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) keepLeftToRight(joined) else joined
+}
+
+/** Wraps [text] in a left-to-right isolate (U+2066 … U+2069). */
+internal fun keepLeftToRight(text: String): String = "\u2066$text\u2069"
 
 /** Trend arrow: ▲ rising, ▼ falling, ● steady — with a spoken-friendly description. */
 @Composable

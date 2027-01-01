@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.unit.dp
 
 /**
  * Redesign rung (ADR-102): whether surfaces may animate. [com.aurocopilot.ui.analytics.DrivingModeLayout]
@@ -35,5 +34,5 @@ fun animatedFraction(target: Float, label: String): State<Float> =
         rememberUpdatedState(target)
     }
 
-/** The hairline every card and tile draws: structure, never a status. */
-val AuroCardBorder: BorderStroke = BorderStroke(1.dp, AuroColors.Hairline)
+/** ADR-165: cards have no border; the panel colour on black is the edge. One value, so that stays one decision. */
+val AuroCardBorder: BorderStroke? = null

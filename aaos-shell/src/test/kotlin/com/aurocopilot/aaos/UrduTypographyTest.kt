@@ -62,11 +62,10 @@ class UrduTypographyTest {
 
     @Test
     fun `the adjustment reaches the Nastaliq-natural band for the reply style`() {
-        // 22sp reply × 1.6 = 35.2sp line height — inside the ~2.2x em band Nastaliq needs
-        // (the Latin baseline's 30sp forced ~1.36x, which clipped multi-word lines).
+        // 32sp × 1.6 = 51.2sp for the 24sp reply, about the 2.2x em band Nastaliq needs.
         val adjusted = urduAdjustedLineHeight(ShellTypography.bodyLarge.lineHeight)
         assertTrue(
-            adjusted.value >= 34f,
+            adjusted.value >= 2f * ShellTypography.bodyLarge.fontSize.value,
             "the adjusted reply line height must reach the Nastaliq-safe band, was ${adjusted.value}sp",
         )
     }

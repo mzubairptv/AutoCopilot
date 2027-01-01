@@ -34,5 +34,13 @@ private const val END_ISOLATE = '\u2069'
 internal fun chromeDate(date: LocalDate): String =
     DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(chromeLocale()).format(date)
 
+/** "Jan 1"; with the year when it is not this year's. */
+@Composable
+internal fun chromeShortDate(date: LocalDate, today: LocalDate): String {
+    if (date.year != today.year) return chromeDate(date)
+    val locale = chromeLocale()
+    return DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMM"), locale).format(date)
+}
+
 @Composable
 private fun chromeLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT

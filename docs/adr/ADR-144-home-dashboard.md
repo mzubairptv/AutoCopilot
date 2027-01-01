@@ -1,5 +1,7 @@
 # ADR-144 — Home dashboard: tile sparklines, links in the headers, a trip strip and the week
 
+> **Amended by ADR-165 (2027-01-01):** the lit car replaces the gauge and tiles on Home.
+
 **Status:** accepted 2026-11-18. The owner asked to continue the UI ladder ("continue from where we left"); Home was the
 next rung after ADR-142 (Trips) and ADR-143 (Copilot). Built and tested on this host; no device run.
 **Kind:** ADR. Presentation only, in `:ui-analytics`. No module edge, dependency, manifest change, wire field, tool, vehicle

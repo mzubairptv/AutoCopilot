@@ -146,9 +146,9 @@ class BenchModeTest {
         assertTrue("val gateMode = uiGateMode(drivingMode, benchMode)" in cockpit)
         assertTrue("railOffered(gateMode, needsAttention)" in cockpit)
         assertTrue("effectiveDestination(destination, gateMode, needsAttention)" in cockpit)
-        assertTrue("if (benchMode) BenchModeBanner() else DrivingModeBadge(drivingMode)" in cockpit)
+        assertTrue("if (benchMode) BenchModeBanner() else DrivingModeBadge(drivingMode, pill = true)" in cockpit)
         assertTrue("SystemSurface(systemStatus, drivingMode, benchMode)" in cockpit, "the System status must get the observed mode")
-        assertFalse("DrivingModeBadge(gateMode)" in cockpit || "SystemSurface(systemStatus, gateMode)" in cockpit)
+        assertFalse("DrivingModeBadge(gateMode" in cockpit || "SystemSurface(systemStatus, gateMode)" in cockpit)
     }
 
     // ---- the build refuses it where it does not belong ---------------------------------------------

@@ -161,9 +161,9 @@ class DrivingModeSurfaceDeviceTest {
          * these constants are what makes the proof fail when the surface's words change, rather
          * than passing against whatever is on screen.
          */
-        const val MODE_DRIVING = "DRIVING — text input locked, use the mic"
-        const val MODE_PARKED = "PARKED"
-        const val MODE_UNKNOWN = "DRIVING STATE UNKNOWN — text input locked"
+        const val MODE_DRIVING = "Driving. Typing is locked, use the mic."
+        const val MODE_PARKED = "Parked"
+        const val MODE_UNKNOWN = "Driving state unknown. Typing is locked."
         const val INPUT_HINT = "Ask the car…"
         const val SEND = "Send"
         const val A11Y_MIC = "Start a voice conversation" // ADR-105: the default VOICE mode's Mic

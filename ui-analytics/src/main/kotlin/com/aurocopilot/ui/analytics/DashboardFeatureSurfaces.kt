@@ -110,7 +110,7 @@ internal fun SensorDetail(
             Line(metricLabel(descriptor), strong = true)
             val success = (reading as? MetricValue.Success)?.takeIf { status.hasValue() }
             Text(
-                text = success?.let { s -> successText(s.value, descriptor) + (numberUnit(s.value, descriptor)?.let { " $it" } ?: "") } ?: DASH,
+                text = success?.let { readingText(it.value, descriptor) } ?: DASH,
                 style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -143,14 +143,7 @@ internal fun SensorDetail(
 internal fun HealthReportCard(report: HealthReport) {
     FeatureCard(Modifier.testTag(HEALTH_REPORT_TEST_TAG)) {
         Line(
-            stringResource(
-                when (report.headline) {
-                    HealthHeadline.ATTENTION -> R.string.analytics_report_attention
-                    HealthHeadline.SERVICE_DUE -> R.string.analytics_report_service_due
-                    HealthHeadline.REVIEW -> R.string.analytics_report_review
-                    HealthHeadline.NOTHING_REPORTED -> R.string.analytics_report_nothing
-                },
-            ),
+            stringResource(healthHeadlineRes(report.headline)),
             strong = true,
             modifier = Modifier.testTag("health-headline-${report.headline.name.lowercase()}"),
         )

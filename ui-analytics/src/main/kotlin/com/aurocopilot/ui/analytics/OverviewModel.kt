@@ -1,33 +1,10 @@
 package com.aurocopilot.ui.analytics
 
-import com.aurocopilot.domain.analytics.MetricDescriptor
-import com.aurocopilot.domain.analytics.MetricIds
-
 /**
  * UI rung (ADR-090): what the Home overview shows, as pure functions so the JVM tests pin every
  * choice. The overview adds no figure of its own — it re-hosts readings, warnings and trips the
  * other surfaces already state, with their data status, in one glanceable place.
  */
-
-/** The hero gauge: speed when the car offers it; nothing otherwise (never a placeholder dial). */
-fun overviewHeroGauge(descriptors: List<MetricDescriptor>): MetricDescriptor? =
-    descriptors.firstOrNull { it.id == MetricIds.VEHICLE_SPEED && gaugeScaleFor(it) != null }
-
-/** Tiles beside the hero, in priority order — only discovered signals, at most [MAX_OVERVIEW_TILES]. */
-fun overviewTiles(descriptors: List<MetricDescriptor>): List<MetricDescriptor> =
-    OVERVIEW_TILE_PRIORITY.mapNotNull { id -> descriptors.firstOrNull { it.id == id } }.take(MAX_OVERVIEW_TILES)
-
-/** Energy first (how far can I go), then the engine's health signals, then state. */
-val OVERVIEW_TILE_PRIORITY: List<String> = listOf(
-    MetricIds.FUEL_LEVEL,
-    MetricIds.EV_BATTERY_LEVEL,
-    MetricIds.RANGE_REMAINING,
-    MetricIds.COOLANT_TEMP,
-    MetricIds.IGNITION_STATE,
-    MetricIds.HVAC_TEMPERATURE,
-)
-
-const val MAX_OVERVIEW_TILES: Int = 4
 
 /** The overview's warning headline — scoped, never "all clear" (the honesty rule for headlines). */
 enum class WarningHeadline {

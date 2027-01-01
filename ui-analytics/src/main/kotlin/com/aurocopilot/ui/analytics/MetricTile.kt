@@ -107,9 +107,7 @@ private fun MetricTileBody(descriptor: MetricDescriptor, reading: MetricValue?, 
                 }
                 val success = (reading as? MetricValue.Success)?.takeIf { status.hasValue() }
                 Text(
-                    text = success?.let { s ->
-                        successText(s.value, descriptor) + (numberUnit(s.value, descriptor)?.let { " $it" } ?: "")
-                    } ?: DASH,
+                    text = success?.let { readingText(it.value, descriptor) } ?: DASH,
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,

@@ -12,10 +12,9 @@
      they are kept as the Android-side record of the palette, pinned against the Compose colours
      by CockpitTokensTest, so lint's UnusedResources is intentionally silenced for them. -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Near-black rather than pure black: pure black on an OLED panel makes the chrome edges
-         disappear and costs the driver the card boundaries. -->
-    <color name="shell_background">#FF0A0E13</color>
-    <color name="shell_surface" tools:ignore="UnusedResources">#FF111821</color>
-    <color name="shell_on_surface" tools:ignore="UnusedResources">#FFE8EDF2</color>
-    <color name="shell_outline" tools:ignore="UnusedResources">#FF8592A0</color>
+    <!-- ADR-165: true black. Panels are a step above it, so their edges still show. -->
+    <color name="shell_background">#FF000000</color>
+    <color name="shell_surface" tools:ignore="UnusedResources">#FF0E141A</color>
+    <color name="shell_on_surface" tools:ignore="UnusedResources">#FFF2F5F8</color>
+    <color name="shell_outline" tools:ignore="UnusedResources">#FF8E9BA8</color>
 </resources>

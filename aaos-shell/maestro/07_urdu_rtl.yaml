@@ -10,8 +10,12 @@ tags:
       id: "nav-rail"
     timeout: 20000
 - tapOn:
+    id: "nav-section-more"
+- tapOn:
     id: "nav-system"
 - tapOn: "اردو"
+- tapOn:
+    id: "nav-section-car"
 - assertVisible:
     id: "nav-live"
     text: "براہِ راست"
@@ -19,4 +23,6 @@ tags:
     id: "nav-diagnostics"
     text: "تشخیص"
 - takeScreenshot: "07_urdu_rail"
+- tapOn:
+    id: "nav-section-more"
 - tapOn: "English"

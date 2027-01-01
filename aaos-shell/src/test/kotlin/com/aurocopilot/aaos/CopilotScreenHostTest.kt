@@ -246,7 +246,7 @@ class CopilotScreenHostTest {
     fun `a narrow window while driving on simulated data - pills wrap whole, the verdict keeps its words`() {
         val close = UiCommandOutcome.VerifiedOutcome(VerificationState.CLOSE_MATCH, false, "22 °C", "21.5 °C", "HVAC_TEMPERATURE_CONTROL")
         render(UiScreenState(conversation = conversation.take(2), lastOutcome = close), mode = UxMode.DRIVING, origin = VehicleDataOrigin.SIMULATED)
-        compose.onNodeWithText("DRIVING — text input locked, use the mic").assertExists()
+        compose.onNodeWithText("Driving. Typing is locked, use the mic.").assertExists()
         capture("copilot_narrow_driving_simulated")
     }
 
@@ -320,8 +320,8 @@ class CopilotScreenHostTest {
     @Test @Config(qualifiers = AAOS_1024_PANE) fun `1024x768 - the list while the car asks yes or no`() = listWhileAsking()
 
     private companion object {
-        /** The app window after Android's own bars, minus the 140 dp rail. */
-        const val AAOS_1408_PANE = "w844dp-h433dp-land-mdpi"
-        const val AAOS_1024_PANE = "w576dp-h417dp-land-mdpi"
+        /** The app window after Android's own bars, minus the 96 dp rail. */
+        const val AAOS_1408_PANE = "w888dp-h433dp-land-mdpi"
+        const val AAOS_1024_PANE = "w620dp-h417dp-land-mdpi"
     }
 }

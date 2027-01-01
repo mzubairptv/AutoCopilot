@@ -1,5 +1,6 @@
 package com.aurocopilot.ui.analytics
 
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -114,7 +115,7 @@ class CockpitSurfacesHostTest {
     // ------------------------------------------------------------------ Home overview (ADR-090)
 
     @Test
-    fun `home while parked - speed gauge, key signals, a scoped warnings headline, the trip and activity`() {
+    fun `home while parked - the lit car, its readings, a scoped warnings headline, the trip and activity`() {
         val trip = TripSummary(
             tripId = UUID.nameUUIDFromBytes("home-trip".toByteArray()),
             vehicleScope = "v",
@@ -135,7 +136,10 @@ class CockpitSurfacesHostTest {
         render(state) { OverviewSurface(it) }
 
         compose.onNodeWithTag(OVERVIEW_SURFACE_TEST_TAG).assertExists()
-        compose.onNodeWithText(str(R.string.analytics_home_at_a_glance)).assertExists()
+        compose.onNodeWithText("41 %").assertExists()
+        compose.onNodeWithText("412 km").assertExists()
+        // The cabin signal is not offered here: its part is named and says so, with no number.
+        compose.onNodeWithTag(carPartTestTag(CarPart.CABIN)).assertTextEquals(str(R.string.analytics_scene_cabin), str(R.string.analytics_status_unsupported))
         compose.onNodeWithTag("overview-warning-headline-nothing_reported").assertExists()
         compose.onNodeWithText(str(R.string.analytics_home_warnings_nothing)).assertExists()
         compose.onNodeWithText(str(R.string.analytics_trip_latest)).performScrollTo().assertExists()
@@ -144,14 +148,14 @@ class CockpitSurfacesHostTest {
     }
 
     @Test
-    fun `home - a vehicle-raised warning is counted in the headline`() {
+    fun `home - a vehicle-raised warning is named under the headline`() {
         val state = FakeAnalyticsUiState(
             metrics = listOf(speed, fuelLow, oil),
             readings = mapOf(speed.id to n(0.0), fuelLow.id to b(true), oil.id to n(2.0)),
             origin = VehicleDataOrigin.PLATFORM,
         )
         render(state) { OverviewSurface(it) }
-        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_home_warnings_reported, 1)).assertExists()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_home_warnings_reported, str(R.string.analytics_warning_fuel_low))).assertExists()
         capture("home_overview_warning")
     }
 
@@ -160,6 +164,21 @@ class CockpitSurfacesHostTest {
         val state = FakeAnalyticsUiState(metrics = listOf(speed), readings = mapOf(speed.id to n(0.0)), origin = VehicleDataOrigin.PLATFORM)
         render(state) { OverviewSurface(it) }
         compose.onNodeWithText(str(R.string.analytics_home_warnings_none_offered)).assertExists()
+        compose.onAllNodesWithText(str(R.string.analytics_home_warnings_nothing)).assertCountEquals(0)
+        compose.onAllNodesWithText(str(R.string.analytics_report_nothing)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `home - a stored code is named as the reason, in Diagnostics' words`() {
+        val state = FakeAnalyticsUiState(
+            metrics = listOf(fuelLow),
+            readings = mapOf(fuelLow.id to b(false)),
+            origin = VehicleDataOrigin.PLATFORM,
+            diagnostics = DiagnosticsReading.Codes(listOf(TroubleCode("P0133")), VehicleDataOrigin.OBD_ADAPTER, now),
+        )
+        render(state) { OverviewSurface(it) }
+        compose.onNodeWithText(str(R.string.analytics_report_attention)).assertExists()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.analytics_report_codes, 1)).assertExists()
         compose.onAllNodesWithText(str(R.string.analytics_home_warnings_nothing)).assertCountEquals(0)
     }
 
@@ -183,7 +202,8 @@ class CockpitSurfacesHostTest {
             mode = UxMode.DRIVING,
         )
         render(state) { OverviewSurface(it) }
-        compose.onAllNodesWithText(str(R.string.analytics_home_trip)).assertCountEquals(0)
+        compose.onAllNodesWithTag(TRIP_GLANCE_TEST_TAG).assertCountEquals(0)
+        compose.onAllNodesWithTag(carPartTestTag(CarPart.RANGE)).assertCountEquals(0)
         compose.onAllNodesWithText(str(R.string.analytics_home_activity)).assertCountEquals(0)
         compose.onAllNodesWithTag(overviewLinkTestTag(OverviewLink.LIVE)).assertCountEquals(0)
         compose.onAllNodesWithText(str(R.string.analytics_metric_engine_rpm)).assertCountEquals(0)

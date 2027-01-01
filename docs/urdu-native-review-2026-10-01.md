@@ -771,3 +771,20 @@ dropped a "nahin"). Nothing has changed; the same question stays open.
 | `shell_status_knowledge_unavailable` | معلومات: لوڈ نہیں۔ ایپ بند کر کے دوبارہ کھولیں۔ | Knowledge: not loaded. Close the app and open it again. |  |
 | `shell_vehicle_unavailable` | گاڑی کا ڈیٹا منسلک نہیں۔ رابطے کی حالت سسٹم کے صفحے پر دیکھیں۔ | Vehicle data is not connected. The System page shows the state of the connection. |  |
 | `analytics_drivers_active` | موجودہ ڈرائیور | Active driver |  |
+
+## 2027-01-01 — Home and menu redesign (agent-written, not native-reviewed)
+
+| Key | Urdu | English | Reviewed |
+|---|---|---|---|
+| `shell_nav_car` | گاڑی | Car | ☐ |
+| `shell_nav_more` | مزید | More | ☐ |
+| `shell_driving_mode_driving` | گاڑی چل رہی ہے۔ ٹائپنگ بند ہے، مائیک استعمال کریں۔ | Driving. Typing is locked, use the mic. | ☐ |
+| `shell_driving_mode_unknown` | گاڑی کی حالت معلوم نہیں۔ ٹائپنگ بند ہے۔ | Driving state unknown. Typing is locked. | ☐ |
+| `shell_data_info_only` | صرف معلومات، گاڑی کا ڈیٹا دستیاب نہیں | Info only, no vehicle data | ☐ |
+| `analytics_scene_outside` | باہر | Outside | ☐ |
+| `analytics_scene_cabin` | کیبن کا ہدف | Cabin set to (the temperature asked for) | ☐ |
+| `analytics_home_warnings_reported` | گاڑی نے رپورٹ کیا: %1$s | The vehicle reports: (names) | ☐ |
+| `analytics_scene_engine` | انجن | Engine | ☐ |
+| `analytics_scene_fuel` | ایندھن | Fuel | ☐ |
+| `analytics_scene_battery` | بیٹری | Battery | ☐ |
+| `analytics_scene_no_vehicle` | یہ ورژن گاڑی سے منسلک نہیں، اس لیے گاڑی اندھیری ہے۔ | This build is not connected to a vehicle, so the car stays dark. | ☐ |

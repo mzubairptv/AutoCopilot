@@ -395,13 +395,10 @@
     <string name="analytics_data_erased">مٹائے گئے: %1$d</string>
 
     <!-- Home overview (ADR-090) — not native-reviewed -->
-    <string name="analytics_home_at_a_glance">ایک نظر میں</string>
-    <string name="analytics_home_warnings">گاڑی کی وارننگز</string>
     <string name="analytics_home_warnings_none_offered">یہ گاڑی اس ایپ کو کوئی وارننگ سگنل نہیں دیتی۔</string>
-    <string name="analytics_home_warnings_reported">گاڑی کی بتائی ہوئی وارننگز: %1$d</string>
+    <string name="analytics_home_warnings_reported">گاڑی نے رپورٹ کیا: %1$s</string>
     <string name="analytics_home_warnings_unknown">کچھ رپورٹ نہیں ہوا، مگر کچھ وارننگ سگنلز کی موجودہ قدر نہیں ہے۔</string>
     <string name="analytics_home_warnings_nothing">گاڑی نے کچھ رپورٹ نہیں کیا۔</string>
-    <string name="analytics_home_trip">سفر</string>
     <string name="analytics_home_trip_none">ابھی کوئی سفر درج نہیں ہوا۔</string>
     <string name="analytics_home_activity">حالیہ سرگرمی</string>
     <string name="analytics_home_activity_none">ابھی کچھ نہیں۔</string>
@@ -607,4 +604,10 @@
     <string name="analytics_car_refused_engine">انجن کا سائز 50 سے 10000 سی سی کے درمیان پورے عدد میں لکھیں، یا خالی چھوڑ دیں۔</string>
     <string name="analytics_car_refused_tank">ٹینک کا سائز 5 سے 250 لیٹر کے درمیان لکھیں، یا خالی چھوڑ دیں۔</string>
     <string name="analytics_car_refused_consumption">کھپت 1 سے 60 لیٹر فی 100 کلومیٹر کے درمیان لکھیں، یا خالی چھوڑ دیں۔</string>
+    <string name="analytics_scene_outside">باہر</string>
+    <string name="analytics_scene_cabin">کیبن کا ہدف</string>
+    <string name="analytics_scene_engine">انجن</string>
+    <string name="analytics_scene_fuel">ایندھن</string>
+    <string name="analytics_scene_battery">بیٹری</string>
+    <string name="analytics_scene_no_vehicle">یہ ورژن گاڑی سے منسلک نہیں، اس لیے گاڑی اندھیری ہے۔</string>
 </resources>

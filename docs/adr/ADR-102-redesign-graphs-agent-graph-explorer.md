@@ -1,5 +1,7 @@
 # ADR-102 — Cockpit redesign, live Graphs, the agent-graph explorer, and a project-only repository
 
+> **Amended by ADR-165 (2027-01-01):** true black, cards without borders.
+
 **Status:** accepted 2026-10-26 (the user delegated every decision for this rung: "make the
 decisions yourself")
 **Kind:** ADR-recordable, plus **ACR-R1** (spec §12 `AgentGraphPort` reconciliation, D4b), accepted

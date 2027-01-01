@@ -37,12 +37,11 @@ class AgentGraphExplorerTest {
     }
 
     @Test
-    fun `Graphs sits beside Live in the rail with its own label, glyph and tag`() {
-        val order = ShellDestination.entries
-        assertEquals(order.indexOf(ShellDestination.LIVE) + 1, order.indexOf(ShellDestination.GRAPHS))
+    fun `Graphs is the tab beside Live, with its own label and tag`() {
+        val tabs = ShellSection.CAR.pages
+        assertEquals(tabs.indexOf(ShellDestination.LIVE) + 1, tabs.indexOf(ShellDestination.GRAPHS))
         assertEquals(R.string.shell_nav_graphs, destinationLabel(ShellDestination.GRAPHS).id)
         assertEquals("nav-graphs", navItemTestTag(ShellDestination.GRAPHS))
-        assertEquals(order.size, order.map(::destinationIcon).toSet().size, "every destination has its own glyph")
     }
 
     @Test

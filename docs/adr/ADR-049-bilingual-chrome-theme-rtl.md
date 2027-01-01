@@ -1,5 +1,7 @@
 # ADR-049: Production-readiness pass P2 — the chrome becomes resources, the theme becomes real, and reading direction becomes two independent questions
 
+> **Amended by ADR-165 (2027-01-01):** type sizes; the 16 sp floor stays.
+
 - **Status:** Accepted (2026-09-20). **Rung P2 of the production-readiness pass** (ADR-048 … ADR-054).
 - **Amended 2026-09-23 — two count corrections, no decision changed.** The Files section said
   *"45 keys each"*; the files declare **43** each at `28851ca` (identical key sets — which is what

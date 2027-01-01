@@ -582,7 +582,7 @@ private fun SignalChip(descriptor: MetricDescriptor, color: Color?, selected: Bo
         enabled = enabled,
         shape = RoundedCornerShape(SEGMENT_HEIGHT / 2),
         color = if (selected) accent.copy(alpha = AuroAlpha.TINT) else AuroColors.Surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) accent.copy(alpha = 0.7f) else AuroColors.Hairline),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) accent.copy(alpha = 0.7f) else AuroColors.GaugeTrack),
         modifier = Modifier
             .heightIn(min = SEGMENT_HEIGHT)
             .testTag(graphChipTestTag(descriptor.id))

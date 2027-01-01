@@ -178,7 +178,7 @@ internal fun AgentGraphCard(probe: ((String) -> ContextGraphTrace?)?) {
                         enabled = !running,
                         shape = RoundedCornerShape(38.dp),
                         color = if (chosen) AuroColors.AccentContainer else AuroColors.Surface,
-                        border = BorderStroke(1.dp, if (chosen) AuroColors.BrandStart.copy(alpha = 0.6f) else AuroColors.Hairline),
+                        border = BorderStroke(1.dp, if (chosen) AuroColors.BrandStart.copy(alpha = 0.6f) else AuroColors.GaugeTrack),
                         modifier = Modifier.heightIn(min = 76.dp).testTag(agentGraphProbeTestTag(p)).semantics {
                             role = androidx.compose.ui.semantics.Role.Button
                             selected = chosen

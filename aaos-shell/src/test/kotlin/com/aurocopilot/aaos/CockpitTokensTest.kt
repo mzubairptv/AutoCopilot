@@ -62,13 +62,11 @@ class CockpitTokensTest {
 
     @Test
     fun `the rail keeps the touch floor and scrolls instead of clipping`() {
-        // ADR-102 (guardian F4): the measured AAOS window is 1408x792 PX at density ~1.43, i.e. ~554 dp
-        // tall. Ten 76 dp items cannot fit it, so the claim that holds is: every item keeps the floor
-        // and the rail scrolls. (The old check budgeted 792 dp - pixels read as dp - and proved nothing.)
+        // That the five buttons fit the real windows is measured in CockpitNavigationHostTest; this pins the fallback.
         val source = Files.readString(moduleRoot.resolve("src/main/kotlin/com/aurocopilot/aaos/CockpitScreen.kt"))
-        val rail = source.substringAfter("if (railOffered(drivingMode, needsAttention)) Column(").substringBefore(".testTag(NAV_RAIL_TEST_TAG)")
+        val rail = source.substringAfter("if (railOffered(gateMode, needsAttention)) Column(", "").substringBefore(".testTag(NAV_RAIL_TEST_TAG)")
         assertTrue(".verticalScroll(" in rail, "the rail must scroll rather than clip items")
-        val item = source.substringAfter("private fun RailItem(").substringBefore(".testTag(navItemTestTag(item))")
+        val item = source.substringAfter("private fun RailItem(").substringBefore(".testTag(sectionTestTag(item))")
         assertTrue(".heightIn(min = 76.dp)" in item, "every rail item keeps the 76 dp touch floor")
         assertEquals(0, RAIL_GAP.value.toInt())
     }

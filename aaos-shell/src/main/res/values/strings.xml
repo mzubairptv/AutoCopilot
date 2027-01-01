@@ -99,16 +99,16 @@
       The a11y strings are separate again for the ADR-050 D3 reason — they are a second asserted
       surface, not the visible text repeated.
     -->
-    <string name="shell_driving_mode_driving">DRIVING — text input locked, use the mic</string>
-    <string name="shell_driving_mode_parked">PARKED</string>
-    <string name="shell_driving_mode_unknown">DRIVING STATE UNKNOWN — text input locked</string>
+    <string name="shell_driving_mode_driving">Driving. Typing is locked, use the mic.</string>
+    <string name="shell_driving_mode_parked">Parked</string>
+    <string name="shell_driving_mode_unknown">Driving state unknown. Typing is locked.</string>
     <string name="shell_a11y_driving_mode_driving">Driving mode: driving. Text input is unavailable; voice input still works.</string>
     <string name="shell_a11y_driving_mode_parked">Driving mode: parked. All controls are available.</string>
     <string name="shell_a11y_driving_mode_unknown">Driving mode: unknown, treated as driving. Text input is unavailable; voice input still works.</string>
     <!-- Plan Phase 5: the simulated-data chip, shown on a SIMULATED build only. -->
-    <string name="shell_data_simulated">SIMULATED DATA</string>
+    <string name="shell_data_simulated">Simulated data</string>
     <!-- ADR-135 (ACR-H3): the INFO_ONLY chip, shown on an INFO_ONLY build only. Its own resource: it must never read as "simulated". -->
-    <string name="shell_data_info_only">INFO ONLY · VEHICLE DATA UNAVAILABLE</string>
+    <string name="shell_data_info_only">Info only, no vehicle data</string>
     <!-- ADR-136 (ACR-H4): the INFO_ONLY debug bench test mode banner. Replaces the driving badge; states the observed state too. -->
     <string name="shell_bench_mode">BENCH TEST MODE — NOT FOR DRIVING · driving state unknown</string>
     <string name="shell_a11y_bench_mode">Bench test mode. Not for driving. The driving state is unknown; text input is open for stationary testing only.</string>
@@ -118,6 +118,8 @@
     <string name="shell_reply_sources_separator">"; "</string>
     <!-- Plan Phase 6: the cockpit rail and the System surface. -->
     <string name="shell_nav_copilot">Copilot</string>
+    <string name="shell_nav_car">Car</string>
+    <string name="shell_nav_more">More</string>
     <string name="shell_nav_home">Home</string>
     <string name="shell_nav_live">Live</string>
     <string name="shell_nav_diagnostics">Diagnostics</string>

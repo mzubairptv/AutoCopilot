@@ -41,6 +41,14 @@ enum class HealthHeadline {
     NOTHING_REPORTED,
 }
 
+/** The headline's words, the same on Diagnostics and on Home. */
+fun healthHeadlineRes(headline: HealthHeadline): Int = when (headline) {
+    HealthHeadline.ATTENTION -> R.string.analytics_report_attention
+    HealthHeadline.SERVICE_DUE -> R.string.analytics_report_service_due
+    HealthHeadline.REVIEW -> R.string.analytics_report_review
+    HealthHeadline.NOTHING_REPORTED -> R.string.analytics_report_nothing
+}
+
 /** The data behind [HealthReportCard] — counts only, computed by [healthReport]; a figure that cannot be known is null, never zero. */
 data class HealthReport(
     val headline: HealthHeadline,

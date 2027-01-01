@@ -19,14 +19,14 @@ import com.aurocopilot.ui.analytics.ScoreBand
  * status is ever conveyed by colour alone — every chip carries its text.
  */
 object AuroColors {
-    // Redesign rung (ADR-102): a deeper, cooler night palette — more separation between the window,
-    // the rail and the cards, so the card boundaries carry without heavy borders in glare.
-    val Background = Color(0xFF0A0E13)
-    val Surface = Color(0xFF111821)
-    val SurfaceVariant = Color(0xFF18212C)
-    val OnSurface = Color(0xFFE8EDF2)
-    val OnSurfaceVariant = Color(0xFFAAB5C1)
-    val Outline = Color(0xFF8592A0)
+    // ADR-165: true black, so the screen's edge disappears at night and the lit car is what is left.
+    // Panels are a step above it with no border; only what can be pressed is raised.
+    val Background = Color(0xFF000000)
+    val Surface = Color(0xFF0E141A)
+    val SurfaceVariant = Color(0xFF0E141A)
+    val OnSurface = Color(0xFFF2F5F8)
+    val OnSurfaceVariant = Color(0xFFB4BFCA)
+    val Outline = Color(0xFF8E9BA8)
 
     /** Success-licensable verification only. */
     val Verified = Color(0xFF7FC4A8)
@@ -48,14 +48,11 @@ object AuroColors {
     /** The accent's quiet container: the selected rail item, selected chips. */
     val AccentContainer = Color(0xFF26354A)
 
-    /** A raised surface (dialog/sheet level), one step above [SurfaceVariant]. */
-    val SurfaceRaised = Color(0xFF212C39)
+    /** Something that can be pressed, and dialogs: one step above [Surface]. */
+    val SurfaceRaised = Color(0xFF1B2530)
 
     /** Gauge track (the unfilled arc / bar). */
     val GaugeTrack = Color(0xFF243142)
-
-    /** A 1 dp hairline around cards and tiles — structure only, never a status. */
-    val Hairline = Color(0x1AFFFFFF)
 
     /**
      * Redesign rung (ADR-102): the brand gradient, DECORATIVE ONLY — the wordmark, header rules, the
@@ -64,6 +61,12 @@ object AuroColors {
      */
     val BrandStart = Color(0xFF5FD4E6)
     val BrandEnd = Color(0xFF9AA8FF)
+
+    /** ADR-165: the light in the drawn car wherever it is giving a reading. Not a verdict and not a data status. */
+    val CarLight = Color(0xFFD3EBF7)
+
+    /** The car's lines where it is saying nothing. */
+    val CarUnlit = Color(0xFF3A4754)
 
     /** Per data status; see [statusColor]. */
     val StatusLive = Color(0xFF6FB3E0)

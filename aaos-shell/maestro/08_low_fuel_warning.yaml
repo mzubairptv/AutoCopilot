@@ -12,6 +12,8 @@ tags:
       id: "nav-rail"
     timeout: 20000
 - tapOn:
+    id: "nav-section-car"
+- tapOn:
     id: "nav-diagnostics"
 - scrollUntilVisible:
     element:

@@ -37,9 +37,9 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: 'smoke = one emulator job running test_classes; full = the whole test plan; ui = JVM tests, lint and renders of the two screen modules, no emulator; demo = README video; model_bench = four models on a 4 GB emulator (ADR-130)'
+        description: 'smoke = one emulator job running test_classes; full = the whole test plan; ui = JVM tests, lint and renders of the two screen modules, no emulator; jvm = JVM tests of every module, lint, demo and all app builds, no emulator; demo = README video; model_bench = four models on a 4 GB emulator (ADR-130)'
         type: choice
-        options: [smoke, full, ui, routing, demo, model_bench, model_scan, asr_scan, decoder_parity, ai_eval_granite, guardrail]
+        options: [smoke, full, ui, jvm, routing, demo, model_bench, model_scan, asr_scan, decoder_parity, ai_eval_granite, guardrail]
         default: smoke
       test_classes:
         description: 'smoke only: space-separated androidTest classes in com.aurocopilot.aaos'
@@ -94,6 +94,12 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-15-13954326-i7
+      - name: Robolectric's Android jar, fetched with retries
+        run: sh .github/scripts/fetch_robolectric.sh
       - name: Tests of the two screen modules, and lint
         run: ./gradlew :ui-analytics:testDebugUnitTest :aaos-shell:testDebugUnitTest :ui-analytics:lintDebug :aaos-shell:lintDebug --continue --stacktrace
       - name: Collect
@@ -117,7 +123,7 @@ jobs:
 
   jvm:
     name: JVM tests, lint, deterministic demo
-    if: inputs.suite == 'full'
+    if: inputs.suite == 'full' || inputs.suite == 'jvm'
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
@@ -127,6 +133,12 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-15-13954326-i7
+      - name: Robolectric's Android jar, fetched with retries
+        run: sh .github/scripts/fetch_robolectric.sh
       - name: JVM unit tests (every module)
         run: |
           mkdir -p ci-artifacts
@@ -232,7 +244,7 @@ jobs:
   device:
     name: Emulator (${{ matrix.id }})
     # ADR-134: model_scan needs no emulator. Without this the matrix below falls through to the smoke entry.
-    if: inputs.suite != 'model_scan' && inputs.suite != 'asr_scan' && inputs.suite != 'decoder_parity' && inputs.suite != 'ai_eval_granite' && inputs.suite != 'guardrail'
+    if: inputs.suite != 'ui' && inputs.suite != 'jvm' && inputs.suite != 'model_scan' && inputs.suite != 'asr_scan' && inputs.suite != 'decoder_parity' && inputs.suite != 'ai_eval_granite' && inputs.suite != 'guardrail'
     runs-on: ubuntu-latest
     # 140 was enough for every entry until the routing eval, whose own budget stops it near two hours. The benchmark's
     # test step alone can take 143 minutes, and its files are only pulled after that step ends (ADR-130 D3).

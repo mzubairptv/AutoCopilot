@@ -71,7 +71,7 @@ class InfoOnlyDeviceTest {
         composeTestRule.onNodeWithTag(BENCH_MODE_BANNER_TEST_TAG).assertIsDisplayed()
         composeTestRule.onNodeWithTag(NAV_RAIL_TEST_TAG).assertIsDisplayed()
         composeTestRule.onNodeWithTag(INFO_ONLY_CHIP_TEST_TAG).assertIsDisplayed()
-        composeTestRule.onAllNodesWithText("PARKED", substring = false).assertCountEquals(0)
+        composeTestRule.onAllNodesWithText("Parked", ignoreCase = true).assertCountEquals(0)
     }
 
     @Test(timeout = 180_000)
@@ -83,7 +83,7 @@ class InfoOnlyDeviceTest {
         composeTestRule.onNodeWithTag(SYSTEM_STATUS_TEST_TAG).assertIsDisplayed()
         composeTestRule.onAllNodesWithText("Driving state: unknown — BENCH TEST MODE", substring = true).fetchSemanticsNodes()
             .let { check(it.isNotEmpty()) { "the observed UNKNOWN must still be reported on the System surface" } }
-        composeTestRule.onAllNodesWithText("PARKED", substring = false).assertCountEquals(0)
+        composeTestRule.onAllNodesWithText("Parked", ignoreCase = true).assertCountEquals(0)
         composeTestRule.onNodeWithTag(BENCH_MODE_BANNER_TEST_TAG).assertIsDisplayed()
     }
 

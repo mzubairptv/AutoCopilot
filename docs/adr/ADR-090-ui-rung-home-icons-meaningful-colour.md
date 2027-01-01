@@ -1,5 +1,7 @@
 # ADR-090 — The UI rung: a Home overview, an icon rail, and colour that means what it says
 
+> **Amended by ADR-165 (2027-01-01):** five rail buttons with tabs; the lit car on Home.
+
 **Date:** 2026-10-17
 **Status:** ACCEPTED — implemented, JVM + host-render tested; layout floors owed to the Firebase batch
 **Depends on:** ADR-049 (palette meanings), ADR-075/076 (cockpit frame, data-status vocabulary), ADR-089 (Drivers/Activity)
